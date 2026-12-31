@@ -135,7 +135,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.slotCards       = machineInfo.slotCards;
     snapshot.machineId       = machineInfo.machineId;
     snapshot.symbolSources   = DescribeSymbolSources (session.GetSymbols());
-    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
+    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session.GetSymbols (DebugProcessor::M6502));
 
     snapshot.pc        = session.GetProcessorPc();
     snapshot.cycles    = session.GetTarget().GetCycleCount();
@@ -168,10 +168,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                                           std::format ("#{} {}${:04X}{}", info.id, DebugProcessorText::GetPrefix (info.processor), address, info.enabled ? "" : " (off)"),
                                           info.enabled, info });
 
-        if (info.processor == DebugProcessor::M6502)
-        {
-            session.GetSymbols().TryFindRoutineName (address, snapshot.breakpoints.back().label);
-        }
+        session.GetSymbols (info.processor).TryFindRoutineName (address, snapshot.breakpoints.back().label);
     }
 
     AddSessionStops (session, snapshot);
@@ -243,6 +240,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     BuildSource (session, snapshot);
     snapshot.staleFileNames = session.GetFiles().GetStaleFileNames();
+    std::ranges::move (session.GetFiles (DebugProcessor::Z80).GetStaleFileNames(), std::back_inserter (snapshot.staleFileNames));
 
     //  A stopped machine's program is read whatever is on screen: its
     //  variables are in the Watches pane and its frames in the Call stack.
@@ -439,28 +437,44 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
 
 void DebuggerViewState::BuildSymbols (DebugSession & session, DebuggerViewSnapshot & snapshot) const
 {
-    //  The symbols are read again only when they have changed.
-    if (m_symbols == nullptr || m_symbolsRevision != session.GetSymbols().GetRevision())
+    snapshot.symbols    = RefreshSymbols (session.GetSymbols (DebugProcessor::M6502), DebugProcessor::M6502, m_symbols);
+    snapshot.symbolsZ80 = session.GetTarget().HasZ80() ? RefreshSymbols (session.GetSymbols (DebugProcessor::Z80), DebugProcessor::Z80, m_symbolsZ80) : nullptr;
+
+    BuildSymbolBytes (session, snapshot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewState::RefreshSymbols
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DebuggerViewSnapshot::SymbolsState> DebuggerViewState::RefreshSymbols (const SymbolTable & symbols, DebugProcessor processor, ReadSymbols & read)
+{
+    if (read.state == nullptr || read.revision != symbols.GetRevision())
     {
         auto  state = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
 
 
 
-        for (int table = 0; table < SymbolTable::kTableCount; table++)
+        for (int each = 0; each < SymbolTable::kTableCount; each++)
         {
-            state->tables.push_back ({ ReplyJson::GetSymbolTableName ((SymbolTableId) table), session.GetSymbols().GetCount ((SymbolTableId) table),
-                                       session.GetSymbols().IsEnabled ((SymbolTableId) table), (SymbolTableId) table,
-                                       session.GetSymbols().GetOrigins ((SymbolTableId) table) });
-            session.GetSymbols().GetAll ((SymbolTableId) table, state->symbols);
+            SymbolTableId  table = (SymbolTableId) each;
+
+            state->tables.push_back ({ ReplyJson::GetSymbolTableName (table), symbols.GetCount (table), symbols.IsEnabled (table), table, symbols.GetOrigins (table), processor });
+            symbols.GetAll (symbols.GetTableAt (each), state->symbols);
         }
 
-        state->lookup     = std::make_shared<const SymbolTable> (session.GetSymbols());
-        m_symbols         = state;
-        m_symbolsRevision = session.GetSymbols().GetRevision();
+        state->lookup = std::make_shared<const SymbolTable> (symbols);
+        read.state    = state;
+        read.revision = symbols.GetRevision();
     }
 
-    snapshot.symbols = m_symbols;
-    BuildSymbolBytes (session, snapshot);
+    return read.state;
 }
 
 

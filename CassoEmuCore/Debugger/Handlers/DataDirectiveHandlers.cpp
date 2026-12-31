@@ -8,6 +8,7 @@
 #include "Debugger/SymbolDescriptions.h"
 #include "Disassembler.h"
 #include "Z80/Z80Disassembler.h"
+#include "Debugger/CpmSymbols.h"
 
 
 
@@ -149,7 +150,7 @@ Word DataDirectiveHandlers::DisassembleCurrent (
 
 
 
-    return isZ80 ? DisassembleZ80 (session.GetTarget(), first, last, count, data, pc, start)
+    return isZ80 ? DisassembleZ80 (session.GetTarget(), &session.GetSymbols (DebugProcessor::Z80), first, last, count, data, pc, start)
                  : Disassemble    (session, first, last, count, data, pc, start);
 }
 
@@ -161,12 +162,14 @@ Word DataDirectiveHandlers::DisassembleCurrent (
 //
 //  DataDirectiveHandlers::DisassembleZ80
 //
-//  An instruction that runs over pc or start is listed as its bytes before it.
+//  An instruction that runs over pc, start, or a symbol is listed as its bytes
+//  before it. Without the symbols, no line has a label or an operand's name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Word DataDirectiveHandlers::DisassembleZ80 (
     IDebugTarget         & target,
+    const SymbolTable    * symbols,
     Word                   first,
     std::optional<Word>    last,
     int                    count,
@@ -177,6 +180,7 @@ Word DataDirectiveHandlers::DisassembleZ80 (
     static constexpr uint32_t  kLastAddress = 0xFFFF;
     uint32_t                   address      = first;
     bool                       isComplete   = false;
+    SymbolTableId              table        = SymbolTableId::Main;
 
 
 
@@ -201,7 +205,11 @@ Word DataDirectiveHandlers::DisassembleZ80 (
 
         for (uint32_t inside = 1; inside < decoded.line.bytes.size(); inside++)
         {
-            if (pc == address + inside || start == address + inside)
+            bool  isLabel = symbols != nullptr && pc != address && IsZ80CodeLabel (*symbols, (Word) (address + inside));
+
+
+
+            if (pc == address + inside || start == address + inside || isLabel)
             {
                 isComplete = Z80Disassembler::TryDecode ((Word) address, std::span (bytes).first (inside), decoded);
                 line.dataOrigin = DataOrigin::Marked;
@@ -210,6 +218,17 @@ Word DataDirectiveHandlers::DisassembleZ80 (
         }
 
         line.instruction = decoded.line;
+
+        if (symbols != nullptr)
+        {
+            symbols->TryFindName ((Word) address, line.label, table);
+        }
+
+        if (symbols != nullptr && line.dataOrigin == DataOrigin::None && line.instruction.hasOperandAddress)
+        {
+            symbols->TryFindName (line.instruction.operandAddress, line.operandSymbol, table);
+        }
+
         address         += (uint32_t) line.instruction.bytes.size();
         data.lines.push_back (std::move (line));
     }
@@ -244,6 +263,30 @@ bool DataDirectiveHandlers::IsCodeLabel (const DebugSession & session, Word addr
     }
 
     return !session.GetSymbols().TryFindSymbolIn (table, name, symbol) || !symbol.isConstant;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataDirectiveHandlers::IsZ80CodeLabel
+//
+//  A .SYM file lists the program's equates with its labels, and most equates
+//  are small numbers, so the only label of code below a program is the jump
+//  to CP/M at BDOS.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DataDirectiveHandlers::IsZ80CodeLabel (const SymbolTable & symbols, Word address)
+{
+    SymbolTableId  table = SymbolTableId::Main;
+    std::string    name;
+
+
+
+    return symbols.TryFindName (address, name, table) && (address >= CpmSymbols::kTpa || (address == CpmSymbols::kBdos && CpmSymbols::HasBios (symbols)));
 }
 
 

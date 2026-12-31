@@ -652,6 +652,7 @@
     <ClCompile Include="Ui\Debugger\Panes\ListValueFilters.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryWindows.cpp" />
     <ClCompile Include="Debugger\ProgramCheck.cpp" />
+    <ClCompile Include="Debugger\CpmSymbols.cpp" />
     <ClCompile Include="Debugger\SymbolTable.cpp" />
     <ClCompile Include="Debugger\Source\SourcePathList.cpp" />
     <ClCompile Include="Debugger\Source\SourceService.cpp" />
@@ -2893,6 +2894,7 @@
     <ClInclude Include="Ui\Debugger\TrackSectorPredicate.h" />
     <ClInclude Include="Ui\Debugger\ToolbarBoxEntry.h" />
     <ClInclude Include="Debugger\ProgramCheck.h" />
+    <ClInclude Include="Debugger\CpmSymbols.h" />
     <ClInclude Include="Debugger\SymbolTable.h" />
     <ClInclude Include="Debugger\Source\SourcePathList.h" />
     <ClInclude Include="Debugger\Source\SourceService.h" />

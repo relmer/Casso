@@ -452,11 +452,11 @@ void DebuggerWindow::AddUnloadSymbolsRow (std::vector<DxuiPopupMenuItem> & file)
 
     for (const DebuggerViewSnapshot::SymbolTableRow & table : GetLoadedSymbolTables())
     {
-        bool  isDebugFile = !debugFile.empty() && std::filesystem::path (TextEncoding::NarrowToWide (table.origins.back())).filename().wstring() == debugFile;
+        bool  isDebugFile = !debugFile.empty() && table.processor == DebugProcessor::M6502 && std::filesystem::path (TextEncoding::NarrowToWide (table.origins.back())).filename().wstring() == debugFile;
 
-        row = DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (table.origins.back()), [this, name = table.name, isDebugFile]
+        row = DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (table.origins.back()), [this, name = table.name, processor = table.processor, isDebugFile]
         {
-            RunAction (isDebugFile ? SymbolActions::GetUnloadDebugFile (GetMode()) : SymbolActions::GetClearSymbols (SymbolTable::ToUpper (name), GetMode()));
+            RunAction (isDebugFile ? SymbolActions::GetUnloadDebugFile (GetMode()) : SymbolActions::GetClearSymbols (SymbolTable::ToUpper (name), GetMode(), processor));
         });
 
         m_menuCommands.push_back (row);
@@ -484,7 +484,7 @@ void DebuggerWindow::AddUnloadSymbolsRow (std::vector<DxuiPopupMenuItem> & file)
 //
 //  DebuggerWindow::GetLoadedSymbolTables
 //
-//  The user symbol tables loaded from a file. A load replaces its table, so
+//  Both processors' user symbol tables loaded from a file. A load replaces its table, so
 //  each has one file, its last origin.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -495,16 +495,19 @@ std::vector<DebuggerViewSnapshot::SymbolTableRow> DebuggerWindow::GetLoadedSymbo
 
 
 
-    if (m_latest.Get() == nullptr || m_latest.Get()->symbols == nullptr)
+    for (DebugProcessor processor : { DebugProcessor::M6502, DebugProcessor::Z80 })
     {
-        return loaded;
-    }
-
-    for (const DebuggerViewSnapshot::SymbolTableRow & table : m_latest.Get()->symbols->tables)
-    {
-        if (SymbolsPane::IsUserTable (table.id) && !table.origins.empty())
+        if (m_latest.Get() == nullptr || m_latest.Get()->GetSymbols (processor) == nullptr)
         {
-            loaded.push_back (table);
+            continue;
+        }
+
+        for (const DebuggerViewSnapshot::SymbolTableRow & table : m_latest.Get()->GetSymbols (processor)->tables)
+        {
+            if (SymbolsPane::IsUserTable (table.id) && !table.origins.empty())
+            {
+                loaded.push_back (table);
+            }
         }
     }
 

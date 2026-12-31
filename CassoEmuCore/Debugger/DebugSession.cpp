@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/DebugSession.h"
+#include "Debugger/CpmSymbols.h"
 
 #include "Disassembler.h"
 #include "Debugger/AppleWinFormatter.h"
@@ -106,6 +107,47 @@ void DebugSession::LoadRomSymbols()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::UpdateCpmSymbols
+//
+//  Page zero's symbols are the same in every CP/M, and the BIOS entries are
+//  added while a BIOS is in memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::UpdateCpmSymbols()
+{
+    bool                 hasZ80 = m_target.HasZ80();
+    std::optional<Word>  bios;
+
+
+
+    if (!hasZ80)
+    {
+        if (m_hasCpmSymbols)
+        {
+            m_parts->symbolsZ80.Clear (SymbolTableId::Main);
+        }
+
+        m_hasCpmSymbols = false;
+        return;
+    }
+
+    bios = CpmSymbols::FindBios ([this] (Word address, Byte & value) { return m_target.TryPeekZ80 (address, value); });
+
+    if (!m_hasCpmSymbols || bios != m_cpmBios)
+    {
+        CpmSymbols::Fill (m_parts->symbolsZ80, bios);
+        m_hasCpmSymbols = true;
+        m_cpmBios       = bios;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::TryFindData
 //
 //  A data directive's block first, then the debug file's, which counts only
@@ -180,11 +222,15 @@ void DebugSession::SetDebugFileCheck (std::vector<ProgramCheck::Entry> entries)
 
 void DebugSession::SetLabelCheck (SymbolTableId table)
 {
-    m_parts->files.SetLabelCheck (table);
+    DebugProgramFiles  & files = GetFiles (GetProcessor());
+
+
+
+    files.SetLabelCheck (table);
 
     if (m_state == RunState::Paused)
     {
-        m_parts->files.CheckProgram();
+        files.CheckProgram();
     }
 }
 
@@ -286,6 +332,12 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         return reply;
     }
 
+    //  CP/M may have started since the last stop.
+    if (isZ80)
+    {
+        UpdateCpmSymbols();
+    }
+
     outer = m_lineProcessor;
 
     if (prefix.has_value() || is6502Stop)
@@ -299,7 +351,7 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         reply       = ExecuteInSpace (inner, reply);
         SetDataProcessor (reply, processor);
     }
-    else if (command.space.empty() || isMain || (isPlain && (isRun || isWriteFind || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb) || isMark)))
+    else if (command.space.empty() || isMain || (isPlain && (isRun || isWriteFind || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb) || IsSymbolVerb (command.verb) || isMark)))
     {
         reply = ExecuteInView (command, reply);
     }
@@ -848,7 +900,7 @@ void DebugSession::AttachSymbol (StopEvent & stop) const
 
 
 
-    if ((isCode || isMemory) && m_parts->symbols.TryFindRoutineName (isCode ? stop.pc : stop.breakpoint->address, name))
+    if ((isCode || isMemory) && GetSymbols (stop.breakpoint->processor).TryFindRoutineName (isCode ? stop.pc : stop.breakpoint->address, name))
     {
         stop.breakpoint->symbol = name;
     }
@@ -951,13 +1003,16 @@ void DebugSession::OnStopped (const StopEvent & stop)
     SetStopProcessor          (event);
     m_parts->stops.ReportStop (event);
     m_parts->files.CheckProgram();
+    m_parts->filesZ80.CheckProgram();
+    UpdateCpmSymbols();
     event.notes = m_parts->files.TakeNotices();
 
     if (event.processor == DebugProcessor::M6502)
     {
         m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
-        AttachSymbol                    (event);
     }
+
+    AttachSymbol                    (event);
 
     NoteLastStop                    (event);
     m_parts->callRecords.NoteStopPc (event.registers.pc);
@@ -1324,7 +1379,7 @@ bool DebugSession::TryResolveSymbol (DebugProcessor processor, const std::string
 
     if (name.size() < 2 || name[0] != '@' || name.find_first_not_of ("0123456789", 1) != std::string::npos)
     {
-        return m_parts->symbols.TryResolve (name, address, table);
+        return GetSymbols (processor).TryResolve (name, address, table);
     }
 
     auto [end, error] = std::from_chars (name.data() + 1, name.data() + name.size(), index);
@@ -1447,6 +1502,21 @@ HRESULT DebugSession::EvaluateC (const std::string & text, int32_t & value, std:
 
 uint64_t DebugSession::GetSymbolRevision (const std::string & name) const
 {
+    return GetSymbolRevision (GetProcessor(), name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetSymbolRevision (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DebugSession::GetSymbolRevision (DebugProcessor processor, const std::string & name) const
+{
     Byte  mask = 0;
 
 
@@ -1456,7 +1526,7 @@ uint64_t DebugSession::GetSymbolRevision (const std::string & name) const
         return 0;
     }
 
-    return m_parts->symbols.GetRevision();
+    return GetSymbols (processor).GetRevision();
 }
 
 
@@ -2045,7 +2115,13 @@ void DebugSession::TakeView (DebugSessionView & out)
         out.symbols = std::make_shared<const SymbolTable> (m_parts->symbols);
     }
 
-    m_parts->files.TakeView (out);
+    if (out.symbolsZ80 == nullptr || out.symbolsZ80->GetRevision() != m_parts->symbolsZ80.GetRevision())
+    {
+        out.symbolsZ80 = std::make_shared<const SymbolTable> (m_parts->symbolsZ80);
+    }
+
+    m_parts->files.TakeView    (out);
+    m_parts->filesZ80.TakeView (out);
 }
 
 
@@ -2130,7 +2206,13 @@ void DebugSession::InstallView (const DebugSessionView & view)
         m_parts->symbols = *view.symbols;
     }
 
-    m_parts->files.InstallView (view);
+    if (view.symbolsZ80 != nullptr && view.symbolsZ80->GetRevision() != m_parts->symbolsZ80.GetRevision())
+    {
+        m_parts->symbolsZ80 = *view.symbolsZ80;
+    }
+
+    m_parts->files.InstallView    (view);
+    m_parts->filesZ80.InstallView (view);
 }
 
 
@@ -2409,6 +2491,40 @@ bool DebugSession::IsBreakpointVerb (DebugVerb verb)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::IsSymbolVerb
+//
+//  The commands that a processor prefix selects the symbols of. PROJECT KEEP
+//  can be for a symbol file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsSymbolVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::LoadSymbols:
+    case DebugVerb::SaveSymbols:
+    case DebugVerb::ClearSymbols:
+    case DebugVerb::EnableSymbols:
+    case DebugVerb::LookupSymbol:
+    case DebugVerb::AddSymbol:
+    case DebugVerb::RemoveSymbol:
+    case DebugVerb::ShowSymbolInfo:
+    case DebugVerb::ListSymbols:
+    case DebugVerb::Project:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::Is6502StopVerb
 //
 //  The breakpoints that are always the 6502's, whose conditions use its
@@ -2540,6 +2656,8 @@ void DebugSession::UpdateProcessor()
     {
         m_processor = m_target.GetNextProcessor();
     }
+
+    UpdateCpmSymbols();
 }
 
 

@@ -15,19 +15,21 @@
 //  A cc65 debug file is known by its version record, and a Merlin listing by
 //  its symbol table heading on a line that is not a comment. Otherwise one of
 //  the line forms must fit nearly every line that isn't blank or a comment:
-//  NAME=$ADDR is a Casso debug file, `al` leads a VICE label, and an address
-//  then a name is AppleWin's. A file of anything else, such as a BASIC
+//  NAME=$ADDR is a Casso debug file, `al` leads a VICE label, an address
+//  then a name is AppleWin's, and pairs of them are CP/M's. A file of anything else, such as a BASIC
 //  listing or prose, doesn't fit any of them closely enough and is no symbol file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 SymbolFileFormat SymbolFileReader::Detect (const std::string & content)
 {
-    std::vector<std::string>  lines;
-    size_t                    counted  = 0;
-    size_t                    casso    = 0;
-    size_t                    vice     = 0;
-    size_t                    appleWin = 0;
+    std::vector<std::string>      lines;
+    size_t                        counted  = 0;
+    size_t                        casso    = 0;
+    size_t                        vice     = 0;
+    size_t                        appleWin = 0;
+    size_t                        cpm      = 0;
+    std::vector<SymbolFileEntry>  pairs;
 
 
 
@@ -57,11 +59,13 @@ SymbolFileFormat SymbolFileReader::Detect (const std::string & content)
         casso    += IsCassoLine    (line) ? 1 : 0;
         vice     += IsViceLine     (line) ? 1 : 0;
         appleWin += IsAppleWinLine (line) ? 1 : 0;
+        cpm      += TryReadCpmLine (line, pairs) ? 1 : 0;
     }
 
     if (IsMostOf (casso, counted))    { return SymbolFileFormat::CassoDebug; }
     if (IsMostOf (vice, counted))     { return SymbolFileFormat::ViceLabels; }
     if (IsMostOf (appleWin, counted)) { return SymbolFileFormat::AppleWinSym; }
+    if (IsMostOf (cpm, counted))      { return SymbolFileFormat::CpmSym; }
 
     return SymbolFileFormat::Unknown;
 }
@@ -119,8 +123,9 @@ HRESULT SymbolFileReader::Read (const std::string & content, std::vector<SymbolF
     case SymbolFileFormat::MerlinListing: ReadMerlinListing (lines, symbols); break;
     case SymbolFileFormat::AppleWinSym:   ReadAppleWin      (lines, symbols); break;
     case SymbolFileFormat::ViceLabels:    ReadVice          (lines, symbols); break;
+    case SymbolFileFormat::CpmSym:        ReadCpm           (lines, symbols); break;
     default:
-        error = "The file is not a symbol file: it is not a Casso or cc65 debug file, a Merlin listing, an AppleWin .SYM file or a VICE label file.";
+        error = "The file is not a symbol file: it is not a Casso or cc65 debug file, a Merlin listing, an AppleWin or CP/M .SYM file, or a VICE label file.";
         break;
     }
 
@@ -147,23 +152,26 @@ Error:
 //
 //  SymbolFileReader::SplitLines
 //
+//  A CP/M text file ends at its first Ctrl+Z.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void SymbolFileReader::SplitLines (const std::string & content, std::vector<std::string> & lines)
 {
     size_t  start = 0;
+    size_t  size  = std::min (content.size(), content.find (kCpmEndOfFile));
 
 
 
-    while (start < content.size())
+    while (start < size)
     {
-        size_t  end = content.find ('\n', start);
+        size_t  end = std::min (size, content.find ('\n', start));
 
 
 
-        lines.push_back (Trim (content.substr (start, end == std::string::npos ? std::string::npos : end - start)));
+        lines.push_back (Trim (content.substr (start, end - start)));
 
-        if (end == std::string::npos)
+        if (end == size)
         {
             break;
         }
@@ -293,6 +301,67 @@ bool SymbolFileReader::IsViceLine (const std::string & line)
 
     stream >> al >> address >> name;
     return al == "al" && TryParseViceAddress (address, value, isComputer) && name.size() > 1 && name[0] == '.';
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolFileReader::TryReadCpmLine
+//
+//  ADDR NAME, one or more to a line, with tabs or spaces between them and each
+//  address in four hex digits. MAC and L80 write it this way for SID and ZSID.
+//  Adds the symbols of a line that is all pairs, and returns false for any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolFileReader::TryReadCpmLine (const std::string & line, std::vector<SymbolFileEntry> & symbols)
+{
+    std::istringstream  stream (line);
+    std::string         address;
+    std::string         name;
+    size_t              before = symbols.size();
+    Word                value  = 0;
+
+
+
+    while (stream >> address)
+    {
+        if (!(stream >> name) || address.size() != kAddressDigits || address[0] == '$' || !TryParseHex (address, value) || !IsCpmName (name))
+        {
+            symbols.resize (before);
+            return false;
+        }
+
+        Add (symbols, name, value);
+    }
+
+    return symbols.size() > before;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolFileReader::IsCpmName
+//
+//  What a CP/M assembler or linker takes as a symbol: a letter, `$`, `.`, `?`, or
+//  `@` first, then letters, digits, and those marks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolFileReader::IsCpmName (const std::string & name)
+{
+    auto  isMark = [] (char c) { return c == '$' || c == '.' || c == '?' || c == '@' || c == '_'; };
+
+
+
+    return !name.empty() && name.size() <= kMaxNameChars && !isdigit ((unsigned char) name[0]) &&
+           std::ranges::all_of (name, [&isMark] (char c) { return isalnum ((unsigned char) c) || isMark (c); });
 }
 
 
@@ -687,4 +756,22 @@ std::string SymbolFileReader::Trim (const std::string & text)
 
 
     return (first == std::string::npos) ? std::string() : text.substr (first, last - first + 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolFileReader::ReadCpm
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolFileReader::ReadCpm (const std::vector<std::string> & lines, std::vector<SymbolFileEntry> & symbols)
+{
+    for (const std::string & line : lines)
+    {
+        (void) TryReadCpmLine (line, symbols);
+    }
 }

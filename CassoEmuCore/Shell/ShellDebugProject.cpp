@@ -382,7 +382,7 @@ void ShellDebugProject::CopyItems (const DebugProject & from, DebugProject & to)
 
     std::erase_if (copy.symbolFiles, [this] (const DebugProject::SymbolFile & file)
     {
-        return GetSession().GetFiles().GetTableLevel (file.table) == ProjectLevel::Program;
+        return GetSession().GetFiles (file.processor).GetTableLevel (file.table) == ProjectLevel::Program;
     });
 
     to = std::move (copy);
@@ -861,7 +861,7 @@ bool ShellDebugProject::TryKeep (DebugSession & session, const std::string & kin
 
     if (kind == "SYM")
     {
-        return SymbolTable::TryGetTableId (word, table) && session.GetFiles().TrySetLoadLevel (table, level);
+        return SymbolTable::TryGetTableId (word, table) && session.GetFiles (session.GetProcessor()).TrySetLoadLevel (table, level);
     }
 
     if (kind == "SKIP")

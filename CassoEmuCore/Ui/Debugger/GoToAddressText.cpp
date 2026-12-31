@@ -46,7 +46,7 @@ bool GoToAddressText::TryParseGoTo (const std::wstring & text, const DebuggerVie
         return true;
     }
 
-    symbol = isMarked ? std::nullopt : FindSymbol (typed, snapshot);
+    symbol = isMarked ? std::nullopt : FindSymbol (typed, snapshot, (snapshot != nullptr) ? snapshot->processor : DebugProcessor::M6502);
 
     if (!symbol.has_value() && !isHex)
     {
@@ -65,25 +65,26 @@ bool GoToAddressText::TryParseGoTo (const std::wstring & text, const DebuggerVie
 //
 //  GoToAddressText::FindSymbol
 //
-//  A symbol's address, ignoring case. A word that is also a hex number is a
+//  A processor's symbol's address, ignoring case. A word that is also a hex number is a
 //  symbol only while its table is on, as in the console.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> GoToAddressText::FindSymbol (const std::string & name, const DebuggerViewSnapshot * snapshot)
+std::optional<Word> GoToAddressText::FindSymbol (const std::string & name, const DebuggerViewSnapshot * snapshot, DebugProcessor processor)
 {
+    std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  symbols = (snapshot != nullptr) ? snapshot->GetSymbols (processor) : nullptr;
     bool  isHex = !name.empty() && name.size() <= 4 && name.find_first_not_of ("0123456789ABCDEFabcdef") == std::string::npos;
 
 
 
-    if (snapshot == nullptr || snapshot->symbols == nullptr)
+    if (symbols == nullptr)
     {
         return std::nullopt;
     }
 
-    for (const SymbolInfo & symbol : snapshot->symbols->symbols)
+    for (const SymbolInfo & symbol : symbols->symbols)
     {
-        bool  isOff = std::ranges::any_of (snapshot->symbols->tables, [&symbol] (const DebuggerViewSnapshot::SymbolTableRow & table)
+        bool  isOff = std::ranges::any_of (symbols->tables, [&symbol] (const DebuggerViewSnapshot::SymbolTableRow & table)
         {
             return table.id == symbol.table && !table.enabled;
         });

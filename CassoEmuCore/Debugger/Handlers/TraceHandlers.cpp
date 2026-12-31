@@ -55,8 +55,9 @@ bool TraceHandlers::TryExecute (DebugSession & session, const DebugCommand & com
 
 void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> & entries)
 {
-    std::shared_ptr<const SymbolTable>  symbols (std::shared_ptr<const SymbolTable>(), &session.GetSymbols());
-    TraceRowText                        text    (session.GetTarget().GetInstructionSet(), symbols);
+    std::shared_ptr<const SymbolTable>  symbols    (std::shared_ptr<const SymbolTable>(), &session.GetSymbols (DebugProcessor::M6502));
+    std::shared_ptr<const SymbolTable>  symbolsZ80 (std::shared_ptr<const SymbolTable>(), &session.GetSymbols (DebugProcessor::Z80));
+    TraceRowText                        text       (session.GetTarget().GetInstructionSet(), symbols, symbolsZ80);
 
 
 
@@ -551,8 +552,8 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     TraceFindProgress                     * progress = session.GetFindProgress();
     uint32_t                                seconds  = command.timeLimit.value_or (kFindSeconds);
     auto                                    deadline = std::chrono::steady_clock::now() + std::chrono::seconds (seconds);
-    std::shared_ptr<const SymbolTable>      symbols  = std::make_shared<const SymbolTable> (session.GetSymbols());
-    TraceRowText                            text     (target.GetInstructionSet(), symbols);
+    std::shared_ptr<const SymbolTable>      symbols  = std::make_shared<const SymbolTable> (session.GetSymbols (DebugProcessor::M6502));
+    TraceRowText                            text     (target.GetInstructionSet(), symbols, std::make_shared<const SymbolTable> (session.GetSymbols (DebugProcessor::Z80)));
     TraceFindQuery                          query;
     TraceColumns                            searched = TraceColumns::GetDefault (target.HasZ80());
     TraceSearchStatus                       status;

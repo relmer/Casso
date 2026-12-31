@@ -257,8 +257,10 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
             row.isZ80         = true;
             row.z80Operand    = line.instruction.hasOperandAddress ? std::optional<Word> (line.instruction.operandAddress) : std::nullopt;
             row.operandMemory = row.z80Operand.has_value() ? FindMemory (session, *row.z80Operand) : std::nullopt;
+            row.z80OperandSymbol = line.operandSymbol;
         }
-        else if (line.instruction.hasOperandAddress || line.instruction.operand.starts_with ("("))
+
+        if (line.instruction.hasOperandAddress || (!isZ80 && line.instruction.operand.starts_with ("(")))
         {
             row.memoryOperand = line.instruction.operand;
             row.shownOperand  = line.GetShownOperand();
@@ -702,7 +704,12 @@ std::vector<Word> CodeViews::GetCodeLabels (const DebugSession & session)
 
         for (const SymbolInfo & symbol : symbols)
         {
-            if (DataDirectiveHandlers::IsCodeLabel (session, symbol.address))
+            bool  isLabel = (session.GetProcessor() == DebugProcessor::Z80) ? DataDirectiveHandlers::IsZ80CodeLabel (session.GetSymbols(), symbol.address)
+                                                                           : DataDirectiveHandlers::IsCodeLabel (session, symbol.address);
+
+
+
+            if (isLabel)
             {
                 labels.push_back (symbol.address);
             }
@@ -821,7 +828,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
 
     mix (std::hash<std::bitset<DebugMemoryImage::kBytes>> {} (image->fetched));
     inputs.starts = isZ80 ? std::vector<Word> { pc } : GetKnownStarts (calls, pc, *image);
-    inputs.labels = isZ80 ? std::vector<Word>()      : GetCodeLabels (session);
+    inputs.labels = GetCodeLabels (session);
     inputs.pc     = pc;
     inputs.isZ80  = isZ80;
     mix ((uint64_t) isZ80);
@@ -1104,7 +1111,7 @@ bool CodeViews::MakeFindLine (DebugSession & session, const DisassemblyLineList:
         row.instruction += ' ';
         row.instruction += shown;
 
-        if (session.GetProcessor() == DebugProcessor::M6502 && (line.instruction.hasOperandAddress || line.instruction.operand.starts_with ("(")))
+        if (line.instruction.hasOperandAddress || (session.GetProcessor() == DebugProcessor::M6502 && line.instruction.operand.starts_with ("(")))
         {
             row.memoryOperand = line.instruction.operand;
             row.shownOperand  = std::move (shown);

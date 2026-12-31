@@ -89,10 +89,11 @@ struct DebuggerViewSnapshot
         //  Whether the instruction is the Z80's.
         bool                 isZ80         = false;
 
-        //  A Z80 line's address in its operand, which has neither of the two
-        //  above, and the 6502 addresses of the line and of the operand's
-        //  address, where the 6502 has one.
+        //  A Z80 line's address in its operand and the symbol there, and the
+        //  6502 addresses of the line and of the operand's address, where the
+        //  6502 has one.
         std::optional<Word>  z80Operand;
+        std::string          z80OperandSymbol;
         std::optional<Word>  memory;
         std::optional<Word>  operandMemory;
 
@@ -459,17 +460,19 @@ struct DebuggerViewSnapshot
     struct SymbolTableRow
     {
         std::string               name;
-        size_t                    count   = 0;
-        bool                      enabled = true;
-        SymbolTableId             id      = SymbolTableId::Main;
+        size_t                    count     = 0;
+        bool                      enabled   = true;
+        SymbolTableId             id        = SymbolTableId::Main;
         std::vector<std::string>  origins;   // the files the table was loaded from, by file name
+        DebugProcessor            processor = DebugProcessor::M6502;
     };
 
     struct SymbolFileRow
     {
-        SymbolTableId  table = SymbolTableId::Main;
-        std::wstring   path;
-        ProjectLevel   level = ProjectLevel::Machine;
+        SymbolTableId   table     = SymbolTableId::Main;
+        std::wstring    path;
+        ProjectLevel    level     = ProjectLevel::Machine;
+        DebugProcessor  processor = DebugProcessor::M6502;
 
         bool operator== (const SymbolFileRow &) const = default;
     };
@@ -484,6 +487,11 @@ struct DebuggerViewSnapshot
     };
 
     std::shared_ptr<const SymbolsState>   symbols;
+
+    //  The Z80's, for its addresses. Null on a machine without one.
+    std::shared_ptr<const SymbolsState>   symbolsZ80;
+
+    const std::shared_ptr<const SymbolsState>  & GetSymbols (DebugProcessor each) const { return (each == DebugProcessor::Z80) ? symbolsZ80 : symbols; }
 
     //  The file each symbol table was loaded from, and its debug project level.
     std::vector<SymbolFileRow>            symbolFiles;

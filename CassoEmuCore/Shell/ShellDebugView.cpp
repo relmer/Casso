@@ -238,13 +238,18 @@ void ShellDebugView::Gather (DebugViewInput & input, DebuggerViewSnapshot & live
     live.traceFind       = controller.GetTraceFinder().GetState();
     live.projects        = session.GetLevels().GetProjects();
 
-    for (int table = 0; table < SymbolTable::kTableCount; table++)
+    for (DebugProcessor processor : { DebugProcessor::M6502, DebugProcessor::Z80 })
     {
-        std::optional<DebugSession::SymbolLoad>  load = session.GetFiles().GetTableLoad ((SymbolTableId) table);
-
-        if (load.has_value())
+        for (int table = 0; table < SymbolTable::kTableCount; table++)
         {
-            live.symbolFiles.push_back ({ load->table, load->path, load->level });
+            std::optional<DebugSession::SymbolLoad>  load = session.GetFiles (processor).GetTableLoad ((SymbolTableId) table);
+
+
+
+            if (load.has_value())
+            {
+                live.symbolFiles.push_back ({ load->table, load->path, load->level, processor });
+            }
         }
     }
 

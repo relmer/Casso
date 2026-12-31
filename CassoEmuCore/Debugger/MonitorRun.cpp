@@ -101,7 +101,7 @@ DisassemblyData MonitorRun::GetStepLine (IDebugTarget & target, DebugProcessor p
 
     if (processor == DebugProcessor::Z80)
     {
-        DataDirectiveHandlers::DisassembleZ80 (target, target.GetZ80Registers().pc, std::nullopt, 1, data);
+        DataDirectiveHandlers::DisassembleZ80 (target, nullptr, target.GetZ80Registers().pc, std::nullopt, 1, data);
         return data;
     }
 

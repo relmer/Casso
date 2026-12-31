@@ -155,8 +155,16 @@ private:
     void  BuildSource    (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
     void  BuildTrace     (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
     void  BuildTraceNext (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
-    void  BuildSymbols   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
-    void  BuildWatches   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    //  Symbols, and the symbol revision they were read at.
+    struct ReadSymbols
+    {
+        std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  state;
+        uint64_t                                                   revision = 0;
+    };
+
+    void                                                              BuildSymbols   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    static std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  RefreshSymbols (const SymbolTable & symbols, DebugProcessor processor, ReadSymbols & read);
+    void                                                              BuildWatches   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     static void  AddSessionStops  (DebugSession & session, DebuggerViewSnapshot & snapshot);
     static void  AddRegisters     (DebugSession & session, DebuggerViewSnapshot & snapshot);
@@ -179,9 +187,9 @@ private:
     mutable size_t           m_cFrame       = 0;
     mutable uint64_t         m_cFrameCycle  = 0;
 
-    //  The symbols as last read, and the symbol revision they were read at.
-    mutable std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  m_symbols;
-    mutable uint64_t                                                   m_symbolsRevision = 0;
+    //  Each processor's symbols as last read.
+    mutable ReadSymbols      m_symbols;
+    mutable ReadSymbols      m_symbolsZ80;
 
     //  The line-to-address map for the loaded debug file, built once per load.
     mutable std::string                                                                  m_lineAddressesKey;

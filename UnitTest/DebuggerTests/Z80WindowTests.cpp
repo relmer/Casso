@@ -118,6 +118,7 @@ namespace Z80WindowTests
         using DebuggerWindow::GetCodeGroup;
         using DebuggerWindow::GetCodeList;
         using DebuggerWindow::GetDockSite;
+        using DebuggerWindow::GetPanePartsForTest;
         using DebuggerWindow::OnMappedCommand;
         using DebuggerWindow::SetWindowMenus;
     };
@@ -492,6 +493,7 @@ namespace Z80WindowTests
             Assert::IsTrue  (view->AddMenuItems (view->GetList(), 0, items));
             Assert::IsFalse (Has (items, L"Edit instruction..."));
             Assert::IsFalse (Has (items, L"Start stopwatch here"));
+            Assert::IsTrue  (Has (items, L"Add symbol here..."));
 
             Run (items, L"Set breakpoint");
             Assert::IsTrue   (rig.host.actions.back().processor == DebugProcessor::Z80);
@@ -546,6 +548,76 @@ namespace Z80WindowTests
 
             Assert::AreEqual ((Word) 0x0100, BookmarksPane::GetNext (snapshot->bookmarks, 0x0000, false, DebugProcessor::Z80).value_or (0));
             Assert::IsFalse  (BookmarksPane::GetNext ({ snapshot->bookmarks[0] }, 0x0000, false, DebugProcessor::Z80).has_value());
+        }
+
+
+        TEST_METHOD (TheSymbolsPaneHasACpuColumnOnlyWithAZ80)
+        {
+            WindowRig             rig;
+            auto                  snapshot = MakeSnapshot (DebugProcessor::M6502, false);
+            auto                  ours     = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            auto                  z80      = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            SymbolsPane           pane (rig.window.GetPanePartsForTest(), SymbolsPane::Kind::User);
+            Items                 items;
+
+
+
+            ours->tables          = { { "user", 1, true, SymbolTableId::User } };
+            ours->symbols         = { { "LOOP", 0x0300, SymbolTableId::User } };
+            z80->tables           = { { "user", 1, true, SymbolTableId::User, { "prog.sym" }, DebugProcessor::Z80 } };
+            z80->symbols          = { { "NEXT", 0x0106, SymbolTableId::User } };
+            snapshot->symbols     = ours;
+            snapshot->symbolFiles = { { SymbolTableId::User, L"C:\\Work\\prog.sym", ProjectLevel::Disk, DebugProcessor::Z80 } };
+            pane.CreateControls();
+            pane.Configure();
+            rig.window.TakeSnapshot (snapshot);
+            pane.Apply (*snapshot);
+            Assert::IsFalse (pane.GetList()->IsColumnVisible (2));
+            Assert::AreEqual (1, pane.GetList()->GetRowCount());
+
+            snapshot             = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            snapshot->hasZ80     = true;
+            snapshot->symbolsZ80 = z80;
+            rig.window.TakeSnapshot (snapshot);
+            pane.Apply (*snapshot);
+            Assert::IsTrue  (pane.GetList()->IsColumnVisible (2));
+            Assert::AreEqual (2, pane.GetList()->GetRowCount());
+            Assert::AreEqual (std::wstring (L"Z80"), pane.GetList()->GetCellsOfRow (1)[2].text);
+
+            Assert::IsTrue   (pane.AddMenuItems (pane.GetList(), 1, items));
+            Run (items, L"Remove");
+            Assert::AreEqual (std::string ("SYMUSER ! NEXT"), rig.host.commands.back());
+            Assert::IsTrue   (rig.host.actions.back().processor == DebugProcessor::Z80);
+
+            Run (items, L"Unload prog.sym");
+            Assert::AreEqual (std::string ("SYMUSER CLEAR"), rig.host.commands.back());
+            Assert::IsTrue   (rig.host.actions.back().processor == DebugProcessor::Z80);
+
+            items.clear();
+            (void) pane.AddMenuItems (pane.GetList(), 0, items);
+            Run (items, L"Clear table");
+            Assert::IsTrue   (rig.host.actions.back().processor == DebugProcessor::M6502);
+        }
+
+
+        TEST_METHOD (ABookmarkHasItsProcessorsSymbol)
+        {
+            DebuggerViewSnapshot             snapshot;
+            DebuggerViewSnapshot::WatchLine  bookmark;
+            auto                             ours = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            auto                             z80  = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+
+
+
+            ours->symbols       = { { "MINE",  0x0100, SymbolTableId::User } };
+            z80->symbols        = { { "START", 0x0100, SymbolTableId::User } };
+            snapshot.symbols    = ours;
+            snapshot.symbolsZ80 = z80;
+            bookmark.address    = 0x0100;
+            Assert::AreEqual (std::string ("MINE"),  BookmarksPane::GetSymbolName (&snapshot, bookmark));
+
+            bookmark.processor  = DebugProcessor::Z80;
+            Assert::AreEqual (std::string ("START"), BookmarksPane::GetSymbolName (&snapshot, bookmark));
         }
 
 

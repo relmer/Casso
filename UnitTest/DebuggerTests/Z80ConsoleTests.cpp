@@ -211,7 +211,7 @@ namespace DebuggerTests
 
 
             Assert::AreEqual ((size_t) 4, reply.text.size());
-            Assert::AreEqual (std::string ("Z80:0100: 21 34 12    LD   HL,$1234"), reply.text[0]);
+            Assert::AreEqual (std::string ("Z80:0100: 21 34 12    TPA LD   HL,$1234"), reply.text[0]);
             Assert::IsTrue   (reply.text[1].starts_with ("Z80:0103: CB 46"));
             Assert::IsTrue   (reply.text[2].starts_with ("Z80:0105: DD 7E 05"));
             Assert::IsTrue   (reply.text[3].starts_with ("Z80:0108: C9"));
@@ -359,15 +359,15 @@ namespace DebuggerTests
 
 
 
-            Put (rig, 0x0100, { 0xC9 });
+            Put (rig, 0x0200, { 0xC9 });
 
             rig.RunOk ("MODE MONITOR");
-            Assert::IsTrue (rig.RunOk ("Z80/100.100").text.at (0).starts_with ("Z80/0100-"));
-            Assert::IsTrue (rig.RunOk ("Z80/100L").text.at (0).starts_with ("Z80/0100-   C9"));
+            Assert::IsTrue (rig.RunOk ("Z80/200.200").text.at (0).starts_with ("Z80/0200-"));
+            Assert::IsTrue (rig.RunOk ("Z80/200L").text.at (0).starts_with ("Z80/0200-   C9"));
 
             rig.RunOk ("/MODE GSSQUARED");
-            Assert::IsTrue (rig.RunOk ("Z80/100.100").text.at (0).starts_with ("Z80/0100"));
-            Assert::IsTrue (rig.RunOk ("Z80/100l").text.at (0).starts_with ("Z80/0100: C9"));
+            Assert::IsTrue (rig.RunOk ("Z80/200.200").text.at (0).starts_with ("Z80/0200"));
+            Assert::IsTrue (rig.RunOk ("Z80/200l").text.at (0).starts_with ("Z80/0200: C9"));
         }
 
 

@@ -392,7 +392,7 @@ bool BreakpointDefinitionCheck::SnapshotContext::IsCExpression (const std::strin
 //  BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol
 //
 //  The disk values on a machine with a Disk II, the flags P.C to P.N, a
-//  search result @n, and the snapshot's symbols.
+//  search result @n, and the processor's symbols.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -401,6 +401,10 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol (const std::st
     std::string  upper  = ToUpper (name);
     bool         isFlag = upper.size() == 3 && upper.starts_with ("P.") && std::string_view ("CZIDBVN").find (upper[2]) != std::string_view::npos;
     bool         isHit  = upper.size() >= 2 && upper[0] == '@' && upper.find_first_not_of ("0123456789", 1) == std::string::npos;
+
+
+
+    const std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  & symbols = m_snapshot.GetSymbols (m_processor);
 
 
 
@@ -416,12 +420,12 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol (const std::st
         return true;
     }
 
-    if (m_snapshot.symbols == nullptr)
+    if (symbols == nullptr)
     {
         return false;
     }
 
-    for (const SymbolInfo & symbol : m_snapshot.symbols->symbols)
+    for (const SymbolInfo & symbol : symbols->symbols)
     {
         if (ToUpper (symbol.name) == upper)
         {

@@ -22,6 +22,10 @@ class JsonValue;
 class ReplyJson
 {
 public:
+    //  The value of the cpu key in a reply or a saved item for the Z80. One for
+    //  the 6502 doesn't have the key.
+    static constexpr const char  * kpszZ80Cpu = "z80";
+
     static std::string  WriteReply          (const Reply & reply, std::optional<int64_t> id);
 
     //  The same, marked `"running":true` when the command left a run going, so
@@ -50,9 +54,6 @@ public:
 
 private:
     using Members = std::vector<std::pair<std::string, JsonValue>>;
-
-    //  The value of a reply's cpu key, which only a reply for the Z80 has.
-    static constexpr const char  * kpszZ80Cpu = "z80";
 
     static std::string  WriteLine           (Members && members);
     static JsonValue    MakeNumber          (int64_t value);

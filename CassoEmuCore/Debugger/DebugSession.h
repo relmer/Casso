@@ -209,14 +209,22 @@ public:
     //  again.
     bool                 TryFindData      (Word address, DataBlockEntry & block, DataOrigin & origin) const;
     void                 RemoveData       (Word first, Word last);
-    SymbolTable        & GetSymbols       ()       { return m_parts->symbols; }
-    const SymbolTable  & GetSymbols       () const { return m_parts->symbols; }
+    //  Each processor's symbols are for its addresses. With no argument, the
+    //  current processor's.
+    SymbolTable        & GetSymbols       ()       { return GetSymbols (GetProcessor()); }
+    const SymbolTable  & GetSymbols       () const { return GetSymbols (GetProcessor()); }
+    SymbolTable        & GetSymbols       (DebugProcessor processor)       { return processor == DebugProcessor::Z80 ? m_parts->symbolsZ80 : m_parts->symbols; }
+    const SymbolTable  & GetSymbols       (DebugProcessor processor) const { return processor == DebugProcessor::Z80 ? m_parts->symbolsZ80 : m_parts->symbols; }
 
     //  The session's parts: the program's debug files and symbol loads, the
     //  call-stack record, the host file rules for paths typed to commands,
     //  the command line interpreter, and the stop monitor.
     DebugProgramFiles        & GetFiles       ()       { return m_parts->files; }
     const DebugProgramFiles  & GetFiles       () const { return m_parts->files; }
+    //  The Z80's have only its symbol files, because a debug file is for a
+    //  6502 program.
+    DebugProgramFiles        & GetFiles       (DebugProcessor processor)       { return processor == DebugProcessor::Z80 ? m_parts->filesZ80 : m_parts->files; }
+    const DebugProgramFiles  & GetFiles       (DebugProcessor processor) const { return processor == DebugProcessor::Z80 ? m_parts->filesZ80 : m_parts->files; }
     CallRecordKeeper         & GetCallRecords ()       { return m_parts->callRecords; }
     const CallRecordKeeper   & GetCallRecords () const { return m_parts->callRecords; }
     DebugHostFiles           & GetHostFiles   ()       { return m_parts->hostFiles; }
@@ -284,6 +292,8 @@ public:
     // The shipped tables for the target's machine into Main, Basic, Dos33
     // and ProDos; the constructor and a machine switch do this.
     void   LoadRomSymbols        ();
+    // Fills the Z80's Main with CP/M's symbols, when CP/M has moved or gone.
+    void   UpdateCpmSymbols      ();
 
     // The video and sound logs VIDEOLOG and SOUNDLOG list; only the debugger
     // window's shell and a batch run have them, and without them both
@@ -482,21 +492,23 @@ public:
     void  OnFreeRunSlice () override;
 
     // IDebugExpressionContext
-    bool          TryGetRegister    (const std::string & name, Word & value) const override;
-    bool          TryPeek           (Word address, Byte & value) const override;
-    bool          TryPeekIo         (Word address, Byte & value) const override;
-    bool          TryResolveSymbol  (const std::string & name, Word & address) const override;
-    NumberSyntax  GetNumberSyntax   () const override;
-    uint64_t      GetSymbolRevision (const std::string & name) const override;
-    bool          IsCExpression     (const std::string & text) const override;
-    HRESULT       EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
-    bool          IsZ80             () const override { return GetProcessor() == DebugProcessor::Z80; }
+    bool                             TryGetRegister    (const std::string & name, Word & value) const override;
+    bool                             TryPeek           (Word address, Byte & value) const override;
+    bool                             TryPeekIo         (Word address, Byte & value) const override;
+    bool                             TryResolveSymbol  (const std::string & name, Word & address) const override;
+    NumberSyntax                     GetNumberSyntax   () const override;
+    uint64_t                         GetSymbolRevision (const std::string & name) const override;
+    const IDebugExpressionContext  & GetContext        (DebugProcessor processor) const override { return processor == DebugProcessor::Z80 ? m_parts->contextZ80 : m_parts->context6502; }
+    bool                             IsCExpression     (const std::string & text) const override;
+    HRESULT                          EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
+    bool                             IsZ80             () const override { return GetProcessor() == DebugProcessor::Z80; }
 
     //  The same for a processor that may not be the current one.
     bool          TryGetRegister    (DebugProcessor processor, const std::string & name, Word & value) const;
     bool          TryPeek           (DebugProcessor processor, Word address, Byte & value) const;
     bool          TryPeekIo         (DebugProcessor processor, Word address, Byte & value) const;
     bool          TryResolveSymbol  (DebugProcessor processor, const std::string & name, Word & address) const;
+    uint64_t      GetSymbolRevision (DebugProcessor processor, const std::string & name) const;
 
 private:
     Reply    ExecuteForProcessor     (const DebugCommand & command, Reply & reply);
@@ -508,6 +520,7 @@ private:
     static bool         IsMemoryVerb     (DebugVerb verb);
     static bool         IsRegisterVerb   (DebugVerb verb);
     static bool         IsBreakpointVerb (DebugVerb verb);
+    static bool         IsSymbolVerb     (DebugVerb verb);
     static bool         Is6502StopVerb   (DebugVerb verb);
     void                SetStopProcessor (StopEvent & stop) const;
     static bool         Is6502Verb       (DebugVerb verb);
@@ -556,6 +569,8 @@ private:
         DataBlockTable             dataBlocks;
         SymbolTable                symbols;
         DebugProgramFiles          files        { target, symbols };
+        SymbolTable                symbolsZ80   { SymbolTable::Order::MainLast };
+        DebugProgramFiles          filesZ80     { target, symbolsZ80, DebugProcessor::Z80 };
         std::deque<std::string>    recentHitLogs;
         StepFilter                 stepFilter;
         ProjectItemLevels          levels;
@@ -578,6 +593,8 @@ private:
     std::vector<IDebugCommandHandler *>   m_handlers;
     IInstructionObserver                * m_instructionObserver = nullptr;
     IIoEventSource                      * m_ioEventSource       = nullptr;
+    std::optional<Word>                   m_cpmBios;                         // the BIOS jump table in the Z80's symbols
+    bool                                  m_hasCpmSymbols       = false;
     ITapeControl                        * m_tapeControl         = nullptr;
     IMachineControl                     * m_machineControl      = nullptr;
 

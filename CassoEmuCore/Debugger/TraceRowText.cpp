@@ -22,9 +22,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols) :
+TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols, std::shared_ptr<const SymbolTable> symbolsZ80) :
     m_instructionSet (instructionSet),
-    m_symbols        (std::move (symbols))
+    m_symbols        (std::move (symbols)),
+    m_symbolsZ80     (std::move (symbolsZ80))
 {
 }
 
@@ -39,7 +40,7 @@ TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<co
 //  The operand has the symbol for the address it accesses, as the
 //  disassembly's does. Without an instruction set the instruction is left
 //  as it is. An interrupt's entry has the kind in place of an instruction.
-//  The symbols are for the 6502's addresses, so they don't apply to a Z80 instruction.
+//  A Z80 instruction has the Z80's symbols.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -145,23 +146,37 @@ void TraceRowText::DescribeZ80 (TraceRecord & record)
 
     if (at == m_describedZ80.end())
     {
-        Z80Instruction  instruction;
-        Described       described;
+        Z80Instruction   instruction;
+        DisassemblyLine  line;
+        Described        described;
 
 
 
         (void) Z80Disassembler::TryDecode (record.pc, bytes, instruction);
 
-        described.instruction = instruction.line.operand.empty() ? instruction.line.mnemonic
-                                                                 : instruction.line.mnemonic + " " + instruction.line.operand;
-        described.length      = (Byte) instruction.line.bytes.size();
+        line.instruction = instruction.line;
+
+        if (line.instruction.hasOperandAddress)
+        {
+            line.operandSymbol = GetZ80Name (line.instruction.operandAddress);
+        }
+
+        described.instruction      = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                      : line.instruction.mnemonic + " " + line.GetShownOperand();
+        described.plainInstruction = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                      : line.instruction.mnemonic + " " + line.instruction.operand;
+        described.symbol           = GetZ80Name (record.pc);
+        described.operandSymbol    = line.operandSymbol;
+        described.length           = (Byte) line.instruction.bytes.size();
 
         at = m_describedZ80.emplace (key, std::move (described)).first;
     }
 
     record.processorName    = "Z80";
     record.instruction      = at->second.instruction;
-    record.plainInstruction = at->second.instruction;
+    record.plainInstruction = at->second.plainInstruction;
+    record.symbol           = at->second.symbol;
+    record.operandSymbol    = at->second.operandSymbol;
     record.length           = at->second.length;
 }
 
@@ -193,6 +208,31 @@ const std::string & TraceRowText::GetName (Word address)
     }
 
     return at->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetZ80Name
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TraceRowText::GetZ80Name (Word address) const
+{
+    std::string    name;
+    SymbolTableId  table = SymbolTableId::Main;
+
+
+
+    if (m_symbolsZ80 != nullptr)
+    {
+        m_symbolsZ80->TryFindName (address, name, table);
+    }
+
+    return name;
 }
 
 

@@ -297,6 +297,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\StopTextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\RegisterHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80PaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80SymbolTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80WindowTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80BreakpointTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80StepTests.cpp" />

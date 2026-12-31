@@ -101,7 +101,7 @@ public:
     static size_t  GetBytesColumn       (TraceLayout layout);
     static size_t  GetInstructionColumn (TraceLayout layout);
 
-    TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols);
+    TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols, std::shared_ptr<const SymbolTable> symbolsZ80 = nullptr);
 
     //  The record's instruction, length and symbols filled in from its
     //  bytes, not from memory now.
@@ -130,12 +130,14 @@ private:
 
     void                 DescribeZ80 (TraceRecord & record);
     const std::string  & GetName     (Word address);
+    std::string          GetZ80Name  (Word address) const;
 
     static void  GetCassoCells     (const TraceRecord & record, Cells & outCells);
     static void  GetGSSquaredCells (const TraceRecord & record, Cells & outCells);
 
     const Microcode                        * m_instructionSet = nullptr;
     std::shared_ptr<const SymbolTable>       m_symbols;
+    std::shared_ptr<const SymbolTable>       m_symbolsZ80;     // null for no symbols
     std::unordered_map<uint64_t, Described>  m_described;      // by the PC and the three bytes
     std::unordered_map<uint64_t, Described>  m_describedZ80;   // by the PC and the four bytes
     std::unordered_map<Word, std::string>    m_names;

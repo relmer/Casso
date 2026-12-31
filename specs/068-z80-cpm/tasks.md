@@ -211,7 +211,7 @@
 - [X] T083 [US8] Add tests for step back, reverse run, and moving the history through Z80 code, and fix what fails (FR-067)
 - [X] T084 [US8] Change the Disassembly, Registers, Stack, and Flags panes to the current processor, add the control that changes it, with keyboard access, and send the owner the labels for approval (FR-037, FR-038, FR-058, FR-059, FR-068)
 - [X] T085 [US8] Add diagnostics panels for the Z80 cards and the Z-RAM's bank register and clock
-- [ ] T088 [US8] Add the Z80's symbol table with the CP/M names and the `.SYM` reader, after checking the format against a file from each tool, with tests in `UnitTest/Debugger/`
+- [X] T088 [US8] Add the Z80's symbol table with the CP/M names and the `.SYM` reader, after checking the format against a file from each tool, with tests in `UnitTest/Debugger/`
 - [ ] T089 [US8] Add `Z80CallStackRecorder` and the Z80's frames to the Call Stack pane and to the history's rebuild, with tests
 - [ ] T090 [US8] Add `ShadowZ80`, the Z80's instruction effects, and its operand tips, with tests
 - [ ] T091 [US8] Add Z80 opcode breakpoints to `BreakpointTable`, the console, and the Breakpoint dialog, with tests

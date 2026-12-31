@@ -383,6 +383,6 @@ This is a clean-room implementation. No other emulator's source was read for it,
 - CP/M 2.23 on a ][+ needs a language card, which Casso's ][+ has.
 - The clock's interrupt output isn't connected. AE's driver polls the clock.
 - The Z-80 Plus, Z-80c, the original Z-RAM, and the SoftCard II are out of scope. The loader evidence suggests the Z-80 Plus would work as the SoftCard does.
-- Symbols and source for Z80 programs are out of scope. Casso's assembler doesn't assemble Z80 code.
+- Source for Z80 programs is out of scope. Casso's assembler doesn't assemble Z80 code. Their symbols come from a `.SYM` file or are typed.
 - CP/M disks come from the stock disk downloads Casso already has, or from the user.
 - The per-instruction vectors are the SingleStepTests Z80 set, if its license allows keeping a subset in the repo as a subset of the 6502 set is. ZEXDOC and ZEXALL are GPL, so they are fetched for a run and never committed.

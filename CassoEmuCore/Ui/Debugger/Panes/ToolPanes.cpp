@@ -234,7 +234,9 @@ SymbolsPane::SymbolsPane (const DebuggerPaneParts & parts, Kind kind) :
 void SymbolsPane::Configure()
 {
     m_list->SetColumns ({ { L"Symbol",  0, false, DxuiTextHAlign::Left },
-                          { L"Address", 0, true,  DxuiTextHAlign::Left } });
+                          { L"Address", 0, true,  DxuiTextHAlign::Left },
+                          { L"CPU",     0, false, DxuiTextHAlign::Left } });
+    m_list->SetColumnVisible (kCpuColumn, false);
 
     m_list->SetActivateOnDoubleClick (true);
     m_list->SetMultiSelect           (true);
@@ -257,7 +259,7 @@ void SymbolsPane::Configure()
         }
         else if (each != nullptr)
         {
-            m_paneNavigator.GoToCode (each->address, DebugProcessor::M6502);
+            m_paneNavigator.GoToCode (each->address, each->processor);
         }
     });
 
@@ -265,7 +267,7 @@ void SymbolsPane::Configure()
     {
         if (heading >= 0 && heading < (int) m_contents.tables.size())
         {
-            m_paneCommands.RunAction (SymbolActions::GetEnableSymbols (SymbolTable::ToUpper (m_contents.tables[(size_t) heading].name), checked, m_latest.GetMode()));
+            m_paneCommands.RunAction (SymbolActions::GetEnableSymbols (SymbolTable::ToUpper (m_contents.tables[(size_t) heading].name), checked, m_latest.GetMode(), m_contents.tables[(size_t) heading].processor));
         }
     });
 }
@@ -332,7 +334,8 @@ std::vector<int> ToolListPane::GetActedRows (int row) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ToolListPane::AddKeepForItems (const LatestSnapshot & latest, IPaneCommands & commands, const char * kind, const std::vector<KeptItem> & kept, PaneMenuItems & items)
+void ToolListPane::AddKeepForItems (const LatestSnapshot & latest, IPaneCommands & commands, const char * kind, const std::vector<KeptItem> & kept, PaneMenuItems & items,
+                                    std::optional<DebugProcessor> processor)
 {
     std::vector<std::string>   words;
     std::vector<ProjectLevel>  current;
@@ -345,9 +348,14 @@ void ToolListPane::AddKeepForItems (const LatestSnapshot & latest, IPaneCommands
         current.push_back (level);
     }
 
-    PaneMenuRows::AddKeepFor (latest, current, [&latest, &commands, kind, words] (ProjectLevel level)
+    PaneMenuRows::AddKeepFor (latest, current, [&latest, &commands, kind, words, processor] (ProjectLevel level)
     {
-        commands.RunAction (SessionActions::GetKeep (level, kind, words, latest.GetMode()));
+        DebuggerAction  action = SessionActions::GetKeep (level, kind, words, latest.GetMode());
+
+
+
+        action.processor = processor;
+        commands.RunAction (action);
     }, items);
 }
 
@@ -363,13 +371,16 @@ void ToolListPane::AddKeepForItems (const LatestSnapshot & latest, IPaneCommands
 
 void SymbolsPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    if (snapshot.symbols == nullptr || (snapshot.symbols == m_symbols && snapshot.symbolFiles == m_files))
+    if (snapshot.symbols == nullptr || (snapshot.symbols == m_symbols && snapshot.symbolsZ80 == m_symbolsZ80 && snapshot.symbolFiles == m_files))
     {
         return;
     }
 
-    m_symbols = snapshot.symbols;
-    m_files   = snapshot.symbolFiles;
+    m_symbols    = snapshot.symbols;
+    m_symbolsZ80 = snapshot.symbolsZ80;
+    m_name6502   = snapshot.name6502;
+    m_files      = snapshot.symbolFiles;
+    m_list->SetColumnVisible (kCpuColumn, m_symbolsZ80 != nullptr);
     RebuildRows();
     ShowNewListRow();
 }
@@ -391,9 +402,9 @@ void SymbolsPane::RebuildRows()
         return;
     }
 
-    m_contents = GetContents (*m_symbols, m_kind, m_sort, m_isReverse);
-    m_list->SetRows   (GetCells (m_contents.rows));
-    m_list->SetGroups (GetGroups (*m_symbols, m_contents.tables, m_files));
+    m_contents = GetContents (*m_symbols, m_kind, m_sort, m_isReverse, m_symbolsZ80.get());
+    m_list->SetRows   (GetCells (m_contents.rows, m_name6502));
+    m_list->SetGroups (GetGroups (*m_symbols, m_contents.tables, m_files, m_symbolsZ80.get()));
 }
 
 
@@ -405,7 +416,8 @@ void SymbolsPane::RebuildRows()
 //  SymbolsPane::SortBy
 //
 //  A click on a heading sorts by that column, and a second click on the
-//  same heading reverses the order.
+//  same heading reverses the order. The rows of a table all have the same
+//  CPU, so that column has no order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -414,6 +426,11 @@ void SymbolsPane::SortBy (int column)
     Sort  sort = (column == 1) ? Sort::Address : Sort::Name;
 
 
+
+    if (column == (int) kCpuColumn)
+    {
+        return;
+    }
 
     m_isReverse = (sort == m_sort) && !m_isReverse;
     m_sort      = sort;
@@ -450,11 +467,8 @@ const SymbolsPane::Row * SymbolsPane::GetRow (int row) const
 
 bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items)
 {
-    const Row    * each    = GetRow (row);
-    int            heading = (row < 0) ? m_list->GetFocusedGroup() : -1;
-    std::string    table   = (each != nullptr)                                             ? each->table
-                           : (heading >= 0 && heading < (int) m_contents.tables.size()) ? m_contents.tables[(size_t) heading].name
-                                                                                           : std::string();
+    const Row  * each    = GetRow (row);
+    int          heading = (row < 0) ? m_list->GetFocusedGroup() : -1;
 
 
 
@@ -465,30 +479,54 @@ bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
     if (each != nullptr)
     {
-        items.push_back ({ L"Go to",  [this, at = each->address] { m_paneNavigator.GoToCode (at, DebugProcessor::M6502); } });
+        items.push_back ({ L"Go to",  [this, at = each->address, processor = each->processor] { m_paneNavigator.GoToCode (at, processor); } });
         items.push_back ({ L"Remove", [this, rows = GetActedRows (row)] { RemoveRows (rows); } });
     }
 
-    //  A table loaded from a file unloads it; any other is cleared.
-    if (!table.empty())
+    if (each != nullptr)
     {
-        std::string  file  = (m_symbols != nullptr) ? GetFileOf (*m_symbols, table) : std::string();
-        std::wstring label = file.empty() ? std::wstring (L"Clear table") : L"Unload " + TextEncoding::NarrowToWide (file);
-
-        items.push_back ({ label,            [this, table] { m_paneCommands.RunAction (SymbolActions::GetClearSymbols (SymbolTable::ToUpper (table), m_latest.GetMode())); } });
-        items.push_back ({ L"Save table...", [this, table] { SaveTable (table); } });
-
-        for (const DebuggerViewSnapshot::SymbolFileRow & loaded : m_files)
-        {
-            if (table == ReplyJson::GetSymbolTableName (loaded.table))
-            {
-                AddKeepForItems (m_latest, m_paneCommands, "SYM", { { SymbolTable::ToUpper (table), loaded.level } }, items);
-            }
-        }
+        AddTableItems ({ each->table, 0, each->processor }, items);
+    }
+    else if (heading >= 0 && heading < (int) m_contents.tables.size())
+    {
+        AddTableItems (m_contents.tables[(size_t) heading], items);
     }
 
     AddCopyItem (items);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolsPane::AddTableItems
+//
+//  A table loaded from a file unloads it; any other is cleared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolsPane::AddTableItems (const Table & table, PaneMenuItems & items)
+{
+    const DebuggerViewSnapshot::SymbolsState  * symbols = (table.processor == DebugProcessor::Z80) ? m_symbolsZ80.get() : m_symbols.get();
+    std::string                                 file    = (symbols != nullptr) ? GetFileOf (*symbols, table.name) : std::string();
+    std::wstring                                label   = file.empty() ? std::wstring (L"Clear table") : L"Unload " + TextEncoding::NarrowToWide (file);
+    std::string                                 upper   = SymbolTable::ToUpper (table.name);
+
+
+
+    items.push_back ({ label,            [this, upper, processor = table.processor] { m_paneCommands.RunAction (SymbolActions::GetClearSymbols (upper, m_latest.GetMode(), processor)); } });
+    items.push_back ({ L"Save table...", [this, table] { SaveTable (table); } });
+
+    for (const DebuggerViewSnapshot::SymbolFileRow & loaded : m_files)
+    {
+        if (loaded.processor == table.processor && table.name == ReplyJson::GetSymbolTableName (loaded.table))
+        {
+            AddKeepForItems (m_latest, m_paneCommands, "SYM", { { upper, loaded.level } }, items, table.processor);
+        }
+    }
 }
 
 
@@ -519,7 +557,7 @@ void SymbolsPane::RemoveRows (const std::vector<int> & rows)
 
     for (const Row & symbol : symbols)
     {
-        m_paneCommands.RunAction (SymbolActions::GetRemoveSymbol (SymbolTable::ToUpper (symbol.table), symbol.name, m_latest.GetMode()));
+        m_paneCommands.RunAction (SymbolActions::GetRemoveSymbol (SymbolTable::ToUpper (symbol.table), symbol.name, m_latest.GetMode(), symbol.processor));
     }
 }
 
@@ -533,15 +571,15 @@ void SymbolsPane::RemoveRows (const std::vector<int> & rows)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SymbolsPane::SaveTable (const std::string & table)
+void SymbolsPane::SaveTable (const Table & table)
 {
-    std::wstring  path = PickSaveFile (L"Symbol files", L"*.sym", L"sym", TextEncoding::NarrowToWide (table) + L".sym");
+    std::wstring  path = PickSaveFile (L"Symbol files", L"*.sym", L"sym", TextEncoding::NarrowToWide (table.name) + L".sym");
 
 
 
     if (!path.empty())
     {
-        m_paneCommands.RunAction (SymbolActions::GetSaveSymbols (SymbolTable::ToUpper (table), TextEncoding::WideToNarrow (path), m_latest.GetMode()));
+        m_paneCommands.RunAction (SymbolActions::GetSaveSymbols (SymbolTable::ToUpper (table.name), TextEncoding::WideToNarrow (path), m_latest.GetMode(), table.processor));
     }
 }
 
@@ -557,11 +595,36 @@ void SymbolsPane::SaveTable (const std::string & table)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SymbolsPane::Contents SymbolsPane::GetContents (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, Sort sort, bool isReverse)
+SymbolsPane::Contents SymbolsPane::GetContents (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, Sort sort, bool isReverse, const DebuggerViewSnapshot::SymbolsState * symbolsZ80)
 {
-    Contents             contents;
-    std::vector<Row>   & rows     = contents.rows;
-    size_t               first    = 0;
+    Contents  contents;
+
+
+
+    AddContents (symbols, DebugProcessor::M6502, kind, sort, isReverse, contents);
+
+    if (symbolsZ80 != nullptr)
+    {
+        AddContents (*symbolsZ80, DebugProcessor::Z80, kind, sort, isReverse, contents);
+    }
+
+    return contents;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolsPane::AddContents
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolsPane::AddContents (const DebuggerViewSnapshot::SymbolsState & symbols, DebugProcessor processor, Kind kind, Sort sort, bool isReverse, Contents & contents)
+{
+    std::vector<Row>  & rows  = contents.rows;
+    size_t              first = 0;
 
 
 
@@ -579,14 +642,20 @@ SymbolsPane::Contents SymbolsPane::GetContents (const DebuggerViewSnapshot::Symb
             continue;
         }
 
+        //  Few of the Z80's tables have any symbols.
+        if (processor == DebugProcessor::Z80 && table.count == 0 && table.origins.empty())
+        {
+            continue;
+        }
+
         first = rows.size();
-        contents.tables.push_back ({ table.name, first });
+        contents.tables.push_back ({ table.name, first, processor });
 
         for (const SymbolInfo & symbol : symbols.symbols)
         {
             if (symbol.table == table.id)
             {
-                rows.push_back ({ table.name, symbol.name, symbol.address, symbol.isConstant });
+                rows.push_back ({ table.name, symbol.name, symbol.address, symbol.isConstant, processor });
             }
         }
 
@@ -601,8 +670,6 @@ SymbolsPane::Contents SymbolsPane::GetContents (const DebuggerViewSnapshot::Symb
             return isReverse ? order > 0 : order < 0;
         });
     }
-
-    return contents;
 }
 
 
@@ -658,7 +725,7 @@ std::string SymbolsPane::GetFileOf (const DebuggerViewSnapshot::SymbolsState & s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const std::vector<Row> & rows)
+std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const std::vector<Row> & rows, const std::string & name6502)
 {
     std::vector<std::vector<DxuiListView::Cell>>  cells;
 
@@ -667,7 +734,8 @@ std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const std::v
     for (const Row & row : rows)
     {
         cells.push_back ({ { TextEncoding::NarrowToWide (row.name) },
-                           { row.isConstant ? std::format (L"{:04X} (constant)", row.address) : std::format (L"${:04X}", row.address) } });
+                           { row.isConstant ? std::format (L"{:04X} (constant)", row.address) : std::format (L"${:04X}", row.address) },
+                           { (row.processor == DebugProcessor::Z80) ? std::wstring (L"Z80") : TextEncoding::NarrowToWide (name6502) } });
     }
 
     return cells;
@@ -688,7 +756,8 @@ std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const std::v
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DxuiListView::Group> SymbolsPane::GetGroups (const DebuggerViewSnapshot::SymbolsState                & symbols, const std::vector<Table> & tables,
-                                                         const std::vector<DebuggerViewSnapshot::SymbolFileRow> & files)
+                                                         const std::vector<DebuggerViewSnapshot::SymbolFileRow> & files,
+                                                         const DebuggerViewSnapshot::SymbolsState                * symbolsZ80)
 {
     std::vector<DxuiListView::Group>  groups;
 
@@ -696,18 +765,20 @@ std::vector<DxuiListView::Group> SymbolsPane::GetGroups (const DebuggerViewSnaps
 
     for (const Table & each : tables)
     {
-        auto                 table = std::ranges::find_if (symbols.tables, [&each] (const DebuggerViewSnapshot::SymbolTableRow & row) { return row.name == each.name; });
-        std::string          file  = GetFileOf (symbols, each.name);
+        bool                                        isZ80 = each.processor == DebugProcessor::Z80 && symbolsZ80 != nullptr;
+        const DebuggerViewSnapshot::SymbolsState  & state = isZ80 ? *symbolsZ80 : symbols;
+        auto                 table = std::ranges::find_if (state.tables, [&each] (const DebuggerViewSnapshot::SymbolTableRow & row) { return row.name == each.name; });
+        std::string          file  = GetFileOf (state, each.name);
         std::wstring         name  = TextEncoding::NarrowToWide (each.name);
-        auto                 from  = std::ranges::find_if (files, [&table] (const DebuggerViewSnapshot::SymbolFileRow & row) { return row.table == table->id; });
+        auto                 from  = std::ranges::find_if (files, [&table, &each] (const DebuggerViewSnapshot::SymbolFileRow & row) { return row.table == table->id && row.processor == each.processor; });
         std::wstring         path  = (from != files.end()) ? from->path : std::wstring();
         DxuiListView::Group  group;
 
 
 
-        group.label     = std::format (L"{} ({}){}", file.empty() ? name : TextEncoding::NarrowToWide (file), table->count,
+        group.label     = std::format (L"{}{} ({}){}", isZ80 ? L"Z80 " : L"", file.empty() ? name : TextEncoding::NarrowToWide (file), table->count,
                                        (from != files.end()) ? std::wstring (L", ") + ProjectLevelText::GetKeptText (from->level) : std::wstring());
-        group.key       = name;
+        group.key       = isZ80 ? L"Z80:" + name : name;
         group.firstRow  = (int) each.firstRow;
         group.collapsed = true;
         group.check     = DxuiListView::Cell::GetCheck (table->enabled);
@@ -786,8 +857,8 @@ void BookmarksPane::Configure()
 
 void BookmarksPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    m_bookmarks = GetSorted (snapshot.bookmarks, snapshot.symbols.get(), m_sort, m_isReverse);
-    m_list->SetRows (GetCells (m_bookmarks, snapshot.symbols.get()));
+    m_bookmarks = GetSorted (snapshot.bookmarks, &snapshot, m_sort, m_isReverse);
+    m_list->SetRows (GetCells (m_bookmarks, &snapshot));
     ShowNewListRow();
 }
 
@@ -845,19 +916,19 @@ void BookmarksPane::SortBy (int column)
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DebuggerViewSnapshot::WatchLine> BookmarksPane::GetSorted (std::vector<DebuggerViewSnapshot::WatchLine>   bookmarks,
-                                                                      const DebuggerViewSnapshot::SymbolsState     * symbols, int column, bool isReverse)
+                                                                      const DebuggerViewSnapshot                   * snapshot, int column, bool isReverse)
 {
     if (column < 0 || column > 3)
     {
         return bookmarks;
     }
 
-    std::ranges::stable_sort (bookmarks, [symbols, column, isReverse] (const DebuggerViewSnapshot::WatchLine & left, const DebuggerViewSnapshot::WatchLine & right)
+    std::ranges::stable_sort (bookmarks, [snapshot, column, isReverse] (const DebuggerViewSnapshot::WatchLine & left, const DebuggerViewSnapshot::WatchLine & right)
     {
         int  order = (column == 0) ? left.id - right.id
                    : (column == 1) ? GetPlace (left) - GetPlace (right)
                    : (column == 3) ? (int) left.level - (int) right.level
-                   :                 _stricmp (GetSymbolName (symbols, left).c_str(), GetSymbolName (symbols, right).c_str());
+                   :                 _stricmp (GetSymbolName (snapshot, left).c_str(), GetSymbolName (snapshot, right).c_str());
 
 
 
@@ -997,7 +1068,7 @@ void BookmarksPane::DeleteRows (const std::vector<int> & rows)
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks,
-                                                                     const DebuggerViewSnapshot::SymbolsState      * symbols)
+                                                                     const DebuggerViewSnapshot                    * snapshot)
 {
     std::vector<std::vector<DxuiListView::Cell>>  cells;
 
@@ -1006,7 +1077,7 @@ std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std:
     for (const DebuggerViewSnapshot::WatchLine & bookmark : bookmarks)
     {
         cells.push_back ({ { std::format (L"#{}", bookmark.id) }, { TextEncoding::NarrowToWide (std::format ("{}${:04X}", DebugProcessorText::GetPrefix (bookmark.processor), bookmark.address)) },
-                           { TextEncoding::NarrowToWide (GetSymbolName (symbols, bookmark)) }, { ProjectLevelText::GetColumnText (bookmark.level) } });
+                           { TextEncoding::NarrowToWide (GetSymbolName (snapshot, bookmark)) }, { ProjectLevelText::GetColumnText (bookmark.level) } });
     }
 
     if (cells.empty())
@@ -1025,13 +1096,11 @@ std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std:
 //
 //  BookmarksPane::GetSymbolName
 //
-//  The symbols are for 6502 addresses.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string BookmarksPane::GetSymbolName (const DebuggerViewSnapshot::SymbolsState * symbols, const DebuggerViewSnapshot::WatchLine & bookmark)
+std::string BookmarksPane::GetSymbolName (const DebuggerViewSnapshot * snapshot, const DebuggerViewSnapshot::WatchLine & bookmark)
 {
-    return (bookmark.processor == DebugProcessor::Z80) ? std::string() : FindSymbolName (symbols, bookmark.address);
+    return (snapshot == nullptr) ? std::string() : FindSymbolName (snapshot->GetSymbols (bookmark.processor).get(), bookmark.address);
 }
 
 
@@ -1819,7 +1888,7 @@ void StepFiltersPane::AddFilter()
 
 std::optional<Word> StepFiltersPane::FindSymbol (const std::wstring & name) const
 {
-    return GoToAddressText::FindSymbol (TextEncoding::WideToNarrow (name), m_latest.Get());
+    return GoToAddressText::FindSymbol (TextEncoding::WideToNarrow (name), m_latest.Get(), DebugProcessor::M6502);
 }
 
 

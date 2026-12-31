@@ -160,6 +160,7 @@ void CodeEditCommands::AddItems (int view, const DebuggerViewSnapshot::CodeLine 
     }
     else
     {
+        items.push_back ({ L"Add symbol here...", [this, at = line.address] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at, DebugProcessor::Z80); } });
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, line.address, items, DebugProcessor::Z80);
     }
 

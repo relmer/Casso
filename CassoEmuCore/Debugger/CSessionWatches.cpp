@@ -269,7 +269,7 @@ std::vector<CWatchRow> CSessionWatches::RunWith (
     {
         SymbolTableId  table = SymbolTableId::Main;
 
-        return session.GetSymbols().TryFindName (address, name, table);
+        return session.GetSymbols (DebugProcessor::M6502).TryFindName (address, name, table);
     },
     [&session] (const std::string & name, Word & address)
     {

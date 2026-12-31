@@ -675,7 +675,7 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
         BuildAddresses (data);
     }
 
-    ProfileNames::Set (data, session.GetSymbols());
+    ProfileNames::Set (data, session.GetSymbols (DebugProcessor::M6502));
 }
 
 

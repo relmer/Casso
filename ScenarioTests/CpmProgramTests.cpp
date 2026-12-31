@@ -6,6 +6,9 @@
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
+#include "Debugger/CpmSymbols.h"
+#include "Debugger/MachineDebugTarget.h"
+#include "Debugger/SymbolTable.h"
 
 
 
@@ -46,6 +49,35 @@ public:
 
 
         CopyAndCompare (machine, kZRamDisk, "CPAM60US.COM");
+    }
+
+
+
+
+
+    //  The debugger finds the BIOS in the CP/M on each disk while it waits for a
+    //  key.
+    TEST_METHOD (TheBiosIsFoundOnEachCard)
+    {
+        for (bool isZRam : { false, true })
+        {
+            TestMachine          machine (isZRam ? "Apple2c" : "Apple2e", isZRam ? WithZRam : WithSoftCard);
+            MachineDebugTarget   target  (machine);
+            SymbolTable          symbols;
+            std::optional<Word>  bios;
+            SymbolInfo           entry;
+
+
+
+            Boot (machine, isZRam ? kZRamDisk : kSoftCardDisk);
+            bios = CpmSymbols::FindBios ([&target] (Word address, Byte & value) { return target.TryPeekZ80 (address, value); });
+            Assert::IsTrue (bios.has_value());
+
+            CpmSymbols::Fill (symbols, bios);
+            Assert::IsTrue   (symbols.TryFindSymbolIn (SymbolTableId::Main, "CONOUT", entry));
+            Assert::AreEqual ((int) (*bios + 0x0C), (int) entry.address);
+            Assert::AreEqual (isZRam ? 0xDB00 : 0xDA00, (int) *bios);
+        }
     }
 
 

@@ -14,7 +14,7 @@
 
 TraceRecordContext::TraceRecordContext (const TraceRecord & record, const IDebugExpressionContext & symbols) :
     m_record  (record),
-    m_symbols (symbols)
+    m_symbols (symbols.GetContext (record.processor))
 {
 }
 

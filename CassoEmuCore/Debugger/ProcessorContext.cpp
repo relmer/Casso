@@ -107,7 +107,7 @@ NumberSyntax ProcessorContext::GetNumberSyntax() const
 
 uint64_t ProcessorContext::GetSymbolRevision (const std::string & name) const
 {
-    return m_session.GetSymbolRevision (name);
+    return m_session.GetSymbolRevision (m_processor, name);
 }
 
 
