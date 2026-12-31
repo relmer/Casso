@@ -77,7 +77,7 @@ Paths under `CassoEmuCore/` are given without that prefix. New files also go in 
 ## Phase 8: Third-party software and finish
 
 - [ ] T038 [US1] Request from the owner a disk with RamWorks support. With one, add `ScenarioTests/RamWorksDiskTests.cpp`. Without one, state in the report that SC-006 wasn't checked
-- [ ] T039 Get the owner's permission to open a window, then check the list and the MMU panel on screen, and Tab through the Slots tab on a //e and a //c
+- [x] T039 Get the owner's permission to open a window, then check the list and the MMU panel on screen, and Tab through the Slots tab on a //e. A //c has a Ports tab with no auxiliary row
 - [x] T040 Run the unit, machine, debugger, and scenario suites, and `scripts/CheckStyle.ps1 -Mode Tree`
 - [x] T041 Update `CHANGELOG.md` and `README.md`. The README states that the card is off by default and why
 - [x] T042 Draft the closing comment for issue 104 for the owner's approval
