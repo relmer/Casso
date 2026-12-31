@@ -408,20 +408,27 @@ void SettingsPanelState::SetAuxMemoryKB (int memoryKB)
 //
 //  GetRamSummary
 //
-//  The RAM total of the machine. With a RamWorks card, the size of the card
-//  follows the total.
+//  The RAM total of the machine. With a RamWorks card, the auxiliary memory
+//  is part of the card, so the size of the card follows the main memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring SettingsPanelState::GetRamSummary() const
 {
     std::wstring  summary = TextEncoding::NarrowToWide (m_machineInfo.ramSummary);
+    std::wstring  total   = std::to_wstring (m_machineInfo.mainRamKB + (uint32_t) m_current.prefs.auxMemoryKB);
 
 
 
     if (!summary.empty() && m_current.prefs.auxCard == kpszRamWorksDevice)
     {
-        summary += std::format (L" + {} RamWorks card in the auxiliary slot", RamWorksCard::GetSizeText (m_current.prefs.auxMemoryKB));
+        // The comma is inserted here: the "L" format flag requires a locale.
+        if (total.size() > 3)
+        {
+            total.insert (total.size() - 3, L",");
+        }
+
+        summary = std::format (L"{} + {} RamWorks card in the auxiliary slot ({}K total)", TextEncoding::NarrowToWide (m_machineInfo.mainRamSummary), RamWorksCard::GetSizeText (m_current.prefs.auxMemoryKB), total);
     }
 
     return summary;

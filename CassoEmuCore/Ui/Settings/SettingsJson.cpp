@@ -655,6 +655,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
     bool               hasAux          = false;
     bool               hasLanguageCard = false;
     uint32_t           totalRamBytes   = 0;
+    uint32_t           auxRamBytes     = 0;
     JsonType           mergedRootType  = JsonType::Null;
 
 
@@ -792,6 +793,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
             {
                 label   = std::format ("RAM ({})", bank);
                 hasAux  = true;
+                auxRamBytes += ParseHex (size);
             }
 
             FormatRegion (label, addr, size);
@@ -813,6 +815,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
             {
                 label  = std::format ("RAM ({})", region.bank);
                 hasAux = true;
+                auxRamBytes += region.size;
             }
 
             FormatRegion (label, std::format ("0x{:X}", region.address), std::format ("0x{:X}", region.size));
@@ -940,6 +943,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
         if (hasAux)
         {
             addLcRam ("RAM (aux, bank-switched)");
+            auxRamBytes += 0x4000;
         }
     }
 
@@ -954,7 +958,9 @@ HRESULT SettingsJson::ExtractMachineInfo (
     // the per-region breakdown.
     if (totalRamBytes != 0)
     {
-        outInfo.ramSummary = FormatSize (totalRamBytes) + " RAM";
+        outInfo.ramSummary     = FormatSize (totalRamBytes) + " RAM";
+        outInfo.mainRamSummary = FormatSize (totalRamBytes - auxRamBytes) + " RAM";
+        outInfo.mainRamKB      = (totalRamBytes - auxRamBytes) / 1024;
     }
 
 Error:

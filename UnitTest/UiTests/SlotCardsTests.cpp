@@ -908,7 +908,7 @@ public:
 
             page.ChooseCard (2);
             Assert::AreEqual (3072, st.GetPrefs().auxMemoryKB, L"picking the same card doesn't change its size");
-            Assert::AreEqual (std::wstring (L"128K RAM + 3 MB RamWorks card in the auxiliary slot"), st.GetRamSummary());
+            Assert::AreEqual (std::wstring (L"64K RAM + 3 MB RamWorks card in the auxiliary slot (3,136K total)"), st.GetRamSummary());
 
             saved = st.BuildCurrentJson();
             AssertSucceeded  (reloaded.LoadFromMachine (machineId, machine, saved));

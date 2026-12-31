@@ -248,6 +248,8 @@ struct SettingsMachineInfo
     uint32_t                             clockSpeed    = 0;
     uint32_t                             cpuClockSpeed = 0;   // the CPU's clock when an accelerator runs it faster than the machine; 0 when it doesn't
     std::string                          ramSummary;    // "128K RAM" total, ROM excluded
+    std::string                          mainRamSummary;   // "64K RAM", the total without auxiliary memory
+    uint32_t                             mainRamKB     = 0;
     std::vector<SettingsMemoryRegion>    memoryRegions;
     size_t                               devices       = 0;
     // True for machines whose second drive is an optional add-on rather than
@@ -414,7 +416,8 @@ public:
     // takes effect after a restart.
     void       SetAuxCard               (const std::string & device);
     void       SetAuxMemoryKB           (int memoryKB);
-    // "128K RAM", or "128K RAM + 3 MB RamWorks card in the auxiliary slot".
+    // "128K RAM", or "64K RAM + 3 MB RamWorks card in the auxiliary slot
+    // (3,136K total)". The first 64K of a RamWorks is the auxiliary memory.
     std::wstring  GetRamSummary         () const;
     bool       IsAuxSlotAvailable       () const { return m_machineName == "Apple2e" || m_machineName == "Apple2eEnhanced"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
