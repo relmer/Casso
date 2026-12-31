@@ -361,7 +361,7 @@ public:
         model.Set (drive, &computer, true, runs.runs[Runs::kDriveV]);
         model.SetDiagnosis (catalog, runs.Compare());
 
-        Assert::AreEqual (std::wstring (L"This drive is likely bad"), model.GetVerdict().heading);
+        Assert::AreEqual (std::wstring (L"This drive is probably bad"), model.GetVerdict().heading);
         Assert::IsTrue (model.GetVerdict().health == DriveHealth::Bad);
         Assert::IsTrue (model.GetVerdict().adviceText.starts_with (L"To confirm, run the read/write test on "));
 
@@ -446,9 +446,9 @@ public:
             Assert::IsFalse (model.HasResult (tile.check));
         }
 
-        Assert::AreEqual (std::wstring (L"Not run. Needs any formatted disk."), model.GetTiles()[0].reasonText);
-        Assert::AreEqual (std::wstring (L"Not run."),                           model.GetTiles()[1].reasonText);
-        Assert::AreEqual (std::wstring (L"Not run. Needs a commercial disk."),  model.GetTiles()[3].reasonText);
+        Assert::AreEqual (std::wstring (L"Not run yet. Use any formatted disk."), model.GetTiles()[0].reasonText);
+        Assert::AreEqual (std::wstring (L"Not run yet."),                           model.GetTiles()[1].reasonText);
+        Assert::AreEqual (std::wstring (L"Not run yet. Use a commercial disk."),  model.GetTiles()[3].reasonText);
         Assert::AreEqual (std::wstring (L"Alignment test"),  DrivePageModel::GetRunTitle (DriveCheck::Alignment));
         Assert::AreEqual (std::wstring (L"Read/write test"), DrivePageModel::GetRunTitle (DriveCheck::ReadWrite));
 

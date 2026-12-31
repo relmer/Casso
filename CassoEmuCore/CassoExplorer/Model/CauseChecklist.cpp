@@ -248,7 +248,7 @@ void CauseChecklist::SetDrive()
         bool  isBad = m_diagnosis.GetDiskVerdict (suspect).verdict == DiskVerdict::Bad;
 
         SetVerdict (isBad ? L"This drive is fine" : L"This drive is probably fine", DriveHealth::Good,
-                    isBad ? std::format (L"{} is bad.", GetDisk (suspect)) : std::format (L"Another disk passed in it after {} failed.", GetDisk (suspect)));
+                    isBad ? std::format (L"{} is bad.", GetDisk (suspect)) : std::format (L"{} failed, but another disk passed.", GetDisk (suspect)));
         SetOther   (CauseSubject::Disk, std::string(), suspect);
     }
 }
@@ -276,8 +276,8 @@ void CauseChecklist::SetDriveSteps (const std::vector<Streak> & failing, const D
 
 
 
-    SetVerdict (isLikely ? L"This drive is likely bad" : L"Is this drive bad?", DriveHealth::Warning,
-                isLikely ? std::format (L"{} disks failed in it.", failing.size()) : std::wstring());
+    SetVerdict (isLikely ? L"This drive is probably bad" : L"Is this drive bad?", DriveHealth::Warning,
+                isLikely ? std::format (L"{} disks failed in this drive.", failing.size()) : std::wstring());
 
     if (isElsewhere)
     {
@@ -392,7 +392,7 @@ void CauseChecklist::SetDisk()
         m_isSettled = true;
 
         SetVerdict (L"This disk is bad", DriveHealth::Bad, (labels.size() > 1 ? std::format (L"It failed in {}. ", Join (labels)) : std::wstring())
-                                                           + (m_topic.isReadOnly ? L"Save a copy of its data, then don't use it." : L"Don't use it."));
+                                                           + (m_topic.isReadOnly ? L"Save a copy of its data, then replace this disk." : L"Replace this disk."));
     }
     else if (failing.empty())
     {
@@ -433,7 +433,7 @@ void CauseChecklist::SetDiskSteps (const Streak & newest, const DiagnosisVerdict
 
 
 
-    SetVerdict (isLikely ? L"This disk is likely bad" : L"Is this disk bad?", DriveHealth::Warning);
+    SetVerdict (isLikely ? L"This disk is probably bad" : L"Is this disk bad?", DriveHealth::Warning);
 
     if (isPassed || (isLikely && isSecondDisk))
     {

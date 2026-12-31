@@ -1954,7 +1954,7 @@ HRESULT CassoLinkSession::RunKrunch (LinkOperation & operation)
 
     if (IsLineLost (hr))
     {
-        operation.message = "The link to the computer was lost during the krunch. The krunch runs on the computer without the link, so it goes on there to its end.";
+        operation.message = "The link to the computer was lost during the krunch. The krunch will finish on the computer without the connection.";
     }
 
     CHR (hr);

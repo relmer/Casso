@@ -342,7 +342,7 @@ public:
         Assert::AreEqual (std::string ("1 disk failed in this drive and passed in another drive."), DiskDiagnosisText::FormatPassedElsewhere (1));
         Assert::AreEqual (std::string ("3 disks failed in this drive and passed in another drive."), DiskDiagnosisText::FormatPassedElsewhere (3));
 
-        Assert::AreEqual (std::string ("Red label is likely bad."), DiskDiagnosisText::FormatDisk (catalog, kA, DiskVerdict::LikelyBad));
+        Assert::AreEqual (std::string ("Red label is probably bad."), DiskDiagnosisText::FormatDisk (catalog, kA, DiskVerdict::LikelyBad));
         Assert::AreEqual (std::string ("Red label is bad."), DiskDiagnosisText::FormatDisk (catalog, kA, DiskVerdict::Bad));
         Assert::AreEqual (std::string ("This drive is bad."), DiskDiagnosisText::FormatDrive (DiskVerdict::Bad));
         Assert::IsTrue (DiskDiagnosisText::FormatDrive (DiskVerdict::Undetermined).empty());

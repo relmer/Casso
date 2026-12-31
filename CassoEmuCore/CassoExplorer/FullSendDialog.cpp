@@ -171,7 +171,7 @@ std::wstring FullSendPanel::DescribeSummary (const FullSendSnapshot & snapshot, 
 
     switch (snapshot.activity)
     {
-        case FullSendActivity::Starting:        text = prefix + L"waiting for Space on the computer";                        break;
+        case FullSendActivity::Starting:        text = prefix + L"waiting for you to press Space on the computer";           break;
         case FullSendActivity::WaitingForDisk:  text = prefix + std::format (L"waiting for a disk, {}", tally);             break;
         case FullSendActivity::WaitingForApple: text = prefix + L"waiting for the computer";                                 break;
         case FullSendActivity::EditingPrefix:   text = prefix + L"a file name prefix is being typed on the computer";        break;

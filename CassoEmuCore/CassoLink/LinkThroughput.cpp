@@ -67,7 +67,7 @@ std::string LinkThroughput::Describe() const
 
 
 
-    text = std::format ("{} bytes to the Apple ({:.2f} KB/s), {} bytes from it ({:.2f} KB/s), {:.3f} s",
+    text = std::format ("{} bytes to the computer ({:.2f} KB/s), {} bytes from it ({:.2f} KB/s), {:.3f} s",
                         sentBytes, GetSentRate(), receivedBytes, GetReceivedRate(), (double) elapsedMs / kMsPerSecond);
 
     if (busy.has_value())
