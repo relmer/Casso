@@ -697,6 +697,54 @@ bool DxuiToolbar::IsFlyoutOpen (int commandId) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiToolbar::IsPointOnFlyout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::IsPointOnFlyout (int x, int y) const
+{
+    return m_flyoutPressed || (m_flyoutOpen && IsPointInRect (m_flyoutRc, x, y));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::OnToolbarWheel
+//
+//  Forwards the wheel over an open flyout to the hosted control. Returns true
+//  even when the control ignores it, so the host does not scroll or zoom what
+//  the panel covers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::OnToolbarWheel (int x, int y, float notches)
+{
+    DxuiMouseEvent  ev     = {};
+    bool            isOver = m_flyoutControl != nullptr && m_flyoutOpen && IsPointInRect (GetFlyoutKeepAliveRc(), x, y);
+
+
+
+    if (isOver)
+    {
+        ev.kind        = DxuiMouseEventKind::Wheel;
+        ev.positionDip = POINT { x, y };
+        ev.wheelDelta  = notches;
+
+        m_flyoutControl->OnMouse (ev);
+    }
+
+    return isOver;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiToolbar::IsMenuOpen / HandleKey
 //
 ////////////////////////////////////////////////////////////////////////////////

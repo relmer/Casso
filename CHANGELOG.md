@@ -22,6 +22,10 @@ Entries before versioning was introduced use dates only.
 
 - Fix auto-hidden drives popping up from anywhere along the bottom of the
   window. The pointer has to be under the drives, in a zone half as tall.
+- Fix clicks on the volume popup also turning the desk, where the popup
+  overlaps the compass.
+- Fix the mouse wheel over the volume popup zooming the desk. It changes the
+  volume instead.
 - GH #165: Fix settings being lost when several Cassos run at once. Saving one
   Casso's settings put old values back over changes made in another.
 - GH #96: Fix saved settings that a machine switch ignored until the next launch:

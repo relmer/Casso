@@ -482,6 +482,8 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
     POINT              pointer      = { x, y };
     bool               leftDown     = (wParam & MK_LBUTTON) != 0;
     bool               shellHandled = false;
+    bool               onFlyout     = false;
+    POINT              onCompass    = {};
     DriveWidget *      wpDrive      = nullptr;
     DriveWidget *      infoDrive    = nullptr;
     int64_t            nowMs        = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
@@ -500,7 +502,10 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
     // call is what keeps its hover highlight honest. Ahead of the drags
     // below because a press the compass took must never feed the orbit's
     // own anchor math as well.
-    if (!m_paddleCaptured && m_scene->m_sceneCompass.OnPointerMove (x, y))
+    onFlyout  = !m_scene->m_sceneCompass.IsArmed() && m_chrome->m_status.GetBar().IsPointOnFlyout (x, y);
+    onCompass = onFlyout ? POINT { LONG_MIN / 2, LONG_MIN / 2 } : pointer;
+
+    if (!m_paddleCaptured && m_scene->m_sceneCompass.OnPointerMove (onCompass.x, onCompass.y))
     {
         return DxuiMessageResult::Handled;
     }
@@ -1210,8 +1215,18 @@ DxuiMessageResult EmulatorShell::OnMouseWheel (WPARAM wParam, LPARAM lParam, boo
     bool    detent  = (delta % WHEEL_DELTA) == 0;
     float   notch   = 0.0f;
     float   factor  = 1.0f;
+    POINT   onFly   = pt;
 
 
+
+    // The volume flyout is drawn over the scene, so the wheel over it sets the
+    // volume and must not also zoom the desk.
+    if (!m_paddleCaptured && delta != 0 && m_hwnd != nullptr && ScreenToClient (m_hwnd, &onFly) &&
+        m_chrome->m_status.GetBar().OnToolbarWheel (onFly.x, onFly.y, horizontal ? 0.0f : (float) delta / (float) WHEEL_DELTA))
+    {
+        m_renderer->m_d3dRenderer.MarkRedrawNeeded();
+        return DxuiMessageResult::Handled;
+    }
 
     // Ctrl+wheel over the drive bar zooms the bar, in any theme, ahead of
     // the scene, which would otherwise take it as a zoom of the desk.
@@ -1583,7 +1598,9 @@ DxuiMessageResult EmulatorShell::OnLButtonDown (WPARAM wParam, LPARAM lParam)
         m_renderer->m_d3dRenderer.MarkRedrawNeeded();
     }
 
-    chromeTook = chromeTook || toolbarTook;
+    // Return on a press the toolbar took, as the release does: the volume
+    // flyout is drawn over the compass and the scene.
+    BAIL_OUT_IF (toolbarTook, S_OK);
 
     if (IsSwitchBarShown())
     {
@@ -2214,7 +2231,8 @@ DxuiMessageResult EmulatorShell::OnRButtonDown (WPARAM wParam, LPARAM lParam)
         PushPaddleButton (1, true);
         result = DxuiMessageResult::Handled;
     }
-    else if (DeskSceneActive() && !m_renderer->m_d3dRenderer.IsFullscreen())
+    else if (DeskSceneActive() && !m_renderer->m_d3dRenderer.IsFullscreen() &&
+             !m_chrome->m_status.GetBar().IsPointOnFlyout ((int) (short) LOWORD (lParam), (int) (short) HIWORD (lParam)))
     {
         // Right-drag orbits the scene. Unconditionally on the scene -- unlike
         // the pan there is no widget interaction to share the button with,

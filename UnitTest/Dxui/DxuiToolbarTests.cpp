@@ -796,6 +796,31 @@ public:
     }
 
 
+    TEST_METHOD (Flyout_TakesTheWheelAndThePointerOverIt)
+    {
+        Fixture     f;
+        DxuiSlider  slider;
+        POINT       e      = {};
+        int         belowY = s_kBandPx + 20;
+
+
+        f.Build();
+        f.bar.SetFlyoutControl (5, &slider, SIZE { 56, 154 });
+        f.LayoutAt (f.FullWidth());
+        e = f.Center (4, 5);
+
+        Assert::IsFalse (f.bar.IsPointOnFlyout (e.x, belowY));
+        Assert::IsFalse (f.bar.OnToolbarWheel  (e.x, belowY, 1.0f));
+
+        f.bar.OnToolbarMouseMove (e.x, e.y);
+
+        Assert::IsTrue  (f.bar.OnToolbarWheel  (e.x, e.y,    1.0f));
+        Assert::IsTrue  (f.bar.OnToolbarWheel  (e.x, belowY, 1.0f));
+        Assert::IsFalse (f.bar.OnToolbarWheel  (0,   belowY, 1.0f));
+        Assert::IsFalse (f.bar.IsPointOnFlyout (e.x, e.y));
+    }
+
+
     TEST_METHOD (Flyout_MovingIntoSeeMoreClosesIt)
     {
         Fixture     f;
