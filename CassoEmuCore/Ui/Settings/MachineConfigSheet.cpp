@@ -398,7 +398,7 @@ HRESULT MachineConfigSheet::OpenModeless (
             m_controllersState.Load (snapshot.devices,
                                      service->GetModelSettings(),
                                      service->GetCalibrations(),
-                                     !m_emuShell->MachineHasCaseSwitches(),
+                                     m_emuShell->GetMachine().GetRefs().gamePort != nullptr,
                                      snapshot.activeProfiles,
                                      snapshot.slots[0].holder);
 
