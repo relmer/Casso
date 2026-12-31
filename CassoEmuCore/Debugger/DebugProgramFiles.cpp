@@ -964,7 +964,7 @@ void DebugProgramFiles::ForgetSymbolLoads (SymbolTableId table)
 void DebugProgramFiles::NoteAddedSymbol (SymbolTableId table, const std::string & name, const DebugAddress & address, ProjectLevel level)
 {
     ForgetAddedSymbol (table, name);
-    m_addedSymbols.push_back ({ table, name, address.GetAddress(), address, level });
+    m_addedSymbols.push_back ({ table, name, address.GetAddress(), DebugAddress::MakeInSpace (address, 0), level });
 }
 
 

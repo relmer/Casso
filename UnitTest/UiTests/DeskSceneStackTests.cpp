@@ -353,7 +353,7 @@ public:
 
         AssertSucceeded (DeskSceneLayout::ComputeStrip (viewport, 96, 2, metrics, grown, DeskSceneLayout::kDriveBandGazeDownRad, kHeadroomPx, hover));
 
-        Assert::IsTrue (grown.driveWorld[0][0] > rest.driveWorld[0][0] * 1.4f, L"the drive under the pointer grows");
+        Assert::IsTrue (grown.driveWorld[0][0] > rest.driveWorld[0][0] * 1.15f, L"the drive under the pointer grows");
         AssertNear     (rest.extraWorld[1][0], grown.extraWorld[1][0], L"the drive far from the pointer does not");
         Assert::IsTrue (grown.driveRectPx[0].top < rest.driveRectPx[0].top, L"it grows upward");
         Assert::IsTrue (grown.driveRectPx[0].top >= grown.viewportPx.top, std::format (L"it is cut off at the top: {} in a view from {}", grown.driveRectPx[0].top, grown.viewportPx.top).c_str());

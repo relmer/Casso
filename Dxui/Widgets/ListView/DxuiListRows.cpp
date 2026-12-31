@@ -1225,7 +1225,7 @@ void DxuiListRows::Paint (
                 painter.OutlineRoundedRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip),
                                             DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
             }
-            else if (r != m_list.m_selectedRow && (isJoinedUp || isJoinedDn))
+            else if ((r != m_list.m_selectedRow || !m_list.IsFocusCueVisible()) && (isJoinedUp || isJoinedDn))
             {
                 PaintJoinedOutline (painter, x + boxL, boxTop, boxW - boxL, boxBottom - boxTop, isJoinedUp, isJoinedDn, look.edge);
             }

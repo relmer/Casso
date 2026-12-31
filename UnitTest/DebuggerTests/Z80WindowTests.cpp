@@ -577,10 +577,11 @@ namespace Z80WindowTests
 
         TEST_METHOD (TheSymbolsPaneHasACpuColumnOnlyWithAZ80)
         {
-            WindowRig             rig;
-            auto                  snapshot = MakeSnapshot (DebugProcessor::M6502, false);
-            auto                  ours     = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
-            auto                  z80      = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            constexpr int  kCpuColumn = 3;
+            WindowRig      rig;
+            auto           snapshot   = MakeSnapshot (DebugProcessor::M6502, false);
+            auto           ours       = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            auto           z80        = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
             SymbolsPane           pane (rig.window.GetPanePartsForTest(), SymbolsPane::Kind::User);
             Items                 items;
 
@@ -596,7 +597,7 @@ namespace Z80WindowTests
             pane.Configure();
             rig.window.TakeSnapshot (snapshot);
             pane.Apply (*snapshot);
-            Assert::IsFalse (pane.GetList()->IsColumnVisible (2));
+            Assert::IsFalse (pane.GetList()->IsColumnVisible (kCpuColumn));
             Assert::AreEqual (1, pane.GetList()->GetRowCount());
 
             snapshot             = std::make_shared<DebuggerViewSnapshot> (*snapshot);
@@ -604,9 +605,9 @@ namespace Z80WindowTests
             snapshot->symbolsZ80 = z80;
             rig.window.TakeSnapshot (snapshot);
             pane.Apply (*snapshot);
-            Assert::IsTrue  (pane.GetList()->IsColumnVisible (2));
+            Assert::IsTrue  (pane.GetList()->IsColumnVisible (kCpuColumn));
             Assert::AreEqual (2, pane.GetList()->GetRowCount());
-            Assert::AreEqual (std::wstring (L"Z80"), pane.GetList()->GetCellsOfRow (1)[2].text);
+            Assert::AreEqual (std::wstring (L"Z80"), pane.GetList()->GetCellsOfRow (1)[kCpuColumn].text);
 
             Assert::IsTrue   (pane.AddMenuItems (pane.GetList(), 1, items));
             Run (items, L"Remove");

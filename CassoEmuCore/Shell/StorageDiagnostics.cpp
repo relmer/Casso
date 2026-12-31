@@ -347,7 +347,7 @@ void StorageDiagnostics::AddActivity (DiagnosticsGroup & group, BlockDeviceKind 
 
 std::string StorageDiagnostics::GetCardTitle (int slot, const char * device)
 {
-    const BlockCardSpec  * spec = BlockDeviceCatalog::FindCard (device);
+    const BlockCardSpec  * spec = BlockDeviceCatalog::FindPortCard (device);
 
 
 

@@ -73,7 +73,7 @@ public:
         Assert::IsTrue (GetState (outcome, kVerify0)     != DriveSuiteStepState::Passed, L"a verify finds the bad spot");
         Assert::IsTrue (GetState (outcome, kVerify0 + 1) != DriveSuiteStepState::Passed, L"the next pattern runs and finds it too");
         Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite goes on");
-        Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Warning);
+        Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Passed, L"the track is one turn long, so the speed is 300 RPM");
     }
 
 

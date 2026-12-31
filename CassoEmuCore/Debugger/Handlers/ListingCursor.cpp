@@ -34,6 +34,9 @@ Word ListingCursor::Begin (DebugSession & session, const DebugCommand & command,
     {
         m_address = command.a1;
         m_space   = session.GetMemorySpace();
+
+        //  M6502 is the current view on a machine with a Z80, not a bank.
+        m_space = (m_space == DebugMemorySpace::kpszM6502) ? std::string() : m_space;
     }
     else if (!m_space.empty())
     {

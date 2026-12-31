@@ -303,7 +303,7 @@ public:
         static_cast<IDxuiControl &> (*list).Paint (painter, text, theme);
 
         Assert::AreEqual (3, CountCalls (painter, EdgeTheme::kMultiFill));
-        Assert::AreEqual (3, CountCalls (painter, EdgeTheme::kMultiEdge));
+        Assert::AreEqual (8, CountCalls (painter, EdgeTheme::kMultiEdge), L"one outline around the block: its top, its bottom, and the two sides of each row");
         Assert::AreEqual (0, CountCalls (painter, EdgeTheme::kEdge));
     }
 };

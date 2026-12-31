@@ -172,7 +172,7 @@ void GSSquaredFormatter::FormatMemory (const MemoryData & data, bool isExamine, 
 
 void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines & lines)
 {
-    std::string  prefix = data.GetAddressPrefix ('/');
+    std::string  prefix = DebugProcessorText::GetPrefix (data.processor, '/') + data.GetAddressPrefix ('/');
 
 
 
@@ -183,8 +183,7 @@ void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines 
 
     for (const DisassemblyLine & line : data.lines)
     {
-        std::string  prefix = DebugProcessorText::GetPrefix (data.processor, '/');
-        std::string  text   = std::format ("{}{:04X}: ", prefix, line.instruction.address);
+        std::string  text = std::format ("{:04X}: ", line.instruction.address);
 
 
 
@@ -193,9 +192,9 @@ void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines 
             text += std::format ("{:02X} ", value);
         }
 
-        text.resize (std::max (text.size(), kMnemonicColumn + prefix.size()), ' ');
+        text.resize (std::max (text.size(), kMnemonicColumn), ' ');
         text += line.instruction.mnemonic;
-        text.resize (std::max (text.size(), kOperandColumn + prefix.size()), ' ');
+        text.resize (std::max (text.size(), kOperandColumn), ' ');
         text += line.instruction.operand;
 
         lines.push_back (prefix + text);

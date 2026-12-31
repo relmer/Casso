@@ -123,7 +123,7 @@ public:
     {
         AssertHas ("speed-test", std::format ("The correct speed is {:.0f} RPM.", DriveSuite::kNominalRpm));
         AssertHas ("speed-test", std::format ("{:.1f} to {:.1f} RPM is good.", DriveSuite::kGreenLowRpm, DriveSuite::kGreenHighRpm));
-        AssertHas ("speed-test", std::format ("{:.1f} to {:.1f} RPM is a warning.", DriveSuite::kYellowLowRpm, DriveSuite::kYellowHighRpm));
+        AssertHas ("speed-test", std::format ("Down to {:.1f} or up to {:.1f} is a warning.", DriveSuite::kYellowLowRpm, DriveSuite::kYellowHighRpm));
         AssertHas ("speed-test", std::format ("aim for {:.1f} to {:.1f} RPM", DriveSuite::kTargetLowRpm, DriveSuite::kTargetHighRpm));
         AssertHas ("speed-test", std::format ("the last {} seconds", DriveSpeedRun::kResultMs / 1000));
     }
