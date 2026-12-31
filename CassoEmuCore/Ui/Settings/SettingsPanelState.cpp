@@ -11,6 +11,7 @@
 #include "Controllers/ControllerTokens.h"
 
 #include "Core/JsonParser.h"
+#include "Core/TextEncoding.h"
 #include "Core/JsonWriter.h"
 #include "Config/UserConfigStore.h"
 #include "Machines/MachineDefinitions.h"
@@ -397,6 +398,33 @@ void SettingsPanelState::SetAuxMemoryKB (int memoryKB)
     {
         m_current.prefs.auxMemoryKB = RamWorksCard::GetNearestSizeKB (memoryKB);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRamSummary
+//
+//  The RAM total of the machine. With a RamWorks card, the size of the card
+//  follows the total.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SettingsPanelState::GetRamSummary() const
+{
+    std::wstring  summary = TextEncoding::NarrowToWide (m_machineInfo.ramSummary);
+
+
+
+    if (!summary.empty() && m_current.prefs.auxCard == kpszRamWorksDevice)
+    {
+        summary += std::format (L" + {} RamWorks card in the auxiliary slot", RamWorksCard::GetSizeText (m_current.prefs.auxMemoryKB));
+    }
+
+    return summary;
 }
 
 

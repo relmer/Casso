@@ -414,6 +414,8 @@ public:
     // takes effect after a restart.
     void       SetAuxCard               (const std::string & device);
     void       SetAuxMemoryKB           (int memoryKB);
+    // "128K RAM", or "128K RAM + 3 MB RamWorks card in the auxiliary slot".
+    std::wstring  GetRamSummary         () const;
     bool       IsAuxSlotAvailable       () const { return m_machineName == "Apple2e" || m_machineName == "Apple2eEnhanced"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }

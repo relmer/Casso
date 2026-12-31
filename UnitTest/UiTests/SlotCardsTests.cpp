@@ -908,6 +908,7 @@ public:
 
             page.ChooseCard (2);
             Assert::AreEqual (3072, st.GetPrefs().auxMemoryKB, L"picking the same card doesn't change its size");
+            Assert::AreEqual (std::wstring (L"128K RAM + 3 MB RamWorks card in the auxiliary slot"), st.GetRamSummary());
 
             saved = st.BuildCurrentJson();
             AssertSucceeded  (reloaded.LoadFromMachine (machineId, machine, saved));
@@ -920,6 +921,7 @@ public:
 
             page.ChooseCard (0);
             Assert::IsTrue   (st.GetPrefs().auxCard.empty());
+            Assert::AreEqual (std::wstring (L"128K RAM"), st.GetRamSummary());
             Assert::IsFalse  (st.RequiresReset());
             Assert::IsTrue   (Write (st.BuildCurrentJson()).find ("aux") == std::string::npos, L"Apple's card isn't written");
         }

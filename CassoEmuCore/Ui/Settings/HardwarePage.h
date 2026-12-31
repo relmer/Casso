@@ -82,6 +82,9 @@ public:
 
     void  Rebuild    ();
 
+    // Updates the Memory line after a change to the auxiliary card.
+    void  ShowMemoryTotal ();
+
     // The running machine's cards where they differ from the ones in
     // settings, for a machine running on the cards from its saved history: a
     // warning infobar, and a row with the running card and an info tip for

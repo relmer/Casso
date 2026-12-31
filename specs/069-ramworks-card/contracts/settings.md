@@ -23,7 +23,8 @@ None of these strings is approved yet.
 | Slots tab, RamWorks selected | "Memory:" list | "256 KB", "512 KB", "1 MB", "1.5 MB", "3 MB" |
 | Saved state card differences | Place | "Auxiliary slot" |
 | Saved state card differences | Card | "RamWorks III (1 MB)", and the same for each size |
-| Debugger, MMU panel | Row | "Aux bank", with a value such as "$05" or "$20 (not installed)" |
-| Debugger, MMU panel | Tip | "The 64 KB bank that is aux memory now. A write to $C073 selects it. The video is always from bank $00." |
+| Machine tab, RamWorks selected | "Memory:" line | "128K RAM + 3 MB RamWorks card in the auxiliary slot", and the same for each size |
+| Debugger, MMU panel | Row | "Aux bank (RamWorks)", with a value such as "$05" or "$20 (not installed)" |
+| Debugger, MMU panel | Tip | "The RamWorks has many 64K banks, and one at a time is used as auxiliary memory. This is the bank in use now. A program picks it by writing the bank number to $C073. 80-column text and double hi-res graphics always come from bank $00." |
 
 The row label, the first note, and the other two cards' text are from `claude/z80-cpm-debugger`.

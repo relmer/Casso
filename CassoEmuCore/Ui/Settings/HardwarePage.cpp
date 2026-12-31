@@ -688,6 +688,26 @@ void HardwarePage::ShowClockSpeeds()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HardwarePage::ShowMemoryTotal
+//
+//  The RAM total on the Memory line. It changes with the auxiliary card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::ShowMemoryTotal()
+{
+    if (m_state != nullptr)
+    {
+        m_infoValues[s_kMemoryRow].SetText (m_state->GetRamSummary());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HardwarePage::Rebuild
 //
 //  Sync the machine + speed selectors to the state, then walk the state's
@@ -739,7 +759,7 @@ void HardwarePage::Rebuild()
         RebuildZRam        (*state);
 
         ShowClockSpeeds();
-        m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
+        ShowMemoryTotal();
 
         // The total is all the page lists of memory; the regions, main and
         // auxiliary RAM, ROM and the banks, are the debugger's.
