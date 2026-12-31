@@ -737,16 +737,16 @@ void TraceSaveDialog::OnCreate()
 
 std::optional<TraceSaveDialog::Fields> TraceSaveDialog::RunModal (HWND owner, const IDxuiTheme * theme, const Fields & initial, const Marks & marks, BrowseFn browse)
 {
-    HRESULT                   hr     = S_OK;
-    TraceSaveDialog           dialog;
-    DxuiWindow::CreateParams  params;
+    HRESULT                           hr     = S_OK;
+    std::unique_ptr<TraceSaveDialog>  dialog = std::make_unique<TraceSaveDialog>();
+    DxuiWindow::CreateParams          params;
 
 
 
-    dialog.m_theme  = theme;
-    dialog.m_browse = std::move (browse);
-    dialog.m_fields = initial;
-    dialog.m_marks  = marks;
+    dialog->m_theme  = theme;
+    dialog->m_browse = std::move (browse);
+    dialog->m_fields = initial;
+    dialog->m_marks  = marks;
 
     params.title                    = L"Save trace";
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -758,15 +758,15 @@ std::optional<TraceSaveDialog::Fields> TraceSaveDialog::RunModal (HWND owner, co
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
     params.placement                = DxuiWindowPlacement::CenteredOnOwner;
 
-    hr = dialog.Create (params);
+    hr = dialog->Create (params);
 
     if (FAILED (hr))
     {
         return std::nullopt;
     }
 
-    dialog.SetTheme (theme);
-    dialog.ShowModalDialog (IDOK);
+    dialog->SetTheme (theme);
+    dialog->ShowModalDialog (IDOK);
 
-    return dialog.m_result;
+    return dialog->m_result;
 }

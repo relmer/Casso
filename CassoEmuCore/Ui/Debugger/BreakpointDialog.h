@@ -255,17 +255,17 @@ public:
     //  A source file's name and a line in it, from 1.
     using SourcePlace = std::pair<std::wstring, int>;
 
-    static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type = std::nullopt,
-                                            Validator validator = {}, std::vector<std::wstring> sourceFiles = {},
-                                            std::optional<SourcePlace> sourcePlace = std::nullopt, std::vector<ProjectLevel> levels = {},
-                                            ProcessorList processors = {});
+    static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type,
+                                            Validator validator, std::vector<std::wstring> sourceFiles,
+                                            std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels,
+                                            ProcessorList processors);
 
     //  A new breakpoint's dialog for the type chosen, on the processor given:
     //  an execution address starts at the PC, and every other type's fields
     //  start empty.
-    static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator = {},
-                                            std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {}, DebugProcessor processor = DebugProcessor::M6502,
-                                            ProcessorList processors = {});
+    static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator,
+                                            std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels, DebugProcessor processor,
+                                            ProcessorList processors);
 
     //  The Keep for list's rows, Automatic first for a new breakpoint, and the
     //  level a row is, none for Automatic. No rows for fewer than two levels,

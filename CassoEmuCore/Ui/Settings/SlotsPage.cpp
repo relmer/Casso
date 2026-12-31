@@ -871,7 +871,7 @@ void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices
     if (slot == kAuxSlot)
     {
         outLocked = false;
-        BuildAuxChoices (HasAuxSlot() ? m_state->GetPrefs().auxCard : std::string(), outChoices, outIndex);
+        BuildAuxChoices ((m_state != nullptr && HasAuxSlot()) ? m_state->GetPrefs().auxCard : std::string(), outChoices, outIndex);
         return;
     }
 
@@ -982,7 +982,7 @@ void SlotsPage::RebuildDetail()
     {
         bool                       isRamWorks = IsRamWorksSelected();
         std::span<const int>       sizes      = isRamWorks ? RamWorksCard::GetMemorySizes()        : MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard);
-        int                        memoryKB   = isRamWorks ? m_state->GetPrefs().auxMemoryKB       : selected->memoryKB;
+        int                        memoryKB   = isRamWorks ? m_state->GetPrefs().auxMemoryKB       : (selected != nullptr) ? selected->memoryKB : 0;
         std::vector<std::wstring>  items;
         int                        choice     = 0;
 

@@ -41,9 +41,9 @@ public:
 
         Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite finishes");
 
-        //  A sector image's track is 400 bits short of a revolution, so the
-        //  emulated drive turns at about 302.4 RPM, in the yellow band.
-        Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Warning, L"the speed is in the yellow band");
+        //  A sector image's track is one turn long, so the emulated drive
+        //  turns at 300 RPM.
+        Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Passed, L"the speed is in the green band");
 
         for (size_t index = 0; index < outcome.run.GetPlan().size(); index++)
         {
