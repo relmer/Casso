@@ -144,7 +144,7 @@ private:
     static std::wstring  GetPortLabel           (bool isScsi, size_t port);
     static std::wstring  GetCardName            (const HardwareEntry & entry);
     static int           FindInstalled          (const std::vector<HardwareEntry> & entries, int slot);
-    static void          BuildAuxChoices        (bool isPremium, std::vector<SlotCardChoice> & outChoices, int & outIndex);
+    static void          BuildAuxChoices        (const std::string & device, std::vector<SlotCardChoice> & outChoices, int & outIndex);
     bool                 HasAuxSlot             () const;
     int                  GetLastRow             () const;
     void                 UpdateRowQuiet         ();
@@ -155,6 +155,8 @@ private:
     bool                 IsNetworkSelected      () const;
     bool                 IsParallelSelected     () const;
     bool                 IsMemorySelected       () const;
+    bool                 IsRamWorksSelected     () const;
+    LPCWSTR              GetAuxCardNote         () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);

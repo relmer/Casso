@@ -213,7 +213,8 @@ void MachineDebugTarget::ConfigureBankMap (
 
     if (mmu != nullptr)
     {
-        bankMap.AddRegion (mmu->GetAuxBuffer(), kLowRamSize, HeatSpace::Aux, 0);
+        bankMap.AddRegion   (mmu->GetAuxBuffer(), kLowRamSize, HeatSpace::Aux, 0);
+        bankMap.SetAuxBanks (mmu);
     }
 
     if (card == nullptr)

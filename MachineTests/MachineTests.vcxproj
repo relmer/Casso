@@ -347,6 +347,8 @@
     <ClCompile Include="..\UnitTest\EmuTests\MachineStateFileTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineStateGoldenTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MemoryExpansionHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RamWorksGuestTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RamWorksHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ObserverSlotTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ProfileHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RecordingBufferTests.cpp" />

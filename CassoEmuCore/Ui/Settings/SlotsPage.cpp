@@ -5,6 +5,7 @@
 #include "Core/DeviceDisplayNames.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SettingsRowPanel.h"
@@ -30,6 +31,7 @@ static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a sep
                                                    L"the cards for slots 1 to 7.";
 static constexpr LPCWSTR  s_kpszAuxCardNote      = L"The extended 80-column card adds 64K of RAM and the 80-column display.";
 static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"The Premium SoftCard IIe adds 64K of RAM, the 80-column display, and a Z80 for CP/M.";
+static constexpr LPCWSTR  s_kpszRamWorksNote     = L"The RamWorks III adds up to 3 MB of RAM and the 80-column display. Only programs written for it use more than the first 64K.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
 static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 
@@ -817,19 +819,22 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SlotsPage::BuildAuxChoices (bool isPremium, std::vector<SlotCardChoice> & outChoices, int & outIndex)
+void SlotsPage::BuildAuxChoices (const std::string & device, std::vector<SlotCardChoice> & outChoices, int & outIndex)
 {
     SlotCardChoice  apple;
     SlotCardChoice  premium;
+    SlotCardChoice  ramWorks;
 
 
 
-    apple.label    = Widen (DeviceDisplayNames::Get ("extended-80-column"));
-    premium.device = kpszPremiumSoftCard;
-    premium.label  = Widen (DeviceDisplayNames::Get (kpszPremiumSoftCard));
+    apple.label     = Widen (DeviceDisplayNames::Get ("extended-80-column"));
+    premium.device  = kpszPremiumSoftCard;
+    premium.label   = Widen (DeviceDisplayNames::Get (kpszPremiumSoftCard));
+    ramWorks.device = kpszRamWorksDevice;
+    ramWorks.label  = Widen (DeviceDisplayNames::Get (kpszRamWorksDevice));
 
-    outChoices = { apple, premium };
-    outIndex   = isPremium ? 1 : 0;
+    outChoices = { apple, premium, ramWorks };
+    outIndex   = (device == ramWorks.device) ? 2 : (device == premium.device) ? 1 : 0;
 }
 
 
@@ -858,7 +863,7 @@ void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices
     if (slot == kAuxSlot)
     {
         outLocked = false;
-        BuildAuxChoices (HasAuxSlot() && m_state->GetPrefs().premiumSoftCard, outChoices, outIndex);
+        BuildAuxChoices (HasAuxSlot() ? m_state->GetPrefs().auxCard : std::string(), outChoices, outIndex);
         return;
     }
 
@@ -955,7 +960,7 @@ void SlotsPage::RebuildDetail()
 
     if (m_selectedSlot == kAuxSlot && m_prompt.empty())
     {
-        m_promptLabel.SetText (std::format (L"{}\n\n{}", s_kpszAuxSlotNote, m_state->GetPrefs().premiumSoftCard ? s_kpszPremiumCardNote : s_kpszAuxCardNote));
+        m_promptLabel.SetText (std::format (L"{}\n\n{}", s_kpszAuxSlotNote, GetAuxCardNote()));
     }
 
     if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected() && !IsParallelSelected() && !IsMemorySelected())
@@ -963,20 +968,22 @@ void SlotsPage::RebuildDetail()
         m_promptLabel.SetText (std::format (L"The {} has no options.", GetCardName (*selected)));
     }
 
-    m_countLabel.SetText (IsMemorySelected() ? s_kpszMemoryLabel : s_kpszDrivesLabel);
+    m_countLabel.SetText ((IsMemorySelected() || IsRamWorksSelected()) ? s_kpszMemoryLabel : s_kpszDrivesLabel);
 
-    if (selected != nullptr && IsMemorySelected())
+    if (IsMemorySelected() || IsRamWorksSelected())
     {
-        std::span<const int>       sizes  = MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard);
+        bool                       isRamWorks = IsRamWorksSelected();
+        std::span<const int>       sizes      = isRamWorks ? RamWorksCard::GetMemorySizes()        : MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard);
+        int                        memoryKB   = isRamWorks ? m_state->GetPrefs().auxMemoryKB       : selected->memoryKB;
         std::vector<std::wstring>  items;
-        int                        choice = 0;
+        int                        choice     = 0;
 
 
 
         for (size_t i = 0; i < sizes.size(); i++)
         {
-            items.push_back (MemoryExpansionCard::GetSizeText (sizes[i]));
-            choice = (sizes[i] == selected->memoryKB) ? (int) i : choice;
+            items.push_back (isRamWorks ? RamWorksCard::GetSizeText (sizes[i]) : MemoryExpansionCard::GetSizeText (sizes[i]));
+            choice = (sizes[i] == memoryKB) ? (int) i : choice;
         }
 
         m_countDropdown.SetItems    (items);
@@ -1133,7 +1140,7 @@ void SlotsPage::Relayout()
     const HardwareEntry  * selected     = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
     const BlockCardSpec  * card         = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
     bool                   showBlock    = card != nullptr;
-    bool                   showCount    = (showBlock && m_isCounted) || IsDiskIiSelected() || IsMemorySelected();
+    bool                   showCount    = (showBlock && m_isCounted) || IsDiskIiSelected() || IsMemorySelected() || IsRamWorksSelected();
     bool                   showSerial   = IsSerialSelected();
     bool                   showNetwork  = IsNetworkSelected();
     bool                   showParallel = IsParallelSelected();
@@ -1444,6 +1451,14 @@ int SlotsPage::GetPanelMinWidthPx()
     for (int size : MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard))
     {
         int  sizePx = probe.GetWidthForTextPx (probe.MeasureTextPx (MemoryExpansionCard::GetSizeText (size)), true);
+
+        widest = std::max (widest, std::max (m_rows.MeasureTextPx (s_kpszMemoryLabel), labelMin) + labelGap + sizePx);
+    }
+
+    //  The RamWorks: its size.
+    for (int size : RamWorksCard::GetMemorySizes())
+    {
+        int  sizePx = probe.GetWidthForTextPx (probe.MeasureTextPx (RamWorksCard::GetSizeText (size)), true);
 
         widest = std::max (widest, std::max (m_rows.MeasureTextPx (s_kpszMemoryLabel), labelMin) + labelGap + sizePx);
     }
@@ -1845,6 +1860,50 @@ bool SlotsPage::IsMemorySelected() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::GetAuxCardNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR SlotsPage::GetAuxCardNote() const
+{
+    const std::string  & device = m_state->GetPrefs().auxCard;
+    LPCWSTR              note   = s_kpszAuxCardNote;
+
+
+
+    if (device == kpszPremiumSoftCard)
+    {
+        note = s_kpszPremiumCardNote;
+    }
+    else if (device == kpszRamWorksDevice)
+    {
+        note = s_kpszRamWorksNote;
+    }
+
+    return note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::IsRamWorksSelected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::IsRamWorksSelected() const
+{
+    return m_selectedSlot == kAuxSlot && HasAuxSlot() && m_state->GetPrefs().auxCard == kpszRamWorksDevice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::SelectSlot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1905,7 +1964,11 @@ void SlotsPage::ChooseCard (int choice)
 
     if (m_selectedSlot == kAuxSlot)
     {
-        m_state->SetPremiumSoftCard (m_cardChoices[(size_t) choice].device == kpszPremiumSoftCard);
+        if (m_cardChoices[(size_t) choice].device != m_state->GetPrefs().auxCard)
+        {
+            m_state->SetAuxCard (m_cardChoices[(size_t) choice].device);
+        }
+
         RemoveRunningChange();
         OnEdited (S_OK);
         return;
@@ -2017,7 +2080,8 @@ void SlotsPage::ChoosePortDrive (size_t port, int choice)
 //  SlotsPage::ChooseDriveCount
 //
 //  The number of drives connected to the card, from the dropdown's
-//  position. For a memory expansion card, the dropdown is its memory size.
+//  position. For a memory expansion card or a RamWorks, the dropdown is its
+//  memory size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2027,6 +2091,13 @@ void SlotsPage::ChooseDriveCount (int choice)
     int  count = choice + m_countBase;
 
 
+
+    if (IsRamWorksSelected() && choice >= 0 && (size_t) choice < RamWorksCard::GetMemorySizes().size())
+    {
+        m_state->SetAuxMemoryKB (RamWorksCard::GetMemorySizes()[(size_t) choice]);
+        OnEdited (S_OK);
+        return;
+    }
 
     if (entry < 0 || choice < 0)
     {

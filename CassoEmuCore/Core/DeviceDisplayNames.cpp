@@ -40,7 +40,7 @@ std::string DeviceDisplayNames::Get (const std::string & type)
         { "zram-ultra-2",                   "Z-RAM Ultra 2 (memory, clock)" },
         { "zram-ultra-3",                   "Z-RAM Ultra 3 (memory, clock, Z80)" },
         { "videx",                          "Videx 80-Column" },
-        { "ramworks",                       "RamWorks" },
+        { kpszRamWorksDevice,               "RamWorks III" },
         { kpszMemoryExpansionDevice,        "Memory expansion card" },
         { "ramfactor",                      "RAMFactor" },
         { "saturn128",                      "Saturn 128K" },

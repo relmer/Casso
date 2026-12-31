@@ -501,7 +501,7 @@ HRESULT MachineConfigSheet::OpenModeless (
     m_printingPage->SetOnOpen ([this] (const PrinterConnection & connection) { OpenPrinterConnector (connection); });
 
     m_slotsPage->SetOnAnimate    ([this] () { UpdateTickInterval(); });
-    m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); });
+    m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); m_hardwarePage->ShowMemoryTotal(); });
     m_slotsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
     m_slotsPage->SetOnCardChosen ([this] (const std::string & device) { m_pendingCardDevice = device; });
 

@@ -140,6 +140,7 @@ private:
     mutable std::vector<SlotConfig>  m_cardsSlots;
     mutable std::vector<PortConfig>  m_cardsPorts;
     mutable std::string              m_cardsAuxCard;
+    mutable int                      m_cardsAuxMemoryKB  = 0;
     mutable int                      m_cardsZRamModel    = 0;
     mutable int                      m_cardsZRamKB       = 0;
 };

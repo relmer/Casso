@@ -6,7 +6,9 @@
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
+#include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 
 
 
@@ -50,6 +52,11 @@ std::string MachineCards::Write (const MachineConfig & config)
     if (!config.auxCard.empty())
     {
         root.emplace_back (kpszAuxCardKey, JsonValue (config.auxCard));
+    }
+
+    if (config.auxCard == kpszRamWorksDevice)
+    {
+        root.emplace_back (kpszAuxMemoryKBKey, JsonValue (static_cast<double> (RamWorksCard::GetNearestSizeKB (config.auxMemoryKB))));
     }
 
     if (config.zramModel != 0)
@@ -131,8 +138,9 @@ Error:
 
 bool MachineCards::IsCardKey (const std::string & key)
 {
-    return key == kpszLanguageCardKey || key == kpszSlotsKey     || key == kpszPortsKey ||
-           key == kpszAuxCardKey      || key == kpszZRamModelKey || key == kpszZRamKBKey;
+    return key == kpszLanguageCardKey || key == kpszSlotsKey       || key == kpszPortsKey     ||
+           key == kpszAuxCardKey      || key == kpszAuxMemoryKBKey || key == kpszZRamModelKey ||
+           key == kpszZRamKBKey;
 }
 
 
@@ -559,11 +567,15 @@ void MachineCards::AddBoards (const JsonValue & root, std::vector<Place> & ioPla
     using Entries = std::vector<std::pair<std::string, JsonValue>>;
 
     std::string  auxCard;
+    int          auxKB    = 0;
     int          model    = 0;
     int          memoryKB = 0;
     bool         hasAux   = root.HasString (kpszAuxCardKey, auxCard) && !auxCard.empty();
+    bool         hasAuxKB = root.HasInt (kpszAuxMemoryKBKey, auxKB);
     bool         hasZRam  = root.HasInt (kpszZRamModelKey, model) && model > 0 && model < (int) std::size (s_kZRamDevices);
     bool         hasSize  = root.HasInt (kpszZRamKBKey, memoryKB);
+    Entries      entry;
+    Entries      listing;
     Place        place;
 
 
@@ -572,11 +584,20 @@ void MachineCards::AddBoards (const JsonValue & root, std::vector<Place> & ioPla
 
     if (hasAux)
     {
+        entry   = { { "device",       JsonValue (auxCard) } };
+        listing = { { kpszAuxCardKey, JsonValue (auxCard) } };
+
+        if (hasAuxKB)
+        {
+            entry.emplace_back   (kpszMemoryKBKey,    JsonValue (static_cast<double> (auxKB)));
+            listing.emplace_back (kpszAuxMemoryKBKey, JsonValue (static_cast<double> (auxKB)));
+        }
+
         place.order   = kFirstBoardOrder;
         place.key     = s_kpszAuxSlotPlace;
         place.label   = "Auxiliary slot";
-        place.entry   = JsonValue (Entries { { "device",       JsonValue (auxCard) } });
-        place.listing = JsonValue (Entries { { kpszAuxCardKey, JsonValue (auxCard) } });
+        place.entry   = JsonValue (std::move (entry));
+        place.listing = JsonValue (std::move (listing));
 
         ioPlaces.push_back (place);
     }
@@ -677,18 +698,33 @@ Error:
 //  MachineCards::DescribePlace
 //
 //  A //e's auxiliary slot with no card in the machine document has Apple's
-//  card, so it isn't empty.
+//  card, so it isn't empty. A RamWorks has its size after its name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string MachineCards::DescribePlace (const Place & place, const JsonValue & entry)
 {
     constexpr const char *  kpszAppleCard = "extended-80-column";
-    bool                    isAppleCard   = place.key == s_kpszAuxSlotPlace && entry.GetType() != JsonType::Object;
+    std::string             text          = Describe (entry);
+    std::string             device;
+    int                     memoryKB      = 0;
+    bool                    isAuxSlot     = place.key == s_kpszAuxSlotPlace;
+    bool                    isCard        = entry.GetType() == JsonType::Object;
+    bool                    hasDevice     = isCard && entry.HasString ("device", device);
+    bool                    hasSize       = isCard && entry.HasInt (kpszMemoryKBKey, memoryKB);
 
 
 
-    return isAppleCard ? GetDeviceName (kpszAppleCard) : Describe (entry);
+    if (isAuxSlot && !isCard)
+    {
+        text = GetDeviceName (kpszAppleCard);
+    }
+    else if (isAuxSlot && hasDevice && hasSize && device == kpszRamWorksDevice)
+    {
+        text += std::format (" ({})", TextEncoding::WideToNarrow (RamWorksCard::GetSizeText (memoryKB)));
+    }
+
+    return text;
 }
 
 

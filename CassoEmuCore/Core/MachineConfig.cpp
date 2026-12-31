@@ -2005,6 +2005,10 @@ HRESULT MachineConfigLoader::Load (
     hrAuxCard = root.GetString (kpszAuxCardKey, outConfig.auxCard);
     IGNORE_RETURN_VALUE (hrAuxCard, S_OK);
 
+    outConfig.auxMemoryKB = 0;
+    hrMemory              = root.GetInt (kpszAuxMemoryKBKey, outConfig.auxMemoryKB);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
     outConfig.accelerator = true;
     hrAccelerator         = root.GetBool (kpszAcceleratorKey, outConfig.accelerator);
     IGNORE_RETURN_VALUE (hrAccelerator, S_OK);

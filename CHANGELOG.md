@@ -46,6 +46,10 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Add double lo-res graphics on the //e, //c, and //c Plus.
+- Add a RamWorks III memory card for the //e and //e Enhanced, from 256 KB to
+  3 MB. Pick it in the Auxiliary row of the Slots tab. It is off by default,
+  since a program that writes to $C073 for another reason would switch memory
+  banks.
 - Machine states: File > Save state and Load state, and an automatic save at
   exit that resumes at the next start, on by default (Settings > General).
 - Change the shortcuts of the menu commands on the new Keyboard tab in

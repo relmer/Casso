@@ -616,7 +616,7 @@ public:
 
         saved = ParseOrFail (json);
         AssertSucceeded (st.LoadFromMachine ("Apple2e", saved, saved));
-        Assert::IsTrue  (st.GetPrefs().premiumSoftCard);
+        Assert::AreEqual (std::string (kpszPremiumSoftCard), st.GetPrefs().auxCard);
         Assert::IsFalse (st.IsDirty());
 
         saved = st.BuildCurrentJson();
@@ -625,9 +625,9 @@ public:
         Assert::AreEqual (text.find ("auxCard"), text.rfind ("auxCard"), L"the key is written once");
 
         AssertSucceeded (reloaded.LoadFromMachine ("Apple2eEnhanced", saved, saved));
-        Assert::IsTrue  (reloaded.GetPrefs().premiumSoftCard);
+        Assert::AreEqual (std::string (kpszPremiumSoftCard), reloaded.GetPrefs().auxCard);
 
-        reloaded.SetPremiumSoftCard (false);
+        reloaded.SetAuxCard ({});
         Assert::IsTrue  (reloaded.IsDirty());
         Assert::IsTrue  (reloaded.RequiresReset());
 
@@ -636,7 +636,7 @@ public:
 
         AssertSucceeded (twoC.LoadFromMachine ("Apple2c", saved, saved));
         Assert::IsFalse (twoC.IsAuxSlotAvailable());
-        Assert::IsFalse (twoC.GetPrefs().premiumSoftCard);
+        Assert::IsTrue  (twoC.GetPrefs().auxCard.empty());
     }
 
 

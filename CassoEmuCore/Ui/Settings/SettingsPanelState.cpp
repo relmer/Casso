@@ -2,6 +2,7 @@
 
 #include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 
@@ -10,6 +11,7 @@
 #include "Controllers/ControllerTokens.h"
 
 #include "Core/JsonParser.h"
+#include "Core/TextEncoding.h"
 #include "Core/JsonWriter.h"
 #include "Config/UserConfigStore.h"
 #include "Machines/MachineDefinitions.h"
@@ -148,7 +150,11 @@ HRESULT SettingsPanelState::LoadFromMachine (
         m_original.prefs.memoryExpansionKB = 0;
     }
 
-    m_original.prefs.premiumSoftCard = m_original.prefs.premiumSoftCard && IsAuxSlotAvailable();
+    if (!IsAuxSlotAvailable())
+    {
+        m_original.prefs.auxCard.clear();
+        m_original.prefs.auxMemoryKB = 0;
+    }
 
     hr = SettingsJson::ExtractMachineInfo (machineName, m_mergedJson, m_machineInfo);
     CHR (hr);
@@ -366,6 +372,80 @@ bool SettingsPanelState::IsNoSlotClockAvailable() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetAuxCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetAuxCard (const std::string & device)
+{
+    m_current.prefs.auxCard     = device;
+    m_current.prefs.auxMemoryKB = (device == kpszRamWorksDevice) ? RamWorksCard::kDefaultMemoryKB : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAuxMemoryKB
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetAuxMemoryKB (int memoryKB)
+{
+    if (m_current.prefs.auxCard == kpszRamWorksDevice)
+    {
+        m_current.prefs.auxMemoryKB = RamWorksCard::GetNearestSizeKB (memoryKB);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRamSummary
+//
+//  The RAM total of the machine. With a RamWorks card, the auxiliary memory
+//  is part of the card, so the size of the card follows the main memory.
+//  A Z-RAM's memory is added to the machine's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SettingsPanelState::GetRamSummary() const
+{
+    std::wstring  summary = TextEncoding::NarrowToWide (m_machineInfo.ramSummary);
+    std::wstring  total   = std::to_wstring (m_machineInfo.mainRamKB + m_current.prefs.auxMemoryKB);
+    int           zramKB  = IsZRamAvailable() ? m_current.prefs.zramKB : 0;
+
+
+
+    if (!summary.empty() && m_current.prefs.auxCard == kpszRamWorksDevice)
+    {
+        // The comma is inserted here: the "L" format flag requires a locale.
+        if (total.size() > 3)
+        {
+            total.insert (total.size() - 3, L",");
+        }
+
+        summary = std::format (L"{} + {} RamWorks card in the auxiliary slot ({}K total)", TextEncoding::NarrowToWide (m_machineInfo.mainRamSummary), RamWorksCard::GetSizeText (m_current.prefs.auxMemoryKB), total);
+    }
+    else if (!summary.empty() && zramKB != 0)
+    {
+        summary = std::format (L"{}K RAM", m_machineInfo.ramKB + zramKB);
+    }
+
+    return summary;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetZRam
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -384,25 +464,6 @@ void SettingsPanelState::SetZRam (int model, int memoryKB)
         m_current.prefs.zramKB            = ZRam::GetNearestSizeKB (board, memoryKB);
         m_current.prefs.memoryExpansionKB = 0;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetMemorySummary
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string SettingsPanelState::GetMemorySummary() const
-{
-    int  boardKB = IsZRamAvailable() ? m_current.prefs.zramKB : 0;
-
-
-
-    return (boardKB == 0) ? m_machineInfo.ramSummary : std::format ("{}K RAM", m_machineInfo.ramKB + boardKB);
 }
 
 
@@ -452,7 +513,8 @@ bool SettingsPanelState::RequiresReset() const
     changed = changed || m_original.prefs.memoryExpansionKB != m_current.prefs.memoryExpansionKB;
     changed = changed || m_original.prefs.zramModel         != m_current.prefs.zramModel;
     changed = changed || m_original.prefs.zramKB            != m_current.prefs.zramKB;
-    changed = changed || m_original.prefs.premiumSoftCard   != m_current.prefs.premiumSoftCard;
+    changed = changed || m_original.prefs.auxCard           != m_current.prefs.auxCard;
+    changed = changed || m_original.prefs.auxMemoryKB       != m_current.prefs.auxMemoryKB;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);

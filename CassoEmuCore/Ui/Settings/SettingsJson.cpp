@@ -10,6 +10,7 @@
 #include "Core/JsonWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
@@ -539,6 +540,13 @@ HRESULT SettingsJson::ExtractUiPrefs (
         outPrefs.memoryExpansionKB = MemoryExpansionCard::GetNearestSizeKB (MemoryExpansionCard::Form::BuiltIn, memoryKB);
     }
 
+    outPrefs.auxCard = GetStringOpt (mergedJson, kpszAuxCardKey, "");
+
+    if (outPrefs.auxCard == kpszRamWorksDevice)
+    {
+        outPrefs.auxMemoryKB = RamWorksCard::GetNearestSizeKB (GetIntOpt (mergedJson, kpszAuxMemoryKBKey, 0));
+    }
+
     zramModel = ZRam::GetModelFromNumber (GetIntOpt (mergedJson, kpszZRamModelKey, 0));
 
     if (zramModel != ZRam::Model::kNone)
@@ -546,8 +554,6 @@ HRESULT SettingsJson::ExtractUiPrefs (
         outPrefs.zramModel = (int) zramModel;
         outPrefs.zramKB    = ZRam::GetNearestSizeKB (zramModel, GetIntOpt (mergedJson, kpszZRamKBKey, 0));
     }
-
-    outPrefs.premiumSoftCard = GetStringOpt (mergedJson, kpszAuxCardKey, "") == kpszPremiumSoftCard;
 
     // No $cassoUiPrefs in the file -- struct defaults stand.
     BAIL_OUT_IF (!hasUiPrefs, S_OK);
@@ -649,6 +655,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
     bool               hasAux          = false;
     bool               hasLanguageCard = false;
     uint32_t           totalRamBytes   = 0;
+    uint32_t           auxRamBytes     = 0;
     JsonType           mergedRootType  = JsonType::Null;
 
 
@@ -786,6 +793,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
             {
                 label   = std::format ("RAM ({})", bank);
                 hasAux  = true;
+                auxRamBytes += ParseHex (size);
             }
 
             FormatRegion (label, addr, size);
@@ -807,6 +815,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
             {
                 label  = std::format ("RAM ({})", region.bank);
                 hasAux = true;
+                auxRamBytes += region.size;
             }
 
             FormatRegion (label, std::format ("0x{:X}", region.address), std::format ("0x{:X}", region.size));
@@ -934,6 +943,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
         if (hasAux)
         {
             addLcRam ("RAM (aux, bank-switched)");
+            auxRamBytes += 0x4000;
         }
     }
 
@@ -948,8 +958,10 @@ HRESULT SettingsJson::ExtractMachineInfo (
     // the per-region breakdown.
     if (totalRamBytes != 0)
     {
-        outInfo.ramSummary = FormatSize (totalRamBytes) + " RAM";
-        outInfo.ramKB      = (int) (totalRamBytes / 1024);
+        outInfo.ramSummary     = FormatSize (totalRamBytes) + " RAM";
+        outInfo.ramKB          = (int) (totalRamBytes / 1024);
+        outInfo.mainRamSummary = FormatSize (totalRamBytes - auxRamBytes) + " RAM";
+        outInfo.mainRamKB      = (int) ((totalRamBytes - auxRamBytes) / 1024);
     }
 
 Error:
@@ -1407,7 +1419,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey || key == kpszZRamModelKey || key == kpszZRamKBKey || key == kpszAuxCardKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey || key == kpszZRamModelKey || key == kpszZRamKBKey || key == kpszAuxCardKey || key == kpszAuxMemoryKBKey)
         {
             continue;
         }
@@ -1745,9 +1757,14 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszZRamKBKey,    JsonValue ((double) prefs.zramKB));
     }
 
-    if (prefs.premiumSoftCard)
+    if (!prefs.auxCard.empty())
     {
-        root.emplace_back (kpszAuxCardKey, JsonValue (std::string (kpszPremiumSoftCard)));
+        root.emplace_back (kpszAuxCardKey, JsonValue (prefs.auxCard));
+    }
+
+    if (prefs.auxMemoryKB > 0)
+    {
+        root.emplace_back (kpszAuxMemoryKBKey, JsonValue ((double) prefs.auxMemoryKB));
     }
 
     if (!prefs.accelerator)
@@ -1853,7 +1870,8 @@ bool SettingsJson::ArePrefsEqual (
         && a.memoryExpansionKB      == b.memoryExpansionKB
         && a.zramModel              == b.zramModel
         && a.zramKB                 == b.zramKB
-        && a.premiumSoftCard        == b.premiumSoftCard
+        && a.auxCard                == b.auxCard
+        && a.auxMemoryKB            == b.auxMemoryKB
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

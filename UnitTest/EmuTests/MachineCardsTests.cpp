@@ -257,6 +257,61 @@ public:
     }
 
 
+    //  With no key for it, the auxiliary slot has Apple's card.
+    TEST_METHOD (TheAuxiliaryCardIsAChange)
+    {
+        const char *  none  = R"({"slots":[]})";
+        const char *  one   = R"({"slots":[],"auxCard":"ramworks","auxMemoryKB":1024})";
+        const char *  three = R"({"slots":[],"auxCard":"ramworks","auxMemoryKB":3072})";
+
+
+
+        AssertChanges (none, one,   { { "Auxiliary slot", "Extended 80-column card", "RamWorks III (1 MB)" } });
+        AssertChanges (one,  none,  { { "Auxiliary slot", "RamWorks III (1 MB)", "Extended 80-column card" } });
+        AssertChanges (one,  three, { { "Auxiliary slot", "RamWorks III (1 MB)", "RamWorks III (3 MB)" } });
+        AssertChanges (one,  one,   {});
+    }
+
+
+    //  A //e with Apple's card writes the text that states saved before the
+    //  auxiliary slot had a choice contain.
+    TEST_METHOD (OnlyAnInstalledAuxiliaryCardIsWritten)
+    {
+        MachineConfig  config;
+        MachineConfig  rebuilt;
+        std::string    without;
+        std::string    with;
+
+
+
+        TestMachine::LoadConfig ("Apple2e", config);
+        without = MachineCards::Write (config);
+        Assert::IsTrue (without.find ("aux") == std::string::npos);
+
+        config.auxCard = kpszRamWorksDevice;
+        with           = MachineCards::Write (config);
+        Assert::IsTrue (with.find (R"("auxCard":"ramworks","auxMemoryKB":1024)") != std::string::npos, L"the default size is written");
+
+        TestMachine::LoadConfigJson ("Apple2e", Splice (TestMachine::GetShippedJson ("Apple2e"), with), rebuilt);
+        Assert::AreEqual (std::string (kpszRamWorksDevice), rebuilt.auxCard);
+        Assert::AreEqual (1024, rebuilt.auxMemoryKB);
+
+        TestMachine::LoadConfigJson ("Apple2e", Splice (Splice (TestMachine::GetShippedJson ("Apple2e"), with), without), rebuilt);
+        Assert::IsTrue (rebuilt.auxCard.empty(), L"cards with no auxiliary card remove the one there");
+    }
+
+
+    TEST_METHOD (AnUpdateMergesWithTheAuxiliaryCard)
+    {
+        AssertMerge (R"({"slots":[]})",
+                     R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     R"({"slots":[],"auxCard":"ramworks","auxMemoryKB":3072})",
+                     {},
+                     R"({"slots":[{"slot":4,"device":"mockingboard"}],"auxCard":"ramworks","auxMemoryKB":3072})",
+                     {});
+    }
+
+
     TEST_METHOD (TheNoticeListsEachChange)
     {
         std::vector<MachineCardChange>  changes = { { "Slot 4", "Mockingboard A (sound)", "Empty" },

@@ -154,6 +154,7 @@ KeyframeInfo & KeyframeArena::List (const KeyframeInfo & info)
     {
         m_wholeBytes  = info.stateBytes;
         m_groupLength = 1;
+        m_groupBytes  = 0;
     }
     else
     {
@@ -210,6 +211,7 @@ HRESULT KeyframeArena::PlaceNext (
 
     m_storedBytes += entry->info.storedBytes;
     m_sideBytes   += entry->info.sideBytes;
+    m_groupBytes   = entry->info.isWhole ? entry->info.storedBytes : m_groupBytes + entry->info.storedBytes;
     m_unplaced--;
 
     NoteGroupPacked (packed.size(), entry->info.isWhole);
@@ -492,10 +494,12 @@ void KeyframeArena::RecountNewestGroup()
 
     m_groupLength = m_count - groupStart;
     m_wholeBytes  = GetEntry (groupStart).info.stateBytes;
+    m_groupBytes  = GetEntry (groupStart).info.storedBytes;
     NoteGroupPacked (GetPackedBytes (GetEntry (groupStart).info), true);
 
     for (i = groupStart + 1; i < m_count; i++)
     {
+        m_groupBytes += GetEntry (i).info.storedBytes;
         NoteGroupPacked (GetPackedBytes (GetEntry (i).info), false);
     }
 }
@@ -598,6 +602,7 @@ void KeyframeArena::Clear()
     m_wholeBytes  = 0;
     m_groupWhole  = 0;
     m_groupDiffs  = 0;
+    m_groupBytes  = 0;
     m_diffCount   = 0;
     m_recentDiff  = 0;
     m_firstDiffs  = 0;

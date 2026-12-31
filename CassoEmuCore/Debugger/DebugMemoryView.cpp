@@ -128,7 +128,7 @@ bool DebugMemoryView::TryPeekApple (Word address, Byte & value) const
 
     if (IsInSpace (address))
     {
-        value = *GetSpaceByte (address);
+        value = m_isSpaceEmpty ? kNoRamByte : *GetSpaceByte (address);
         return true;
     }
 
@@ -714,19 +714,11 @@ bool DebugMemoryView::TryPeekRomDevice (Word address, Byte & value) const
 
 bool DebugMemoryView::IsAuxPage (const Byte * page) const
 {
-    const Apple2eMmu  * mmu   = m_host.GetMmu();
-    uintptr_t           first = 0;
-    uintptr_t           where = (uintptr_t) page;
+    const Apple2eMmu  * mmu = m_host.GetMmu();
 
 
 
-    if (mmu == nullptr || page == nullptr)
-    {
-        return false;
-    }
-
-    first = (uintptr_t) mmu->GetAuxBuffer();
-    return where >= first && where < first + kAuxRamSize;
+    return mmu != nullptr && page != nullptr && (mmu->IsAuxCell (page) || mmu->IsNoCell (page));
 }
 
 
@@ -786,7 +778,8 @@ void DebugMemoryView::GetSpaces (std::vector<DebugMemorySpace> & spaces) const
 //  DebugMemoryView::TrySelectSpace
 //
 //  An empty word returns to the current view. A word GetSpaces doesn't list
-//  selects nothing and returns false.
+//  selects nothing and returns false. With a memory board in the auxiliary
+//  slot, AUX is the bank its register selects.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -799,9 +792,10 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
 
 
 
-    m_spaceBase  = nullptr;
-    m_spaceHigh  = nullptr;
-    m_isZ80Space = hasZ80 && word == DebugMemorySpace::kpszZ80;
+    m_spaceBase    = nullptr;
+    m_spaceHigh    = nullptr;
+    m_isSpaceEmpty = false;
+    m_isZ80Space   = hasZ80 && word == DebugMemorySpace::kpszZ80;
 
     if (hasZ80 && (m_isZ80Space || word == DebugMemorySpace::kpszM6502))
     {
@@ -821,11 +815,12 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
     }
     else if (word == "AUX" && mmu != nullptr)
     {
-        m_spaceBase   = mmu->GetAuxBuffer();
-        m_spaceFirst  = 0x0000;
-        m_spaceLast   = kLowRamLast;
-        m_spaceRegion = MemoryRegion::AuxRam;
-        isKnown       = true;
+        m_isSpaceEmpty = !mmu->IsAuxBankInstalled();
+        m_spaceBase    = m_isSpaceEmpty ? mmu->GetAuxBuffer() : mmu->GetSelectedAuxRam();
+        m_spaceFirst   = 0x0000;
+        m_spaceLast    = kLowRamLast;
+        m_spaceRegion  = MemoryRegion::AuxRam;
+        isKnown        = true;
     }
 
     return isKnown;
@@ -840,19 +835,23 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
 //  DebugMemoryView::TrySelectLcSpace
 //
 //  A language card space: bank 1 or bank 2 at $D000-$DFFF and the high RAM
-//  at $E000-$FFFF, main or aux. Returns false for any other word.
+//  at $E000-$FFFF, main or aux. Returns false for any other word. A memory
+//  board's banks other than 0 have their language card memory at the end, in
+//  the order bank 1, bank 2, and the high RAM.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugMemoryView::TrySelectLcSpace (const std::string & word)
 {
     LanguageCard  * lc      = m_host.GetRefs().languageCard;
+    Apple2eMmu    * mmu     = m_host.GetMmu();
     bool            isAux   = word.starts_with ("AUX");
     std::string     bank    = isAux ? word.substr (3) : word;
+    Byte          * window  = nullptr;
 
 
 
-    if (lc == nullptr || (bank != "LC1" && bank != "LC2") || (isAux && m_host.GetMmu() == nullptr))
+    if (lc == nullptr || (bank != "LC1" && bank != "LC2") || (isAux && mmu == nullptr))
     {
         return false;
     }
@@ -862,6 +861,18 @@ bool DebugMemoryView::TrySelectLcSpace (const std::string & word)
     m_spaceFirst  = kLcFirst;
     m_spaceLast   = kLcLast;
     m_spaceRegion = (bank == "LC1") ? MemoryRegion::LcBank1 : MemoryRegion::LcBank2;
+
+    if (isAux && mmu->GetAuxBank() != 0)
+    {
+        m_isSpaceEmpty = !mmu->IsAuxBankInstalled();
+    }
+
+    if (isAux && mmu->GetAuxBank() != 0 && !m_isSpaceEmpty)
+    {
+        window      = mmu->GetSelectedAuxRam() + kAuxRamSize - LanguageCard::kAuxRamSize;
+        m_spaceBase = window + ((bank == "LC1") ? 0 : LanguageCard::kAuxBank2Offset);
+        m_spaceHigh = window + LanguageCard::kAuxHighOffset;
+    }
 
     return true;
 }
@@ -912,7 +923,8 @@ Byte * DebugMemoryView::GetSpaceByte (Word address) const
 //  DebugMemoryView::WriteSpace
 //
 //  A write into the selected space marks the byte written and the video
-//  dirty, as a write through the bus does.
+//  dirty, as a write through the bus does. A bank that isn't installed has
+//  nowhere for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -922,6 +934,11 @@ void DebugMemoryView::WriteSpace (Word address, Byte value)
     Byte       * cell = GetSpaceByte (address);
 
 
+
+    if (m_isSpaceEmpty)
+    {
+        return;
+    }
 
     *cell = value;
     bus.MarkPointerWritten (cell);

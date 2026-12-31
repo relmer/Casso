@@ -82,6 +82,9 @@ public:
 
     void  Rebuild    ();
 
+    // Updates the Memory line after a change to the auxiliary card or the Z-RAM.
+    void  ShowMemoryTotal ();
+
     // The running machine's cards where they differ from the ones in
     // settings, for a machine running on the cards from its saved history: a
     // warning infobar, and a row with the running card and an info tip for
@@ -165,7 +168,6 @@ private:
     int                            LayoutRunningNotice (int x, int y, int right);
     int                            LayoutRunningCards  (int x, int y, int right);
     uint32_t                       GetCpuClockHz       () const;
-    void                           ShowMemoryTotal     ();
     void                           ShowClockSpeeds     ();
 
     IDxuiTextRenderer  * GetMeasuringRenderer() const;

@@ -669,21 +669,6 @@ const std::wstring & HardwarePage::GetMemoryTotalText() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::ShowMemoryTotal
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::ShowMemoryTotal()
-{
-    m_infoValues[s_kMemoryRow].SetText (Widen (m_state->GetMemorySummary()));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::ShowClockSpeeds
 //
 //  The speed choices and the clock row, both of which follow the accelerator
@@ -710,6 +695,27 @@ void HardwarePage::ShowClockSpeeds()
     m_speed.SetSelected ((int) m_state->GetPrefs().speedMode);
 
     m_infoValues[s_kClockRow].SetText (hz + L" Hz");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::ShowMemoryTotal
+//
+//  The RAM total on the Memory line. It changes with the auxiliary card
+//  and the Z-RAM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::ShowMemoryTotal()
+{
+    if (m_state != nullptr)
+    {
+        m_infoValues[s_kMemoryRow].SetText (m_state->GetRamSummary());
+    }
 }
 
 

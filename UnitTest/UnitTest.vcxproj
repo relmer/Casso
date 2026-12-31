@@ -1512,6 +1512,8 @@
     <ClCompile Include="EmuTests\KeyframeBudgetChangeTests.cpp" />
     <ClCompile Include="EmuTests\KeyframeArenaTests.cpp" />
     <ClCompile Include="EmuTests\MemoryExpansionStateTests.cpp" />
+    <ClCompile Include="EmuTests\RamWorksCardTests.cpp" />
+    <ClCompile Include="EmuTests\RamWorksStateTests.cpp" />
     <ClCompile Include="EmuTests\KeyframeWorkQueueTests.cpp" />
     <ClCompile Include="EmuTests\KeyframeStoreTests.cpp" />
     <ClCompile Include="EmuTests\HistorySpanTests.cpp" />
@@ -1724,6 +1726,7 @@
     <ClInclude Include="EmuTests\DirectBootGuest.h" />
     <ClInclude Include="EmuTests\GuestProgramRig.h" />
     <ClInclude Include="EmuTests\GuestRun.h" />
+    <ClInclude Include="EmuTests\RamWorksBoard.h" />
     <ClInclude Include="EmuTests\GuestSectorRig.h" />
     <ClInclude Include="EmuTests\GuestSession.h" />
     <ClInclude Include="EmuTests\LaunchBootRig.h" />

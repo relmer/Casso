@@ -78,18 +78,40 @@ public:
 
     // The banks of an auxiliary memory board. Bank 0 is the machine's 64 KB,
     // which GetAuxBuffer returns and the video always comes from. `banks` lists
-    // the board's numbers. With any other number selected, reads return $FF and
-    // writes are dropped. A power cycle selects bank 0, and a reset doesn't
-    // change the bank.
+    // the board's other numbers. With any other number selected, reads return
+    // $FF and writes are dropped. A power cycle selects bank 0, and a reset
+    // doesn't change the bank.
     void  SetAuxBanks    (std::span<const Byte> banks);
     void  SelectAuxBank  (Byte bank);
     Byte  GetAuxBank     () const          { return m_auxBank; }
-    bool  HasAuxBank     (Byte bank) const { return m_auxBanks.contains (bank); }
+    bool  HasAuxBank     (Byte bank) const { return std::ranges::contains (m_bankNumbers, bank); }
+
+    // The bank-select register at $C073, which is on only after
+    // EnableAuxBankRegister. The soft switch bank decodes it.
+    void  EnableAuxBankRegister ()          { m_hasBankRegister = true; }
+    void  WriteAuxBankRegister  (Byte bank) { if (m_hasBankRegister) { SelectAuxBank (bank); } }
 
     // The board's banks and the selected one, in the board's section of a saved
     // state. The banks must be the ones the state was saved with.
     void     SaveAuxBanks (StateWriter & writer) const;
     HRESULT  LoadAuxBanks (StateReader & reader);
+
+    // For the debugger: whether the board has the selected bank, and the
+    // memory of it, null for a bank the board doesn't have. The language card's
+    // window of bank 0 is in the language card, and of any other bank is its
+    // last LanguageCard::kAuxRamSize bytes.
+    bool          IsAuxBankInstalled () const { return m_auxBank == 0 || m_auxRead == m_auxWrite; }
+    Byte        * GetSelectedAuxRam  ()       { return IsAuxBankInstalled() ? m_auxRead : nullptr; }
+    const Byte  * GetSelectedAuxRam  () const { return IsAuxBankInstalled() ? m_auxRead : nullptr; }
+
+    // Every bank other than 0, one after the other.
+    std::span<const Byte>  GetAuxBankRam () const { return m_bankRam; }
+
+    // Whether a byte is in one of the auxiliary banks or the text page of a
+    // card's processor, and whether it is where the accesses go to a bank the
+    // board doesn't have or to memory that a card's processor is using.
+    bool  IsAuxCell (const Byte * cell) const { return IsInside (m_auxRam, cell) || IsInside (m_bankRam, cell) || IsUnderText (cell); }
+    bool  IsNoCell  (const Byte * cell) const { return IsInside (m_noRam, cell) || IsInside (m_droppedRam, cell) || IsInside (m_processorValue, cell); }
 
     // A card in the auxiliary slot with a processor that uses the auxiliary
     // memory. The language card's auxiliary RAM is then at $C000 of
@@ -164,14 +186,17 @@ private:
     int             GetExpansionSlot      () const;
     void            AddMapDiagnostics     (DiagnosticsSnapshot & snapshot) const;
     HRESULT         LoadClockState        (StateReader & reader);
-    void            AttachAuxBanks        ();
+    Byte          * FindAuxBank           (Byte bank);
+    bool            IsUnderText           (const Byte * cell) const;
+    static bool     IsInside              (const vector<Byte> & ram, const Byte * cell);
     void            MapProcessorPages     (int firstPage, int lastPage, Byte * readBank, Byte * writeBank);
     Byte          * GetProcessorReadPage  (int page);
     Byte          * GetProcessorWritePage (int page);
     Byte          * GetProcessorPage      (int page);
     void            BindProcessorMemory   ();
 
-    static bool     IsInBuffer            (const vector<Byte> & buffer, const Byte * page);
+    // The pages of the board's memory in one chunk of a keyframe's save.
+    static constexpr size_t  kBankChunkPages = 64;
 
     MemoryBus            *   m_bus         = nullptr;
     Byte                 *   m_mainRamPtr  = nullptr;
@@ -180,21 +205,18 @@ private:
     vector<Byte>             m_auxRam;
     RamPages                 m_auxPages;           // marks aux RAM's written pages; see RamPages
 
-    // The board's other banks. The selected one is where auxiliary reads and
-    // writes go: for a bank that isn't there, m_noRam for reads and
-    // m_droppedRam for writes. Both are empty on a machine with no board.
-    struct AuxBank
-    {
-        vector<Byte>  ram;
-        RamPages      pages;
-    };
-
-    std::map<Byte, AuxBank>  m_auxBanks;
+    // The board's other banks, in m_bankNumbers' order. The selected bank is
+    // where auxiliary reads and writes go: for a bank that isn't there, m_noRam
+    // for reads and m_droppedRam for writes. All are empty with no board.
+    vector<Byte>             m_bankNumbers;
+    vector<Byte>             m_bankRam;
+    RamPages                 m_bankPages;
     vector<Byte>             m_noRam;
     vector<Byte>             m_droppedRam;
-    Byte                 *   m_auxRead     = nullptr;
-    Byte                 *   m_auxWrite    = nullptr;
-    Byte                     m_auxBank     = 0;
+    Byte                 *   m_auxRead         = nullptr;
+    Byte                 *   m_auxWrite        = nullptr;
+    Byte                     m_auxBank         = 0;
+    bool                     m_hasBankRegister = false;
 
     // For a card with a processor in the auxiliary slot; m_underText is null
     // with any other card. The 6502 reads m_processorValue while the processor

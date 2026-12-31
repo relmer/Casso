@@ -134,7 +134,10 @@ HRESULT Apple2eMmu::Initialize (
     m_ssBank     = ssBank;
 
     m_auxPages.Attach (m_bus, m_auxRam.data(), m_auxRam.size());
-    AttachAuxBanks();
+    if (!m_bankRam.empty())
+    {
+        m_bankPages.Attach (m_bus, m_bankRam.data(), m_bankRam.size(), kBankChunkPages);
+    }
 
     m_bus->AddDevice (&m_cxxxRouter);
 
@@ -403,26 +406,32 @@ void Apple2eMmu::OnSoftReset()
 //  OnPowerCycle
 //
 //  Power-on defaults match soft reset for the flags, then aux RAM gets the
-//  same DRAM power-on pattern as the rest of the //e's memory.
+//  same DRAM power-on pattern as the rest of the //e's memory. The board's
+//  other banks are filled from a copy of the Prng, so the parts after this one
+//  start the same with and without the board.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Apple2eMmu::OnPowerCycle (Prng & prng)
 {
+    Prng  bankPrng (0);
+
+
+
     OnSoftReset();
 
     DramPowerOnPattern::Fill (m_auxRam.data(), m_auxRam.size(), prng);
 
     m_auxPages.MarkAllWritten();
 
-    for (auto & [number, bank] : m_auxBanks)
+    if (!m_bankRam.empty())
     {
-        DramPowerOnPattern::Fill (bank.ram.data(), bank.ram.size(), prng);
-        bank.pages.MarkAllWritten();
-    }
+        bankPrng = prng;
 
-    if (!m_auxBanks.empty())
-    {
+        DramPowerOnPattern::Fill (m_bankRam.data(), m_bankRam.size(), bankPrng);
+
+        m_bankPages.MarkAllWritten();
+
         SelectAuxBank (0);
     }
 
@@ -825,16 +834,16 @@ void Apple2eMmu::BindProcessorMemory()
 
 void Apple2eMmu::SetAuxBanks (std::span<const Byte> banks)
 {
-    m_auxBanks.clear();
-    m_noRam.assign      (kAuxRamSize, s_kNoRamByte);
-    m_droppedRam.assign (kAuxRamSize, 0);
+    m_bankNumbers.assign (banks.begin(), banks.end());
+    m_bankRam.assign     (banks.size() * kAuxRamSize, 0);
+    m_noRam.assign       (kAuxRamSize, s_kNoRamByte);
+    m_droppedRam.assign  (kAuxRamSize, 0);
 
-    for (Byte number : banks)
+    if (m_bus != nullptr)
     {
-        m_auxBanks[number].ram.assign (kAuxRamSize, 0);
+        m_bankPages.Attach (m_bus, m_bankRam.data(), m_bankRam.size(), kBankChunkPages);
     }
 
-    AttachAuxBanks();
     SelectAuxBank (0);
 }
 
@@ -844,23 +853,29 @@ void Apple2eMmu::SetAuxBanks (std::span<const Byte> banks)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Apple2eMmu::AttachAuxBanks
+//  Apple2eMmu::FindAuxBank
 //
-//  Registers each bank with the bus, which marks the pages it writes.
+//  The 64 KB of a bank; null for a bank that the board doesn't have.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple2eMmu::AttachAuxBanks()
+Byte * Apple2eMmu::FindAuxBank (Byte bank)
 {
-    if (m_bus == nullptr)
+    auto    found = std::ranges::find (m_bankNumbers, bank);
+    Byte  * ram   = nullptr;
+
+
+
+    if (bank == 0)
     {
-        return;
+        ram = m_auxRam.data();
+    }
+    else if (found != m_bankNumbers.end())
+    {
+        ram = m_bankRam.data() + (found - m_bankNumbers.begin()) * kAuxRamSize;
     }
 
-    for (auto & [number, bank] : m_auxBanks)
-    {
-        bank.pages.Attach (m_bus, bank.ram.data(), bank.ram.size());
-    }
+    return ram;
 }
 
 
@@ -879,20 +894,19 @@ void Apple2eMmu::AttachAuxBanks()
 
 void Apple2eMmu::SelectAuxBank (Byte bank)
 {
-    auto    found    = m_auxBanks.find (bank);
-    bool    isThere  = bank == 0 || found != m_auxBanks.end();
+    Byte  * ram      = FindAuxBank (bank);
     Byte  * lcWindow = nullptr;
 
 
 
-    if (!isThere && m_noRam.empty())
+    if (ram == nullptr && m_noRam.empty())
     {
         return;
     }
 
     m_auxBank  = bank;
-    m_auxRead  = !isThere ? m_noRam.data()      : (bank == 0) ? m_auxRam.data() : found->second.ram.data();
-    m_auxWrite = !isThere ? m_droppedRam.data() : m_auxRead;
+    m_auxRead  = (ram != nullptr) ? ram : m_noRam.data();
+    m_auxWrite = (ram != nullptr) ? ram : m_droppedRam.data();
 
     if (bank != 0)
     {
@@ -903,7 +917,7 @@ void Apple2eMmu::SelectAuxBank (Byte bank)
 
     if (m_lc != nullptr)
     {
-        m_lc->SelectAuxRam (lcWindow, isThere);
+        m_lc->SelectAuxRam (lcWindow, ram != nullptr);
     }
 }
 
@@ -1038,6 +1052,12 @@ void Apple2eMmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
         switches.rows.push_back (MakeFlagRow ("HIRES", m_ssBank->IsHiresMode(), "Hi-res graphics, and with 80STORE and PAGE2 on, hi-res page 1 in aux memory. $C057 sets it, $C056 clears it."));
     }
 
+    if (m_hasBankRegister)
+    {
+        switches.rows.push_back (MakeTextRow ("Aux bank (RamWorks)", std::format ("${:02X}{}", m_auxBank, IsAuxBankInstalled() ? "" : " (not installed)")));
+        switches.rows.back().tip = "The RamWorks has many 64K banks, and one at a time is used as auxiliary memory. This is the bank in use now. A program picks it by writing the bank number to $C073. 80-column text and double hi-res graphics always come from bank $00.";
+    }
+
     snapshot.groups.push_back (std::move (switches));
 
     if (m_lc != nullptr)
@@ -1165,13 +1185,18 @@ DiagnosticsMemoryMap Apple2eMmu::GetMemoryMap() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Apple2eMmu::IsInBuffer
+//  Apple2eMmu::GetRamSource
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple2eMmu::IsInBuffer (const vector<Byte> & buffer, const Byte * page)
+MemorySource Apple2eMmu::GetRamSource (const Byte * page) const
 {
-    return !buffer.empty() && page >= buffer.data() && page < buffer.data() + buffer.size();
+    if (page == nullptr || IsNoCell (page))
+    {
+        return MemorySource::None;
+    }
+
+    return IsAuxCell (page) ? MemorySource::Aux : MemorySource::Main;
 }
 
 
@@ -1180,41 +1205,33 @@ bool Apple2eMmu::IsInBuffer (const vector<Byte> & buffer, const Byte * page)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Apple2eMmu::GetRamSource
+//  Apple2eMmu::IsUnderText
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-MemorySource Apple2eMmu::GetRamSource (const Byte * page) const
+bool Apple2eMmu::IsUnderText (const Byte * cell) const
 {
-    if (page == nullptr)
-    {
-        return MemorySource::None;
-    }
+    return m_underText != nullptr && cell >= m_underText && cell < m_underText + kUnderTextSize;
+}
 
-    if (IsInBuffer (m_auxRam, page))
-    {
-        return MemorySource::Aux;
-    }
 
-    if (m_underText != nullptr && page >= m_underText && page < m_underText + kUnderTextSize)
-    {
-        return MemorySource::Aux;
-    }
 
-    if (IsInBuffer (m_noRam, page) || IsInBuffer (m_droppedRam, page) || IsInBuffer (m_processorValue, page))
-    {
-        return MemorySource::None;
-    }
 
-    for (const auto & [number, bank] : m_auxBanks)
-    {
-        if (IsInBuffer (bank.ram, page))
-        {
-            return MemorySource::Aux;
-        }
-    }
 
-    return MemorySource::Main;
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::IsInside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eMmu::IsInside (const vector<Byte> & ram, const Byte * cell)
+{
+    uintptr_t  first = (uintptr_t) ram.data();
+    uintptr_t  where = (uintptr_t) cell;
+
+
+
+    return where >= first && where - first < ram.size();
 }
 
 
@@ -1398,7 +1415,7 @@ Error:
 //
 //  SaveAuxBanks
 //
-//  In order by bank number.
+//  The banks are in the order of m_bankNumbers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1406,10 +1423,7 @@ void Apple2eMmu::SaveAuxBanks (StateWriter & writer) const
 {
     writer.WriteByte (m_auxBank);
 
-    for (const auto & [number, bank] : m_auxBanks)
-    {
-        bank.pages.Save (writer, bank.ram.data(), bank.ram.size());
-    }
+    m_bankPages.Save (writer, m_bankRam.data(), m_bankRam.size());
 }
 
 
@@ -1429,13 +1443,10 @@ HRESULT Apple2eMmu::LoadAuxBanks (StateReader & reader)
 
 
 
-    reader.ReadByte (selected);
+    reader.ReadByte  (selected);
+    reader.ReadBytes (m_bankRam.data(), m_bankRam.size());
 
-    for (auto & [number, bank] : m_auxBanks)
-    {
-        reader.ReadBytes (bank.ram.data(), bank.ram.size());
-        bank.pages.MarkAllWritten();
-    }
+    m_bankPages.MarkAllWritten();
 
     hr = reader.GetResult();
     CHR (hr);

@@ -627,6 +627,7 @@ const std::string & MachineStateStream::GetCards (bool isKeyframe) const
                    m_cardsSlots        == m_config.slots        &&
                    m_cardsPorts        == m_config.ports        &&
                    m_cardsAuxCard      == m_config.auxCard      &&
+                   m_cardsAuxMemoryKB  == m_config.auxMemoryKB  &&
                    m_cardsZRamModel    == m_config.zramModel    &&
                    m_cardsZRamKB       == m_config.zramKB;
 
@@ -640,6 +641,7 @@ const std::string & MachineStateStream::GetCards (bool isKeyframe) const
         m_cardsSlots        = m_config.slots;
         m_cardsPorts        = m_config.ports;
         m_cardsAuxCard      = m_config.auxCard;
+        m_cardsAuxMemoryKB  = m_config.auxMemoryKB;
         m_cardsZRamModel    = m_config.zramModel;
         m_cardsZRamKB       = m_config.zramKB;
         m_hasCards          = true;
