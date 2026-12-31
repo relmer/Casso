@@ -4,11 +4,13 @@
 
 #include "Core/StateWriter.h"
 #include "Debugger/DebugProcessor.h"
+#include "Debugger/Reverse/ReplayStackLevel.h"
 #include "Z80/Z80TraceRegisters.h"
 
 class EmuCpu;
 class IDisk2EventSink;
 class IReverseStopTest;
+class IWatchSink;
 class IZ80DebugInfo;
 class KeyframeStore;
 class MachineHost;
@@ -50,10 +52,11 @@ struct ReplayTarget
 
 struct ReplayReport
 {
-    bool         isDiverged       = false;
-    size_t       divergedKeyframe = 0;
-    bool         hasHit           = false;
-    uint64_t     lastHit          = 0;
+    bool            isDiverged       = false;
+    size_t          divergedKeyframe = 0;
+    bool            hasHit           = false;
+    uint64_t        lastHit          = 0;
+    DebugProcessor  hitProcessor     = DebugProcessor::M6502;   // the one stopped before its instruction, or whose access it was
 
     //  For a divergence, where the replayed machine first differs from the
     //  keyframe, by section (StateDiff::Describe).
@@ -139,7 +142,7 @@ public:
     //  every record is applied, and no keyframe is left to check.
     void      StartAtLive       ();
 
-    HRESULT   RunTo             (const ReplayTarget & target, uint64_t endPosition, IReverseStopTest * stopTest, ReplayReport & report, std::vector<ReplayStep> * steps = nullptr, std::vector<Byte> * stackPointers = nullptr);
+    HRESULT   RunTo             (const ReplayTarget & target, uint64_t endPosition, IReverseStopTest * stopTest, ReplayReport & report, std::vector<ReplayStep> * steps = nullptr, std::vector<ReplayStackLevel> * levels = nullptr);
     HRESULT   PrepareStepHere   (ReplayReport & report, bool includeObserved);
 
     //  A state from outside the store, at position, its inputs from
@@ -162,12 +165,14 @@ private:
     void      ReportMedia         (const InputRecord & record);
     HRESULT   LoadBoundaryIfDue   ();
     HRESULT   CheckKeyframe       (ReplayReport & report);
-    HRESULT   Step                (IReverseStopTest * stopTest, uint64_t endPosition, ReplayReport & report, std::vector<ReplayStep> * steps, std::vector<Byte> * stackPointers);
+    HRESULT   Step                (IReverseStopTest * stopTest, uint64_t endPosition, ReplayReport & report, std::vector<ReplayStep> * steps, std::vector<ReplayStackLevel> * levels);
     void      FindNextKeyframe    (uint64_t afterPosition);
     void      SyncNextKeyframe    ();
 
-    ReplayStep         MakeStep   (const EmuCpu & cpu) const;
-    static void        SetZ80Step (IZ80DebugInfo & z80, ReplayStep & step);
+    ReplayStep               MakeStep      (const EmuCpu & cpu) const;
+    static void              SetZ80Step    (IZ80DebugInfo & z80, ReplayStep & step);
+    static ReplayStackLevel  MakeZ80Level  (IZ80DebugInfo & z80);
+    void                     SetWatchSinks (IWatchSink * bus, IWatchSink * card);
 
     MachineHost                  & m_machine;
     KeyframeStore                & m_keyframes;

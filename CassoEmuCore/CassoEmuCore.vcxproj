@@ -584,6 +584,7 @@
     <ClCompile Include="Debugger\Reverse\HeldInputWatch.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryStatus.cpp" />
     <ClCompile Include="Debugger\Reverse\ReverseStopTest.cpp" />
+    <ClCompile Include="Debugger\Reverse\Z80CallSearch.cpp" />
     <ClCompile Include="Shell\ShellDebuggerPrefs.cpp" />
     <ClCompile Include="Shell\TraceHistory.cpp" />
     <ClCompile Include="Shell\ProfileHistory.cpp" />
@@ -2810,6 +2811,7 @@
     <ClInclude Include="Debugger\Reverse\HistorySpan.h" />
     <ClInclude Include="Debugger\Reverse\IReverseSeeker.h" />
     <ClInclude Include="Debugger\Reverse\KeyframeCapturer.h" />
+    <ClInclude Include="Debugger\Reverse\ReplayStackLevel.h" />
     <ClInclude Include="Debugger\Reverse\ReplayStepTable.h" />
     <ClInclude Include="Debugger\Reverse\ReverseSeeker.h" />
     <ClInclude Include="Debugger\Reverse\ReverseStepper.h" />
@@ -2819,6 +2821,7 @@
     <ClInclude Include="Debugger\Reverse\DeferredHistoryEdits.h" />
     <ClInclude Include="Debugger\Reverse\HeldInputWatch.h" />
     <ClInclude Include="Debugger\Reverse\ReverseStopTest.h" />
+    <ClInclude Include="Debugger\Reverse\Z80CallSearch.h" />
     <ClInclude Include="Debugger\Reverse\HistoryStatus.h" />
     <ClInclude Include="Debugger\Reverse\ReverseOutcome.h" />
     <ClInclude Include="Debugger\Reverse\CallerLink.h" />

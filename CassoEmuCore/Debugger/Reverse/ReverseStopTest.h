@@ -3,6 +3,8 @@
 #include "Core/IWatchSink.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DiskBreakpointMonitor.h"
+#include "Debugger/ProcessorAddress.h"
+#include "Debugger/ProcessorContext.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
 
 class DebugSession;
@@ -20,6 +22,9 @@ class DebugSession;
 //  tables and changes nothing in them: no hit is counted, no stop is
 //  recorded, nothing is logged, and the session's own watch sink never sees
 //  a replayed access.
+//
+//  A Z80 instruction is tested against the Z80's breakpoints and the memory
+//  breakpoints.
 //
 //  As in a forward run, a read watchpoint passes over the CPU's fetch of the
 //  instruction's own bytes and an indexed store's read of its target.
@@ -52,23 +57,29 @@ public:
     explicit ReverseStopTest (DebugSession & session);
 
     // IReverseStopTest
-    bool              ShouldStopBefore (MachineHost & machine, Word pc) override;
-    bool              TakePendingStop  () override;
-    IWatchSink      * GetWatchSink     () override { return this; }
-    IDisk2EventSink * GetDiskSink      (int bay) override;
-    bool              CanStopIn        (const StretchSummary & summary) override;
+    bool               ShouldStopBefore    (MachineHost & machine, Word pc) override;
+    bool               TakePendingStop     () override;
+    bool               ShouldStopBeforeZ80 (MachineHost & machine, Word pc) override;
+    IWatchSink       * GetWatchSink        () override { return this; }
+    IDisk2EventSink  * GetDiskSink         (int bay) override;
+    bool               CanStopIn           (const StretchSummary & summary) override;
 
     // IWatchSink
     void          OnWatchedAccess  (Word address, Byte value, BusAccess access, std::optional<Byte> previous) override;
+    void          OnZ80Access      (Word address, Byte value, BusAccess access, std::optional<Byte> previous) override;
 
 private:
-    bool  TryConsumeCpuOwnRead (Word address);
+    void  NoteCycle            ();
+    void  TestAccess           (const ProcessorAddress & address, Byte value, BusAccess access);
+    bool  TryConsumeCpuOwnRead (const ProcessorAddress & address);
     void  ResolveRoutines      ();
 
     DebugSession         & m_session;
-    bool                   m_isPending   = false;
-    Word                   m_fetchPc     = 0;
-    Byte                   m_fetchesLeft = 0;       // bit n: the byte at m_fetchPc + n
+    ProcessorContext       m_contextZ80;
+    DebugProcessor         m_fetchProcessor = DebugProcessor::M6502;
+    bool                   m_isPending      = false;
+    Word                   m_fetchPc        = 0;
+    Byte                   m_fetchesLeft    = 0;   // bit n: the byte at m_fetchPc + n
     std::optional<Word>    m_storeTarget;
 
     DiskBreakpointMonitor    m_disk;

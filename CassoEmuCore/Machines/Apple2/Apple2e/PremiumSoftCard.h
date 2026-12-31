@@ -104,6 +104,10 @@ public:
     // marked. A null sink ends the watch.
     void                   SetWatch             (IWatchSink * sink, const std::array<bool, 0x100> & pages);
 
+    // Another sink for the same pages, for a replay of history.
+    void                   SetWatchSink         (IWatchSink * sink) { m_watchSink = sink; }
+    IWatchSink           * GetWatchSink         () const            { return m_watchSink; }
+
     // The Z80's address of the memory at a cell of the 6502's page tables;
     // false when the cell isn't in the Z80's memory.
     bool                   TryGetZ80Address     (const Byte * cell, Word & address) const;

@@ -207,7 +207,7 @@ Byte MachineRunner::StepOneCoprocessor()
 
     if (m_historyRecorder != nullptr)
     {
-        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502(), pc);
 
         if (m_debugHook != nullptr && !IsCoprocessorActive())
         {
@@ -324,7 +324,7 @@ Byte MachineRunner::StepOneParallel()
 
     if (m_historyRecorder != nullptr)
     {
-        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502(), pc);
 
         if (!IsParallelDue())
         {

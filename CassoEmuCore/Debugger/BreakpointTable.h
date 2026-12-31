@@ -218,6 +218,7 @@ public:
     //  has none.
     bool  IsStopBefore     (Word pc, std::optional<Byte> opcode, const IDebugExpressionContext & context,
                             const std::map<int, Word> * routines = nullptr) const;
+    bool  IsStopBeforeZ80  (Word pc) const;
     bool  IsStopOnWrite    (const ProcessorAddress & address, Byte value, const IDebugExpressionContext & context) const;
     bool  IsDiskStop       (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const;
 

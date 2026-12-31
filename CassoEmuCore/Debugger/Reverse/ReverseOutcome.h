@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Pch.h"
+#include "Debugger/DebugProcessor.h"
+
 
 
 
@@ -43,4 +46,8 @@ struct ReverseResult
     ReverseOutcome  outcome  = ReverseOutcome::Moved;
     uint64_t        position = 0;
     uint64_t        cycle    = 0;
+
+    //  Where both processors run, the one the command landed for. Not set
+    //  after a move to a time.
+    std::optional<DebugProcessor>  processor;
 };

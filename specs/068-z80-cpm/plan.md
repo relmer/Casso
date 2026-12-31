@@ -233,7 +233,7 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 
 - Positions are steps of `MachineRunner`, so Z80 instructions have positions today, and with the change above so do the Premium SoftCard IIe's. The keyframes have the Z80's state from T062.
 - `ReverseStepper` and `ReverseStopTest` read the processor, PC, and stack pointer from `ReplayStep`, so step back, back over, back out, and reverse run use the Z80 rules above for a Z80 position (FR-067).
-- `HistoryRecorder::OnInstructionStart` marks the page of the 6502's PC. For a Z80 step the runner passes the Apple page of the Z80's PC. T083 checks what reads those marks.
+- `HistoryRecorder::OnInstructionStart` marks the page of the 6502's PC. For a Z80 step the runner passes the Z80's PC, and its page is marked by the Z80's address. Both processors share the marks, so a reverse run can replay a stretch where only the other processor ran in the page. It never passes over a stretch with a stop in it.
 
 #### Panes
 

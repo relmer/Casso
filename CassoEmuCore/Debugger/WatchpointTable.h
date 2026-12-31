@@ -158,8 +158,12 @@ public:
     //  history: true when an enabled watchpoint that stops, or a value
     //  breakpoint on a write, matches. No hit is counted or recorded, and
     //  neither sink is offered the access.
-    bool   IsStopBefore     (const AccessPrediction & prediction) const;
-    bool   IsStopOnAccess   (Word address, Byte value, BusAccess access) const;
+    bool   IsStopBefore     (const AccessPrediction & prediction, DebugProcessor processor = DebugProcessor::M6502) const;
+    bool   IsStopOnAccess   (const ProcessorAddress & address, Byte value, BusAccess access) const;
+
+    //  Both processors' addresses of the memory the bus accessed at an
+    //  address, the Z80's only when isZ80Read is true or an entry has one.
+    ProcessorAddress  GetBothAddresses (Word address, BusAccess access, bool isZ80Read) const;
 
     //  One instruction, one stop: after a before-stop on the instruction at
     //  pc, the accesses that instruction makes to the range are not reported
@@ -199,7 +203,6 @@ private:
     bool                             ShouldReplace        (const WatchHit & hit, BusAccess access) const;
     void                             OnAccess             (const ProcessorAddress & address, Byte value, BusAccess access, std::optional<Byte> previous);
     bool                             HasZ80Entry          () const;
-    ProcessorAddress                 GetAddress           (Word address, BusAccess access) const;
     ProcessorAddress                 GetTouched           (const PredictedTouch & touch, DebugProcessor processor) const;
     const IDebugExpressionContext  * GetContext           (DebugProcessor processor) const { return (processor == DebugProcessor::Z80) ? m_z80Context : m_context; }
     static void                      MarkPages            (WatchedPages & pages, Word first, Word last);

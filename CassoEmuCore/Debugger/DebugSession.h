@@ -412,6 +412,12 @@ public:
     // paused all the while, so a script waits on this as it waits on a run.
     void                       SetReversePending   (bool isPending)                { m_isReversePending = isPending; }
 
+    //  The processor a reverse command is for: the one of the line that ran it,
+    //  or the current one for a command that didn't come from a line. Taking it
+    //  resets it, because the command runs after its line ends.
+    void                       SetReverseProcessor  (DebugProcessor processor)      { m_reverseProcessor = processor; }
+    DebugProcessor             TakeReverseProcessor ()                              { return std::exchange (m_reverseProcessor, std::nullopt).value_or (GetProcessor()); }
+
     //  The addresses executed branches, jumps and calls go to, sorted, as
     //  the debugger window last found them. A listing starts a row at each.
     void                       SetBranchTargets    (std::vector<Word> targets)     { m_branchTargets = std::move (targets); }
@@ -602,12 +608,13 @@ private:
     SYSTEMTIME                            m_runStartTime      = {};
     TraceMarks                            m_traceMarks;
 
-    std::vector<PendingScript>  m_pendingScripts;
-    size_t                      m_pendingInsertAt    = 0;
-    bool                        m_isStateLoadPending = false;
-    uint64_t                    m_scriptOwner        = 0;
-    bool                        m_isReversePending   = false;
-    std::vector<Word>           m_branchTargets;
+    std::vector<PendingScript>     m_pendingScripts;
+    size_t                         m_pendingInsertAt    = 0;
+    bool                           m_isStateLoadPending = false;
+    uint64_t                       m_scriptOwner        = 0;
+    bool                           m_isReversePending   = false;
+    std::optional<DebugProcessor>  m_reverseProcessor;
+    std::vector<Word>              m_branchTargets;
 
     //  IsCExpression's answer for each text so far, for the debug files at
     //  m_cExpressionsRevision.

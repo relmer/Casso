@@ -4,6 +4,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/DiskCallVector.h"
 #include "Debugger/EffectiveAddress.h"
+#include "Debugger/Z80AccessPredictor.h"
 
 
 
@@ -17,6 +18,7 @@
 
 ReverseStopTest::ReverseStopTest (DebugSession & session) :
     m_session (session),
+    m_contextZ80 (session, DebugProcessor::Z80),
     m_disk    (session.GetBreakpoints(), session.GetTarget()),
     m_basic   (session.GetBreakpoints())
 {
@@ -76,7 +78,7 @@ bool ReverseStopTest::CanStopIn (const StretchSummary & summary)
 
 
 
-        if (!entry.enabled || !entry.stops || entry.processor == DebugProcessor::Z80)
+        if (!entry.enabled || !entry.stops)
         {
             continue;
         }
@@ -124,8 +126,6 @@ bool ReverseStopTest::ShouldStopBefore (
     bool                isPeeked    = false;
     AccessPrediction    prediction;
     HRESULT             hr          = S_OK;
-    uint64_t            cycle       = target.GetCycleCount();
-    bool                isJump      = !m_lastCycle.has_value() || cycle < *m_lastCycle || cycle - *m_lastCycle > DiskBreakpointMonitor::kMaxStepCycles;
     bool                isDiskStop  = false;
     bool                isBasicStop = false;
     std::string         mnemonic;
@@ -134,17 +134,12 @@ bool ReverseStopTest::ShouldStopBefore (
 
     (void) machine;
 
-    if (isJump)
-    {
-        ResolveRoutines();
-        m_basic.TakeValues (m_session);
-    }
-
-    m_lastCycle = cycle;
+    NoteCycle();
 
     m_session.GetStops().GetCpuOwnReads (pc, length, m_storeTarget);
-    m_fetchPc     = pc;
-    m_fetchesLeft = (Byte) ((1u << length) - 1);
+    m_fetchPc        = pc;
+    m_fetchProcessor = DebugProcessor::M6502;
+    m_fetchesLeft    = (Byte) ((1u << length) - 1);
 
     isPeeked   = target.TryPeek (pc, opcode);
     isDiskStop  = m_disk.Poll (m_session);
@@ -168,6 +163,77 @@ bool ReverseStopTest::ShouldStopBefore (
 
     hr = EffectiveAddress::Predict (target.GetInstructionSet(), pc, target.GetRegisters(), m_session, prediction);
     return SUCCEEDED (hr) && watches.IsStopBefore (prediction);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStopTest::ShouldStopBeforeZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReverseStopTest::ShouldStopBeforeZ80 (
+    MachineHost  & machine,
+    Word           pc)
+{
+    WatchpointTable   & watches = m_session.GetWatchpoints();
+    AccessPrediction    prediction;
+
+
+
+    (void) machine;
+
+    NoteCycle();
+
+    m_fetchPc        = pc;
+    m_fetchProcessor = DebugProcessor::Z80;
+    m_fetchesLeft    = watches.HasEnabled() ? (Byte) ((1u << Z80AccessPredictor::GetLength (pc, m_contextZ80)) - 1) : (Byte) 0;
+    m_storeTarget.reset();
+
+    if (m_session.GetBreakpoints().IsStopBeforeZ80 (pc))
+    {
+        return true;
+    }
+
+    if (!watches.HasEnabledBefore())
+    {
+        return false;
+    }
+
+    Z80AccessPredictor::Predict (m_session.GetTarget().GetZ80Registers(), m_contextZ80, prediction);
+
+    return watches.IsStopBefore (prediction, DebugProcessor::Z80);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStopTest::NoteCycle
+//
+//  A jump in the cycle count is the start of a replay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReverseStopTest::NoteCycle()
+{
+    uint64_t  cycle  = m_session.GetTarget().GetCycleCount();
+    bool      isJump = !m_lastCycle.has_value() || cycle < *m_lastCycle || cycle - *m_lastCycle > DiskBreakpointMonitor::kMaxStepCycles;
+
+
+
+    if (isJump)
+    {
+        ResolveRoutines();
+        m_basic.TakeValues (m_session);
+    }
+
+    m_lastCycle = cycle;
 }
 
 
@@ -217,6 +283,42 @@ void ReverseStopTest::OnWatchedAccess (
         ResolveRoutines();
     }
 
+    TestAccess (m_session.GetWatchpoints().GetBothAddresses (address, access, m_fetchProcessor == DebugProcessor::Z80), value, access);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStopTest::OnZ80Access
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReverseStopTest::OnZ80Access (
+    Word                 address,
+    Byte                 value,
+    BusAccess            access,
+    std::optional<Byte>  previous)
+{
+    (void) previous;
+
+    TestAccess (ProcessorAddress (std::nullopt, address), value, access);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStopTest::TestAccess
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReverseStopTest::TestAccess (const ProcessorAddress & address, Byte value, BusAccess access)
+{
     if (access == BusAccess::Read && TryConsumeCpuOwnRead (address))
     {
         return;
@@ -241,10 +343,11 @@ void ReverseStopTest::OnWatchedAccess (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ReverseStopTest::TryConsumeCpuOwnRead (Word address)
+bool ReverseStopTest::TryConsumeCpuOwnRead (const ProcessorAddress & address)
 {
     static constexpr Word  kMaxLength = 8;
-    Word                   offset     = (Word) (address - m_fetchPc);
+    std::optional<Word>    read       = address.Get (m_fetchProcessor);
+    Word                   offset     = read.has_value() ? (Word) (*read - m_fetchPc) : kMaxLength;
     Byte                   bit        = 0;
 
 
@@ -260,7 +363,7 @@ bool ReverseStopTest::TryConsumeCpuOwnRead (Word address)
         return true;
     }
 
-    if (m_storeTarget == address)
+    if (m_storeTarget.has_value() && m_storeTarget == read)
     {
         m_storeTarget.reset();
         return true;

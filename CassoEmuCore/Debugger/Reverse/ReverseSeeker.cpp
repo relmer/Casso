@@ -192,6 +192,7 @@ HRESULT ReverseSeeker::ReverseContinue (
         {
             hr = LandAt (report.lastHit, ReverseOutcome::Moved, result);
             CHR (hr);
+            result.processor = report.hitProcessor;
             BAIL_OUT_IF (true, S_OK);
         }
 

@@ -556,7 +556,7 @@ bool WatchpointTable::TryMatchBefore (Word pc, const AccessPrediction & predicti
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
+bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction, DebugProcessor processor) const
 {
     std::optional<int32_t>  conditionValue;
     std::string             error;
@@ -565,9 +565,13 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
 
     for (const PredictedTouch & touch : prediction.touches)
     {
+        ProcessorAddress  address = GetTouched (touch, processor);
+
+
+
         for (const Watchpoint & entry : m_entries)
         {
-            bool  isInRange = entry.processor == DebugProcessor::M6502 && touch.address >= entry.first && touch.address <= entry.last;
+            bool  isInRange = address.IsInRange (entry.processor, entry.first, entry.last);
 
 
 
@@ -576,7 +580,7 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
                 continue;
             }
 
-            if (IsConditionMet (entry, touch.address, std::nullopt, conditionValue, error))
+            if (IsConditionMet (entry, *address.Get (entry.processor), std::nullopt, conditionValue, error))
             {
                 return true;
             }
@@ -596,7 +600,7 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access) const
+bool WatchpointTable::IsStopOnAccess (const ProcessorAddress & address, Byte value, BusAccess access) const
 {
     std::optional<int32_t>  conditionValue;
     std::string             error;
@@ -605,7 +609,7 @@ bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access
 
     for (const Watchpoint & entry : m_entries)
     {
-        bool  isInRange = entry.processor == DebugProcessor::M6502 && address >= entry.first && address <= entry.last;
+        bool  isInRange = address.IsInRange (entry.processor, entry.first, entry.last);
 
 
 
@@ -614,7 +618,7 @@ bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access
             continue;
         }
 
-        if (IsConditionMet (entry, address, value, conditionValue, error))
+        if (IsConditionMet (entry, *address.Get (entry.processor), value, conditionValue, error))
         {
             return true;
         }
@@ -773,7 +777,7 @@ void WatchpointTable::OnWatchedAccess (Word address, Byte value, BusAccess acces
         m_vectorWriteSink();
     }
 
-    OnAccess (GetAddress (address, access), value, access, previous);
+    OnAccess (GetBothAddresses (address, access, m_accessProcessor == DebugProcessor::Z80 || m_fetchProcessor == DebugProcessor::Z80), value, access, previous);
 }
 
 
@@ -863,17 +867,17 @@ void WatchpointTable::OnAccess (const ProcessorAddress & address, Byte value, Bu
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchpointTable::GetAddress
+//  WatchpointTable::GetBothAddresses
 //
 //  Both processors' addresses of the memory the bus accessed at an address. The
 //  Z80's is found only when something compares it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ProcessorAddress WatchpointTable::GetAddress (Word address, BusAccess access) const
+ProcessorAddress WatchpointTable::GetBothAddresses (Word address, BusAccess access, bool isZ80Read) const
 {
     ProcessorAddress  both       = address;
-    bool              isCompared = m_hasZ80Entry || m_accessProcessor == DebugProcessor::Z80 || m_fetchProcessor == DebugProcessor::Z80;
+    bool              isCompared = m_hasZ80Entry || isZ80Read;
     Word              z80Address = 0;
 
 
@@ -907,7 +911,7 @@ ProcessorAddress WatchpointTable::GetTouched (const PredictedTouch & touch, Debu
 
     if (processor == DebugProcessor::M6502)
     {
-        return GetAddress (touch.address, touch.access == PredictedAccess::Read ? BusAccess::Read : BusAccess::Write);
+        return GetBothAddresses (touch.address, touch.access == PredictedAccess::Read ? BusAccess::Read : BusAccess::Write, false);
     }
 
     both.z80 = touch.address;

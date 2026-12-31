@@ -1284,6 +1284,35 @@ bool BreakpointTable::IsStopBefore (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointTable::IsStopBeforeZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::IsStopBeforeZ80 (Word pc) const
+{
+    std::optional<int32_t>  conditionValue;
+    std::string             conditionError;
+
+
+
+    if (m_z80Context == nullptr)
+    {
+        return false;
+    }
+
+    return std::ranges::any_of (m_entries, [&] (const Breakpoint & entry)
+    {
+        return entry.enabled && entry.stops && entry.processor == DebugProcessor::Z80 &&
+               TryMatchEntry (entry, entry.resolved, pc, std::nullopt, *m_z80Context, conditionValue, conditionError);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointTable::IsStopOnWrite
 //
 ////////////////////////////////////////////////////////////////////////////////
