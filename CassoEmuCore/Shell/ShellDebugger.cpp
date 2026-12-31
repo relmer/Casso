@@ -952,10 +952,18 @@ void ShellDebugger::OpenDebugChannel()
     SetDebugCommandHandler ([this] (uint32_t clientId, const std::string & line, std::optional<CommandMode> mode)
     {
         std::vector<std::string>  lines;
+        std::string               echo;
 
 
 
         if (clientId != s_kWindowClientId || m_debugController == nullptr)
+        {
+            return;
+        }
+
+        echo = DebugSession::GetPrompt (mode.value_or (m_debugController->GetSession().GetMode())) + line;
+
+        if (m_divergence.TryAnswerInConsole (line, echo))
         {
             return;
         }
@@ -970,6 +978,7 @@ void ShellDebugger::OpenDebugChannel()
 
         DebuggerViewCommands::AddCommandGap (lines);
         m_mailbox.AddConsoleLines (lines);
+        m_divergence.ShowConsoleQuestion();
         m_viewModel.MarkDirty();
     });
 
@@ -1064,6 +1073,7 @@ void ShellDebugger::RunDebugActions()
     }
 
     viewHeld.lock();
+    m_divergence.SetPaneEdit (true);
 
     for (const DebuggerAction & action : actions)
     {
@@ -1073,6 +1083,7 @@ void ShellDebugger::RunDebugActions()
         lines.insert (lines.end(), shown.begin(), shown.end());
     }
 
+    m_divergence.SetPaneEdit (false);
     viewHeld.unlock();
 
     m_mailbox.AddConsoleLines (lines);
@@ -1473,6 +1484,7 @@ void ShellDebugger::CloseDebugger()
     m_project.Close();
 
     m_history.SyncHeat (false);
+    m_divergence.DropConsoleQuestion();
 
     SetDebugRunDriver  (nullptr);
     SetDebugSession    (nullptr);
@@ -1563,6 +1575,7 @@ void ShellDebugger::ServicePendingScript()
         m_mailbox.AddConsoleLines (lines);
     }
 
+    m_divergence.ShowConsoleQuestion();
     m_viewModel.MarkDirty();
 }
 

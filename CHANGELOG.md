@@ -143,7 +143,7 @@ Entries before versioning was introduced use dates only.
   slider with the 3D monitor on.
 - Draw video mode changes made partway down the screen. Split-screen
   programs had the whole screen in one mode.
-- Fix the Mockingboard C's voice going flat on notes above 400 Hz.
+- Remove the 400 Hz pitch limit on the Mockingboard's speech chip.
 - Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
   file beside a `.dsk`, `.do`, `.po`, `.d13`, or `.nib`, or a 40-track `.app`.
   They used to be lost.

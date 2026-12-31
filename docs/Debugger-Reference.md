@@ -1066,6 +1066,13 @@ that is older than its file afterward doesn't go over the file: a 5.25-inch
 disk is saved to a new file, and a hard disk or 3.5-inch disk is in memory
 until it's saved to one.
 
+A change to memory or the registers made in the past also discards the history
+after that point, but there is a question first. For a command typed in the
+console, the question is a line in the console. Type `Y` to discard the history
+and make the change, or `N` to cancel the change. Typing another command also
+cancels the change, and that command runs. For a change made in a pane, such as
+Memory or Registers, the question is a message box over the debugger.
+
 | Command | Effect |
 |---|---|
 | `RESET`, `RESET POWER` | resets the machine as its reset key does, or power cycles it |

@@ -109,7 +109,7 @@ bool HistoryDivergence::AllowCommand (
 
     if (verdict == DivergenceVerdict::Ask && !m_isCutQueued)
     {
-        isAllowed = AskToDiverge();
+        isAllowed = AskToDiverge (true);
 
         if (isAllowed && DivergenceGate::IsCutFirst (id, payload))
         {
@@ -151,9 +151,12 @@ void HistoryDivergence::QueueCut()
 //  so a change made while the question is up would raise it again over the
 //  first; that change is dropped instead, as a no drops it.
 //
+//  With isActiveOnly the box is over the debugger's window only while that is
+//  the active one. Without it, the box is there whenever the window is open.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool HistoryDivergence::AskToDiverge()
+bool HistoryDivergence::AskToDiverge (bool isActiveOnly)
 {
     int                  choice = IDNO;
     HWND                 owner  = nullptr;
@@ -168,8 +171,7 @@ bool HistoryDivergence::AskToDiverge()
 
     m_isAskingToDiverge = true;
 
-    //  With the debugger's window active, the box is over it and in its theme.
-    m_context.GetQuestionOwner (true, owner, theme);
+    m_context.GetQuestionOwner (isActiveOnly, owner, theme);
 
     if (m_question)
     {
@@ -194,7 +196,8 @@ bool HistoryDivergence::AskToDiverge()
 //
 //  HistoryDivergence::Diverge
 //
-//  CPU thread: the yes, acted on ahead of the change that asked.
+//  CPU thread: the yes, acted on ahead of the change it is for. A question
+//  in the console is for other edits, and those are dropped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -210,6 +213,12 @@ HRESULT HistoryDivergence::Diverge()
 
 
     m_isCutQueued = false;
+
+    if (m_isAskingInConsole)
+    {
+        DropConsoleQuestion();
+        m_context.AddConsoleLines ({ kpszNotMade });
+    }
 
     BAIL_OUT_IF (!m_history.HasReverseHost(), S_OK);
 
@@ -309,15 +318,18 @@ void HistoryDivergence::DropDeferredChanges()
 //
 //  CPU thread, the debugger session's history guard. Live, the edit is
 //  made. Behind live the command is deferred with any others deferred
-//  since, and the first one posts the question to the UI thread; on a yes
-//  the cut runs every deferred command, live.
+//  since, and on a yes the cut runs every deferred command, live. The first
+//  one puts the question in the console when it was typed there, and
+//  otherwise posts it to the UI thread. An edit from anywhere else replaces
+//  the ones the console's question is for.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryDivergence::GuardEdit (const DebugCommand & command)
 {
-    bool  isBehind = m_history.IsBehindLive();
-    bool  isFirst  = false;
+    bool  isBehind  = m_history.IsBehindLive();
+    bool  isConsole = !m_isPaneEdit && m_context.GetDebugController() != nullptr && !m_context.GetDebugController()->GetSession().IsClientLine();
+    bool  isFirst   = false;
 
 
 
@@ -326,9 +338,26 @@ bool HistoryDivergence::GuardEdit (const DebugCommand & command)
         return true;
     }
 
+    if (m_isAskingInConsole && !isConsole)
+    {
+        DropConsoleQuestion();
+        m_context.AddConsoleLines ({ kpszNotMade });
+    }
+
+    //  Set ahead of the edit, so the UI thread never finds the edit alone.
+    if (isConsole && !m_deferredEdits.HasAny())
+    {
+        m_isAskingInConsole = true;
+    }
+
     isFirst = m_deferredEdits.Defer (command);
 
-    if (isFirst)
+    if (m_isAskingInConsole && isFirst)
+    {
+        m_isConsoleQuestionDue = true;
+        m_consoleEditPosition  = m_machine.GetRunner().GetPosition();
+    }
+    else if (isFirst)
     {
         PostMessageW (m_host.GetMainWindow(), (UINT) AppMessage::ShellConfirmDiverge, 0, 0);
     }
@@ -347,17 +376,18 @@ bool HistoryDivergence::GuardEdit (const DebugCommand & command)
 //  UI thread: puts the question for the deferred debugger edits. A yes
 //  queues the cut, which runs them; a no drops them. The reply to each edit
 //  was sent ahead of the question, so what came of it is a line in the console.
+//  Edits whose question is in the console aren't for a box.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HistoryDivergence::OnConfirmDiverge()
 {
-    if (!m_deferredEdits.HasAny())
+    if (m_isAskingInConsole || !m_deferredEdits.HasAny())
     {
         return;
     }
 
-    if (!AskToDiverge())
+    if (!AskToDiverge (false))
     {
         m_deferredEdits.Clear();
         m_context.AddConsoleLines ({ kpszKept });
@@ -365,6 +395,107 @@ void HistoryDivergence::OnConfirmDiverge()
     }
 
     QueueCut();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::ShowConsoleQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::ShowConsoleQuestion()
+{
+    if (std::exchange (m_isConsoleQuestionDue, false))
+    {
+        m_context.AddConsoleLines ({ kpszConsoleQuestion });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::TryAnswerInConsole
+//
+//  The machine can move between the question and its answer, by a step or a
+//  click on the timeline. The change was for where the machine was, so a yes
+//  after that doesn't make it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HistoryDivergence::TryAnswerInConsole (const std::string & line, const std::string & echo)
+{
+    HRESULT      hr       = S_OK;
+    std::string  answer;
+    bool         isYes    = false;
+    bool         isAnswer = false;
+    bool         isMoved  = false;
+
+
+
+    if (!m_isAskingInConsole)
+    {
+        return false;
+    }
+
+    for (char each : line)
+    {
+        if (!isspace ((unsigned char) each))
+        {
+            answer.push_back ((char) toupper ((unsigned char) each));
+        }
+    }
+
+    isYes    = answer == "Y" || answer == "YES";
+    isAnswer = isYes || answer.empty() || answer == "N" || answer == "NO";
+    isMoved  = !m_history.IsBehindLive() || m_machine.GetRunner().GetPosition() != m_consoleEditPosition;
+
+    if (isAnswer)
+    {
+        m_context.AddConsoleLines ({ echo });
+    }
+
+    if (isYes && !isMoved)
+    {
+        m_isAskingInConsole = false;
+
+        //  A cut that fails has an error line in the console.
+        hr = Diverge();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        return true;
+    }
+
+    DropConsoleQuestion();
+    m_context.AddConsoleLines ({ isYes ? kpszMoved : kpszKept });
+
+    return isAnswer;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::DropConsoleQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::DropConsoleQuestion()
+{
+    if (m_isAskingInConsole)
+    {
+        m_deferredEdits.Clear();
+    }
+
+    m_isAskingInConsole    = false;
+    m_isConsoleQuestionDue = false;
 }
 
 
@@ -553,7 +684,7 @@ void HistoryDivergence::OnConfirmInputDiverge()
         return;
     }
 
-    isConfirmed = AskToDiverge();
+    isConfirmed = AskToDiverge (true);
 
     if (!isConfirmed)
     {

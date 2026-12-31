@@ -268,11 +268,16 @@ Reply DebugSession::Execute (const DebugCommand & command)
     }
 
     //  Behind live the change would discard recorded history: the host asks
-    //  the user first, and runs the command again on a yes.
+    //  the user first, and runs the command again on a yes. The question
+    //  and its result are on screen, so only a channel client has a reply.
     if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
     {
-        SetError (reply, CommandStatus::Error, "answer needed",
-                  "This change discards the history after this point. Answer the question in the Casso window to make the change.");
+        if (IsClientLine())
+        {
+            SetError (reply, CommandStatus::Error, "answer needed",
+                      "This change discards the history after this point. Answer the question in Casso to make the change.");
+        }
+
         return reply;
     }
 
