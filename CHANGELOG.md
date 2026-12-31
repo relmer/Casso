@@ -119,6 +119,11 @@ Entries before versioning was introduced use dates only.
 - Move the keyboard map (F1) from a dialog to the Keyboard tab in Settings.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
+- Magnify auto-hidden drives less under the pointer.
+- Skip the drives drawn in 3D when tabbing through the window.
+- List every drive in the Storage menu, including hard disks and 3.5-inch
+  drives. Each drive has a submenu of its commands.
+- Group related commands in the View menu.
 
 #### Casso Explorer
 
@@ -198,6 +203,18 @@ Entries before versioning was introduced use dates only.
 - After a failed save at OK in Settings, the machine is not power cycled or
   switched, since it would start without the changes. A theme that can't be
   saved is now reported.
+- Fix auto-hidden drives popping up from anywhere along the bottom of the
+  window. The pointer has to be under the drives, in a zone half as tall.
+- Fix auto-hidden drives rising smaller than half their size in a narrow
+  window.
+- Fix auto-hidden drives rising farther into the window than needed to clear
+  the status bar and the drive bar.
+- Fix clicks on the volume popup also turning the desk, where the popup
+  overlaps the compass.
+- Fix the mouse wheel over the volume popup zooming the desk. It changes the
+  volume instead.
+- Fix auto-hidden drives rising too far after the drive bar empties.
+- Fix auto-hidden floppy drives being drawn behind the drive bar as it rises.
 - GH #165: Fix settings being lost when several Cassos run at once. Saving one
   Casso's settings put old values back over changes made in another.
 - GH #96: Fix saved settings that a machine switch ignored until the next launch:
@@ -206,11 +223,10 @@ Entries before versioning was introduced use dates only.
 - GH #192: Fix paddle and joystick readings in programs that trigger the paddle
   timers again before all of them finish.
 - GH #173: Fix keyboard focus in the main window. Tab includes the Power
-  button and the cassette recorder, and a focused drive on the desk or the
-  fullscreen strip has an outline.
-- Fix Tab skipping hard disks and 3.5-inch drives on the desk and in the drive bar.
-  In the drive bar, it also stops on the arrow that opens a group of drives, and
-  skips drives that are out of sight.
+  button and the cassette recorder.
+- Fix Tab skipping hard disks and 3.5-inch drives in the drive bar. It also
+  stops on the arrow that opens a group of drives, and skips drives that are out
+  of sight.
 - GH #138: Fix hi-res and double hi-res colors on a color monitor. White areas in
   double hi-res are white wherever they start, and hi-res colors are correct
   where a byte of one palette is next to a byte of the other.
@@ -219,6 +235,10 @@ Entries before versioning was introduced use dates only.
 - Fix the window opening at about half its normal size when the first launch
   starts minimized.
 - Fix shadow alignment on the 3D monitor.
+- Fix the status bar's divider cutting off the edge of the focus outline beside
+  it.
+- Fix access keys in the Storage and View menus running the wrong command, or
+  none.
 
 #### Casso Explorer
 

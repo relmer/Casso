@@ -906,8 +906,8 @@ emulated machine uses, and has a button to go back to the defaults. The PC keys
 for Open Apple, Closed Apple, and the two joystick buttons are there too.
 
 Press **F10** to drive the painted chrome from the keyboard: a Tab focus ring
-walks the menu titles and the drive widgets, and never leaks keystrokes through
-to the emulated keyboard.
+walks the menu titles, the bars and the flat drive widgets, and never leaks
+keystrokes through to the emulated keyboard.
 
 ### Disks
 

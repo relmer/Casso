@@ -511,6 +511,14 @@ public:
     const wchar_t *  GetTooltipAt         (int x, int y, RECT & anchor) const;
     bool             HitTest              (int x, int y) const;
 
+    //  Call these before acting on a press, a drag or the wheel: the open
+    //  flyout is drawn over the host's content. A press in progress on the
+    //  hosted control counts wherever the pointer is. OnToolbarWheel forwards
+    //  to the hosted control and returns true anywhere between the entry and
+    //  the panel.
+    bool             IsPointOnFlyout      (int x, int y) const;
+    bool             OnToolbarWheel       (int x, int y, float notches);
+
     //  Keyboard access. The host's focus ring hands the strip a focused entry
     //  index (-1 for none) and every keydown while the strip owns the
     //  keyboard, which is while a menu is open or a flyout was opened by
@@ -682,6 +690,8 @@ private:
     //  How much of the label's ink the chevron takes: File Explorer draws its
     //  chevron #B7B7B7 beside a #FFFFFF label, which is this share.
     static constexpr uint32_t  kChevronAlphaPercent = 72;
+
+    static constexpr int  kFocusRingGapDp = 2;   // from an entry to its focus ring
 
     //  How far a group separator stops short of the bar's top and bottom.
     static constexpr float  kSeparatorTopDip    = 8.0f;

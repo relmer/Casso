@@ -717,11 +717,16 @@ private:
     bool    IsOnDriveBar              (int x, int y) const;
     void    ShowDriveContextMenu      (const DeskDrive & drive, int x, int y);
 
+    // The commands for one drive, which are its submenu of the Storage menu.
+    // Its right-click menu has the rows of AddSharedDriveRows after them.
+    std::vector<DxuiPopupMenuItem>  BuildDriveMenuRows (const DeskDrive & drive);
+
     // Every floppy drive's menu, 5.25-inch and 3.5-inch alike: one list of
     // rows, less the ones that don't apply to the drive. `outDevice` and
     // `outNth` specify the drive's place on the //c Plus's disk port chain,
     // empty and -1 for a drive that can't be unplugged.
-    void    ShowFloppyContextMenu     (const DeskDrive & drive, int x, int y);
+    void    AddFloppyRows             (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+    void    AddSharedDriveRows        (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    AddSwapDiskRow            (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    AddSecondDiskIiRows       (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    FindPortDrive             (const DeskDrive & drive, std::string & outDevice, int & outNth) const;
@@ -1145,6 +1150,9 @@ protected:
     // The keyboard focus ring's stops, and the one Tab moves to.
     ChromeFocusOrder  GetChromeFocusOrder    () const;
     int               GetNextChromeFocusStop (int index, bool isForward) const;
+
+    // The Storage menu's rows, with a submenu for each drive the machine has.
+    std::vector<DxuiPopupMenuItem>  BuildStorageMenuRows ();
 
     // The flat drive band's row, for the band layout tests: lay the row out
     // in a client of the given size with no band below it, and read back
