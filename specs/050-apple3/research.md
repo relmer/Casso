@@ -541,7 +541,8 @@ addresses, only for structure.
   JSR to the statement dispatcher `$685C` (`20 6B 68`), INTERM, where
   NEWSTT finds the end of the program, `$6886`, and ERROR `$5E3C` (`A9 00
   85 D6 A5 0F 85 0E 86 95`) with the error's code in X. The codes are the
-  Reference Manual's error code table.
+  Reference Manual's error code table, with the interpreter's text where the
+  manual's differs.
 
 **Every release, 2026-12-30**: five releases are known, each read from a disk
 that boots it. The zero page, the table layouts, the tokens and the error
@@ -568,6 +569,9 @@ for a typed line are not.
   `A.TO` contains TO, and DATA is a token with a letter right after it.
 - **GOSUB**: in 1.0 the dispatcher's two-byte return address is after the
   frame, so a frame is eight bytes there.
+- **Error messages**: ERROR prints codes 1 to 40 from one table, the same in
+  every release but for 13, 26 and 37 in 1.0 (REDIM, the letter A, and DEVICE
+  DISCONECTED). The debugger has the later text for those.
 - 1.0 runs on SOS 1.0. The run-time and debugger builds of 1.3 are not
   recognized.
 

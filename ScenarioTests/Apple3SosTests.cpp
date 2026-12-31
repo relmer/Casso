@@ -827,6 +827,61 @@ public:
     }
 
 
+    //  The debugger's error messages against the interpreter's, with the
+    //  interpreter in view as at an error. ERROR points $35 at its table with
+    //  LDA #high, STA $36, LDA #low, STA $35. The last character of each
+    //  message has its high bit set.
+    static void CheckErrorMessages (const Apple3BasicContext & context, const BusinessBasicProgram & program)
+    {
+        static constexpr Byte                kLdaImmediate = 0xA9;
+        static constexpr Byte                kStaZeroPage  = 0x85;
+        static constexpr Byte                kPointer      = 0x35;
+        static constexpr Byte                kLowBits      = 0x7F;
+        static constexpr int                 kSearched     = 0x80;
+        static constexpr Byte                kLastCode     = 40;
+        static const std::map<Byte, std::string>  s_kRelease10 = { { 13, "REDIM" }, { 26, "A " }, { 37, "DEVICE DISCONECTED" } };
+
+        const BusinessBasicRelease  & release = program.GetRelease();
+        Word                          at      = release.GetErrorSaveAddress();
+        Word                          end     = (Word) (at + kSearched);
+        auto                          peek    = [&context] (int address) { Byte value = 0; context.TryPeek ((Word) address, value); return value; };
+
+
+
+        while (at < end && !(peek (at)     == kLdaImmediate && peek (at + 2) == kStaZeroPage && peek (at + 3) == kPointer + 1 &&
+                             peek (at + 4) == kLdaImmediate && peek (at + 6) == kStaZeroPage && peek (at + 7) == kPointer))
+        {
+            at++;
+        }
+
+        Assert::IsTrue (at < end, L"ERROR's pointer to its messages");
+        at = (Word) ((peek (at + 1) << 8) | peek (at + 5));
+
+        for (Byte code = 1; code <= kLastCode; code++)
+        {
+            std::string  text;
+            Byte         ch    = 0;
+            auto         found = s_kRelease10.find (code);
+
+
+
+            while (!(ch & ~kLowBits))
+            {
+                ch    = peek (at++);
+                text += (char) (ch & kLowBits);
+            }
+
+            if (release.GetVersion() == BusinessBasicRelease::Version::Basic10 && found != s_kRelease10.end())
+            {
+                Assert::AreEqual (found->second, text);
+                continue;
+            }
+
+            Assert::AreEqual (text, program.GetErrorMessage (code));
+        }
+    }
+
+
     //  The tokenizer against a release's interpreter. The bytes Business
     //  BASIC stores for typed lines are the tokenizer's for the same lines,
     //  and a listing the load writes put in memory lists and runs.
@@ -901,6 +956,7 @@ public:
         Guest::Type (machine, "PRINT 1/0\r");
         Assert::IsTrue   (RunToBasicStop (machine, monitor, context), L"the error stops");
         Assert::AreEqual (std::string ("DIVISION BY ZERO"), monitor.GetStop().report.error);
+        CheckErrorMessages (context, *program);
     }
 
 

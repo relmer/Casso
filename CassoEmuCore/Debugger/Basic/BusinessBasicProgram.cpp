@@ -20,19 +20,23 @@ static constexpr uint32_t  kBankBytes   = 0x8000;
 static constexpr size_t    kEndBytes    = 3;          // the zero length and number after the last line
 static constexpr int     kDigits        = 6;
 
-//  The Reference Manual's error code table.
+//  The interpreter's text for codes 1 to 40. Release 1.0 has REDIM for 13,
+//  the letter A for 26, and DISCONECTED in 37; the text here is the later
+//  releases'. The last three codes are in the Reference Manual, and the
+//  interpreter's table doesn't contain them.
 static const std::map<Byte, const char *>  s_kErrors =
 {
-    {   1, "NEXT WITHOUT FOR"      }, {   2, "SYNTAX"              }, {   3, "RETURN WITHOUT GOSUB" }, {   4, "OUT OF DATA"      },
-    {   5, "ILLEGAL QUANTITY"      }, {   6, "OVERFLOW"            }, {   7, "OUT OF MEMORY"        }, {   8, "UNDEFINED STATEMENT" },
-    {   9, "BAD SUBSCRIPT"         }, {  10, "RANGE"               }, {  11, "INVOKE"               }, {  12, "STACK OVERFLOW"   },
-    {  13, "REDIM'D ARRAY"         }, {  14, "DIVISION BY ZERO"    }, {  15, "ILLEGAL DIRECT"       }, {  16, "TYPE MISMATCH"    },
-    {  17, "STRING TOO LONG"       }, {  18, "FORMULA TOO COMPLEX" }, {  19, "CAN'T CONTINUE"       }, {  20, "UNDEF'D FUNCTION" },
-    {  22, "SOS CALL"              }, {  23, "FILES BUSY"          }, {  24, "NOT SOS"              }, {  25, "I/O"              },
-    {  26, "FILE TOO LARGE"        }, {  27, "WRITE PROTECT"       }, {  29, "BAD PATH"             }, {  30, "FILE NOT FOUND"   },
-    {  31, "PATH NOT FOUND"        }, {  32, "VOLUME NOT FOUND"    }, {  33, "DUPLICATE FILE"       }, {  34, "DISK FULL"        },
-    {  35, "FILE LOCKED"           }, {  36, "FILE NOT OPEN"       }, {  37, "DEVICE NOT FOUND"     }, { 253, "EXTRA IGNORED"    },
-    { 254, "REENTER"               }, { 255, "BREAK"               },
+    {   1, "NEXT WITHOUT FOR"    }, {   2, "SYNTAX"               }, {   3, "RETURN WITHOUT GOSUB" }, {   4, "OUT OF DATA"       },
+    {   5, "ILLEGAL QUANTITY"    }, {   6, "OVERFLOW"             }, {   7, "OUT OF MEMORY"        }, {   8, "UNDEF'D STATEMENT" },
+    {   9, "BAD SUBSCRIPT"       }, {  10, "RANGE"                }, {  11, "INVOKE"               }, {  12, "STACK OVERFLOW"    },
+    {  13, "REDIM'D ARRAY"       }, {  14, "DIVISION BY ZERO"     }, {  15, "ILLEGAL DIRECT"       }, {  16, "TYPE MISMATCH"     },
+    {  17, "STRING TOO LONG"     }, {  18, "FORMULA TOO COMPLEX"  }, {  19, "CAN'T CONTINUE"       }, {  20, "UNDEF'D FUNCTION"  },
+    {  21, "VARIABLE"            }, {  22, "SOS CALL"             }, {  23, "FILES BUSY"           }, {  24, "NOT SOS"           },
+    {  25, "I/O"                 }, {  26, "FILE TOO LARGE"       }, {  27, "WRITE PROTECT"        }, {  28, "DISK SWITCHED"     },
+    {  29, "BAD PATH"            }, {  30, "FILE NOT FOUND"       }, {  31, "PATH NOT FOUND"       }, {  32, "VOLUME NOT FOUND"  },
+    {  33, "DUPLICATE FILE"      }, {  34, "DISK FULL"            }, {  35, "FILE LOCKED"          }, {  36, "FILE NOT OPEN"     },
+    {  37, "DEVICE DISCONNECTED" }, {  38, "RESOURCE UNAVAILABLE" }, {  39, "DIRECTORY FULL"       }, {  40, "DUPLICATE VOLUME"  },
+    { 253, "EXTRA IGNORED"       }, { 254, "REENTER"              }, { 255, "BREAK"                },
 };
 
 

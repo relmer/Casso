@@ -327,14 +327,18 @@ namespace DebuggerTests
         }
 
 
-        TEST_METHOD (Errors_MessagesFromTheManual)
+        TEST_METHOD (Errors_HaveTheInterpretersText)
         {
             Image  image = MakeProgram();
 
 
 
-            Assert::AreEqual (std::string ("TYPE MISMATCH"), image.Program().GetErrorMessage (16));
-            Assert::AreEqual (std::string ("ERROR 21"),      image.Program().GetErrorMessage (21));
+            Assert::AreEqual (std::string ("TYPE MISMATCH"),       image.Program().GetErrorMessage (16));
+            Assert::AreEqual (std::string ("UNDEF'D STATEMENT"),   image.Program().GetErrorMessage (8));
+            Assert::AreEqual (std::string ("VARIABLE"),            image.Program().GetErrorMessage (21));
+            Assert::AreEqual (std::string ("DEVICE DISCONNECTED"), image.Program().GetErrorMessage (37));
+            Assert::AreEqual (std::string ("DUPLICATE VOLUME"),    image.Program().GetErrorMessage (40));
+            Assert::AreEqual (std::string ("ERROR 41"),            image.Program().GetErrorMessage (41));
         }
 
 
