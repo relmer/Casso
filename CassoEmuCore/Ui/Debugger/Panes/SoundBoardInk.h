@@ -73,7 +73,7 @@ public:
     static void      AddSpot   (const Painting & p, const RECT & rect, std::wstring tip);
 
     void  PaintString     (const Painting & p, const std::wstring & value, const RECT & rect, uint32_t color, const DxuiFontHandle & font, DxuiTextHAlign align = DxuiTextHAlign::Left) const;
-    void  PaintCard       (const Painting & p, const RECT & card, const std::wstring & title, const std::wstring & detail) const;
+    void  PaintCard       (const Painting & p, const RECT & card, const std::wstring & title, const std::wstring & detail, long detailRight = 0, const std::wstring & shortDetail = {}) const;
     void  PaintLamp       (const Painting & p, float x, float y, const wchar_t * label, bool isOn, uint32_t color, float width) const;
     void  PaintValue      (const Painting & p, const RECT & rect, const std::wstring & label, const std::wstring & value, int labelDip = kLabelDip) const;
     void  PaintMuteButton (const Painting & p, const RECT & rect, int channel, bool isMuted, uint32_t color) const;

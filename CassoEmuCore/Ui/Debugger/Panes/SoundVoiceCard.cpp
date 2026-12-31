@@ -207,7 +207,7 @@ void SoundVoiceCard::Paint (const Painting & p, const DiagnosticsSoundVoice & vo
 
     big.sizeDip *= kBigScale;
 
-    m_ink.PaintCard (p, card, L"SSI-263", std::format (L"Speech chip, slot {}", m_board.slot));
+    m_ink.PaintCard (p, card, L"SSI-263", std::format (L"Speech chip, slot {}", m_board.slot), (long) lampX - gap, std::format (L"Slot {}", m_board.slot));
 
     m_ink.PaintLamp (p, lampX,                                         lampY, L"Power",      !voice.isPoweredDown, m_palette.voice, (float) m_scaler.ToPx (kLampWideDip));
     m_ink.PaintLamp (p, lampX + (float) m_scaler.ToPx (kLampWideDip),  lampY, L"Sounding",   voice.isSounding,     m_palette.voice, (float) m_scaler.ToPx (kLampWideDip));

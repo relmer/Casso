@@ -209,6 +209,33 @@ namespace DebuggerTests
         }
 
 
+        //  The speech chip's lamps are over where its detail would be in a
+        //  narrow panel, so the detail is the slot alone there.
+        TEST_METHOD (TheSpeechChipsDetailIsShortInANarrowPanel)
+        {
+            CassoTheme  theme   = CassoTheme::MakeSkeuomorphic();
+            auto        hasText = [&] (int width, const wchar_t * wanted)
+            {
+                SoundBoardView        view;
+                MockDxuiPainter       painter;
+                MockDxuiTextRenderer  text;
+
+                LayOut (view, width);
+                view.SetBoard (MakeBoard (true));
+                view.Paint (painter, text, theme);
+
+                return std::ranges::any_of (text.Calls(), [&] (const RecordedTextCall & call) { return call.text == wanted; });
+            };
+
+
+
+            Assert::IsTrue  (hasText (1400, L"Speech chip, slot 4"));
+            Assert::IsFalse (hasText (1400, L"Slot 4"));
+            Assert::IsFalse (hasText (520,  L"Speech chip, slot 4"));
+            Assert::IsTrue  (hasText (520,  L"Slot 4"));
+        }
+
+
         TEST_METHOD (ACardWithoutTheSpeechChipHasNoVoiceMute)
         {
             SoundBoardView  view;
