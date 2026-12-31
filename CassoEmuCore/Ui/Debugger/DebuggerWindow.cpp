@@ -1046,6 +1046,7 @@ void DebuggerWindow::RenderFrame()
     hasUpdate = TakeHostUpdates (now);
     RefreshFrame (now);
     isAnimating = TickFrame (now) || isAnimating;
+    hasUpdate   = std::exchange (m_isLogPaintDue, false) || hasUpdate;
     PlaceFrameParts();
     PaintFrameIfDue (hasUpdate, isAnimating);
 }

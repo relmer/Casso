@@ -191,6 +191,7 @@ private:
     std::optional<RowKey>                  m_newestKey;
     std::optional<CommGraphZoom::Range>    m_builtRange;
     size_t                                 m_rowCount    = 0;
+    uint64_t                               m_builtBefore = UINT64_MAX;
     bool                                   m_isAtNewest  = true;
     bool                                   m_isDue       = true;
     GraphBuildPace                         m_pace;

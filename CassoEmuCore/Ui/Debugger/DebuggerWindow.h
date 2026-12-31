@@ -973,7 +973,7 @@ private:
     HWND                  GetOwnerHwnd            () const override { return GetRoutingHwnd(); }
     DxuiWindow          * GetPaneWindow           (const std::wstring & pane) override { return GetPaneHost (pane); }
     bool                  IsBarRouted             (const std::wstring & pane) const override { return m_floating->GetRoutingPane() == GetBarRoutingPane (pane); }
-    void                  Repaint                 () override { Invalidate(); }
+    void                  Repaint                 () override;
     void                  OpenSource              (int fileId, int line) override;
     void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override { m_dockSite->SetTitle (pane, title); }
     void                  SetPaneTabMark          (const std::wstring & pane, const DxuiTabGroup::LeadingMark & mark, const std::wstring & tip) override;
@@ -1152,6 +1152,8 @@ private:
     //  profiler, to close again; and the profiler's view before the flame
     //  graph demonstration.
     DebuggerArea                           m_walkthroughArea      = DebuggerArea::None;
+    bool                                   m_isApplyingLogs       = false;   // each pane's Repaint waits for the frame's one paint
+    bool                                   m_isLogPaintDue        = false;
     bool                                   m_isDemoMenuOpen       = false;
     bool                                   m_isDemoProfilerOpen   = false;
     std::optional<ProfileRows::View>       m_demoProfilerViewWas;

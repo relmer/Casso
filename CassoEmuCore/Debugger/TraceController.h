@@ -56,6 +56,11 @@ public:
     //  matches the machine.
     void    Restart   ();
 
+    //  After a move through history: the ring starts again from the machine's
+    //  position when it no longer matches the machine, so a run from there
+    //  has its newest instructions in it.
+    void    OnHistoryMoved ();
+
     //  Off, and the retained entries discarded, for a machine switch.
     void    Clear     ();
 

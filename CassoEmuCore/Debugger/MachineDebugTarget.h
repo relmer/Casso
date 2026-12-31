@@ -106,7 +106,7 @@ public:
 
     void                    AttachHistory         (KeyframeStore * keyframes, IHeatRebuilder * rebuilder) override;
     IHistoryObserver      * GetHistoryObserver    () override                   { return &m_heatHistory; }
-    void                    NoteHistoryMoved      (bool isInterim) override     { m_heatHistory.OnMoved (isInterim); }
+    void                    NoteHistoryMoved      (bool isInterim) override     { m_heatHistory.OnMoved (isInterim); m_trace.OnHistoryMoved(); }
     void                    SetHeatMapCumulative  (bool isCumulative) override  { m_heatHistory.SetCumulative (isCumulative); }
     bool                    IsHeatMapRebuilding   () const override             { return m_heat.IsOn() && m_heatHistory.IsRebuilding(); }
     void                    SetHeatAccessFinder   (IHeatAccessFinder * finder) override { m_heatHistory.SetAccessFinder (finder); }
