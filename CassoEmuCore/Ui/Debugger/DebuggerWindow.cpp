@@ -217,6 +217,7 @@ HRESULT DebuggerWindow::Create (HINSTANCE hInstance, HWND hwndOwner, const Casso
 
     ApplyKeyScheme        (GetSavedKeyScheme());
     ApplySavedPlacement();
+    FitDefaultLayout();
 
     ApplyTheme (m_host != nullptr ? m_host->GetDebuggerTheme() : std::string());
     //  A window opened by the launch, rather than by the user, leaves the
@@ -1051,6 +1052,7 @@ void DebuggerWindow::RenderFrame()
     hasUpdate = TakeHostUpdates (now);
     RefreshFrame (now);
     isAnimating = TickFrame (now) || isAnimating;
+    hasUpdate   = std::exchange (m_isLogPaintDue, false) || hasUpdate;
     PlaceFrameParts();
     PaintFrameIfDue (hasUpdate, isAnimating);
 }
@@ -1158,7 +1160,7 @@ void DebuggerWindow::RefreshFrame (int64_t now)
 
 bool DebuggerWindow::TickFrame (int64_t now)
 {
-    bool  isAnimating = TickMenuStrips (now);
+    bool  isAnimating = false;
 
 
 
@@ -1166,13 +1168,7 @@ bool DebuggerWindow::TickFrame (int64_t now)
     //  it previewed is put back here.
     EndThemePreview();
 
-    if (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        GetPopupHost()->GetContextMenu().Tick (now);
-        isAnimating = true;
-    }
-
-    isAnimating = TickTooltip (now) || isAnimating;
+    isAnimating = TickTooltip (now);
 
     m_operandTips->FollowPointer();
     m_floating->Tick (now);
@@ -1191,51 +1187,6 @@ bool DebuggerWindow::TickFrame (int64_t now)
 
     //  A pane pinned or unpinned morphs between its place and its edge tab.
     isAnimating = (m_dockSite != nullptr && m_dockSite->TickAnimation()) || isAnimating;
-
-    return isAnimating;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::TickMenuStrips
-//
-//  A drop-down slides open on ticks its host supplies. Without them the menu
-//  stayed at the first frame of its reveal, a sliver under the entry, and
-//  Panels, Dialect and Keys looked as if they did nothing. Returns true while
-//  a menu on the command bar, a pane's bar or the menu bar is moving.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DebuggerWindow::TickMenuStrips (int64_t now)
-{
-    std::vector<DxuiToolbar *>  strips      { m_commandBar };
-    bool                        isAnimating = false;
-
-
-
-    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
-    {
-        std::ranges::copy (pane->GetBars(), std::back_inserter (strips));
-    }
-
-    for (DxuiToolbar * strip : strips)
-    {
-        if (strip != nullptr && strip->WantsTick())
-        {
-            strip->TickMenus (now);
-            isAnimating = true;
-        }
-    }
-
-    if (m_menuBar->WantsTick())
-    {
-        m_menuBar->TickMenus (now);
-        isAnimating = true;
-    }
 
     return isAnimating;
 }

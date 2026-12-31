@@ -412,11 +412,16 @@ Reply DebugSession::ExecuteInView (const DebugCommand & command, Reply & reply)
     }
 
     //  Behind live the change would discard recorded history: the host asks
-    //  the user first, and runs the command again on a yes.
+    //  the user first, and runs the command again on a yes. The question
+    //  and its result are on screen, so only a channel client has a reply.
     if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
     {
-        SetError (reply, CommandStatus::Error, "history kept",
-                  "This change discards the history after this point. Answer the question in the Casso window to make the change.");
+        if (IsClientLine())
+        {
+            SetError (reply, CommandStatus::Error, "answer needed",
+                      "This change discards the history after this point. Answer the question in Casso to make the change.");
+        }
+
         return reply;
     }
 
@@ -431,6 +436,13 @@ Reply DebugSession::ExecuteInView (const DebugCommand & command, Reply & reply)
             {
                 ResolveDiskCalls();
                 m_parts->basicMonitor.TakeValues (*this);
+            }
+
+            //  A command during a run can start the trace, the stopwatch or
+            //  the keys, which need every instruction from here on.
+            if (IsInDebuggerRun())
+            {
+                RefreshHookFilter();
             }
 
             return reply;
@@ -2264,14 +2276,19 @@ void DebugSession::UpdateHookInstalled()
 //
 //  DebugSession::RefreshHookFilter
 //
-//  Every instruction during a run the debugger started or while profiling
-//  is on; otherwise the ones DebugStopMonitor::BuildHookFilter marks.
+//  Every instruction while profiling is on, or during a run the debugger
+//  started while the observer needs each one; otherwise the ones
+//  DebugStopMonitor::BuildHookFilter marks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugSession::RefreshHookFilter()
 {
-    m_parts->stops.BuildHookFilter (m_parts->hookFilter, m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
+    bool  isNeeded = IsInDebuggerRun() && m_instructionObserver != nullptr && m_instructionObserver->IsInstructionNeeded();
+
+
+
+    m_parts->stops.BuildHookFilter (m_parts->hookFilter, isNeeded || IsProfiling());
 }
 
 

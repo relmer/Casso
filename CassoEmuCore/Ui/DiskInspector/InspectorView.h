@@ -176,6 +176,27 @@ public:
     using FocusFn = std::function<void()>;
     void  SetOnFocus (FocusFn fn) { m_onFocus = std::move (fn); }
 
+    //  The rows of the view's context menu. With it set, a right-click on the
+    //  view opens the menu at the pointer, and the Menu key and Shift+F10 open
+    //  it at the view's top left while the keys go to the view.
+    using MenuFn = std::function<std::vector<DxuiPopupMenuItem> ()>;
+    virtual void  SetOnContextMenu (MenuFn fn) { m_contextMenu = std::move (fn); }
+
+    bool  TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override
+    {
+        bool  isShown = m_contextMenu && (request.isKeyboard || PtInRect (&m_boundsDip, request.pointPx));
+
+
+
+        if (isShown)
+        {
+            outItems = m_contextMenu();
+            outAt    = request.isKeyboard ? POINT { m_boundsDip.left, m_boundsDip.top } : request.pointPx;
+        }
+
+        return isShown && !outItems.empty();
+    }
+
     void  OnFocusChanged (bool isFocused) override
     {
         if (isFocused && m_onFocus)
@@ -215,6 +236,7 @@ protected:
 
     InspectorViewContext &  m_context;
     FocusFn                 m_onFocus;
+    MenuFn                  m_contextMenu;
     bool                    m_hasKeys = false;
     DxuiDpiScaler           m_scaler;
 };

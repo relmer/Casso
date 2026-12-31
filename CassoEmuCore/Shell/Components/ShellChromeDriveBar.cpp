@@ -271,6 +271,90 @@ bool ShellChrome::IsPointOnDriveBar (POINT pt) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::IsPointInDriveColumn
+//
+//  The column runs from the leftmost to the rightmost thing that rises: the
+//  drive bar's boxes and the docked recorder's, and the desk's sliding devices
+//  or the strip's drives. The devices are not composed while the slide is down,
+//  so the desk and the strip are solved at the top of the slide. The desk on
+//  screen is included too, since a magnified dock is wider than the row at
+//  rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellChrome::IsPointInDriveColumn (POINT pt) const
+{
+    HRESULT               hr      = S_OK;
+    RECT                  area    = m_driveStripAreaPx;
+    LONG                  leftPx  = LONG_MAX;
+    LONG                  rightPx = LONG_MIN;
+    DeskSceneComposition  comp;
+    auto                  add     = [&] (LONG left, LONG right)
+    {
+        if (right > left)
+        {
+            leftPx  = std::min (leftPx,  left);
+            rightPx = std::max (rightPx, right);
+        }
+    };
+    auto                  addDevices = [&] (const DeskSceneComposition & devices)
+    {
+        RECT  bounds = {};
+
+        if (DeskSceneLayout::GetSlideBoundsPx (devices, bounds))
+        {
+            add (bounds.left, bounds.right);
+        }
+    };
+
+
+
+    if (m_shell.m_scene->AreDrivesOnBar())
+    {
+        const DriveBarFan  & fan      = m_driveBarFan.GetFan();
+        RECT                 recorder = m_driveBarFan.GetRecorderPanel();
+
+        for (int c = 0; c < fan.GetClassCount(); c++)
+        {
+            RECT  panel = fan.GetPanelRect (c);
+
+            add (panel.left, panel.right);
+        }
+
+        add (recorder.left, recorder.right);
+    }
+
+    if (m_shell.IsDeskSlideActive())
+    {
+        addDevices (m_shell.m_scene->GetScene().Composition());
+
+        hr = ComposeSlideScene (1.0f, DeskDockHover {}, comp);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+    else if (m_shell.DeskSceneActive())
+    {
+        ComposeStripScene (RECT { area.left, area.bottom - m_shell.m_scaler.ToPx (s_kStripBandDp), area.right, area.bottom }, comp);
+    }
+    else if (!m_shell.m_scene->AreDrivesOnBar())
+    {
+        DxuiDpiScaler  scaler = m_shell.m_scaler.Zoomed (GetStripZoom());
+        FlatDriveRow   row    = MeasureFlatDriveRow (area.right, scaler, m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1);
+        int            width  = row.visibleCount * row.widgetW + (row.visibleCount - 1) * row.gap;
+
+        add (row.x, row.x + width + (row.showTape ? row.gap + row.tapeW : 0));
+    }
+
+    addDevices (comp);
+
+    return pt.x >= leftPx && pt.x < rightPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::ZoomDriveBar
 //
 //  The band under the scene grows with the bar, so the whole window is laid
@@ -631,22 +715,7 @@ bool ShellChrome::UpdateDriveBarHover (POINT pt)
 
     if (fan.UpdateHover (pt))
     {
-        if (fan.GetOpenClass() >= 0)
-        {
-            fan.SetFanProgress (0.0f);
-            m_driveBarFanStartMs = GetTickCount64();
-        }
-
-        // A drive clicked while the fan was open is moved to the bottom of
-        // its class once the fan has closed.
-        if (fan.GetOpenClass() < 0 && m_driveBarRecentPending)
-        {
-            m_driveBarRecentPending = false;
-            LayoutDriveBar (m_driveBarInsetPx, m_driveBarClientW, m_driveBarClientH, m_driveBarDpi);
-        }
-
-        PlaceDriveBarWidgets();
-        m_shell.m_scene->SyncSceneDriveChrome();
+        ApplyOpenFanChange();
         changed = true;
     }
 
@@ -665,6 +734,168 @@ bool ShellChrome::UpdateDriveBarHover (POINT pt)
     }
 
     return changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::ApplyOpenFanChange
+//
+//  Starts the slide of a fan that opened, and places the widgets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::ApplyOpenFanChange()
+{
+    DriveBarFan  & fan = m_driveBarFan.GetFan();
+
+
+
+    if (fan.GetOpenClass() >= 0)
+    {
+        fan.SetFanProgress (0.0f);
+        m_driveBarFanStartMs = GetTickCount64();
+    }
+
+    // A drive clicked while the fan was open is moved to the bottom of its
+    // class once the fan has closed.
+    if (fan.GetOpenClass() < 0 && m_driveBarRecentPending)
+    {
+        m_driveBarRecentPending = false;
+        LayoutDriveBar (m_driveBarInsetPx, m_driveBarClientW, m_driveBarClientH, m_driveBarDpi);
+    }
+
+    PlaceDriveBarWidgets();
+    m_shell.m_scene->SyncSceneDriveChrome();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::SetDriveBarFocus
+//
+//  The fan remains open when the focus moves down from it to its class's widget.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::SetDriveBarFocus (const DriveBarFan::Stop & stop)
+{
+    DriveBarFan  & fan       = m_driveBarFan.GetFan();
+    bool           isInFan   = stop.IsValid() && stop.entry > 0;
+    bool           isUnderIt = stop.IsValid() && stop.entry == 0 && stop.driveClass == fan.GetKeyboardClass();
+
+
+
+    m_driveBarFan.SetFocusedStop (stop);
+
+    if (fan.SetKeyboardClass ((isInFan || isUnderIt) ? stop.driveClass : -1))
+    {
+        ApplyOpenFanChange();
+    }
+
+    if (m_driveBarFan.IsVisible())
+    {
+        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::CloseKeyboardFan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::CloseKeyboardFan()
+{
+    if (m_driveBarFan.GetFan().SetKeyboardClass (-1))
+    {
+        ApplyOpenFanChange();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::ActivateDriveBarEntry
+//
+//  Browses for a drive's disk from the keyboard. The drive moves to its class's
+//  widget, and the fan the keyboard opened closes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::ActivateDriveBarEntry (int classIndex, int entry)
+{
+    const DriveBarFan  & fan = m_driveBarFan.GetFan();
+    DeskDrive            drive;
+
+
+
+    if (!fan.IsSlotShown (classIndex, entry))
+    {
+        return;
+    }
+
+    drive = fan.GetDrive (classIndex, entry);
+
+    MarkEntryRecent (classIndex, entry);
+    CloseKeyboardFan();
+
+    // With every class expanded, no fan closes, so the drive moves now.
+    if (m_driveBarRecentPending)
+    {
+        m_driveBarRecentPending = false;
+        LayoutDriveBar (m_driveBarInsetPx, m_driveBarClientW, m_driveBarClientH, m_driveBarDpi);
+    }
+
+    if (DeskDrivePlan::IsMainDiskII (drive))
+    {
+        m_shell.m_disks->BrowseForDisk (drive.drive);
+    }
+    else
+    {
+        m_shell.m_scene->BrowseDeskDrive (drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::IsDiskIiOnDriveBar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellChrome::IsDiskIiOnDriveBar (int drive) const
+{
+    const DriveBarFan  & fan  = m_driveBarFan.GetFan();
+    bool                 isOn = false;
+
+
+
+    for (int c = 0; c < fan.GetClassCount() && m_shell.m_scene->AreDrivesOnBar(); c++)
+    {
+        for (int i = 0; i < fan.GetEntryCount (c); i++)
+        {
+            isOn = isOn || (DeskDrivePlan::IsMainDiskII (fan.GetDrive (c, i)) && fan.GetDrive (c, i).drive == drive);
+        }
+    }
+
+    return isOn;
 }
 
 
@@ -746,12 +977,30 @@ void ShellChrome::MarkDriveBarRecent (POINT pt)
 
     if (m_driveBarFan.IsVisible() && fan.HitTest (pt, c, entry))
     {
-        const DeskDrive  drive = fan.GetDrive (c, entry);
-
-        std::erase_if (m_driveBarRecent, [&fan, c] (const DeskDrive & recent) { return fan.HasDrive (c, recent); });
-        m_driveBarRecent.push_back (drive);
-        m_driveBarRecentPending = entry != 0;
+        MarkEntryRecent (c, entry);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::MarkEntryRecent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::MarkEntryRecent (int classIndex, int entry)
+{
+    const DriveBarFan  & fan   = m_driveBarFan.GetFan();
+    const DeskDrive      drive = fan.GetDrive (classIndex, entry);
+
+
+
+    std::erase_if (m_driveBarRecent, [&fan, classIndex] (const DeskDrive & recent) { return fan.HasDrive (classIndex, recent); });
+    m_driveBarRecent.push_back (drive);
+    m_driveBarRecentPending = entry != 0;
 }
 
 

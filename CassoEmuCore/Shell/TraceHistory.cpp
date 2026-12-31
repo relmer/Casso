@@ -293,7 +293,7 @@ bool TraceHistory::TryGetEntries (uint64_t from, uint64_t to, std::vector<TraceH
 
 
     outEntries.clear();
-    GetBounds (from, to, bounds);
+    GetBounds (from, to, bounds, !isRebuiltNow && !IsStopped());
 
     m_wanted = 0;
 
@@ -948,12 +948,17 @@ const JamLog & TraceHistory::GetJams() const
 //  same however long history is. A stretch the CPU was jammed for all of has
 //  no instructions, so it is left out.
 //
+//  With isWhole, the stretch the machine is in isn't cut. A background
+//  rebuild of one cut there would be out of date every frame of a replay and
+//  never finish.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceHistory::GetBounds (
     uint64_t                         from,
     uint64_t                         to,
-    std::vector<DebugEventBounds>  & outBounds) const
+    std::vector<DebugEventBounds>  & outBounds,
+    bool                             isWhole) const
 {
     uint64_t                    position = m_machine.GetRunner().GetPosition();
     size_t                      i        = 0;
@@ -982,7 +987,7 @@ void TraceHistory::GetBounds (
             break;
         }
 
-        if (bounds.endPosition > position)
+        if (bounds.endPosition > position && !isWhole)
         {
             bounds.endPosition = position;
         }
@@ -1055,13 +1060,14 @@ bool TraceHistory::IsReadable() const
 //
 //  TraceHistory::Find
 //
-//  A stretch rebuilt with these bounds, made the most recently used.
+//  A stretch rebuilt from the start of these bounds to their end or later,
+//  made the most recently used.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 TraceHistory::Rebuilt * TraceHistory::Find (const DebugEventBounds & bounds)
 {
-    auto  at = std::ranges::find_if (m_rebuilt, [&bounds] (const Rebuilt & each) { return each.bounds.startPosition == bounds.startPosition && each.bounds.endPosition == bounds.endPosition; });
+    auto  at = std::ranges::find_if (m_rebuilt, [&bounds] (const Rebuilt & each) { return each.bounds.startPosition == bounds.startPosition && each.bounds.endPosition >= bounds.endPosition; });
 
 
 

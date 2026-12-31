@@ -100,9 +100,12 @@ void SoundBoardInk::PaintString (
 //
 //  SoundBoardInk::PaintCard
 //
+//  The card, its title, and its detail, which ends at `detailRight` where
+//  that is given and at the card's edge otherwise.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void SoundBoardInk::PaintCard (const Painting & p, const RECT & card, const std::wstring & title, const std::wstring & detail) const
+void SoundBoardInk::PaintCard (const Painting & p, const RECT & card, const std::wstring & title, const std::wstring & detail, long detailRight, const std::wstring & shortDetail) const
 {
     constexpr float  kRadiusDip = 7.0f;
     constexpr float  kEdgeDip   = 1.0f;
@@ -117,14 +120,32 @@ void SoundBoardInk::PaintCard (const Painting & p, const RECT & card, const std:
     int              top        = card.top + pad;
     int              bottom     = top + m_scaler.ToPx (kTitleDip);
     int              split      = left + m_scaler.ToPx (kTitleWide);
+    long             limit      = (detailRight > 0) ? detailRight : card.right - pad;
+    DxuiFontHandle   caption    = p.theme.CaptionFont();
 
 
 
     p.painter.FillRoundedRect    (x, y, w, h, radius, p.card);
     p.painter.OutlineRoundedRect (x, y, w, h, radius, m_scaler.ToPxf (kEdgeDip), p.edge);
 
-    PaintString (p, title,  { left,  top, split,                 bottom }, p.theme.HeadingForeground(), p.theme.BodyBoldFont());
-    PaintString (p, detail, { split, top, card.right - pad,      bottom }, p.theme.ForegroundMuted(),   p.theme.CaptionFont());
+    PaintString (p, title, { left, top, split, bottom }, p.theme.HeadingForeground(), p.theme.BodyBoldFont());
+
+    //  The short detail is drawn where the long one would run into what is at
+    //  its right, and neither where the short one would.
+    for (const std::wstring * text : { &detail, &shortDetail })
+    {
+        float    wide = 0.0f;
+        float    high = 0.0f;
+        HRESULT  hr   = p.text.MeasureString (text->c_str(), m_scaler.ToPxf (caption.sizeDip), caption.face, wide, high);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (!text->empty() && (float) split + wide <= (float) limit)
+        {
+            PaintString (p, *text, { split, top, limit, bottom }, p.theme.ForegroundMuted(), caption);
+            break;
+        }
+    }
 }
 
 

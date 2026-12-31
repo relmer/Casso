@@ -89,6 +89,8 @@ Error:
 
 void Replayer::StartAtLive()
 {
+    ClearQuiet();
+
     m_journalCursor = m_machine.GetHostInput().GetJournal().GetEndIndex();
 
     FindNextKeyframe (m_machine.GetRunner().GetPosition());
@@ -307,6 +309,7 @@ void Replayer::SetWatchSinks (IWatchSink * bus, IWatchSink * card)
 void Replayer::SetReplaying (bool isReplaying)
 {
     m_isReplaying = isReplaying;
+    ClearQuiet();
 
     if (m_onReplaying)
     {
@@ -359,6 +362,42 @@ HRESULT Replayer::PrepareStepHere (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MarkQuiet
+//
+//  Dropping the oldest keyframes doesn't move the later ones, so the next
+//  keyframe's position is good until the machine gets there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Replayer::MarkQuiet (uint64_t end)
+{
+    const InputJournal   & journal   = m_machine.GetHostInput().GetJournal();
+    const KeyframeArena  & keyframes = m_keyframes.GetArena();
+
+
+
+    m_quietFrom  = m_machine.GetRunner().GetPosition();
+    m_quietUntil = end;
+
+    if (m_journalCursor < journal.GetEndIndex())
+    {
+        m_quietUntil = std::min (m_quietUntil, journal.GetRecord (m_journalCursor).position);
+    }
+
+    SyncNextKeyframe();
+
+    if (m_nextKeyframe < keyframes.GetCount())
+    {
+        m_quietUntil = std::min (m_quietUntil, keyframes.GetInfo (m_nextKeyframe).position);
+    }
 }
 
 
@@ -557,6 +596,8 @@ HRESULT Replayer::LoadState (
     StateReader  reader (state);
 
 
+
+    ClearQuiet();
 
     hr = m_isOverMounted ? m_machine.GetStateStream().LoadStateOverMountedMedia (reader) : m_machine.GetStateStream().LoadState (reader);
 

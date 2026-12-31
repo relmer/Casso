@@ -550,6 +550,28 @@ public:
     }
 
 
+    TEST_METHOD (HostedPopup_MovingOnAHighlightedSubmenuRowOpensIt)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        MockDxuiTextRenderer  text;
+        POINT                 onSub = {};
+
+
+        menu.SetSubmenuDelayMs (0);
+        menu.ShowUnder (RECT { 0, 0, 40, 20 }, f.NestedList(), text, MakeHost (800, 600));
+        menu.SetHighlight (1);
+        onSub = { 5, RowPx (menu) + 5 };
+
+        menu.MovePopupPointerForTest (onSub);
+        menu.MovePopupPointerForTest (onSub);
+        Assert::IsFalse (menu.HasOpenChild(), L"the pointer hasn't moved on the row");
+
+        menu.MovePopupPointerForTest (POINT { onSub.x + 1, onSub.y });
+        Assert::IsTrue (menu.HasOpenChild());
+    }
+
+
     TEST_METHOD (HostedPopupShownUnderAnAnchor_OpensASubmenuOnContact)
     {
         Fixture               f;
@@ -622,6 +644,47 @@ public:
         menu.Tick ((int64_t) now);
         Assert::IsFalse (menu.HasOpenChild());
         Assert::IsFalse (menu.WantsTick());
+    }
+
+
+    //
+    //  A menu in a popup runs its submenu delays on the popup's ticks alone.
+    //  The window that shows the menu doesn't call Tick.
+    //
+    TEST_METHOD (HostedMenu_ClosesItsSubmenuOnThePopupsTicks)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        DxuiHwndSource        host;
+        MockDxuiTextRenderer  text;
+        uint64_t              now   = 1000;
+        const int             delay = 400;
+
+
+        menu.SetClock ([&] () { return now; });
+        menu.SetSubmenuDelayMs (delay);
+        menu.SetPopupHost (&host);
+        menu.ShowAt (0, 0, f.NestedList(), text, MakeHost (800, 600));
+
+        Assert::IsNotNull (menu.GetActivePopup(), L"hosted");
+        Assert::IsTrue    ((bool) menu.GetActivePopup()->GetParams().onTick, L"root is ticked");
+
+        menu.MovePopupPointerForTest (POINT { 5, 5 });
+        menu.MovePopupPointerForTest (POINT { 5, RowPx (menu) + 5 });
+        Assert::IsTrue (menu.HasOpenChild(), L"submenu opens");
+
+        //  The submenu is ticked through its parent.
+        Assert::IsFalse ((bool) menu.GetChild()->GetActivePopup()->GetParams().onTick, L"child is not ticked twice");
+
+        menu.MovePopupPointerForTest (POINT { 5, 5 });
+        menu.GetActivePopup()->GetParams().onTick();
+        Assert::IsTrue (menu.HasOpenChild(), L"delay not up");
+
+        now += delay;
+        menu.GetActivePopup()->GetParams().onTick();
+        Assert::IsFalse (menu.HasOpenChild(), L"delay up");
+
+        menu.Hide();
     }
 
 
@@ -858,6 +921,28 @@ public:
         now += 300;
         menu.ShowUnder (other, f.FlatList(), text, MakeHost (800, 600));
         Assert::IsTrue (menu.IsVisible());                    // window elapsed
+    }
+
+
+    //  A right-click on the place the menu is open at closes it and opens it
+    //  again. A button's second click is what the guard is for.
+    TEST_METHOD (ReopenGuard_MenuAtAPoint_OpensAgainAtTheSamePoint)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        MockDxuiTextRenderer  text;
+        uint64_t              now = 10000;
+
+
+        menu.SetClock ([&] () { return now; });
+
+        menu.ShowAt (40, 40, f.FlatList(), text, MakeHost (800, 600));
+        menu.Hide();
+
+        now += 100;
+        menu.ShowAt (40, 40, f.FlatList(), text, MakeHost (800, 600));
+
+        Assert::IsTrue (menu.IsVisible());
     }
 
 

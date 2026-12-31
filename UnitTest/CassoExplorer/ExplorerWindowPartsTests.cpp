@@ -1,5 +1,10 @@
 #include "Pch.h"
 #include "ExplorerWindowPartsRig.h"
+#include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/DriveTestPage.h"
+#include "DriveTestWalkAsserts.h"
+#include "FakeDriveTestHost.h"
+#include "CassoLink/CassoLinkSession.h"
 #include "../ThreadCpuTime.h"
 #include "CassoExplorer/Model/FocusRing.h"
 #include "Core/TextEncoding.h"
@@ -26,6 +31,267 @@ TEST_CLASS (ExplorerWindowPartsTests)
 public:
 
     using Rig = ExplorerWindowPartsRig;
+
+
+
+    //  The walk of the page alone, and the window's walk across the tree, the Back
+    //  button of the test, the Export report button, and the page.
+    static void  AssertTabWalk (DriveTestPage & page, const wchar_t * state, bool mayHaveNoStops = false)
+    {
+        DriveTestWalkAsserts::AssertPageWalk (page, state, mayHaveNoStops);
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, true, state);
+    }
+
+
+    //  The drive test page for the rig's Apple, its drives read from Ready.
+    static void  OpenDriveTest (Rig & rig, DriveTestPage & page)
+    {
+        bool  isReady = false;
+
+
+
+        rig.apple.drives[0] = std::vector<Byte> (NibbleFormat::kImageByteSize, 0);
+        rig.apple.drives[1] = std::vector<Byte> (NibbleFormat::kImageByteSize, 0);
+
+        rig.Open();
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        isReady = Rig::WaitFor (rig, [&rig] ()
+        {
+            CassoLinkSession  * session = rig.links->GetSession ("Test");
+
+            return session != nullptr && session->GetDriveMap() != 0;
+        });
+
+        Assert::IsTrue (isReady, L"The Apple is connected");
+
+        page.Create();
+        page.Update (TreeModel::MakeLinkId (L"Test"), true);
+        page.Layout (RECT { 0, 0, 900, 700 });
+    }
+
+
+    //  Tab moves the focus to the page's enabled button `label`, and Enter
+    //  presses it.
+    static void  ClickButton (DriveTestPage & page, const wchar_t * label)
+    {
+        DxuiKeyEvent  key;
+
+
+
+        key.kind = DxuiKeyEventKind::Down;
+        key.vk   = VK_TAB;
+
+        page.HandleFocusEntered (true);
+
+        while (page.GetFocusedControl()->GetAccessibleName() != label)
+        {
+            Assert::IsTrue (page.HandleTabKey (key), std::format (L"Tab moves the focus to {}", label).c_str());
+        }
+
+        key.vk = VK_RETURN;
+        Assert::IsTrue (page.HandleKey (key), std::format (L"Enter presses {}", label).c_str());
+    }
+
+
+    //  Waits until the link has no job queued or running, then runs the
+    //  jobs' completions and refreshes the page, which takes the run's end.
+    static void  AwaitEnd (Rig & rig, DriveTestPage & page)
+    {
+        auto  until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+
+
+        while (!rig.links->GetPendingJobs().empty() && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+        }
+
+        Assert::IsTrue (rig.links->GetPendingJobs().empty(), L"The test ends");
+
+        rig.links->RunCompletions();
+        page.Refresh();
+    }
+
+
+    //  In each state of the drive test page, Tab moves the focus to every control
+    //  that is visible and enabled (FR-015), and the window's walk visits the
+    //  tree, Back, Export report, and the page.
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_WithNoTestRunning)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        page.SetOnHelp ([] (const std::string &) {});
+        OpenDriveTest (rig, page);
+
+        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Stepper, DriveTestKind::Alignment, DriveTestKind::Capture })
+        {
+            page.ShowTest (kind);
+            AssertTabWalk (page, DriveTestPage::GetTitle (kind).c_str());
+        }
+
+        //  Each format shows its field, so the walk has it.
+        page.ShowTest          (DriveTestKind::Verify);
+        page.SelectLeaveFormat (DriveTestKind::Verify, VerifyLeaveFormat::ProDos);
+        AssertTabWalk (page, L"Read/write test, leaving a ProDOS disk");
+
+        page.ShowTest          (DriveTestKind::Stepper);
+        page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::Dos33);
+        AssertTabWalk (page, L"Stepper test, leaving a DOS 3.3 disk");
+    }
+
+
+    //  The page takes a run's end at its next refresh, so each walk straight
+    //  after a button press is of the page with its test running.
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InASpeedTestAndAVerify)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        page.ShowTest (DriveTestKind::Speed);
+        ClickButton (page, L"Start");
+        AssertTabWalk (page, L"The speed test running");
+        ClickButton (page, L"Cancel");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The speed test stopped");
+
+        //  The verify's confirmation opens only after the disk check on the
+        //  Apple, so no box opens when Start is pressed.
+        rig.boxes->answer = IDOK;
+        page.ShowTest (DriveTestKind::Verify);
+        ClickButton (page, L"Start");
+        Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
+        AssertTabWalk (page, L"The verify running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The verify stopped");
+    }
+
+
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InAStepperTestAndACapture)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        rig.boxes->answer = IDOK;
+
+        page.ShowTest (DriveTestKind::Stepper);
+        ClickButton (page, L"Start");
+        Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
+        AssertTabWalk (page, L"The stepper test running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The stepper test stopped");
+
+        page.ShowTest (DriveTestKind::Capture);
+        ClickButton (page, L"Start");
+        AssertTabWalk (page, L"The capture running", true);
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The capture ended");
+    }
+
+
+
+    //  Whether `items` has a command labeled `label`.
+    static bool  HasCommand (const std::vector<DxuiPopupMenuItem> & items, const wchar_t * label)
+    {
+        return std::any_of (items.begin(), items.end(), [label] (const DxuiPopupMenuItem & item) { return item.command != nullptr && item.command->label == label; });
+    }
+
+
+    //  A connected Apple's menu, and each of its 5.25-inch drives' menus,
+    //  in the tree and the list, have Drive test.
+    TEST_METHOD (CassoLinkMenus_HaveDriveTest_ForTheConnectionAndItsDrives)
+    {
+        Rig                             rig;
+        FakeDriveTestHost               host;
+        DriveTestPage                   page (rig.parts->context, host);
+        std::vector<DxuiPopupMenuItem>  connection;
+        std::vector<DxuiPopupMenuItem>  drive;
+        Location                        apple;
+        Location                        disk;
+
+
+
+        OpenDriveTest (rig, page);
+
+        apple.kind = Location::Kind::Root;
+        apple.path = TreeModel::MakeLinkId (L"Test");
+        disk.kind  = Location::Kind::AppleDrive;
+        disk.path  = TreeModel::MakeLinkDriveId (L"Test", 6, 1);
+
+        rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
+        rig.parts->cassoLinkManager.AddConnectionRows (drive,      true, disk);
+
+        Assert::IsTrue (HasCommand (connection, L"Drive &test"), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (drive,      L"Drive &test"), L"The drive's menu has Drive test");
+    }
+
+
+    //  A connection that isn't live, and the CassoLink root, have Drive
+    //  test, so the window opens with nothing connected.
+    TEST_METHOD (CassoLinkMenus_HaveDriveTest_WithNothingConnected)
+    {
+        Rig                             rig;
+        std::vector<DxuiPopupMenuItem>  connection;
+        std::vector<DxuiPopupMenuItem>  root;
+        Location                        apple;
+        Location                        cassoLink;
+
+
+
+        apple.kind     = Location::Kind::Root;
+        apple.path     = TreeModel::MakeLinkId (L"Offline");
+        cassoLink.kind = Location::Kind::Root;
+        cassoLink.path = TreeModel::kCassoLinkRootId;
+
+        rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
+        rig.parts->cassoLinkManager.AddConnectionRows (root,       true, cassoLink);
+
+        Assert::IsTrue (HasCommand (connection, L"Drive &test"), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (root,       L"Drive &test"), L"The CassoLink root's menu has Drive test");
+    }
+
+
+    //  ShowTest creates a page with only that test and focuses its first control,
+    //  and ClearFocus takes the focus off every control.
+    TEST_METHOD (DriveTestPage_ShowTest_HasOnlyThatTest)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        page.SelectDrive (1);
+        page.ShowTest    (DriveTestKind::Speed);
+
+        Assert::IsTrue   (page.GetKind() == DriveTestKind::Speed);
+        Assert::IsTrue   (page.GetFocusedControl() == page.GetActionButton(), L"the speed test has no settings, so Start is the first stop");
+        Assert::AreEqual (std::wstring (L"Start"), page.GetActionButton()->GetAccessibleName());
+
+        page.ShowTest (DriveTestKind::Verify);
+        Assert::IsFalse (page.GetFocusedControl() == page.GetActionButton(), L"the verify's settings are before Start");
+
+        page.ClearFocus();
+        Assert::IsNull (page.GetFocusedControl());
+    }
 
 
 
@@ -1655,6 +1921,156 @@ public:
         Assert::IsTrue  (rig.parts->input.HandleMouse (mouse), L"the tree under the pointer takes the press");
         Assert::IsFalse (rig.parts->rename.IsRenaming(), L"and the rename is over");
         Assert::IsTrue  (rig.parts->input.GetFocusPane() == ExplorerPane::Tree);
+    }
+
+
+    //  F10 moves the keyboard to the command bar's first button, +New, and
+    //  Esc returns it to the list.
+    TEST_METHOD (HandleKey_F10_FocusesNew_AndEscReturns)
+    {
+        Rig  rig;
+
+
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        rig.parts->input.SetFocusPane (ExplorerPane::List);
+
+        PressKey (rig, VK_F10);
+
+        Assert::IsTrue   (rig.parts->input.GetFocusPane() == ExplorerPane::CommandBar);
+        Assert::AreEqual ((int) CassoExplorerCommands::kNew, rig.parts->toolbars.GetCommandBar().GetEntryCommandId (rig.parts->toolbars.GetCommandBar().GetFocusIndex()));
+
+        PressKey (rig, VK_ESCAPE);
+
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::List, L"Esc returns the keyboard to the list");
+    }
+
+
+    //  The pane turned on with no file selected is open, with File
+    //  Explorer's message in it.
+    TEST_METHOD (Preview_OnWithNoFileSelected_IsOpenWithItsMessage)
+    {
+        Rig  rig;
+
+
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        rig.parts->listPane.SetListSelection ({});
+
+        rig.prefs.previewVisible = true;
+        rig.parts->preview.FillPreview();
+
+        Assert::IsTrue   (rig.parts->preview.IsShown());
+        Assert::AreEqual (std::wstring (L"Select a file to preview."), rig.parts->preview.GetMessageText());
+    }
+
+
+    //  The label of the first row of the menu last built; empty when none was.
+    static std::wstring GetMenuLabel (Rig & rig)
+    {
+        auto &  commands = rig.parts->menus.GetMenuCommands();
+
+
+
+        return commands.empty() ? std::wstring() : commands.front()->label;
+    }
+
+
+    //  A right press at `at`, then its release or the pointer leaving the
+    //  window, returning the label of the menu built at each step.
+    static std::pair<std::wstring, std::wstring> RightClick (Rig & rig, POINT at, bool leave)
+    {
+        DxuiMouseEvent  mouse;
+        std::wstring    afterPress;
+
+
+
+        rig.parts->menus.GetMenuCommands().clear();
+
+        mouse.button      = DxuiMouseButton::Right;
+        mouse.kind        = DxuiMouseEventKind::Down;
+        mouse.positionDip = at;
+        rig.parts->input.HandleMouse (mouse);
+        afterPress = GetMenuLabel (rig);
+
+        if (leave)
+        {
+            mouse.kind = DxuiMouseEventKind::Leave;
+            rig.parts->input.HandleMouse (mouse);
+        }
+
+        mouse.kind = DxuiMouseEventKind::Up;
+        rig.parts->input.HandleMouse (mouse);
+
+        return { afterPress, GetMenuLabel (rig) };
+    }
+
+
+    //  A right-click on a tab or on the address bar opens its menu as the
+    //  button comes up, and none when the pointer left the window first.
+    TEST_METHOD (RightClick_TabAndAddressBar_OpenTheirMenusOnTheRelease)
+    {
+        Rig             rig;
+        DxuiHwndSource  popup;
+        RECT            tab     = {};
+        RECT            address = {};
+
+
+
+        rig.window.popupHost = &popup;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+
+        tab     = rig.parts->tabManager.GetTabRect (0);
+        address = rig.parts->addressBar.GetAddressBounds();
+
+        for (const std::pair<RECT, std::wstring> & place : { std::pair { tab, std::wstring (L"&Close tab") }, std::pair { address, std::wstring (L"&Copy Address") } })
+        {
+            const RECT                            & r       = place.first;
+            POINT                                   at      = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+            std::pair<std::wstring, std::wstring>   clicked = RightClick (rig, at, false);
+            std::pair<std::wstring, std::wstring>   left    = RightClick (rig, at, true);
+
+            Assert::AreEqual (std::wstring(), clicked.first, L"no menu on the press");
+            Assert::AreEqual (place.second, clicked.second);
+            Assert::AreEqual (std::wstring(), left.second, L"no menu once the pointer left the window");
+        }
+    }
+
+
+    //  The Menu key and Shift+F10 open the tab strip's and the address bar's
+    //  menus, and the address bar's goes to its text box while it is edited.
+    TEST_METHOD (MenuKey_TabsAndAddressBar_OpenTheirMenus)
+    {
+        Rig             rig;
+        DxuiHwndSource  popup;
+
+
+
+        rig.window.popupHost = &popup;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+
+        rig.parts->menus.GetMenuCommands().clear();
+        rig.parts->input.SetFocusPane (ExplorerPane::Tabs);
+        PressKey (rig, VK_APPS);
+        Assert::AreEqual (std::wstring (L"&Close tab"), GetMenuLabel (rig));
+
+        rig.parts->menus.GetMenuCommands().clear();
+        rig.parts->input.SetFocusPane (ExplorerPane::Address);
+        PressKey (rig, VK_F10, false, true);
+        Assert::AreEqual (std::wstring (L"&Copy Address"), GetMenuLabel (rig));
+
+        rig.parts->addressBar.BeginEdit();
+        Assert::IsFalse (rig.parts->addressBar.ShowKeyboardMenu());
     }
 
 

@@ -156,10 +156,11 @@ public:
 
     //  The same tests as TryMatchBefore and OnWatchedAccess, for a replay of
     //  history: true when an enabled watchpoint that stops, or a value
-    //  breakpoint on a write, matches. No hit is counted or recorded, and
-    //  neither sink is offered the access.
-    bool   IsStopBefore     (const AccessPrediction & prediction, DebugProcessor processor = DebugProcessor::M6502) const;
-    bool   IsStopOnAccess   (const ProcessorAddress & address, Byte value, BusAccess access) const;
+    //  breakpoint on a write, matches, with the hit it would record. A hit on
+    //  an access has no instruction or processor. No hit is counted or
+    //  recorded, and neither sink is offered the access.
+    bool   TryFindStopBefore   (const AccessPrediction & prediction, DebugProcessor processor, WatchHit & outHit) const;
+    bool   TryFindStopOnAccess (const ProcessorAddress & address, Byte value, BusAccess access, std::optional<Byte> previous, WatchHit & outHit) const;
 
     //  Both processors' addresses of the memory the bus accessed at an
     //  address, the Z80's only when isZ80Read is true or an entry has one.

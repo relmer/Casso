@@ -981,7 +981,7 @@ void FullSendSession::End (HRESULT hr)
 
     switch (m_endReason)
     {
-        case EndReason::Quit:            why = std::format ("Full Send exited on the {}.", model.empty() ? std::string ("Apple") : model);                                    break;
+        case EndReason::Quit:            why = std::format ("Full Send exited on the {}.", model.empty() ? std::string ("computer") : model);                                    break;
         case EndReason::Canceled:        why = "Full Send session exited from PC.";                                                                                           break;
         case EndReason::ManifestDamaged: why = std::format ("{} could not be read, so no disk was read. Repair or move it, then start again.", FullSendManifest::kFileName); break;
         case EndReason::FileFailed:      why = "A file could not be written to the folder.";                                                                                  break;

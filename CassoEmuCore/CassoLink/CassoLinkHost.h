@@ -9,12 +9,17 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkFault.h"
 #include "CassoLink/LinkThroughput.h"
+#include "CassoLink/Diagnostics/IDiskCheckLink.h"
+#include "CassoLink/Diagnostics/IDiskRecoveryLink.h"
 
 class IByteStream;
 class CassoLinkVirtualDrives;
 class RawWritePass;
 class RawWriteStream;
 class CaptureTurn;
+class IDiskCheckPrompt;
+enum class DiskCheckOutcome;
+struct DiskCheckResult;
 
 
 
@@ -196,7 +201,7 @@ struct CaptureTiming
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class CassoLinkHost : public CassoLinkHostTypes, public ICassoLinkBlockIo
+class CassoLinkHost : public CassoLinkHostTypes, public ICassoLinkBlockIo, public IDiskCheckLink, public IDiskRecoveryLink
 {
 public:
 
@@ -314,8 +319,8 @@ public:
 
     void     SetActivitySink   (ActivityFn sink) { m_adtProServer.m_activity = std::move (sink); }
     void     ReportActivity    (const std::string & text) { if (m_adtProServer.m_activity) { m_adtProServer.m_activity (text); } }
-    void     ReportVirtualDrop (bool sized) { if (!sized) { ReportActivity ("Dropped a virtual drive request: damaged, the Apple sends it again"); } }
-    void     ReportNak         (const CassoLinkPacket & packet, const std::string & item) { if (!packet.payload.empty() && packet.payload[0] == CassoLinkCodec::kNak) { ReportActivity ("Resent " + item + ": damaged on the Apple"); } }
+    void     ReportVirtualDrop (bool sized) { if (!sized) { ReportActivity ("Dropped a virtual drive request: damaged, the computer sends it again"); } }
+    void     ReportNak         (const CassoLinkPacket & packet, const std::string & item) { if (!packet.payload.empty() && packet.payload[0] == CassoLinkCodec::kNak) { ReportActivity ("Resent " + item + ": damaged on the computer"); } }
 
     //  Each run of blocks an ADTPro Get sends, reported once it is sent.
     void  SetSendProgressSink (SendProgressFn sink) { m_adtProServer.m_sendProgress = std::move (sink); }
@@ -607,6 +612,68 @@ public:
     HRESULT  SiderProbe                (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage);
     HRESULT  BuildSiderModule          (std::vector<Byte> & outModule) const;
 
+    //  The diagnostics modules' requests (DriveTest.s, StepTest.s and
+    //  DiskScan.s). RunDriveTest loads the module the command is in when the
+    //  program has another, or none, sends a test's request, and passes each
+    //  packet before the Status to `reply`: a speed reading, a track's
+    //  results or a scan's readings. While it runs, a packet from any other
+    //  thread waits until the Status arrives, except Cancel.
+    //  ReadDriveTestResults reads the results area of the module loaded,
+    //  which must be a diagnostics module: kDriveTestResultsPages pages, each
+    //  checked against its CRC.
+    static constexpr size_t  kDriveTestResultsPages = 8;
+
+    using DriveTestReplyFn = std::function<void (const CassoLinkPacket & packet)>;
+
+    //  The data of a format and verify pass whose data comes from the PC: the
+    //  Apple's CMDDTPHASE with phase kDriveTestPhaseData requests a sector,
+    //  and the sector this function fills in is sent as Sector data, or as a
+    //  sector of one value when its bytes are all the same. With none set, a
+    //  request is passed to `reply` and isn't answered.
+    static constexpr Byte  kDriveTestPhaseData = 3;
+
+    using DriveTestDataFn = std::function<HRESULT (int track, int sector, std::array<Byte, CassoLinkCodec::kSectorSize> & outData)>;
+
+    void     SetDriveTestData          (DriveTestDataFn fn) { m_driveTestData = std::move (fn); }
+
+    HRESULT  RunDriveTest              (Byte command, std::span<const Byte> request, const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
+
+    //  DiskCheckGate's ReadyFn for the writing tests, or none.
+    using DiskReadyFn = std::function<bool (const DiskCheckResult & result, Byte command, std::vector<Byte> & ioRequest, const std::function<void()> & keepWaiting)>;
+
+    void     SetDiskReady              (DiskReadyFn fn) { m_diskReady = std::move (fn); }
+
+    //  A writing test's request, sent only through DiskCheckGate: the disk
+    //  check of drive first, then with DiskCheckOutcome::Go the request in
+    //  the go-ahead and its replies as RunDriveTest passes them. For every
+    //  other outcome nothing that writes is sent, and outStatus is the Status
+    //  that ended the check. isConfirmedRun is DiskCheckGate::Open's. The
+    //  Apple runs the request only when its drive is the drive checked.
+    HRESULT  RunCheckedDriveTest       (Byte drive, Byte command, std::span<const Byte> request, IDiskCheckPrompt & prompt, bool isConfirmedRun,
+                                        const DriveTestReplyFn & reply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
+
+    HRESULT  RunDiskCheck              (Byte drive, DiskCheckReply & outReply, CassoLinkStatus & outStatus, bool & outIsWaiting) override;
+    HRESULT  SendDiskCheckGo           (Byte command, std::span<const Byte> request) override;
+    HRESULT  EndDiskCheck              (CassoLinkStatus & outStatus) override;
+    HRESULT  KeepDiskCheckWaiting      () override { return SendDriveTestAck(); }
+
+    //  The read-only scan's reads (DiskRecoveryScan). A capture the line
+    //  drops is made again, kCaptureAttempts times in all, after the line is
+    //  recovered. The Apple's progress bar is from kCaptureBarStart to
+    //  kCaptureBarEnd percent for each.
+    static constexpr int   kCaptureAttempts = 3;
+    static constexpr Byte  kCaptureBarStart = 0;
+    static constexpr Byte  kCaptureBarEnd   = 100;
+
+    HRESULT  ReadDiskSectors           (std::span<const Byte> request, const DiskReplyFn & reply, CassoLinkStatus & outStatus) override;
+    HRESULT  CancelDiskRead            () override { return Cancel(); }
+    HRESULT  CaptureDiskTrack          (Byte drive, Byte position, bool isRecalibrated, std::vector<Byte> & outBytes, CassoLinkStatus & outStatus) override;
+
+    HRESULT  ReadDriveTestResults      (std::vector<Byte> & outResults, CassoLinkStatus & outStatus);
+    HRESULT  BuildDriveTestModule      (std::vector<Byte> & outModule) const;
+    HRESULT  BuildDiagnosticsModule    (Byte command, std::vector<Byte> & outModule) const;
+    bool     IsDriveTestRunning        () const { return m_driveTestRunning; }
+
     //  The block module's requests (Block.s), which must be loaded: each
     //  block device and SmartPort unit the Apple has; `count` blocks read
     //  from `first`, 512 bytes each in outData, as far as the Status's count
@@ -716,6 +783,17 @@ private:
     //  again with a NAK, then a Status.
     HRESULT  SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes = 0);
 
+    //  A drive test's run on this thread, from before its request to its
+    //  Status. WaitForDriveTest returns at once on that thread, and on any
+    //  other waits until the run ends.
+    HRESULT  AwaitDriveTestStart  (uint32_t cancelCount);
+    void     BeginDriveTest       ();
+    void     EndDriveTest         ();
+    void     WaitForDriveTest     ();
+    HRESULT  SendDriveTestAck     ();
+    HRESULT  ReadDriveTestReplies (const DriveTestReplyFn & reply, CassoLinkStatus & outStatus);
+    HRESULT  SendDriveTestData    (const CassoLinkPacket & packet);
+
     HRESULT  ServeReady        (const CassoLinkPacket & packet);
     HRESULT  ServeVirtualBlock (const CassoLinkPacket & packet);
     void     ReadClient        (const CassoLinkPacket & packet);
@@ -773,7 +851,7 @@ private:
             if (m_adtProServer.m_activity)
             {
                 m_adtProServer.m_activity (damaged ? "Resent a request: its reply was damaged"
-                                                   : "Resent a request: the Apple did not take it");
+                                                   : "Resent a request: the computer did not take it");
             }
         }
 
@@ -818,6 +896,7 @@ private:
     LinkChip                        m_programChip     = LinkChip::Acia;
     int                             m_badProgramLoads = 0;
     std::atomic<bool>               m_cancelRequested { false };
+    std::atomic<uint32_t>           m_cancelCount     { 0 };       // Cancel's calls, for a drive test's start
     std::atomic<bool>               m_writing         { false };
     std::mutex                      m_sendLock;
     bool                            m_readyPending    = false;
@@ -856,6 +935,13 @@ private:
     bool                            m_datagramReplies = false;
     std::vector<Byte>               m_pendingReply;              // the reply sent since the last read, when replies are datagrams
     Byte                            m_packetNumber    = CassoLinkCodec::kFirstAdtProPacketNumber;
+
+    std::atomic<bool>        m_driveTestRunning { false };
+    std::thread::id          m_driveTestThread;   // the thread running the drive test, under m_driveTestLock
+    std::mutex               m_driveTestLock;
+    std::condition_variable  m_driveTestEnded;
+    DriveTestDataFn          m_driveTestData;
+    DiskReadyFn              m_diskReady;
 
     //  A command that ends with a Ready alone, whose Ready is due, and how
     //  many times it was sent again.

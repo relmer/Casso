@@ -1315,18 +1315,19 @@ bool BreakpointTable::TryMatchWrite (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointTable::IsStopBefore
+//  BreakpointTable::TryFindStopBefore
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::IsStopBefore (
-    Word                            pc,
-    std::optional<Byte>             opcode,
-    const IDebugExpressionContext & context,
-    const std::map<int, Word>     * routines) const
+bool BreakpointTable::TryFindStopBefore (
+    Word                               pc,
+    std::optional<Byte>                opcode,
+    const IDebugExpressionContext    & context,
+    const std::map<int, Word>        * routines,
+    int                              & outId,
+    std::optional<int32_t>           & outConditionValue) const
 {
     std::optional<Z80Opcode>  read = opcode.has_value() ? std::optional<Z80Opcode> ({ 0, *opcode }) : std::nullopt;
-    std::optional<int32_t>    conditionValue;
     std::string               conditionError;
 
 
@@ -1341,8 +1342,9 @@ bool BreakpointTable::IsStopBefore (
 
 
 
-        if (entry.enabled && entry.stops && entry.processor == DebugProcessor::M6502 && !isDiskEvent && TryMatchEntry (entry, routine, pc, read, context, conditionValue, conditionError))
+        if (entry.enabled && entry.stops && entry.processor == DebugProcessor::M6502 && !isDiskEvent && TryMatchEntry (entry, routine, pc, read, context, outConditionValue, conditionError))
         {
+            outId = entry.id;
             return true;
         }
     }
@@ -1356,14 +1358,17 @@ bool BreakpointTable::IsStopBefore (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointTable::IsStopBeforeZ80
+//  BreakpointTable::TryFindStopBeforeZ80
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::IsStopBeforeZ80 (Word pc, bool isHalted) const
+bool BreakpointTable::TryFindStopBeforeZ80 (
+    Word                       pc,
+    bool                       isHalted,
+    int                      & outId,
+    std::optional<int32_t>   & outConditionValue) const
 {
     std::optional<Z80Opcode>  opcode = ReadZ80Opcode (pc, isHalted);
-    std::optional<int32_t>    conditionValue;
     std::string               conditionError;
 
 
@@ -1373,11 +1378,17 @@ bool BreakpointTable::IsStopBeforeZ80 (Word pc, bool isHalted) const
         return false;
     }
 
-    return std::ranges::any_of (m_entries, [&] (const Breakpoint & entry)
+    for (const Breakpoint & entry : m_entries)
     {
-        return entry.enabled && entry.stops && entry.processor == DebugProcessor::Z80 &&
-               TryMatchEntry (entry, entry.resolved, pc, opcode, *m_z80Context, conditionValue, conditionError);
-    });
+        if (entry.enabled && entry.stops && entry.processor == DebugProcessor::Z80 &&
+            TryMatchEntry (entry, entry.resolved, pc, opcode, *m_z80Context, outConditionValue, conditionError))
+        {
+            outId = entry.id;
+            return true;
+        }
+    }
+
+    return false;
 }
 
 
@@ -1386,19 +1397,17 @@ bool BreakpointTable::IsStopBeforeZ80 (Word pc, bool isHalted) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointTable::IsStopOnWrite
+//  BreakpointTable::TryFindStopOnWrite
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::IsStopOnWrite (
-    const ProcessorAddress        & address,
-    Byte                            value,
-    const IDebugExpressionContext & context) const
+bool BreakpointTable::TryFindStopOnWrite (
+    const ProcessorAddress           & address,
+    Byte                               value,
+    const IDebugExpressionContext    & context,
+    int                              & outId,
+    std::optional<int32_t>           & outConditionValue) const
 {
-    std::optional<int32_t>  conditionValue;
-
-
-
     for (const Breakpoint & entry : m_entries)
     {
         bool  isTarget = entry.enabled && entry.stops && entry.kind == BreakpointKind::MemoryValue && address.IsInRange (entry.processor, entry.first, entry.last) &&
@@ -1406,8 +1415,9 @@ bool BreakpointTable::IsStopOnWrite (
 
 
 
-        if (isTarget && ConditionContext::IsMet (entry.condition, GetContext (entry, context), address.Get (entry.processor), value, conditionValue))
+        if (isTarget && ConditionContext::IsMet (entry.condition, GetContext (entry, context), address.Get (entry.processor), value, outConditionValue))
         {
+            outId = entry.id;
             return true;
         }
     }

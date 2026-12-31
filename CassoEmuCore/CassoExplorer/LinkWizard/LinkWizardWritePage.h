@@ -32,11 +32,11 @@ public:
     void  Write ();
 
     static constexpr const wchar_t *  kpszHeading = L"Write the CassoLink disk";
-    static constexpr const wchar_t *  kpszIntro   = L"Put a blank disk in your Apple's drive, choose the drive, and click Write. Everything on the disk is replaced.";
+    static constexpr const wchar_t *  kpszIntro   = L"Put a blank disk in the computer's drive, choose the drive, and click Write. Everything on the disk is replaced.";
     static constexpr const wchar_t *  kpszDrive   = L"Drive";
     static constexpr const wchar_t *  kpszSlot    = L"Slot {}, drive {}";
     static constexpr const wchar_t *  kpszNamed   = L"Slot {}, drive {} ({})";
-    static constexpr const wchar_t *  kpszNoDrive = L"Your Apple's drives aren't listed yet.";
+    static constexpr const wchar_t *  kpszNoDrive = L"The computer's drives aren't listed yet.";
     static constexpr const wchar_t *  kpszWrite   = L"Write";
     static constexpr const wchar_t *  kpszWriting = L"Writing the CassoLink disk...";
     static constexpr const wchar_t *  kpszNoDisk  = L"There's no disk in the drive. Put a blank disk in it, then click Try again.";

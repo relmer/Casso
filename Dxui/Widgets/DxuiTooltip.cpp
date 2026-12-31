@@ -66,6 +66,53 @@ int DxuiTooltip::ComputeVisibleMs (size_t textLength, int systemMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChooseWrapWidth
+//
+//  The width to wrap a tip at. A tip that fits in the maximum width isn't
+//  wrapped. A tip that is a little wider grows to its longest line. A longer
+//  tip is wrapped into lines of about the same length, so its last line is
+//  never a word or two.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::ChooseWrapWidth (const std::vector<float> & lineWidths, float maxWidth)
+{
+    float  widest        = 0.0f;
+    float  widestFitting = 0.0f;
+    float  lineCount     = 0.0f;
+    float  balanced      = 0.0f;
+
+
+
+    for (float width : lineWidths)
+    {
+        widest        = (std::max) (widest, width);
+        widestFitting = (width <= maxWidth) ? (std::max) (widestFitting, width) : widestFitting;
+    }
+
+    if (widest <= maxWidth || maxWidth <= 0.0f)
+    {
+        return maxWidth;
+    }
+
+    //  One more pixel than the text, so rounding can't wrap its last word.
+    if (widest <= maxWidth * kNoWrapGrowth)
+    {
+        return std::ceil (widest) + 1.0f;
+    }
+
+    lineCount = std::ceil (widest / maxWidth);
+    balanced  = widest / lineCount * kBalanceSlack;
+
+    return (std::min) (maxWidth, (std::max) (balanced, widestFitting));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplyVisualStudioLook
 //
 //  Visual Studio 2026's tip, measured at 125% on 2026-10-08: corners of
@@ -1272,6 +1319,74 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FitWrapWidthPx
+//
+//  The maximum width is returned when the text can't be measured, or when a
+//  narrower width would add a line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::FitWrapWidthPx (const DxuiTooltipBody & body, const DxuiTooltipBody::TextMeasure & measure) const
+{
+    HRESULT                  hr         = S_OK;
+    const DxuiTooltipLook  & look       = (m_activePopup != nullptr) ? m_shownLook : m_look;
+    bool                     isPlain    = !look.isMonospace && look.lineArgbs.empty() && look.lineSwatches.empty() && look.lineScales.empty() && look.bars.empty();
+    float                    fontPx     = body.GetFontPx();
+    float                    maxWidthPx = m_scaler.ToPxf (body.GetMaxTextWidthDip());
+    float                    fitPx      = maxWidthPx;
+    float                    widthPx    = 0.0f;
+    float                    heightPx   = 0.0f;
+    float                    fitHPx     = 0.0f;
+    float                    maxHPx     = 0.0f;
+    size_t                   start      = 0;
+    size_t                   end        = 0;
+    std::wstring             line;
+    std::vector<float>       lineWidths;
+
+
+
+    BAIL_OUT_IF (!isPlain, S_OK);
+
+    while (start < m_text.size())
+    {
+        end  = m_text.find (L'\n', start);
+        end  = (end == std::wstring::npos) ? m_text.size() : end;
+        line = m_text.substr (start, end - start);
+
+        if (!line.empty())
+        {
+            hr = measure (line.c_str(), fontPx, DxuiTooltipBody::kNoWrapPx, widthPx, heightPx);
+            CHR (hr);
+
+            lineWidths.push_back (widthPx);
+        }
+
+        start = end + 1;
+    }
+
+    fitPx = ChooseWrapWidth (lineWidths, maxWidthPx);
+
+    if (fitPx < maxWidthPx)
+    {
+        hr = measure (m_text.c_str(), fontPx, fitPx, widthPx, fitHPx);
+        CHR (hr);
+
+        hr = measure (m_text.c_str(), fontPx, maxWidthPx, widthPx, maxHPx);
+        CHR (hr);
+
+        fitPx = (fitHPx > maxHPx) ? maxWidthPx : fitPx;
+    }
+
+Error:
+    return FAILED (hr) ? maxWidthPx : fitPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  NoteIfTooSmall
 //
 //  Only a measurement counts: an estimate made without a renderer is not
@@ -1404,7 +1519,8 @@ bool DxuiTooltip::MeasureBoxPx (
     }
     else
     {
-        hr = measure (m_text.c_str(), fontPx, maxWPx, textWPx, textHPx);
+        maxWPx = FitWrapWidthPx (body, measure);
+        hr     = measure (m_text.c_str(), fontPx, maxWPx, textWPx, textHPx);
     }
 
     if (FAILED (hr) || textWPx <= 0.0f)
@@ -1665,6 +1781,7 @@ void DxuiTooltip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) const
     float            padY      = GetPadYPx();
     float            borderPx  = GetBorderPx();
     float            anchorGap = m_scaler.ToPxf (s_kAnchorGapDip);
+    float            wrapPx    = 0.0f;
     float            textW     = 0.0f;
     float            textH     = 0.0f;
     float            width     = 0.0f;
@@ -1692,9 +1809,12 @@ void DxuiTooltip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) const
     }
     else
     {
-        hr = const_cast<IDxuiTextRenderer &> (text).MeasureStringWrapped (
-                 m_text.c_str(), fontPx, body.GetFace(),
-                 m_scaler.ToPxf (body.GetMaxTextWidthDip()), textW, textH);
+        wrapPx = FitWrapWidthPx (body, [&text, &body] (const wchar_t * what, float sizePx, float wrapAtPx, float & w, float & h)
+        {
+            return const_cast<IDxuiTextRenderer &> (text).MeasureStringWrapped (what, sizePx, body.GetFace(), wrapAtPx, w, h);
+        });
+
+        hr = const_cast<IDxuiTextRenderer &> (text).MeasureStringWrapped (m_text.c_str(), fontPx, body.GetFace(), wrapPx, textW, textH);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 

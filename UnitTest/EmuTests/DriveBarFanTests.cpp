@@ -61,6 +61,74 @@ public:
     }
 
 
+    TEST_METHOD (AStopIsShownForTheWidgetAndEitherTheArrowOrTheFan)
+    {
+        DriveBarFan  fan = MakeFan();
+
+
+
+        Assert::IsTrue  (fan.IsStopShown ({ 1,  0, false }));
+        Assert::IsTrue  (fan.IsStopShown ({ 1, -1, true }));
+        Assert::IsFalse (fan.IsStopShown ({ 1,  1, false }), L"the fan is closed");
+
+        Assert::IsTrue  (fan.SetKeyboardClass (1));
+        Assert::IsTrue  (fan.IsStopShown ({ 1,  0, false }));
+        Assert::IsFalse (fan.IsStopShown ({ 1, -1, true }),  L"an open class has no arrow");
+        Assert::IsTrue  (fan.IsStopShown ({ 1,  2, false }));
+        Assert::IsFalse (fan.IsStopShown ({ 0,  1, false }), L"the other class is closed");
+
+        fan.SetExpandAll (true);
+        Assert::IsFalse (fan.IsStopShown ({ 0, -1, true }));
+        Assert::IsTrue  (fan.IsStopShown ({ 0,  1, false }));
+
+        Assert::IsFalse (fan.IsStopShown (DriveBarFan::Stop()));
+        Assert::IsFalse (fan.IsStopShown ({ 5, 0, false }), L"no such class");
+    }
+
+
+    TEST_METHOD (AFanTheKeyboardOpenedRemainsOpenUntilThePointerOpensAnother)
+    {
+        DriveBarFan  fan  = MakeFan();
+        RECT         box  = fan.GetPanelRect (0);
+        POINT        away = { 0, 0 };
+        POINT        disk = { box.left + 1, box.top + 1 };
+
+
+
+        Assert::IsTrue   (fan.SetKeyboardClass (1));
+        Assert::IsFalse  (fan.UpdateHover (away));
+        Assert::AreEqual (1, fan.GetOpenClass());
+
+        Assert::IsTrue   (fan.UpdateHover (disk));
+        Assert::AreEqual (0, fan.GetOpenClass());
+
+        // The keyboard's fan is closed already, so the pointer's stays open.
+        Assert::IsFalse  (fan.SetKeyboardClass (-1));
+        Assert::AreEqual (0, fan.GetOpenClass());
+
+        Assert::IsTrue   (fan.UpdateHover (away));
+        Assert::AreEqual (-1, fan.GetOpenClass());
+    }
+
+
+    TEST_METHOD (TheKeyboardClosesTheFanItOpened)
+    {
+        DriveBarFan  fan = MakeFan();
+
+
+
+        Assert::IsTrue   (fan.SetKeyboardClass (1));
+        Assert::IsFalse  (fan.SetKeyboardClass (1), L"it is open already");
+        Assert::IsTrue   (fan.SetKeyboardClass (-1));
+        Assert::AreEqual (-1, fan.GetOpenClass());
+        Assert::AreEqual (-1, fan.GetKeyboardClass());
+
+        fan.SetExpandAll (true);
+        Assert::IsFalse  (fan.SetKeyboardClass (1), L"every fan is open");
+        Assert::AreEqual (-1, fan.GetKeyboardClass());
+    }
+
+
     TEST_METHOD (Group_OneListPerClass_HardDisksFirst_FromTheBottomUp)
     {
         DriveBarFan  fan = MakeFan();

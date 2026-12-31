@@ -970,7 +970,11 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
 
 
 
+    event.firstBlock = sector / 2;
+    event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
+
     m_lastActivity.store (GetNow() == 0 ? 1 : GetNow(), std::memory_order_relaxed);
+    m_activity.Record    (op, event.firstBlock, event.blockCount, result, (uint64_t) count * kSectorBytes);
 
     if (!m_sinks.IsAny())
     {
@@ -982,8 +986,6 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     event.slot       = (Byte) m_slot;
     event.unit       = m_unit;
     event.op         = op;
-    event.firstBlock = sector / 2;
-    event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
     event.result     = result;
     event.data       = data;
 

@@ -42,9 +42,8 @@ public:
     //  Apple //e.
     static std::wstring  GetModelName (AppleModel model);
 
-    //  The text with the model's name in place of Apple after your or the,
-    //  as in "your Apple //c's drive". An Apple followed by its model is
-    //  left as written.
+    //  The text with the model's name in place of computer after your or the,
+    //  as in "the Apple //c's drive".
     static std::wstring  UseModelName (const std::wstring & text, AppleModel model);
 
     //  False for a page shown before the model is chosen.
@@ -61,7 +60,7 @@ public:
     static constexpr int  kHeadingSizeDip    = 16;
     static constexpr int  kSectionSpaceDip   = 18;      // with kGapDip, about a line and a half of body text
 
-    static constexpr const wchar_t *  kpszWaiting = L"Waiting for the Apple...";
+    static constexpr const wchar_t *  kpszWaiting = L"Waiting for the computer...";
     static constexpr const wchar_t *  kpszDone    = L"Done";
     static constexpr const wchar_t *  kpszFailed  = L"Failed: ";
     static constexpr const wchar_t *  kpszTryAgain = L"Try again";

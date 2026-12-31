@@ -244,7 +244,9 @@ void DebuggerWindow::OpenEventLog (DebugLogKind kind)
 //
 //  DebuggerWindow::ApplyLogDeltas
 //
-//  Each frame, the log events the machine's thread sent, to every pane.
+//  Each frame, the log events the machine's thread sent, to every pane. A
+//  paint draws the whole window at once, so the panes that changed share the
+//  one at the end of the frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -261,10 +263,35 @@ void DebuggerWindow::ApplyLogDeltas()
 
     m_host->TakeDebuggerEventLogs (deltas);
 
+    m_isApplyingLogs = true;
+
     for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
     {
         pane->ApplyLogDeltas (deltas, IsVisible());
     }
+
+    m_isApplyingLogs = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::Repaint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::Repaint()
+{
+    if (m_isApplyingLogs)
+    {
+        m_isLogPaintDue = true;
+        return;
+    }
+
+    Invalidate();
 }
 
 

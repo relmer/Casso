@@ -72,9 +72,9 @@ namespace ProjectLevelUiTests
         using DebuggerWindow::GetStatusBar;
         using DebuggerWindow::GetPanePartsForTest;
         using DebuggerWindow::TakeSnapshot;
-        using DebuggerWindow::kStatusCursor;
         using DebuggerWindow::kStatusProject;
         using DebuggerWindow::kStatusReplay;
+        using DebuggerWindow::kStatusSpeed;
 
         void  Build()
         {
@@ -480,7 +480,7 @@ namespace ProjectLevelUiTests
 
             Assert::AreEqual (ProjectLevelText::GetChain (MakeProjects()), window.GetStatusBar()->GetField (window.kStatusProject).text);
             Assert::IsTrue   (field.right > field.left, L"the item has room");
-            Assert::IsTrue   (field.right <= window.GetStatusBar()->GetFieldRect (window.kStatusCursor).left, L"left of the cursor's place");
+            Assert::AreEqual (field.right, window.GetStatusBar()->GetFieldRect (window.kStatusSpeed).left, L"with the speed next to it");
             Assert::IsTrue   (window.GetStatusBar()->GetFieldRect (window.kStatusReplay).right > window.GetStatusBar()->GetFieldRect (window.kStatusReplay).left, L"the message has room too");
             Assert::IsTrue   (window.GetStatusBar()->TryGetTip ({ field.left + 2, (field.top + field.bottom) / 2 }, tip));
             Assert::AreEqual (ProjectLevelText::GetTip (MakeProjects()), tip.text);

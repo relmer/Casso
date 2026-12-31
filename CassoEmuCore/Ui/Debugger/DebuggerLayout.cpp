@@ -11,49 +11,48 @@
 
 static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
 {
-    { "clock",             L"CPU timing"           },
-    { "keyboard",          L"Keyboard"             },
-    { "game",              L"Game port"            },
-    { "mouse",             L"Mouse"                },
-    { "joyport",           L"Sirius Joyport"       },
-    { "video",             L"Video"                },
-    { "mmu",               L"MMU"                  },
-    { "language-card",     L"Language Card"        },
-    { "memory-expansion",  L"Memory expansion"     },
-    { "softcard",          L"Z-80 SoftCard"        },
-    { "premium-softcard",  L"Premium SoftCard IIe" },
-    { "z-ram",             L"Z-RAM"                },
-    { "accelerator",       L"Accelerator"          },
-    { "no-slot-clock",     L"No-Slot Clock"        },
-    { "thunderclock",      L"ThunderClock"         },
-    { "speaker",           L"Speaker"              },
-    { "disk",              L"Disk II"              },
-    { "hard-disks",        L"Hard disks"           },
-    { "floppy35",          L"3.5-inch drives"      },
-    { "drive-controllers", L"Drive controllers"    },
-    { "mockingboard",      L"Mockingboard"         },
-    { "serial-port-1",     L"Serial port 1"        },
-    { "serial-port-2",     L"Serial port 2"        },
-    { "serial-card",       L"Super Serial Card"    },
-    { "uthernet",          L"Uthernet II"          },
-    { "printer",           L"Printer"              },
-    { "cassette",          L"Cassette"             },
+    { "clock",             L"CPU timing",           true  },
+    { "keyboard",          L"Keyboard",             true  },
+    { "game",              L"Game port",            false },
+    { "mouse",             L"Mouse",                true  },
+    { "joyport",           L"Sirius Joyport",       false },
+    { "video",             L"Video",                true  },
+    { "mmu",               L"MMU",                  true  },
+    { "language-card",     L"Language Card",        false },
+    { "memory-expansion",  L"Memory expansion",     false },
+    { "softcard",          L"Z-80 SoftCard",        false },
+    { "premium-softcard",  L"Premium SoftCard IIe", true  },
+    { "z-ram",             L"Z-RAM",                true  },
+    { "accelerator",       L"Accelerator",          false },
+    { "no-slot-clock",     L"No-Slot Clock",        false },
+    { "thunderclock",      L"ThunderClock",         false },
+    { "speaker",           L"Speaker",              false },
+    { "disk",              L"Disk II",              true  },
+    { "hard-disks",        L"Hard disks",           true  },
+    { "floppy35",          L"3.5-inch drives",      true  },
+    { "mockingboard",      L"Mockingboard",         true  },
+    { "serial-port-1",     L"Serial port 1",        true  },
+    { "serial-port-2",     L"Serial port 2",        true  },
+    { "serial-card",       L"Super Serial Card",    true  },
+    { "uthernet",          L"Uthernet II",          true  },
+    { "printer",           L"Printer",              false },
+    { "cassette",          L"Cassette",             false },
 
     //  A second card's, by its slot.
-    { "disk-1",         L"Disk II, slot 1" },
-    { "disk-2",         L"Disk II, slot 2" },
-    { "disk-3",         L"Disk II, slot 3" },
-    { "disk-4",         L"Disk II, slot 4" },
-    { "disk-5",         L"Disk II, slot 5" },
-    { "disk-6",         L"Disk II, slot 6" },
-    { "disk-7",         L"Disk II, slot 7" },
-    { "mockingboard-1", L"Mockingboard, slot 1" },
-    { "mockingboard-2", L"Mockingboard, slot 2" },
-    { "mockingboard-3", L"Mockingboard, slot 3" },
-    { "mockingboard-4", L"Mockingboard, slot 4" },
-    { "mockingboard-5", L"Mockingboard, slot 5" },
-    { "mockingboard-6", L"Mockingboard, slot 6" },
-    { "mockingboard-7", L"Mockingboard, slot 7" },
+    { "disk-1",            L"Disk II, slot 1",      true  },
+    { "disk-2",            L"Disk II, slot 2",      true  },
+    { "disk-3",            L"Disk II, slot 3",      true  },
+    { "disk-4",            L"Disk II, slot 4",      true  },
+    { "disk-5",            L"Disk II, slot 5",      true  },
+    { "disk-6",            L"Disk II, slot 6",      true  },
+    { "disk-7",            L"Disk II, slot 7",      true  },
+    { "mockingboard-1",    L"Mockingboard, slot 1", true  },
+    { "mockingboard-2",    L"Mockingboard, slot 2", true  },
+    { "mockingboard-3",    L"Mockingboard, slot 3", true  },
+    { "mockingboard-4",    L"Mockingboard, slot 4", true  },
+    { "mockingboard-5",    L"Mockingboard, slot 5", true  },
+    { "mockingboard-6",    L"Mockingboard, slot 6", true  },
+    { "mockingboard-7",    L"Mockingboard, slot 7", true  },
 };
 
 static constexpr const wchar_t * s_kpszDiagnosticsPrefix = L"diag-";
@@ -220,14 +219,32 @@ std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 
 DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
 {
-    DxuiPaneLayout             layout;
-    std::vector<std::wstring>  ids        = GetPaneIds();
+    DxuiPaneLayout  layout;
+
+
+
+    return TryRestore (text, layout) ? layout : MakeDefault (Orientation::Landscape);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::TryRestore
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerLayout::TryRestore (const std::wstring & text, DxuiPaneLayout & layout)
+{
+    std::vector<std::wstring>  ids = GetPaneIds();
 
 
 
     if (text.empty() || !DxuiPaneLayout::TryParse (text, layout))
     {
-        return MakeDefault();
+        return false;
     }
 
     layout.DropUnknown ([&ids] (const std::wstring & pane)
@@ -237,11 +254,11 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
 
     if (layout.GetRoot() == nullptr)
     {
-        return MakeDefault();
+        return false;
     }
 
     AddMissing (layout);
-    return layout;
+    return true;
 }
 
 
@@ -262,13 +279,13 @@ void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
 
 
     //  A memory window or the heat map the text lacks joins the first memory
-    //  window, and the trace and a
-    //  device panel the console, as they open by default; the call stack
-    //  joins the stack, and anything else lacks a better place than the
-    //  right edge.
+    //  window, the trace the console, and a log or a device panel the others
+    //  of its kind; the call stack joins the stack, and anything else lacks a
+    //  better place than the right edge.
     for (const std::wstring & pane : ids)
     {
         std::wstring  successor;
+        std::wstring  host;
         std::wstring  front;
 
 
@@ -279,14 +296,16 @@ void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
         }
 
         successor = GetDefaultTabSuccessor (layout, pane);
-        front     = (pane == kBasicVariables) ? layout.GetActive (kWatches) : std::wstring();
+        host      = GetDefaultTabHost (layout, pane);
+        front     = (pane == kBasicVariables || StartsClosed (pane)) ? layout.GetActive (host) : std::wstring();
 
         if (successor.empty() || !layout.AddBefore (pane, successor))
         {
-            layout.Add (pane, GetDefaultTabHost (layout, pane));
+            layout.Add (pane, host);
         }
 
-        //  The BASIC variables open at a stop, behind the tab in front.
+        //  The BASIC variables open at a stop, behind the tab in front, and
+        //  the others are closed until the user opens them.
         if (!front.empty())
         {
             layout.Activate (front);
@@ -307,7 +326,7 @@ void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
 
 
 
-////
+////////////////////////////////////////////////////////////////////////////////
 //
 //  DebuggerLayout::FixVariableTabOrder
 //
@@ -468,9 +487,9 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kSource;
     }
 
-    if (pane.starts_with (s_kpszDiagnosticsPrefix) && layout.Contains (kConsole))
+    if (IsLog (pane) || pane == kProfiler || pane.starts_with (s_kpszDiagnosticsPrefix))
     {
-        return kConsole;
+        return GetToolGroupHost (layout, pane);
     }
 
     if (pane == kCallStack && layout.Contains (kStack))
@@ -496,7 +515,7 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kStack;
     }
 
-    if ((pane == kTrace || IsLog (pane)) && layout.Contains (kConsole))
+    if (pane == kTrace && layout.Contains (kConsole))
     {
         return kConsole;
     }
@@ -506,17 +525,43 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kCode;
     }
 
-    if (pane == kProfiler && layout.Contains (kConsole))
-    {
-        return kConsole;
-    }
-
     if ((pane == kSymbols || pane == kMachineSymbols || pane == kBookmarks || pane == kStepFilters || pane == kDataBlocks) && layout.Contains (kBreakpoints))
     {
         return kBreakpoints;
     }
 
     return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetToolGroupHost
+//
+//  A log, a device panel, or the profiler goes with the first pane of its kind
+//  that has a place: a short panel with the short ones, and any other with the
+//  logs and the tall panels. With none placed it is a tab of the console.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerLayout::GetToolGroupHost (const DxuiPaneLayout & layout, const std::wstring & pane)
+{
+    bool  isShort = !IsLog (pane) && !IsTallPanel (pane) && pane != kProfiler;
+
+
+
+    for (const std::wstring & each : isShort ? GetShortPanelIds() : GetTallToolIds())
+    {
+        if (each != pane && layout.Contains (each))
+        {
+            return each;
+        }
+    }
+
+    return layout.Contains (kConsole) ? std::wstring (kConsole) : std::wstring();
 }
 
 
@@ -699,7 +744,6 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
         { "disk",              1 },
         { "hard-disks",        1 },
         { "floppy35",          1 },
-        { "drive-controllers", 1 },
         { "cassette",          1 },
         { "keyboard",          2 },
         { "mouse",             2 },
@@ -850,6 +894,30 @@ bool DebuggerLayout::IsOpenedLater (const std::wstring & pane)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerLayout::StartsClosed
+//
+//  Whether a new layout has the pane closed until the user opens it. The panes
+//  that open with a debug file, such as the source and the locals, are not
+//  among these.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerLayout::StartsClosed (const std::wstring & pane)
+{
+    bool  isExtraCode   = pane.starts_with (kCode) && pane != kCode;
+    bool  isExtraMemory = pane.starts_with (L"memory") && !IsLog (pane) && pane != GetMemoryPaneId (1);
+
+
+
+    return IsOpenedLater (pane) || IsLog (pane) || pane == kHeatRanges || isExtraCode || isExtraMemory || pane.starts_with (s_kpszDiagnosticsPrefix);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerLayout::FormatBasicOpened
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -918,11 +986,120 @@ std::set<std::wstring> DebuggerLayout::ParseBasicOpened (const std::string & tex
 
 bool DebuggerLayout::IsLog (const std::wstring & pane)
 {
-    static constexpr const wchar_t *  s_kLogs[] = { kDiskLog, kInputLog, kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDosLog, kMemoryLog, kInterruptLog, kDeviceLog };
+    return GetLogSection (pane).has_value();
+}
 
 
 
-    return std::ranges::any_of (s_kLogs, [&pane] (const wchar_t * log) { return pane == log; });
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::IsTallPanel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerLayout::IsTallPanel (const std::wstring & pane)
+{
+    return std::ranges::any_of (s_kDiagnosticsPanels, [&pane] (const DiagnosticsPanel & panel) { return panel.isTall && pane == GetDiagnosticsPaneId (panel.id); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetPanelIds
+//
+//  The tall device panels or the short ones, in the View menu's order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DebuggerLayout::GetPanelIds (bool isTall)
+{
+    std::vector<DiagnosticsPanel>  panels;
+    std::vector<std::wstring>      ids;
+
+
+
+    std::ranges::copy_if     (s_kDiagnosticsPanels, std::back_inserter (panels), [isTall] (const DiagnosticsPanel & panel) { return panel.isTall == isTall; });
+    std::ranges::stable_sort (panels, {}, [] (const DiagnosticsPanel & panel) { return GetDevicePanelOrder (panel.id); });
+
+    for (const DiagnosticsPanel & panel : panels)
+    {
+        ids.push_back (GetDiagnosticsPaneId (panel.id));
+    }
+
+    return ids;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetTallToolIds
+//
+//  The panes that need height: the logs, each with its graph, its rows and
+//  its bytes, then the tall device panels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DebuggerLayout::GetTallToolIds()
+{
+    std::vector<std::wstring>  ids    = { kMemoryLog, kInterruptLog, kDiskLog, kDosLog, kInputLog, kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDeviceLog };
+    std::vector<std::wstring>  panels = GetPanelIds (true);
+
+
+
+    ids.insert (ids.end(), panels.begin(), panels.end());
+    return ids;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::FormatTabs
+//
+//  One group of a layout's text, its first pane in front.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerLayout::FormatTabs (const std::vector<std::wstring> & panes)
+{
+    std::wstring  text = L"(tabs 0";
+
+
+
+    for (const std::wstring & pane : panes)
+    {
+        text += std::format (L" \"{}\"", pane);
+    }
+
+    return text + L")";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetOrientation
+//
+//  Portrait for a window taller than it is wide, and for any window on a
+//  portrait monitor: the window first opens wider than tall on every monitor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerLayout::Orientation DebuggerLayout::GetOrientation (SIZE window, SIZE monitor)
+{
+    return (window.cy > window.cx || monitor.cy > monitor.cx) ? Orientation::Portrait : Orientation::Landscape;
 }
 
 
@@ -933,48 +1110,80 @@ bool DebuggerLayout::IsLog (const std::wstring & pane)
 //
 //  DebuggerLayout::MakeDefault
 //
-//  The owner's arrangement of 2026-12-15, in the text a layout saves as,
-//  with the source documents between the trace and the disassembly and the
-//  heat map's ranges behind the heat map (FR-264):
-//  each split a fraction of its parent, so it fits a monitor of any size or
-//  shape. A pane it lacks joins the place Restore gives a pane missing from
-//  a saved layout.
+//  Each split is a fraction of its parent, so it fits a monitor of any size.
+//  A group with no pane open is hidden, and its neighbor fills the space.
+//
+//  Landscape has three columns, with the logs, the tall device panels, and the
+//  profiler in the middle one, and the short device panels in a strip under the
+//  code. Portrait has two, with the logs, every device panel, and the profiler
+//  in a band across the bottom, which is wide and has little height.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiPaneLayout DebuggerLayout::MakeDefault()
+DxuiPaneLayout DebuggerLayout::MakeDefault (Orientation orientation)
 {
-    static constexpr const wchar_t  * s_kpszTree =
-        L"(split h 0.7479 (split h 0.6150 (split v 0.8001 "
-        L"(tabs 0 \"console\" \"trace\" \"source\" \"source2\" \"source3\" \"source4\" \"source5\" \"source6\" \"source7\" \"source8\" \"code\" \"code2\" \"code3\" \"code4\" \"basicprogram\") "
-        L"(split v 0.5000 (tabs 0 \"disklog\" \"inputlog\" \"videolog\" \"soundlog\" \"seriallog\" \"networklog\" \"doslog\" \"memorylog\" \"interruptlog\" \"devicelog\" \"profiler\" \"diag-clock\" \"diag-keyboard\" \"diag-video\" \"diag-mmu\" \"diag-disk\" \"diag-printer\" \"diag-cassette\") "
-        L"(split h 0.5000 (tabs 0 \"autos\" \"locals\" \"watches\") "
-        L"(tabs 0 \"breakpoints\" \"softregisters\" \"softstack\" \"callstack\" \"registers\" \"stack\")))) "
-        L"(split v 0.1979 (tabs 0 \"symbols\" \"machinesymbols\" \"bookmarks\" \"stepfilters\" \"datablocks\") "
-        L"(tabs 0 \"memory2\" \"memory3\" \"memory4\"))) "
-        L"(split v 0.2909 (tabs 0 \"memory1\") "
-        L"(tabs 0 \"heatmap\" \"heatranges\")))";
+    std::vector<std::wstring>  codePanes   = { kConsole, kTrace };
+    std::vector<std::wstring>  memoryPanes;
+    std::vector<std::wstring>  toolPanes   = GetTallToolIds();
+    std::vector<std::wstring>  shortPanels = GetShortPanelIds();
+    std::wstring               code;
+    std::wstring               memory;
+    std::wstring               tools;
+    std::wstring               panels      = FormatTabs (shortPanels);
+    std::wstring               variables   = FormatTabs ({ kAutos, kLocals, kWatches, kBasicVariables });
+    std::wstring               state       = FormatTabs ({ kBreakpoints, kSoftRegisters, kSoftStack, kCallStack, kRegisters, kStack });
+    std::wstring               symbols     = FormatTabs ({ kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kDataBlocks });
+    std::wstring               heatMap     = FormatTabs ({ kHeatMap, kHeatRanges });
+    std::wstring               tree;
+    DxuiPaneLayout             layout;
 
 
 
-    DxuiPaneLayout  layout;
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
+    {
+        codePanes.push_back (GetSourcePaneId (slot));
+    }
 
+    for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
+    {
+        codePanes.push_back (GetCodePaneId (view));
+    }
 
+    for (int window = 1; window <= DebuggerViewState::kMaxMemoryWindows; window++)
+    {
+        memoryPanes.push_back (GetMemoryPaneId (window));
+    }
 
-    if (!DxuiPaneLayout::TryParse (std::wstring (L"dxui-layout 1\ntree ") + s_kpszTree + L"\n", layout))
+    codePanes.push_back (kBasicProgram);
+
+    if (orientation == Orientation::Portrait)
+    {
+        toolPanes.insert (toolPanes.end(), shortPanels.begin(), shortPanels.end());
+    }
+
+    toolPanes.push_back (kProfiler);
+
+    code   = FormatTabs (codePanes);
+    memory = FormatTabs (memoryPanes);
+    tools  = FormatTabs (toolPanes);
+
+    if (orientation == Orientation::Portrait)
+    {
+        tree = std::format (L"(split v 0.6800 (split v 0.7350 (split h 0.6200 {} (split v 0.1900 {} (split v 0.4200 {} {}))) (split h 0.5000 {} {})) {})",
+                            code, symbols, memory, heatMap, variables, state, tools);
+    }
+    else
+    {
+        tree = std::format (L"(split h 0.7500 (split h 0.5600 (split v 0.7600 {} (split v 0.5800 {} (split h 0.5000 {} {}))) (split v 0.2000 {} {})) (split v 0.2900 {} {}))",
+                            code, panels, variables, state, symbols, tools, memory, heatMap);
+    }
+
+    if (!DxuiPaneLayout::TryParse (L"dxui-layout 1\ntree " + tree + L"\n", layout))
     {
         return DxuiPaneLayout::MakeSingle (kCode);
     }
 
-    //  A device panel the text lacks joins the console's tabs in front, so
-    //  the console is brought forward again.
     AddMissing (layout);
-    layout.Activate (kConsole);
-
-    //  The profiler floats over the middle of the window, where it has room
-    //  for its columns; FloatingPanes::GetDefaultRect places it.
-    (void) layout.Float (kProfiler, std::wstring(), RECT {});
-
     return layout;
 }
 
@@ -982,7 +1191,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
 
 
 
-////
+////////////////////////////////////////////////////////////////////////////////
 //
 //  DebuggerLayout::GetCommandBarDock
 //

@@ -167,9 +167,10 @@ RS values and soft stack contents to zero page and memory read directly.
 A developer loads a cc65 debug file that has C symbols. An infobar appears with
 this text, the file name substituted:
 
-> bounce.dbg is a cc65 debug file. cc65 debug files have no types, no globals,
-> and no reliable locations for local variables. Source lines, breakpoints, and
-> stepping work. For full C debugging, build with llvm-mos.
+> bounce.dbg is a cc65 debug file. cc65 debug files have no types and no
+> reliable locations for local variables, so C values aren't shown. You can step
+> and set breakpoints by source line, and use functions and globals by name. For
+> full C debugging, build with llvm-mos.
 
 It has a "Don't show again" button. The same text is one extra line in the
 console's reply and in the MCP reply to the load.

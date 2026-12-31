@@ -7,6 +7,7 @@ class StateWriter;
 #include "Devices/BlockDevice/DriveTiming.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockTransferStats.h"
 #include "Devices/BlockDevice/ICassoBlockUnit.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/IScsiTarget.h"
@@ -98,6 +99,10 @@ public:
     //  The commands received since the drive was made, for a log.
     const std::vector<Byte> & GetCommandLog () const { return m_commandLog; }
 
+    // The last read or write, by a SCSI command or Casso's block firmware,
+    // for the debugger's panel.
+    const BlockTransferStats & GetActivity () const { return m_activity; }
+
     // The last command in words: "Read blocks 64 to 71".
     std::string  FormatLastCommand () const;
 
@@ -133,4 +138,5 @@ private:
     uint32_t                              m_lastLba      = 0;       // of a READ or WRITE, for the panel
     uint32_t                              m_lastCount    = 0;
     std::atomic<uint64_t>                 m_lastActivity { 0 };
+    BlockTransferStats                    m_activity;
 };

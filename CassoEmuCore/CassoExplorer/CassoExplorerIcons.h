@@ -13,8 +13,9 @@
 //
 //  The command bar's and the View menu's icons: Microsoft's Fluent UI
 //  System Icons, MIT licensed, in the two tones File Explorer gives them,
-//  and the three icon views' frames and the disk inspector's platters,
-//  which the script draws itself.
+//  and the three icon views' frames, the disk inspector's platters, and
+//  the picture bar's Monochrome and CRT buttons, which the script draws
+//  itself.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -464,5 +465,63 @@ namespace CassoExplorerIcons
         L"1 1 10.5 10ZM11.5 10A3.5 3.5 0 1 0 18.5 10A3.5 3.5 0 1 0 11.5 10ZM13.75 10A1.25 1.25 0 1 1 16.25 "
         L"10A1.25 1.25 0 1 1 13.75 10Z",
         20.0f, s_kCompareLayers, std::size (s_kCompareLayers)
+    };
+
+    //  drawn by this script
+    static constexpr DxuiVectorIconLayer  s_kMonochromeLayers[] =
+    {
+        { 0x0Fu, false, 0.0f, 0.0f },
+    };
+
+    static constexpr DxuiVectorIcon  s_kMonochrome =
+    {
+        L"M3.5 2.5H16.5A2 2 0 0 1 18.5 4.5V13A2 2 0 0 1 16.5 15H3.5A2 2 0 0 1 1.5 13V4.5A2 2 0 0 1 3.5 "
+        L"2.5ZM3.5 3.5A1 1 0 0 0 2.5 4.5V13A1 1 0 0 0 3.5 14H16.5A1 1 0 0 0 17.5 13V4.5A1 1 0 0 0 16.5 "
+        L"3.5ZM5.5 16.5H14.5A0.5 0.5 0 0 1 15 17V17A0.5 0.5 0 0 1 14.5 17.5H5.5A0.5 0.5 0 0 1 5 17V17A0.5 0.5 "
+        L"0 0 1 5.5 16.5ZM10.5 4.5H16A0.5 0.5 0 0 1 16.5 5V12.5A0.5 0.5 0 0 1 16 13H10.5A0.5 0.5 0 0 1 10 "
+        L"12.5V5A0.5 0.5 0 0 1 10.5 4.5Z",
+        20.0f, s_kMonochromeLayers, std::size (s_kMonochromeLayers)
+    };
+
+    //  drawn by this script
+    static constexpr DxuiVectorIconLayer  s_kPictureColorLayers[] =
+    {
+        { 0x07u, false, 0.0f, 0.0f },
+        { 0x08u, false, 0.0f, 0.0f, 0xFFE0453Au },
+        { 0x10u, false, 0.0f, 0.0f, 0xFF2EB82Eu },
+        { 0x20u, false, 0.0f, 0.0f, 0xFF3A7BE0u },
+    };
+
+    static constexpr DxuiVectorIcon  s_kPictureColor =
+    {
+        L"M3.5 2.5H16.5A2 2 0 0 1 18.5 4.5V13A2 2 0 0 1 16.5 15H3.5A2 2 0 0 1 1.5 13V4.5A2 2 0 0 1 3.5 "
+        L"2.5ZM3.5 3.5A1 1 0 0 0 2.5 4.5V13A1 1 0 0 0 3.5 14H16.5A1 1 0 0 0 17.5 13V4.5A1 1 0 0 0 16.5 "
+        L"3.5ZM5.5 16.5H14.5A0.5 0.5 0 0 1 15 17V17A0.5 0.5 0 0 1 14.5 17.5H5.5A0.5 0.5 0 0 1 5 17V17A0.5 0.5 "
+        L"0 0 1 5.5 16.5ZM5 5H7A0.5 0.5 0 0 1 7.5 5.5V12A0.5 0.5 0 0 1 7 12.5H5A0.5 0.5 0 0 1 4.5 12V5.5A0.5 "
+        L"0.5 0 0 1 5 5ZM9 5H11A0.5 0.5 0 0 1 11.5 5.5V12A0.5 0.5 0 0 1 11 12.5H9A0.5 0.5 0 0 1 8.5 12V5.5A0.5 "
+        L"0.5 0 0 1 9 5ZM13 5H15A0.5 0.5 0 0 1 15.5 5.5V12A0.5 0.5 0 0 1 15 12.5H13A0.5 0.5 0 0 1 12.5 "
+        L"12V5.5A0.5 0.5 0 0 1 13 5Z",
+        20.0f, s_kPictureColorLayers, std::size (s_kPictureColorLayers)
+    };
+
+    //  drawn by this script
+    static constexpr DxuiVectorIconLayer  s_kCrtLayers[] =
+    {
+        { 0x07u, false, 0.0f, 0.0f },
+        { 0x78u, false, 0.0f, 0.0f, 0xFF2EB82Eu },
+    };
+
+    static constexpr DxuiVectorIcon  s_kCrt =
+    {
+        L"M3.5 2.5H16.5A2 2 0 0 1 18.5 4.5V13A2 2 0 0 1 16.5 15H3.5A2 2 0 0 1 1.5 13V4.5A2 2 0 0 1 3.5 "
+        L"2.5ZM3.5 3.5A1 1 0 0 0 2.5 4.5V13A1 1 0 0 0 3.5 14H16.5A1 1 0 0 0 17.5 13V4.5A1 1 0 0 0 16.5 "
+        L"3.5ZM5.5 16.5H14.5A0.5 0.5 0 0 1 15 17V17A0.5 0.5 0 0 1 14.5 17.5H5.5A0.5 0.5 0 0 1 5 17V17A0.5 0.5 "
+        L"0 0 1 5.5 16.5ZM4.95 5.3H15.05A0.45 0.45 0 0 1 15.5 5.75V5.75A0.45 0.45 0 0 1 15.05 6.2H4.95A0.45 "
+        L"0.45 0 0 1 4.5 5.75V5.75A0.45 0.45 0 0 1 4.95 5.3ZM4.95 7.3H15.05A0.45 0.45 0 0 1 15.5 "
+        L"7.75V7.75A0.45 0.45 0 0 1 15.05 8.2H4.95A0.45 0.45 0 0 1 4.5 7.75V7.75A0.45 0.45 0 0 1 4.95 "
+        L"7.3ZM4.95 9.3H15.05A0.45 0.45 0 0 1 15.5 9.75V9.75A0.45 0.45 0 0 1 15.05 10.2H4.95A0.45 0.45 0 0 1 "
+        L"4.5 9.75V9.75A0.45 0.45 0 0 1 4.95 9.3ZM4.95 11.3H15.05A0.45 0.45 0 0 1 15.5 11.75V11.75A0.45 0.45 0 "
+        L"0 1 15.05 12.2H4.95A0.45 0.45 0 0 1 4.5 11.75V11.75A0.45 0.45 0 0 1 4.95 11.3Z",
+        20.0f, s_kCrtLayers, std::size (s_kCrtLayers)
     };
 }

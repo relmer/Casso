@@ -19,6 +19,7 @@
 #include "Ui/Debugger/BreakpointColumns.h"
 #include "Ui/Debugger/ConsoleHistory.h"
 #include "Ui/Debugger/DebuggerKeySchemes.h"
+#include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerThemes.h"
 #include "Ui/Debugger/DebuggerWindowText.h"
 #include "Ui/Debugger/DensePaneList.h"
@@ -182,9 +183,10 @@ protected:
     bool     OnFilesDropped           (const std::vector<std::wstring> & paths) override;
     LPCWSTR  GetCursorForPoint        (POINT clientPx) const override;
 
-    //  OnMouse opens a box's menu, for this window and the floating ones whose
-    //  presses it is given.
-    bool  TryShowTextBoxMenu   (POINT clientPx) override { (void) clientPx; return false; }
+    //  RouteDockKey opens the menu for the Menu key and Shift+F10, for this
+    //  window and the floating ones whose keys it is given.
+    bool  ShowKeyboardContextMenu() override { return false; }
+
     void  PaintTopLayer        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  HasTopLayer          () const override;
     void  PaintDragLayer       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -387,12 +389,12 @@ protected:
     //  work its zoom popup as a click does.
     static constexpr size_t  kStatusReplay    = 0;
     static constexpr size_t  kStatusProject   = 1;   // the debug project's levels in effect
-    static constexpr size_t  kStatusCursor    = 2;   // the source cursor's line and column
+    static constexpr size_t  kStatusSpeed     = 2;
     static constexpr size_t  kStatusBeam      = 3;
     static constexpr size_t  kStatusProcessor = 4;   // the current processor, on a machine with a Z80
     static constexpr size_t  kStatusHistory   = 5;
     static constexpr size_t  kStatusStep      = 6;   // steps by source line or by instruction
-    static constexpr size_t  kStatusSpeed     = 7;
+    static constexpr size_t  kStatusCursor    = 7;   // the source cursor's line and column
     static constexpr size_t  kStatusZoom      = 8;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
@@ -561,6 +563,7 @@ private:
     std::shared_ptr<DxuiCommand>  MakeKeyedMenuCommand (int id, const std::wstring & label);
     std::shared_ptr<DxuiCommand>  MakeEditMenuCommand  (DxuiStandardCommand command, const std::wstring & label, const std::wstring & accelerator);
     void                          ResetPaneLayout      ();
+    void                          ResetOpenPanes       ();
     void                          OpenSourceFile       ();
     void                          OpenOptions          ();
     void                          LoadFileIntoMemory   () override;
@@ -669,6 +672,8 @@ private:
     void                         SaveFocusedPane   ();
     void                         SaveLayout        () override;
     std::wstring                 ReadSavedLayout   ();
+    void                         FitDefaultLayout  ();
+    DebuggerLayout::Orientation  GetOrientation    () const;
     SIZE                         GetPaneMinimum    (const std::wstring & pane) const;
     void                         ShowFocusAccent   ();
 
@@ -760,6 +765,7 @@ private:
     SymbolComments                          m_symbolComments;
     int                                     m_widthDip           = 0;
     int                                     m_heightDip          = 0;
+    bool                                    m_isLayoutDefault    = false;   // no saved layout, so the default follows where the window opens
     DxuiFocusManager                        m_focusMgr;
     DebuggerKeyScheme                       m_keyScheme          = DebuggerKeySchemes::kDefault;
     std::string                             m_themeName;
@@ -979,7 +985,7 @@ private:
     HWND                  GetOwnerHwnd            () const override { return GetRoutingHwnd(); }
     DxuiWindow          * GetPaneWindow           (const std::wstring & pane) override { return GetPaneHost (pane); }
     bool                  IsBarRouted             (const std::wstring & pane) const override { return m_floating->GetRoutingPane() == GetBarRoutingPane (pane); }
-    void                  Repaint                 () override { Invalidate(); }
+    void                  Repaint                 () override;
     void                  OpenSource              (int fileId, int line) override;
     void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override;
     void                  SetPaneTabMark          (const std::wstring & pane, const DxuiTabGroup::LeadingMark & mark, const std::wstring & tip) override;
@@ -1158,6 +1164,8 @@ private:
     //  profiler, to close again; and the profiler's view before the flame
     //  graph demonstration.
     DebuggerArea                           m_walkthroughArea      = DebuggerArea::None;
+    bool                                   m_isApplyingLogs       = false;   // each pane's Repaint waits for the frame's one paint
+    bool                                   m_isLogPaintDue        = false;
     bool                                   m_isDemoMenuOpen       = false;
     bool                                   m_isDemoProfilerOpen   = false;
     std::optional<ProfileRows::View>       m_demoProfilerViewWas;

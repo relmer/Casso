@@ -588,7 +588,13 @@ void DebuggerWindow::ConfigureDockSite()
     savedText = ReadSavedLayout();
     std::erase_if (m_closedPanes, [this] (const std::wstring & pane) { return !IsFixedPane (pane); });
 
-    restored = DebuggerLayout::Restore (savedText);
+    m_isLayoutDefault = !DebuggerLayout::TryRestore (savedText, restored);
+
+    if (m_isLayoutDefault)
+    {
+        restored = DebuggerLayout::MakeDefault (GetOrientation());
+    }
+
     restored.PlaceOnMonitors (GetMonitors());
     m_dockSite->SetPaneLayout (restored);
     m_floating->MarkSyncNeeded();
@@ -1667,6 +1673,68 @@ void DebuggerWindow::ApplySavedPlacement()
                   SWP_NOZORDER | SWP_NOACTIVATE);
 
     WindowTrace::LogWindow ("restore.applied", "debugger", GetHwnd(), "window rect after placing");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::FitDefaultLayout
+//
+//  The panes are docked before the window is at its place, so a default
+//  layout is chosen again once it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::FitDefaultLayout()
+{
+    DxuiPaneLayout  layout;
+
+
+
+    if (!m_isLayoutDefault || m_dockSite == nullptr)
+    {
+        return;
+    }
+
+    layout = DebuggerLayout::MakeDefault (GetOrientation());
+    layout.PlaceOnMonitors (GetMonitors());
+    m_dockSite->SetPaneLayout (layout);
+    m_floating->MarkSyncNeeded();
+    m_dockSite->Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GetOrientation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerLayout::Orientation DebuggerWindow::GetOrientation() const
+{
+    MONITORINFO  info    = { sizeof (info) };
+    RECT         window  = {};
+    SIZE         monitor = {};
+
+
+
+    if (GetHwnd() == nullptr || !GetWindowRect (GetHwnd(), &window))
+    {
+        return DebuggerLayout::GetOrientation (SIZE { m_widthDip, m_heightDip }, monitor);
+    }
+
+    if (DxuiDisplay::Get().GetMonitorInfoW (DxuiDisplay::Get().MonitorFromWindow (GetHwnd(), MONITOR_DEFAULTTONEAREST), &info))
+    {
+        monitor = { info.rcWork.right - info.rcWork.left, info.rcWork.bottom - info.rcWork.top };
+    }
+
+    return DebuggerLayout::GetOrientation (SIZE { window.right - window.left, window.bottom - window.top }, monitor);
 }
 
 

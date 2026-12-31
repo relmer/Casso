@@ -86,7 +86,8 @@ void VolumeFlyout::ToggleMute()
 //
 //  VolumeFlyout::Layout / Paint / OnMouse
 //
-//  Motion goes to the slider first while it is tracking a drag.
+//  Motion goes to the slider first while it is tracking a drag. A wheel notch
+//  moves the level by kWheelNotchPercent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -146,6 +147,20 @@ bool VolumeFlyout::OnMouse (const DxuiMouseEvent & ev)
 
     case DxuiMouseEventKind::Up:
         handled = m_slider.OnLButtonUp (ev.positionDip.x, ev.positionDip.y);
+        break;
+
+    //  Muted, the wheel is inert, as the keys are. The level is stepped from
+    //  the stored value, so a touchpad's fractions of a notch add up.
+    case DxuiMouseEventKind::Wheel:
+        if (!m_muted)
+        {
+            SetVolume (m_volume01 + ev.wheelDelta * kWheelNotchPercent / 100.0f, false);
+
+            if (m_sink) { m_sink (m_volume01, m_muted); }
+
+            handled = true;
+        }
+
         break;
 
     default:

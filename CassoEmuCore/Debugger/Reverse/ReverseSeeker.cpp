@@ -639,7 +639,9 @@ Error:
 //  again. The machine runs at its pace here, so its sound is the same as it
 //  was live; the printer stays muted, since what it prints was printed live,
 //  and the disk files are not touched, as in any replay. The stretch is
-//  looked up only when the machine leaves the one it was in.
+//  looked up only once the machine is past the one it was in. The positions
+//  after this one with nothing due are marked quiet, and the controller
+//  doesn't call here for those.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -697,6 +699,10 @@ HRESULT ReverseSeeker::ReplayHere (bool isStarting)
     if (m_machine.GetRunner().GetPosition() >= m_span.GetLeftAt())
     {
         BecomeLive();
+    }
+    else if (m_span.IsHere (m_machine.GetRunner().GetPosition()))
+    {
+        m_replayer.MarkQuiet (std::min (m_span.GetHereEnd(), m_span.GetLeftAt()));
     }
 
 Error:

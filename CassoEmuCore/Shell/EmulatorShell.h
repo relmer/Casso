@@ -701,27 +701,38 @@ private:
     // drive 1...".
     static std::shared_ptr<const DxuiCommand>  MakeRelabeled (const std::shared_ptr<const DxuiCommand> & command, const wchar_t * label);
 
-    // A drive's (0 or 1) or the recorder's (kStorageMenuRecorder) right-click
-    // menu, at a client point.
+    // The window's context menus. ShowContextMenu opens the one for a
+    // right-click, or for the Menu key or Shift+F10 on a focused drive, and
+    // returns false without one.
+    // A storage device is a drive (0 or 1) or the recorder
+    // (kStorageMenuRecorder).
     // A 3.5-inch drive or hard disk on the desk is kStorageMenuDeskExtra plus
     // its index; one on the drive bar is kStorageMenuBar plus its class times
     // ShellDeskScene::kBarDropClassStride plus its place in the class.
     static constexpr int  kStorageMenuRecorder  = 2;
     static constexpr int  kStorageMenuDeskExtra = 32;
     static constexpr int  kStorageMenuBar       = 64;
-    void    ShowStorageContextMenu    (int device, int x, int y);
-    void    ShowDriveBarContextMenu   (int x, int y);
-    void    ShowViewContextMenu       (int x, int y);
-    void    ShowSwitchBarContextMenu  (int x, int y);
+    bool    ShowContextMenu           (const DxuiContextMenuRequest & request, bool isOnDesk);
+    bool    TryGetContextMenu         (const DxuiContextMenuRequest & request, bool isOnDesk, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt);
+    int     GetFocusedStorageDevice   () const;
+    POINT   GetStorageMenuAnchor      (int drive) const;
+    void    AddStorageMenuRows        (int device, std::vector<DxuiPopupMenuItem> & items);
+    void    AddDriveBarMenuRows       (std::vector<DxuiPopupMenuItem> & items);
+    void    AddViewMenuRows           (std::vector<DxuiPopupMenuItem> & items);
     bool    IsOnSwitchBar             (int x, int y) const;
     bool    IsOnDriveBar              (int x, int y) const;
-    void    ShowDriveContextMenu      (const DeskDrive & drive, int x, int y);
+    void    AddDriveMenuRows          (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+
+    // The commands for one drive, which are its submenu of the Storage menu.
+    // Its right-click menu has the rows of AddSharedDriveRows after them.
+    std::vector<DxuiPopupMenuItem>  BuildDriveMenuRows (const DeskDrive & drive);
 
     // Every floppy drive's menu, 5.25-inch and 3.5-inch alike: one list of
     // rows, less the ones that don't apply to the drive. `outDevice` and
     // `outNth` specify the drive's place on the //c Plus's disk port chain,
     // empty and -1 for a drive that can't be unplugged.
-    void    ShowFloppyContextMenu     (const DeskDrive & drive, int x, int y);
+    void    AddFloppyRows             (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+    void    AddSharedDriveRows        (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    AddSwapDiskRow            (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    AddSecondDiskIiRows       (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    FindPortDrive             (const DeskDrive & drive, std::string & outDevice, int & outNth) const;
@@ -897,6 +908,7 @@ private:
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
     bool  IsDriveRowFocused        () const;
+    void  MoveFocusOffClosedFan    ();
 
     // The infobar at a ring index, or null for an index of anything else. Tab
     // passes over one that is hidden or has no button.
@@ -1144,6 +1156,9 @@ protected:
     // The keyboard focus ring's stops, and the one Tab moves to.
     ChromeFocusOrder  GetChromeFocusOrder    () const;
     int               GetNextChromeFocusStop (int index, bool isForward) const;
+
+    // The Storage menu's rows, with a submenu for each drive the machine has.
+    std::vector<DxuiPopupMenuItem>  BuildStorageMenuRows ();
 
     // The flat drive band's row, for the band layout tests: lay the row out
     // in a client of the given size with no band below it, and read back

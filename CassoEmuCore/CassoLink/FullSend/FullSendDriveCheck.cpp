@@ -518,13 +518,13 @@ void FullSendDriveCheck::ReportRepeat (int drive, const FullSendCheckedDisk & di
 
     if (match == nullptr)
     {
-        m_context.Report (std::format ("The disk in drive {} changed while it was being read. Press {} on the Apple to read it again.", drive, drive), drive);
+        m_context.Report (std::format ("The disk in drive {} changed while it was being read. Press {} on the computer to read it again.", drive, drive), drive);
     }
     else
     {
         m_context.screen.GetName (drive) = match->file;
 
-        m_context.Report (std::format ("The disk in drive {} matches {}. A match compares only a few tracks, so different disks can match. Press {} on the Apple to send it anyway.", drive, match->file, drive), drive);
+        m_context.Report (std::format ("The disk in drive {} matches {}. A match compares only a few tracks, so different disks can match. Press {} on the computer to send it anyway.", drive, match->file, drive), drive);
     }
 }
 
@@ -617,7 +617,7 @@ void FullSendDriveCheck::MarkBlank (int drive, FullSendCheckedDisk & ioDisk, con
         m_context.status.AddBlank();
     }
 
-    m_context.Report (std::format ("The disk in drive {} is formatted for {} but is blank, so it wasn't sent. Press {} on the Apple to send it anyway.", drive, system, drive), drive);
+    m_context.Report (std::format ("The disk in drive {} is formatted for {} but is blank, so it wasn't sent. Press {} on the computer to send it anyway.", drive, system, drive), drive);
 }
 
 

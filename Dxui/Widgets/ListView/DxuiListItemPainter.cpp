@@ -244,7 +244,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
         //  a focused or multiple selection takes.
         if (m_list.m_theme != nullptr)
         {
-            DxuiRowLook  look = DxuiRowLook::Resolve (*m_list.m_theme, isSel, item == m_list.m_selectedRow && m_list.m_focusGroup < 0, item == m_list.m_hovered, m_list.m_listFocused);
+            DxuiRowLook  look = m_list.GetRowLook (isSel, item == m_list.m_selectedRow && m_list.m_focusGroup < 0, item == m_list.m_hovered);
 
             float  fillW = (float) (cell.right - cell.left);
 

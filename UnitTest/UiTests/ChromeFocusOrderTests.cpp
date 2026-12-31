@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/EmulatorShell.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -13,7 +14,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The main window's keyboard focus ring: every toolbar entry, drive and
 //  status entry has a stop, the recorder's stop follows the drives, and Tab
-//  passes over what the machine doesn't have.
+//  passes over what the machine doesn't have and over drives drawn in 3D.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -78,6 +79,74 @@ public:
 
         Assert::AreEqual (-1, order.GetMenu (ChromeFocusOrder::kNone));
         Assert::IsFalse  (order.IsTape (ChromeFocusOrder::kNone));
+    }
+
+
+    TEST_METHOD (TheDriveBarsStopsAreBetweenTheDrivesAndTheRecorder)
+    {
+        ChromeFocusOrder  order (11, 4, { 1, 3 });
+        int               first = order.GetDriveStop (1) + 1;
+
+
+
+        // A class of one drive has no arrow. A class of three has its widget,
+        // its arrow and the two drives in its fan.
+        Assert::IsTrue   (order.GetDriveBarStop (first)     == DriveBarFan::Stop { 0,  0, false });
+        Assert::IsTrue   (order.GetDriveBarStop (first + 1) == DriveBarFan::Stop { 1,  0, false });
+        Assert::IsTrue   (order.GetDriveBarStop (first + 2) == DriveBarFan::Stop { 1, -1, true });
+        Assert::IsTrue   (order.GetDriveBarStop (first + 3) == DriveBarFan::Stop { 1,  1, false });
+        Assert::IsTrue   (order.GetDriveBarStop (first + 4) == DriveBarFan::Stop { 1,  2, false });
+        Assert::AreEqual (first + 5, order.GetTapeStop());
+
+        for (int stop = 0; stop < order.GetCount(); stop++)
+        {
+            bool  isOnBar = stop >= first && stop < first + 5;
+
+            Assert::AreEqual (isOnBar, order.GetDriveBarStop (stop).IsValid());
+
+            if (isOnBar)
+            {
+                Assert::AreEqual (stop, order.FindDriveBarStop (order.GetDriveBarStop (stop)));
+                Assert::AreEqual (-1,   order.GetDrive (stop));
+                Assert::AreEqual (-1,   order.GetStatusEntry (stop));
+            }
+        }
+
+        Assert::AreEqual (ChromeFocusOrder::kNone, order.FindDriveBarStop ({ 0, -1, true }));
+    }
+
+
+    TEST_METHOD (TabStopsOnlyOnAFlatDriveWidgetOffTheDriveBar)
+    {
+        Assert::IsTrue  (ChromeFocusOrder::CanFocusDrive (0, 2, false, false));
+        Assert::IsTrue  (ChromeFocusOrder::CanFocusDrive (1, 2, false, false));
+        Assert::IsFalse (ChromeFocusOrder::CanFocusDrive (0, 2, false, true),  L"the scene draws it");
+        Assert::IsFalse (ChromeFocusOrder::CanFocusDrive (0, 2, true,  false), L"its stop is on the drive bar");
+        Assert::IsFalse (ChromeFocusOrder::CanFocusDrive (1, 1, false, false), L"the machine has one drive");
+    }
+
+
+    TEST_METHOD (UpAndDownMoveThroughAClassOnTheDriveBar)
+    {
+        ChromeFocusOrder  order (11, 4, { 1, 3 });
+        int               alone  = order.FindDriveBarStop ({ 0,  0, false });
+        int               widget = order.FindDriveBarStop ({ 1,  0, false });
+        int               arrow  = order.FindDriveBarStop ({ 1, -1, true });
+        int               second = order.FindDriveBarStop ({ 1,  1, false });
+        int               third  = order.FindDriveBarStop ({ 1,  2, false });
+
+
+
+        Assert::AreEqual (second, order.GetStopAbove (widget));
+        Assert::AreEqual (second, order.GetStopAbove (arrow));
+        Assert::AreEqual (third,  order.GetStopAbove (second));
+        Assert::AreEqual (third,  order.GetStopAbove (third));
+        Assert::AreEqual (second, order.GetStopBelow (third));
+        Assert::AreEqual (widget, order.GetStopBelow (second));
+        Assert::AreEqual (widget, order.GetStopBelow (widget));
+        Assert::AreEqual (arrow,  order.GetStopBelow (arrow));
+        Assert::AreEqual (alone,  order.GetStopAbove (alone));
+        Assert::AreEqual (0,      order.GetStopAbove (0));
     }
 
 

@@ -15,7 +15,7 @@ class CassoLinkCommandBox;
 //
 //  LinkWizardSetupPage
 //
-//  The one-time setup: the steps Bootstrap the Apple lists for the checked
+//  The one-time setup: the steps Bootstrap the computer lists for the checked
 //  port and slot, or for a Wi-Fi modem the steps that set its speed and dial
 //  the PC, each command in a monospace box, and Send, which sends CassoLink
 //  to the Apple.
@@ -44,14 +44,14 @@ public:
 
     static constexpr size_t  kMaxSteps = 6;
 
-    static constexpr const wchar_t *  kpszHeading = L"Start CassoLink on your Apple";
-    static constexpr const wchar_t *  kpszIntro   = L"Follow these steps on your Apple.";
+    static constexpr const wchar_t *  kpszHeading = L"Start CassoLink on the computer";
+    static constexpr const wchar_t *  kpszIntro   = L"Follow these steps on the computer.";
     static constexpr const wchar_t *  kpszTooFast = L"The one-time setup works with a Wi-Fi modem at 9600. Go back, choose 9600, and set your Wi-Fi modem to it.";
     static constexpr const wchar_t *  kpszYourPc  = L"your PC's address";
     static constexpr const wchar_t *  kpszSend    = L"Bootstrap";
-    static constexpr const wchar_t *  kpszNoReply = L"Your Apple didn't answer. Check the cable, the slot or port, and the command you typed.";
-    static constexpr const wchar_t *  kpszRetry   = L" Turn your Apple off, confirm that there is NO DISK in the drive, then turn it back on and press Ctrl+Reset.";
-    static constexpr const wchar_t *  kpszRunning = L"CassoLink is already running on your Apple. Connecting...";
+    static constexpr const wchar_t *  kpszNoReply = L"The computer didn't answer. Check the cable, the slot or port, and the command you typed.";
+    static constexpr const wchar_t *  kpszRetry   = L" Turn the computer off, confirm that there is NO DISK in the drive, then turn it back on and press Ctrl+Reset.";
+    static constexpr const wchar_t *  kpszRunning = L"CassoLink is already running on the computer. Connecting...";
     static constexpr const wchar_t *  kpszConnected = L"{0} Congratulations, your {1} is connected! {0}\n\nHit Next, and let's make a boot disk.";
 
     //  The model's name in the line for a connection.

@@ -10,6 +10,39 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Debugger
+
+- Add a debugger. Open it with F7 or **Debug > Debugger...**, or start Casso
+  with `--debugger`. See the [tutorials](docs/Debugger-Tutorial.md) and the
+  [reference](docs/Debugger-Reference.md).
+- Step backward, run backward to a breakpoint, or click a picture on the Wayback
+  Machine's timeline to go back to that moment. Change something there, and the
+  machine goes on from that point.
+- Set breakpoints on addresses, source lines, memory reads and writes, opcodes,
+  interrupts, the video beam, and disk activity. Each can have a condition, and
+  can write a message to the console instead of stopping.
+- Step through as65, Merlin, and ca65 source, with symbols, branch arrows, and
+  the value of each operand beside its line.
+- Debug Applesoft BASIC programs by line, statement, and variable.
+- Debug C programs built with llvm-mos. Step by C statement, see parameters,
+  locals, structs, arrays, and pointers with their types, and use C expressions
+  such as `p->x == 11` in watches and conditions. Inlined functions are on the
+  call stack.
+- Step through C source lines in programs built with cc65.
+- See every address the program ran, read, or wrote on the heat map, and the
+  same colors beside disassembly and source lines.
+- Profile any part of the history as routines, a call tree, or a flame graph.
+- Open a live panel for each device, including the Mockingboard's waveforms,
+  phonemes, and formants.
+- Log disk, sound, video, serial, network, memory, interrupt, DOS and ProDOS,
+  input, and device activity. Zoom in on it on a timeline.
+- See XMODEM, YMODEM, ZMODEM, and Kermit transfers, modem commands, and other
+  serial protocols decoded in the serial log.
+- Dock, float, tab, or auto-hide any pane. The layout, breakpoints, watches, and
+  symbols are saved for each machine, disk, and program.
+- Type commands as in AppleWin, the Apple II Monitor, GSSquared, or WinDbg, and
+  use Visual Studio's, AppleWin's, or GSSquared's keys.
+
 #### Casso
 
 - Add double lo-res graphics on the //e, //c, and //c Plus.
@@ -30,6 +63,18 @@ Entries before versioning was introduced use dates only.
   3 have a clock, and each adds 256 KB to 960 KB of memory.
 - Print from CP/M to the parallel printer card.
 - Open the Machine configuration window at the size the machine's options need.
+- Connect a Super Serial Card or a //c serial port to a COM port on the PC, a
+  TCP connection, or a Hayes-compatible modem, for outgoing and incoming calls
+  over the internet. See [docs/Serial.md](docs/Serial.md).
+- Connect the ImageWriter II to either serial port on the //c and //c Plus. It is
+  on port 1 by default.
+- Add a Reboot button to the toolbar, and the Ctrl+Alt+R shortcut.
+- Point at a DIP switch of the Super Serial Card on the Slots tab to see what it
+  sets.
+- Copy a dialog's text with Ctrl+C.
+- Load an Applesoft BASIC program by dropping its file on the Casso window.
+- Open a drive's menu with the Menu key or Shift+F10 when the drive has the
+  focus.
 
 #### Casso Explorer
 
@@ -42,23 +87,30 @@ Entries before versioning was introduced use dates only.
 - Show "No reply" on a CassoLink Apple about a second after the PC stops
   replying. Press Esc to end the operation. After about five seconds, turn off
   the drive and mark a Full Send as incomplete.
+- Add Casso Drive Test for 5.25-inch drives over CassoLink. Choose Drive Test
+  under CassoLink, or right-click a computer's 5.25-inch drive.
+  - Take a tour on an example computer, and read how each test works.
+  - Run the full suite or a shorter quick suite on a scratch disk, or one test
+    at a time: speed, read/write, stepper, and alignment. The speed test
+    updates live while you turn the drive's speed screw. The full suite ends
+    with an optional alignment test on a commercial disk.
+  - Test a disk's files with a read test, which never writes to the disk. It
+    lists the files on any bad sectors, and can save the disk as an image.
+  - Save what can be read from a failing disk with a recovery scan.
+  - Find bad spots on a disk with a surface test, which erases the disk.
+  - Find out whether the disk or the drive is bad after a test fails. Choose
+    Find the cause for a checklist that starts each test for you.
+  - Save every run under its machine, drive, and disk, and compare two drives
+    with a cross-check.
+  - Capture one track to a WOZ image, and export a health report for a drive.
+- Open context menus with the Menu key or Shift+F10, and move to the toolbar
+  with F10.
 - Open a disk image's thumbnail at 100%. Press Space on the image, or click its
   picture in the preview. Drag it to move it, and zoom it with the mouse wheel
   or a two-finger swipe.
 
 #### Debugger
 
-- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
-  into, over, and out by C statement, and see each variable's value with its
-  type, including structs, arrays, and pointers.
-- See parameters, locals, and globals in Autos, Locals, and Watches, and
-  type C expressions such as `p->x == 11` in watches and breakpoint
-  conditions.
-- Inlined functions appear on the call stack at the line each one is on.
-- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
-  pane for its stack frames.
-- Load cc65 debug files for C source lines, breakpoints, and stepping. When
-  one loads, an infobar lists the C features cc65 debug files don't have.
 - Debug Z80 code on a machine with a SoftCard, a Premium SoftCard IIe, or a
   Z-RAM. The panes switch between the 6502 and the Z80, with Z80 disassembly,
   registers, breakpoints, steps, and call stack. The trace, history, and heat
@@ -70,6 +122,12 @@ Entries before versioning was introduced use dates only.
 
 - Add `--ca65` to the `disasm` command, for source that `cl65` assembles to
   the same bytes.
+- Add `CassoCli debug`, which runs a script of debugger commands on a machine with
+  no window, or on a Casso that is already running.
+- Add `CassoCli mcp`, an MCP server that an AI assistant uses to run and debug
+  programs in Casso.
+- Add source lines to the debug files that `as65 -g` writes. They are in cc65's
+  format.
 - Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
   with cc65 libraries and linker configurations, `cl65` does both in one step,
   `ar65` creates libraries, `od65` prints the contents of object files, and
@@ -77,7 +135,7 @@ Entries before versioning was introduced use dates only.
   [docs/Assembler.md](docs/Assembler.md#ca65).
 - Accept `EOM` as the end of a Merlin macro.
 - Find included files beside the source under `run`.
-- `CassoCli merlin -g` writes a symbol file with the `.dbg` extension for each
+- `CassoCli merlin -g` writes a debug file with the `.dbg` extension for each
   object it assembles.
 - `CassoCli merlin -l` appends a symbol table to its listing, as Merlin does:
   the source's symbols in alphabetical order, then again in address order. It
@@ -91,11 +149,23 @@ Entries before versioning was introduced use dates only.
 
 - Move the machine's settings to a Machine configuration window
   (Ctrl+Shift+,), which opens from the Machine menu or the status bar.
-  Settings now has the General, Theme, and Screenshots tabs, and both windows
-  can be open at the same time.
+  Settings now has the General, Theme, Screenshots, and Keyboard tabs, and both
+  windows can be open at the same time.
+- Show the selected machine's settings on every tab of Machine configuration
+  before switching to it. OK saves the changes to every machine you edited.
+- Mark the running machine and each machine with unsaved changes in the machine
+  list.
+- Move the //c's disk port settings to a new Ports tab, with its serial ports.
+- Attach the ImageWriter II on the Slots or Ports tab. The Printing tab lists
+  where it is attached, and each line is a link to that tab.
 - Move the keyboard map (F1) from a dialog to the Keyboard tab in Settings.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
+- Magnify auto-hidden drives less under the pointer.
+- Skip the drives drawn in 3D when tabbing through the window.
+- List every drive in the Storage menu, including hard disks and 3.5-inch
+  drives. Each drive has a submenu of its commands.
+- Group related commands in the View menu.
 
 #### Casso Explorer
 
@@ -110,6 +180,8 @@ Entries before versioning was introduced use dates only.
   disks write in about a third of the time.
 - Send only the blocks in use on a ProDOS or HFS 3.5-inch disk in a Full Send,
   so a mostly empty disk takes much less time.
+- Draw monitor icons on the picture preview's color and CRT effects buttons.
+- Step through a walkthrough with the mouse's back and forward buttons.
 
 ### Fixed
 
@@ -125,8 +197,11 @@ Entries before versioning was introduced use dates only.
 - Add the missing tooltips for the lock and the info icon in the drive bar.
 - Make the picture visible through the window while you drag a CRT effects
   slider with the 3D monitor on.
+- Return the byte the video hardware is reading from an unused address on the
+  ][, ][+, and //e, so programs that time their drawing by it match the screen.
 - Draw video mode changes made partway down the screen. Split-screen
   programs had the whole screen in one mode.
+- Remove the 400 Hz pitch limit on the Mockingboard's speech chip.
 - Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
   file beside a `.dsk`, `.do`, `.po`, `.d13`, or `.nib`, or a 40-track `.app`.
   They used to be lost.
@@ -135,7 +210,6 @@ Entries before versioning was introduced use dates only.
 - Fix a format of a flux track mixing the end of the write with its start.
 - Fix a crash when a disk whose file was deleted is discarded during a write to
   the disk.
-- Fix the save question coming up twice for a disk discarded during a write.
 - Save a disk with half-track writes as a `.woz` when its file is changed or
   deleted.
 - Swap in a changed disk image only after a program finishes writing a sector.
@@ -149,9 +223,7 @@ Entries before versioning was introduced use dates only.
 - Finish the sector a program is writing before an eject, an insert, or exit.
 - Save every disk before installing an update. When a disk can't be saved,
   the update isn't installed.
-- Save the machine and its disks when Windows signs out or shuts down.
-- Don't replace a saved state that can't be loaded.
-- Offer to delete a saved state that is damaged.
+- Save changed disks when Windows signs out or shuts down.
 - Report why a disk was saved to a new file when Casso closes.
 - Block edits to the disk inspector's second image while it is in a drive.
 - Set "Load at real speed" when a change to the file moves the disk to a new
@@ -175,6 +247,22 @@ Entries before versioning was introduced use dates only.
 - After a failed save at OK in Settings, the machine is not power cycled or
   switched, since it would start without the changes. A theme that can't be
   saved is now reported.
+- Move a 5.25-inch drive's head to where its stepper phases pull it, and stop
+  it between two phases on a quarter track.
+- Fix lost writes to a disk after many of its half tracks were written.
+- Fix a detached floppy drive that programs could find.
+- Fix auto-hidden drives popping up from anywhere along the bottom of the
+  window. The pointer has to be under the drives, in a zone half as tall.
+- Fix auto-hidden drives rising smaller than half their size in a narrow
+  window.
+- Fix auto-hidden drives rising farther into the window than needed to clear
+  the status bar and the drive bar.
+- Fix clicks on the volume popup also turning the desk, where the popup
+  overlaps the compass.
+- Fix the mouse wheel over the volume popup zooming the desk. It changes the
+  volume instead.
+- Fix auto-hidden drives rising too far after the drive bar empties.
+- Fix auto-hidden floppy drives being drawn behind the drive bar as it rises.
 - GH #165: Fix settings being lost when several Cassos run at once. Saving one
   Casso's settings put old values back over changes made in another.
 - GH #96: Fix saved settings that a machine switch ignored until the next launch:
@@ -183,8 +271,10 @@ Entries before versioning was introduced use dates only.
 - GH #192: Fix paddle and joystick readings in programs that trigger the paddle
   timers again before all of them finish.
 - GH #173: Fix keyboard focus in the main window. Tab includes the Power
-  button and the cassette recorder, and a focused drive on the desk or the
-  fullscreen strip has an outline.
+  button and the cassette recorder.
+- Fix Tab skipping hard disks and 3.5-inch drives in the drive bar. It also
+  stops on the arrow that opens a group of drives, and skips drives that are out
+  of sight.
 - GH #138: Fix hi-res and double hi-res colors on a color monitor. White areas in
   double hi-res are white wherever they start, and hi-res colors are correct
   where a byte of one palette is next to a byte of the other.
@@ -193,6 +283,10 @@ Entries before versioning was introduced use dates only.
 - Fix the window opening at about half its normal size when the first launch
   starts minimized.
 - Fix shadow alignment on the 3D monitor.
+- Fix the status bar's divider cutting off the edge of the focus outline beside
+  it.
+- Fix access keys in the Storage and View menus running the wrong command, or
+  none.
 
 #### Casso Explorer
 
@@ -212,6 +306,13 @@ Entries before versioning was introduced use dates only.
   Ethernet.
 - Fix CassoLink not finding the drives of a UniDisk 3.5 card in a IIgs.
 - Fix a Full Send that could end with "The link failed" at a pause.
+- Fix CassoLink sector writes that ran too far into the gap before the next
+  sector on a real disk.
+- Fix the blank preview of an empty file, text file, or BASIC program.
+- Show the focus rectangle only after you move with the keyboard, and hide it
+  when you click.
+- Remove the black border around a picture preview with CRT effects.
+- Reopen a context menu when the same spot is right-clicked again.
 - Fix "access denied" when deleting, renaming or moving a folder while one of
   its subfolders is open in Casso Explorer.
 - Fix damaged sectors on some protected disks that CassoLink wrote in a real
@@ -287,13 +388,6 @@ Entries before versioning was introduced use dates only.
   `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
   `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
   constant varies from chip to chip.
-- Choose what is on the //c's and //c Plus's serial ports and disk port on
-  the new Ports tab in Settings.
-- Connect an ImageWriter II, a modem, a COM port on the PC, or a TCP connection
-  to a Super Serial Card or either //c serial port. Dial out and take
-  incoming calls over the Internet with the modem's Hayes `AT` commands.
-- Choose whether a parallel card has the ImageWriter II attached, on the
-  Slots tab.
 
 #### Casso Explorer
 
@@ -380,15 +474,6 @@ Entries before versioning was introduced use dates only.
 - Hide the menu rows that move drives onto the desk on flat themes.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
-- List each connector the ImageWriter II is attached to on the Printing tab.
-  Each line is a link to that connector's tab.
-- Remove the Disk port tab. Its drives are on the Ports tab.
-- Selecting a new machine on the Machine tab immediately shows that machine's
-  settings on the other tabs. Before, the other tabs continued to work against
-  the previously selected machine.
-- Mark the running machine and each machine that has unsaved changes in the
-  machine list.
-- Show the picked machine in the Settings title, and whether it is running.
 
 #### Casso Explorer
 

@@ -553,7 +553,7 @@ void CommLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<C
 
 
 
-    while (shown > 0 && all[shown - 1].position >= m_shownBefore)
+    while (shown > 0 && all[shown - 1].position >= m_model->GetShownBefore())
     {
         shown--;
     }
@@ -742,9 +742,9 @@ void CommLogController::FollowRows (const std::optional<RowKey> & selected, cons
 //
 //  CommLogController::UpdateGraph
 //
-//  Built again only when the rows, the keyboard's row or the position the
-//  machine was taken back to changed, or the span or the lanes did, since
-//  the build reads every row. Behind live it reads only the rows before the
+//  Built again only when the rows, the keyboard's row or the rows before the
+//  position the machine was taken back to changed, or the span or the lanes
+//  did, since the build reads every row. Behind live it reads only the rows before the
 //  position, the ones the list has.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -756,7 +756,8 @@ void CommLogController::UpdateGraph()
     std::optional<size_t>          newest;
     std::optional<size_t>          anchor;
     std::optional<uint64_t>        marked   = m_markedCycle;
-    std::vector<IoLogRow>          before;
+    std::vector<IoLogRow>          earlier;
+    uint64_t                       before   = m_model->GetShownBefore();
     std::vector<CommLane>          lanes;
     CommGraphZoom::Extent          extent;
     CommGraphZoom::Range           range;
@@ -770,7 +771,7 @@ void CommLogController::UpdateGraph()
 
 
 
-    while (shown > 0 && all[shown - 1].position >= m_shownBefore)
+    while (shown > 0 && all[shown - 1].position >= before)
     {
         shown--;
     }
@@ -781,12 +782,12 @@ void CommLogController::UpdateGraph()
     }
 
     if (!m_isGraphDue && GetRowKey (selected) == m_graphedSelected && GetRowKey (newest) == m_graphedNewest &&
-        all.size() == m_graphedCount && m_shownBefore == m_graphedBefore && !m_shared->IsChanged())
+        all.size() == m_graphedCount && before == m_graphedBefore && !m_shared->IsChanged())
     {
         return;
     }
 
-    if (!m_isGraphDue && GetRowKey (selected) == m_graphedSelected && m_shownBefore == m_graphedBefore && !m_pace.IsDue (all.size()))
+    if (!m_isGraphDue && GetRowKey (selected) == m_graphedSelected && before >= m_graphedBefore && !m_pace.IsDue (all.size()))
     {
         return;
     }
@@ -799,14 +800,14 @@ void CommLogController::UpdateGraph()
     m_graphedSelected = GetRowKey (selected);
     m_graphedNewest   = GetRowKey (newest);
     m_graphedCount    = all.size();
-    m_graphedBefore   = m_shownBefore;
+    m_graphedBefore   = before;
 
     if (shown < all.size())
     {
-        before.assign (all.begin(), all.begin() + (ptrdiff_t) shown);
+        earlier.assign (all.begin(), all.begin() + (ptrdiff_t) shown);
     }
 
-    const std::vector<IoLogRow>  & rows = (shown < all.size()) ? before : all;
+    const std::vector<IoLogRow>  & rows = (shown < all.size()) ? earlier : all;
 
     anchor = (m_isAtNewest || !selected.has_value()) ? newest : selected;
     oldest = LogLanes::FindNextEntry (rows, log, 0, rows.size());
@@ -890,7 +891,7 @@ void CommLogController::UpdateHex (bool isByteChoice)
 
     for (size_t i = rows.size(); chosen.empty() && i > 0; i--)
     {
-        if (rows[i - 1].position < m_shownBefore && CommHexSource::HasBytes (rows[i - 1]) && m_model->IsLetThrough (m_model->GetListedRow (i - 1)))
+        if (rows[i - 1].position < m_model->GetShownBefore() && CommHexSource::HasBytes (rows[i - 1]) && m_model->IsLetThrough (m_model->GetListedRow (i - 1)))
         {
             chosen.push_back (m_model->GetListedRow (i - 1));
         }

@@ -952,10 +952,18 @@ void ShellDebugger::OpenDebugChannel()
     SetDebugCommandHandler ([this] (uint32_t clientId, const std::string & line, std::optional<CommandMode> mode)
     {
         std::vector<std::string>  lines;
+        std::string               echo;
 
 
 
         if (clientId != s_kWindowClientId || m_debugController == nullptr)
+        {
+            return;
+        }
+
+        echo = DebugSession::GetPrompt (mode.value_or (m_debugController->GetSession().GetMode())) + line;
+
+        if (m_divergence.TryAnswerInConsole (line, echo))
         {
             return;
         }
@@ -970,6 +978,7 @@ void ShellDebugger::OpenDebugChannel()
 
         DebuggerViewCommands::AddCommandGap (lines);
         m_mailbox.AddConsoleLines (lines);
+        m_divergence.ShowConsoleQuestion();
         m_viewModel.MarkDirty();
     });
 
@@ -1064,6 +1073,7 @@ void ShellDebugger::RunDebugActions()
     }
 
     viewHeld.lock();
+    m_divergence.SetPaneEdit (true);
 
     for (const DebuggerAction & action : actions)
     {
@@ -1073,6 +1083,7 @@ void ShellDebugger::RunDebugActions()
         lines.insert (lines.end(), shown.begin(), shown.end());
     }
 
+    m_divergence.SetPaneEdit (false);
     viewHeld.unlock();
 
     m_mailbox.AddConsoleLines (lines);
@@ -1482,6 +1493,7 @@ void ShellDebugger::CloseDebugger()
     m_project.Close();
 
     m_history.SyncHeat (false);
+    m_divergence.DropConsoleQuestion();
 
     SetDebugRunDriver  (nullptr);
     SetDebugSession    (nullptr);
@@ -1572,6 +1584,7 @@ void ShellDebugger::ServicePendingScript()
         m_mailbox.AddConsoleLines (lines);
     }
 
+    m_divergence.ShowConsoleQuestion();
     m_viewModel.MarkDirty();
 }
 
@@ -1842,21 +1855,23 @@ void ShellDebugger::DestroyWindow()
 //  ServiceEventLogs
 //
 //  CPU thread, each pass: the stretches rebuilt come in, and each open
-//  pane's delta goes to the UI thread when it has anything in it.
+//  pane's delta goes to the UI thread when it has anything in it. What comes
+//  in is in the next snapshot. A running machine has one every frame, so
+//  only a stopped one is marked dirty for it: a dirty view is built at once,
+//  with the whole heat map read again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDebugger::ServiceEventLogs()
 {
     DebugLogDeltas  deltas;
+    bool            isPaused  = m_cpuManager.IsPaused();
+    bool            isChanged = false;
 
 
 
     //  A stretch of the trace rebuilt in the background is in the next snapshot.
-    if (m_eventLogs.Pump())
-    {
-        m_viewModel.MarkDirty();
-    }
+    isChanged = m_eventLogs.Pump();
 
     //  A profile built from history takes the place of the profile; while one
     //  builds, each snapshot has how far it is.
@@ -1866,25 +1881,27 @@ void ShellDebugger::ServiceEventLogs()
         if (m_eventLogs.GetProfileHistory().Pump (counts) && m_debugController != nullptr)
         {
             m_debugController->GetHandlers().GetExecution().InstallProfile (*counts);
-            m_viewModel.MarkDirty();
+            isChanged = true;
         }
 
-        if (!m_viewModel.IsDirty() && m_eventLogs.GetProfileHistory().GetProgress().has_value())
-        {
-            m_viewModel.MarkDirty();
-        }
+        isChanged = isChanged || m_eventLogs.GetProfileHistory().GetProgress().has_value();
     }
 
     //  A find in the trace pane over history; each change of where it is
     //  goes out in the next snapshot.
-    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
+    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget(), isPaused))
     {
-        m_viewModel.MarkDirty();
+        isChanged = true;
     }
 
     //  The trace pane's rows without the skipped routines, once they are all
     //  found.
-    if (m_debugController != nullptr && m_viewModel.GetState().IsTraceShown() && m_debugController->GetTraceRows().Update (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
+    if (m_debugController != nullptr && m_viewModel.GetState().IsTraceShown() && m_debugController->GetTraceRows().Update (m_debugController->GetTarget(), isPaused))
+    {
+        isChanged = true;
+    }
+
+    if (isChanged && isPaused)
     {
         m_viewModel.MarkDirty();
     }

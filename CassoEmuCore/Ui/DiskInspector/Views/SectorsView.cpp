@@ -385,31 +385,41 @@ void SectorsView::AddMenuItems (std::vector<DxuiPopupMenuItem> & items, bool isV
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SectorsView::TryShowHexMenu
+//  SectorsView::TryGetContextMenu
 //
-//  The hex view's menu for a right-click on either view's bytes. False
-//  elsewhere, for the tab's menu.
+//  For the keyboard, the bytes are the side's last clicked, and the menu
+//  opens under the caret.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SectorsView::TryShowHexMenu (POINT pointPx, DxuiHwndSource & host)
+bool SectorsView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
 {
-    std::vector<DxuiPopupMenuItem>  items;
-    RECT                            boundsA = m_hexA.GetBounds();
-    RECT                            boundsB = m_hexB.GetBounds();
-    DxuiHexView                   * view    = (m_hexA.IsVisible() && PtInRect (&boundsA, pointPx)) ? &m_hexA :
-                                              (m_hexB.IsVisible() && PtInRect (&boundsB, pointPx)) ? &m_hexB : nullptr;
+    RECT           boundsA = m_hexA.GetBounds();
+    RECT           boundsB = m_hexB.GetBounds();
+    DxuiHexView  * view    = nullptr;
+    bool           isShown = false;
 
 
 
-    if (view == nullptr)
+    if (request.isKeyboard)
     {
-        return false;
+        view    = (GetActiveSide() == 0) ? &m_hexA : &m_hexB;
+        isShown = view->IsVisible() && view->TryGetContextMenu (request, outItems, outAt);
+    }
+    else
+    {
+        view = (m_hexA.IsVisible() && PtInRect (&boundsA, request.pointPx)) ? &m_hexA :
+               (m_hexB.IsVisible() && PtInRect (&boundsB, request.pointPx)) ? &m_hexB : nullptr;
+
+        if (view != nullptr)
+        {
+            view->BuildContextMenu (outItems);
+            outAt   = request.pointPx;
+            isShown = true;
+        }
     }
 
-    view->BuildContextMenu (items);
-    DxuiContextMenu::Show (host, pointPx.x, pointPx.y, std::move (items));
-    return true;
+    return isShown || InspectorView::TryGetContextMenu (request, outItems, outAt);
 }
 
 
@@ -1400,7 +1410,8 @@ void SectorsView::SelectSectorB (int sectorB)
 //
 //  A press on a byte in either column selects it, Shift extends the
 //  selection to it, and a drag extends it as it goes (FR-043). The main hex
-//  view takes the press, and the drag until the button is released.
+//  view takes the press, and the drag until the button is released. A
+//  right-press selects the byte under it, for the menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1444,7 +1455,12 @@ bool SectorsView::OnMouse (const DxuiMouseEvent & ev)
             m_onOpen (static_cast<int> (std::min<uint64_t> (static_cast<uint64_t> (at) % m_slotLen, m_unitBytes - 1)));
         }
     }
-    else if ((ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Up) && m_dragView != nullptr)
+    else if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && over != nullptr && m_dragView == nullptr)
+    {
+        m_activeSide = isOverA ? 0 : 1;
+        isHandled    = over->OnMouse (ev);
+    }
+    else if ((ev.kind == DxuiMouseEventKind::Move || (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Left)) && m_dragView != nullptr)
     {
         DxuiHexView *  view = m_dragView;
 

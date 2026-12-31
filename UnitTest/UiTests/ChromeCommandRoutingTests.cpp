@@ -512,86 +512,109 @@ public:
     }
 
 
-    TEST_METHOD (Storage_Menu_Gives_E_To_Casso_Explorer_Alone)
-    {
-        // The menu bar acts on the first row whose access key matches, so a
-        // second E above Casso Explorer would leave it unreachable by key.
-        int  explorerKeys = 0;
-        int  otherKeys    = 0;
-
-        for (const EmulatorMenuEntry & e : EmulatorCommands::GetMenuEntries())
-        {
-            std::wstring  stripped;
-            int           index = -1;
-            wchar_t       key   = 0;
-
-            if (EmulatorCommands::IsSeparator (e) || e.menu != MainMenuId::Disk)
-            {
-                continue;
-            }
-
-            DxuiMenuBar::ParseMnemonic (e.label, stripped, index, key);
-
-            if (key == L'e' && e.commandId == IDM_DISK_OPEN_CASSO_EXPLORER)
-            {
-                explorerKeys++;
-            }
-            else if (key == L'e')
-            {
-                otherKeys++;
-            }
-        }
-
-        Assert::AreEqual (1, explorerKeys, L"Casso Explorer's access key is E");
-        Assert::AreEqual (0, otherKeys,    L"and no other Storage row uses it");
-    }
-
-
     // The rows EmulatorWindow's visible query hides on a machine with slot 6
-    // drives and a cassette port, and on the //c Plus, whose drive 1 is its
-    // built-in 3.5-inch drive and which has no cassette port. A row hidden in
-    // one of them may share a letter with a row visible only there.
-    static constexpr WORD  kHiddenOnSlot6[]    = { IDM_STORAGE_ATTACH_APPLE35, IDM_STORAGE_ATTACH_FLOPPY,
-                                                   IDM_DISK_INSERT3, IDM_DISK_EJECT3, IDM_DISK_WP3,
-                                                   IDM_DISK_SALVAGE3, IDM_DISK_INSPECT3, IDM_DISK_THUMBNAIL3 };
+    // drives and a cassette port, and on the //c Plus, which has no cassette
+    // port. A row hidden in one of them may share a letter with a row visible
+    // only there.
+    static constexpr WORD  kHiddenOnSlot6[]    = { IDM_STORAGE_ATTACH_APPLE35, IDM_STORAGE_ATTACH_FLOPPY };
     static constexpr WORD  kHiddenOnTheCPlus[] = { IDM_STORAGE_DRIVE2, IDM_STORAGE_RECORDER, IDM_TAPE_INSERT,
                                                    IDM_TAPE_PLAY, IDM_TAPE_STOP, IDM_TAPE_REWIND,
-                                                   IDM_TAPE_FASTFORWARD, IDM_TAPE_EJECT, IDM_DISK_WP1,
-                                                   IDM_DISK_SALVAGE1, IDM_DISK_INSPECT1, IDM_DISK_THUMBNAIL1 };
+                                                   IDM_TAPE_FASTFORWARD, IDM_TAPE_EJECT };
 
 
-    // The Storage menu's labels in table order, less the rows in `hidden`,
-    // with the second-drive row's label replaced by `drive2Label` when one is
-    // given, as the live label query replaces it.
-    static std::vector<std::wstring> GetStorageLabels (const std::wstring & drive2Label, std::span<const WORD> hidden = kHiddenOnSlot6)
+    // The labels of the Storage menu's visible rows, less the rows in
+    // `hidden`, with a submenu for each of `titles` and the second-drive row
+    // labeled `drive2Label` when one is given, as the live label query
+    // labels it.
+    static std::vector<std::wstring> GetStorageLabels (const std::wstring & drive2Label, std::span<const WORD> hidden = kHiddenOnSlot6,
+                                                       const std::vector<std::wstring> & titles = {}, bool isDrive2Attached = false)
     {
-        std::vector<std::wstring>  labels;
+        EmulatorCommands               commands;
+        std::vector<StorageDriveMenu>  drives;
+        std::vector<std::wstring>      labels;
 
 
 
-        for (const EmulatorMenuEntry & e : EmulatorCommands::GetMenuEntries())
+        commands.SetVisibleQuery ([hidden] (WORD id) { return std::ranges::find (hidden, id) == hidden.end(); });
+        commands.SetLabelQuery   ([drive2Label] (WORD id) { return (id == IDM_STORAGE_DRIVE2) ? drive2Label : std::wstring(); });
+
+        for (const std::wstring & title : titles)
         {
-            bool  isReplaced = (e.commandId == IDM_STORAGE_DRIVE2 && !drive2Label.empty());
+            drives.push_back ({ title, {} });
+        }
 
-            if (EmulatorCommands::IsSeparator (e) || e.menu != MainMenuId::Disk ||
-                std::ranges::find (hidden, e.commandId) != hidden.end())
+        for (const DxuiPopupMenuItem & row : commands.BuildStorageItems (std::move (drives), isDrive2Attached))
+        {
+            if (row.command != nullptr && (!row.command->isVisible || row.command->isVisible()))
             {
-                continue;
+                labels.push_back (row.command->GetLabelText());
             }
-
-            labels.push_back (isReplaced ? drive2Label : std::wstring (e.label));
         }
 
         return labels;
     }
 
 
+    TEST_METHOD (Storage_Menu_Gives_E_To_Casso_Explorer)
+    {
+        std::vector<std::wstring>  labels = GetStorageLabels (L"");
+
+
+
+        Assert::AreEqual (std::wstring (L"Browse disks in Casso &Explorer..."), labels.back());
+    }
+
+
+    TEST_METHOD (Storage_Menu_Lists_The_Drives_First)
+    {
+        std::vector<std::wstring>  labels = GetStorageLabels (L"", kHiddenOnSlot6, { L"Disk ][, drive 1", L"Disk ][, drive 2", L"UniDisk 3.5, slot 5 drive 1", L"UniDisk 3.5, slot 5 drive 2", L"Hard Disk 20SC, SCSI ID 0" });
+
+
+
+        Assert::AreEqual (std::wstring (L"Disk ][, drive &1"),            labels[0]);
+        Assert::AreEqual (std::wstring (L"Disk ][, drive &2"),            labels[1]);
+        Assert::AreEqual (std::wstring (L"&UniDisk 3.5, slot 5 drive 1"), labels[2], L"drive 1's digit is taken");
+        Assert::AreEqual (std::wstring (L"UniDisk 3.5, slot 5 &drive 2"), labels[3], L"a letter is picked before a digit");
+        Assert::AreEqual (std::wstring (L"Hard Disk 20SC, SCSI ID &0"),   labels[4]);
+
+        AssertEveryRowHasADifferentKey (labels);
+    }
+
+
+    TEST_METHOD (Storage_Menu_Has_No_Disk_Commands)
+    {
+        EmulatorCommands  commands;
+
+
+
+        for (const DxuiPopupMenuItem & row : commands.BuildStorageItems ({}, false))
+        {
+            int  id = (row.command != nullptr) ? row.command->id : 0;
+
+            Assert::IsFalse (id == IDM_DISK_INSERT1 || id == IDM_DISK_EJECT2 || id == IDM_DISK_INSPECT3, L"a drive's command is in its submenu");
+        }
+    }
+
+
+    TEST_METHOD (Second_Drive_Row_Is_Only_For_A_Detached_Drive)
+    {
+        std::wstring               label    = L"Attac&h drive 2";
+        std::vector<std::wstring>  detached = GetStorageLabels (label);
+        std::vector<std::wstring>  attached = GetStorageLabels (label, kHiddenOnSlot6, {}, true);
+
+
+
+        Assert::IsTrue  (std::ranges::find (detached, label) != detached.end());
+        Assert::IsFalse (std::ranges::find (attached, label) != attached.end());
+    }
+
+
     // Fails unless every row of one open menu can be picked by its access
-    // key. DxuiMenuBar::HandleKey passes only A-Z on to the rows, so a digit
-    // key or none leaves a row unreachable from the keyboard, and it acts on
-    // the first row whose key matches, so a repeated letter leaves the later
-    // row unreachable.
-    static void AssertEveryRowHasItsOwnLetter (const std::vector<std::wstring> & labels)
+    // key. DxuiMenuBar::HandleKey passes only A-Z and 0-9 on to the rows, so
+    // a row with another key or none is unreachable from the keyboard. It
+    // acts on the first row whose key matches, so the later row of a repeated
+    // key is unreachable.
+    static void AssertEveryRowHasADifferentKey (const std::vector<std::wstring> & labels)
     {
         std::unordered_map<wchar_t, std::wstring>  seen;
 
@@ -605,14 +628,14 @@ public:
             int           index    = -1;
             wchar_t       key      = 0;
             wchar_t       msg[160] = {};
-            bool          isLetter = false;
+            bool          isKey    = false;
             bool          isNew    = false;
 
             DxuiMenuBar::ParseMnemonic (label, stripped, index, key);
 
-            isLetter = (key >= L'a' && key <= L'z');
-            swprintf_s (msg, L"\"%s\" has no letter access key", label.c_str());
-            Assert::IsTrue (isLetter, msg);
+            isKey = (key >= L'a' && key <= L'z') || (key >= L'0' && key <= L'9');
+            swprintf_s (msg, L"\"%s\" has no letter or digit access key", label.c_str());
+            Assert::IsTrue (isKey, msg);
 
             isNew = seen.emplace (key, label).second;
             swprintf_s (msg, L"\"%s\" and \"%s\" share the access key %c", seen[key].c_str(), label.c_str(), key);
@@ -621,10 +644,10 @@ public:
     }
 
 
-    TEST_METHOD (Storage_Menu_Rows_Each_Have_Their_Own_Letter)
+    TEST_METHOD (Storage_Menu_Rows_Have_Different_Keys)
     {
-        AssertEveryRowHasItsOwnLetter (GetStorageLabels (L""));
-        AssertEveryRowHasItsOwnLetter (GetStorageLabels (L"", kHiddenOnTheCPlus));
+        AssertEveryRowHasADifferentKey (GetStorageLabels (L""));
+        AssertEveryRowHasADifferentKey (GetStorageLabels (L"", kHiddenOnTheCPlus));
     }
 
 
@@ -652,7 +675,7 @@ public:
                 swprintf_s (msg, L"\"%s\" takes Casso Explorer's E", label.c_str());
                 Assert::IsTrue (key != L'e', msg);
 
-                AssertEveryRowHasItsOwnLetter (GetStorageLabels (label));
+                AssertEveryRowHasADifferentKey (GetStorageLabels (label));
                 checked++;
             }
         }

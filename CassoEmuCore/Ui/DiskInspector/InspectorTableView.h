@@ -74,6 +74,11 @@ public:
     //  paint, as Casso Explorer's lists fit theirs.
     void  FitColumnsToContent ();
 
+    //  The list has the menu too, so a right-press selects the row under it
+    //  and the keyboard's menu opens under the selected row.
+    void  SetOnContextMenu  (MenuFn fn) override;
+    bool  TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+
     void  Tick             (int64_t nowMs) override { m_list.Tick (nowMs); }
 
     const vector<TableRow> &  GetRows () const { return m_rows; }

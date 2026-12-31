@@ -63,6 +63,7 @@ public:
     IWatchSink       * GetWatchSink        () override { return this; }
     IDisk2EventSink  * GetDiskSink         (int bay) override;
     bool               CanStopIn           (const StretchSummary & summary) override;
+    bool               TryTakeStop         (uint64_t position, StopEvent & ioStop) override;
 
     // IWatchSink
     void          OnWatchedAccess  (Word address, Byte value, BusAccess access, std::optional<Byte> previous) override;
@@ -70,17 +71,33 @@ public:
 
 private:
     void  NoteCycle            ();
-    void  TestAccess           (const ProcessorAddress & address, Byte value, BusAccess access);
+    void  TestAccess           (const ProcessorAddress & address, Byte value, BusAccess access, std::optional<Byte> previous);
     bool  TryConsumeCpuOwnRead (const ProcessorAddress & address);
     void  ResolveRoutines      ();
+    void  NoteStop             (StopEvent stop);
 
-    DebugSession         & m_session;
-    ProcessorContext       m_contextZ80;
-    DebugProcessor         m_fetchProcessor = DebugProcessor::M6502;
-    bool                   m_isPending      = false;
-    Word                   m_fetchPc        = 0;
-    Byte                   m_fetchesLeft    = 0;   // bit n: the byte at m_fetchPc + n
-    std::optional<Word>    m_storeTarget;
+    //  A stop, and the machine's position there. The cycle count doesn't
+    //  identify it: on a Premium SoftCard IIe several Z80 instructions can
+    //  begin in one 6502 cycle.
+    struct NotedStop
+    {
+        uint64_t   position = 0;
+        StopEvent  stop;
+    };
+
+    //  The latest stops: one raised where the run began isn't landed on, so
+    //  the one before it is needed too.
+    static constexpr size_t  kStopsKept = 2;
+
+    DebugSession             & m_session;
+    ProcessorContext           m_contextZ80;
+    const MachineHost        * m_machine        = nullptr;   // the one the replay runs
+    std::optional<WatchHit>    m_pendingHit;
+    std::vector<NotedStop>     m_stops;
+    DebugProcessor             m_fetchProcessor = DebugProcessor::M6502;
+    Word                       m_fetchPc        = 0;
+    Byte                       m_fetchesLeft    = 0;   // bit n: the byte at m_fetchPc + n
+    std::optional<Word>        m_storeTarget;
 
     DiskBreakpointMonitor    m_disk;
     BasicStopMonitor         m_basic;

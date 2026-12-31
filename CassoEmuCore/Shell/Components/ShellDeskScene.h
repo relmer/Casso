@@ -103,6 +103,10 @@ public:
     // The Disk II drives the machine has, on the desk or not.
     int   CountDiskIiDrives () const;
 
+    // Every drive the machine has, on the desk or not, in the desk plan's
+    // order.
+    std::vector<DeskDrive>  GetMachineDrives () const;
+
     // Whether the desk plan puts any of the machine's drives on the drive
     // bar, or the recorder is docked there.
     bool  AreDrivesOnBar    () const;
@@ -126,6 +130,7 @@ public:
     static bool  IsSecondDiskII     (const DeskDrive & drive);
     static bool  TakesImage         (const DeskDrive & drive);
     void         BrowseExtraDrive   (int index);
+
     void         BrowseDeskDrive    (const DeskDrive & drive);
 
     // The image in a 3.5-inch drive or a hard disk, or an empty string; the
@@ -152,8 +157,9 @@ public:
     static constexpr int  kBarDropTagBase     = 64;
     static constexpr int  kBarDropClassStride = 16;
 
-    // A drive's name, as its right-click menu is headed, with a hard
-    // drive's size, and Disk II drive `drive` (0 or 1) as the desk plans it.
+    // A drive's name, as its right-click menu is headed and its submenu of the
+    // Storage menu is labeled, with a hard drive's size, and Disk II drive
+    // `drive` (0 or 1) as the desk plans it.
     std::wstring         GetDriveTitle  (const DeskDrive & drive) const;
     DeskDrive            GetDiskIiDrive (int drive) const;
 
@@ -547,6 +553,10 @@ private:
     // Crops the flat drive and recorder widgets' text; null clears it.
     void     SetFlatStripTextClip     (const RECT * clipPx);
     void     PlaceFullscreenStatusBar (bool isStripRunning);
+
+    //  GetDriveTitle without the slot and drive that are added when two
+    //  drives have the same title.
+    std::wstring  GetModelTitle (const DeskDrive & drive) const;
 
     EmulatorShell  & m_shell;
 

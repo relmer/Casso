@@ -72,7 +72,6 @@ public:
     //  The rows before the first run that newer bytes can extend.
     size_t                     GetSettledRowCount () const { return m_isNetwork ? GetRows().GetRows().size() : m_runs.GetSettledCount(); }
 
-    using EventLogPane::GetShownBefore;
 
     //  A row's bytes as text, a dot for each byte that is not printable
     //  ASCII, at most kPreviewBytes with an ellipsis for the rest. A serial

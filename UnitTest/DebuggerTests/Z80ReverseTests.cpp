@@ -769,6 +769,8 @@ namespace DebuggerTests
                         ReverseStopTest  stopTest (rig.session);
                         size_t           after    = 0;
                         std::string      line     = std::string (address) + mode;
+                        bool             isZ80    = line.starts_with ("Z80");
+                        StopEvent        stop;
 
 
 
@@ -791,10 +793,66 @@ namespace DebuggerTests
                         AssertSucceeded  (rig.controller.GetSeeker().ReverseContinue (stopTest, rig.result), L"ReverseContinue");
                         rig.CheckLanding (after, line.c_str());
                         Assert::IsTrue   (rig.result.processor == s_kZ80, On (card, line).c_str());
+
+                        Assert::IsTrue   (stopTest.TryTakeStop (rig.result.position, stop) && stop.watch.has_value(), On (card, line).c_str());
+                        Assert::AreEqual (rig.session.GetWatchpoints().GetAll().front().id, stop.watch->id, On (card, line).c_str());
+                        Assert::AreEqual (isZ80 ? 0x2000 : 0x3000, (int) stop.watch->address, On (card, line).c_str());
+                        Assert::IsTrue   (stop.watch->space == (isZ80 ? s_kZ80 : s_k6502), On (card, line).c_str());
+                        Assert::IsTrue   (stop.watch->processor == s_kZ80, On (card, line).c_str());
+
                         Assert::AreEqual (0u, rig.session.GetWatchpoints().GetAll().front().hits, On (card, line).c_str());
                         Assert::IsFalse  (rig.session.GetWatchpoints().HasPendingStop(), On (card, line).c_str());
                     }
                 }
+            }
+        }
+
+
+
+        //  The breakpoint at each of a row of landings, one instruction apart. On
+        //  a Premium SoftCard IIe some of them are in one 6502 cycle.
+        TEST_METHOD (ReverseContinue_EachLandingHasItsBreakpoint)
+        {
+            static constexpr int  kLandings = 8;
+
+
+
+            for (Card card : { Card::SoftCard, Card::Premium })
+            {
+                Rig                      rig        (card);
+                ReverseStopTest          stopTest   (rig.session);
+                size_t                   at         = Rig::kSamples;
+                int                      id         = 0;
+                int                      sameCycles = 0;
+                std::optional<uint64_t>  lastCycle;
+
+
+
+                rig.Record();
+                rig.RunOk ("Z80:BP 0:FFFF");
+                id = rig.session.GetBreakpoints().GetAll().front().id;
+
+                for (int i = 0; i < kLandings; i++)
+                {
+                    std::string  what  = std::format ("landing {}", i);
+                    uint64_t     cycle = 0;
+                    StopEvent    stop;
+
+
+
+                    at = rig.FindBefore (at, s_kZ80);
+                    AssertSucceeded  (rig.controller.GetSeeker().ReverseContinue (stopTest, rig.result), L"ReverseContinue");
+                    rig.CheckLanding (at, what.c_str());
+
+                    Assert::IsTrue (stopTest.TryTakeStop (rig.result.position, stop), On (card, what).c_str());
+                    Assert::IsTrue (stop.reason == StopReason::Breakpoint && stop.breakpointId == id, On (card, what).c_str());
+
+                    cycle       = rig.machine.GetCpu()->GetTotalCycles();
+                    sameCycles += (lastCycle == cycle) ? 1 : 0;
+                    lastCycle   = cycle;
+                }
+
+                Assert::IsTrue (card != Card::Premium || sameCycles > 0, L"two landings were in one cycle");
             }
         }
 

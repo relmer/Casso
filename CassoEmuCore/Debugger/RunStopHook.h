@@ -69,9 +69,10 @@ class MachineHost;
 //  The Z80 instruction that a run begins on isn't tested against the
 //  breakpoints, unless a watchpoint hit ended the last run before it.
 //
-//  A run in progress asks about every instruction. Between runs the hook asks
-//  about the instructions its conditions hook asks about, and none without
-//  one.
+//  A run in progress uses a filter that marks every instruction. A Go with
+//  no range to skip can end only at a breakpoint or a watchpoint, so after
+//  its first instruction, and between runs, the filter is the conditions
+//  hook's. Without a conditions hook the filter is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -113,6 +114,7 @@ private:
     static constexpr DebugHookFilter  s_kBothProcessors = [] { DebugHookFilter both; both.z80Pages = DebugHookFilter::s_kAllMarked; return both; }();
 
     void        UseIdleFilter    ();
+    bool        IsOpenRun        () const { return m_request.kind == RunKind::Go && !m_request.hasSkip; }
 
     bool         IsRunComplete          (Word pc, Byte sp) const;
     bool         IsZ80RunComplete       (Word pc, Word sp) const;

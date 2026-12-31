@@ -120,7 +120,7 @@ bool PreviewArchiveView::HandleMouse (const DxuiMouseEvent & ev, POINT point)
 
         ClientToScreen (m_context.window.GetHwnd(), &screen);
 
-        if (!ids.empty())
+        if (!ids.empty() && ExplorerLayout::Contains (bounds, point))
         {
             ShowContextMenu (point.x, point.y);
         }
@@ -304,6 +304,35 @@ void PreviewArchiveView::ShowContextMenu (int x, int y)
     m_context.menus.GetMenuCommands().back()->menuSvg   = m_context.menus.GetMenuSvg (ExplorerMenus::GetVerbMenuSvgName (CassoExplorerActions::Verb::MoreOptions));
 
     DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewArchiveView::ShowKeyboardMenu
+//
+//  The selection's menu, under the selected file's name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewArchiveView::ShowKeyboardMenu()
+{
+    POINT  at = {};
+
+
+
+    if (GetSelectedIds().empty())
+    {
+        return false;
+    }
+
+    at = m_listing.GetList()->GetKeyboardMenuPoint();
+    ShowContextMenu (at.x, at.y);
+
+    return true;
 }
 
 

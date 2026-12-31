@@ -123,6 +123,34 @@ namespace DebuggerTests
 
 
 
+        //  A rebuild starts from a copy, so a break kind that can't be read back
+        //  fails every rebuild after it.
+        TEST_METHOD (ARecordWithAnyKindOfBreakUnpacks)
+        {
+            int  kind = 0;
+
+
+
+            for (kind = 0; kind <= (int) CallBreakKind::Last; kind++)
+            {
+                CallRecord         expected = MakeRecord (0x0850);
+                CallRecord         actual;
+                std::vector<Byte>  packed;
+                HRESULT            hr       = S_OK;
+
+
+
+                expected.breaks[0].info.kind = (CallBreakKind) kind;
+                CallRecordCopies::Pack (expected, packed);
+
+                hr = CallRecordCopies::Unpack (packed, actual);
+                AssertSucceeded  (hr, std::format (L"kind {}", kind).c_str());
+                Assert::AreEqual (kind, (int) actual.breaks[0].info.kind);
+            }
+        }
+
+
+
         //  Every field of a record comes back from its bytes.
         TEST_METHOD (ARecordPacksToBytesThatUnpackToIt)
         {

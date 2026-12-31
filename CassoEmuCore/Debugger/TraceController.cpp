@@ -122,6 +122,36 @@ void TraceController::Restart()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceController::OnHistoryMoved
+//
+//  The ring is emptied without a new allocation, since a drag of the timeline
+//  moves the machine many times a second.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::OnHistoryMoved()
+{
+    EmuCpu                  * cpu = m_host.GetCpu();
+    std::vector<TraceSpan>    ring;
+
+
+
+    if (!m_isOn || cpu == nullptr || TryGetRingSpans (ring))
+    {
+        return;
+    }
+
+    cpu->GetCpu6502()->GetTrace().Restart();
+
+    m_ringFrom = m_host.GetRunner().GetPosition();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceController::Clear
 //
 //  After a machine switch the entries belonged to the old CPU, which went

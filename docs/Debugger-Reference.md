@@ -394,8 +394,10 @@ A status bar runs along the bottom of the window. From the right:
   A click anywhere else, or Escape, closes the slider; the arrow keys move it
   while it is open. The size is saved and restored the next time the
   debugger opens.
-- **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
-  the three, which sets the speed as the emulator's speed menu does.
+- **Ln, Col**, the line and column of the cursor in the source document last
+  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
+  line, and 1 on a line the keys moved to. It is blank while no source line
+  is focused.
 - **Step by source line** or **Step by instruction**, the unit the step
   commands go by. Clicking it switches between the two, as
   **Debug > Step by source line** does.
@@ -413,10 +415,8 @@ A status bar runs along the bottom of the window. From the right:
 - **Scanline:cycle**, where the video beam is, in decimal and then in hex
   as `VIDEOINFO` prints it, for example `192:1 ($0C0:01)`. Clicking it turns
   **Show beam on screen** on and off.
-- **Ln, Col**, the line and column of the cursor in the source document last
-  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
-  line, and 1 on a line the keys moved to. It is blank while no source line
-  is focused.
+- **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
+  the three, which sets the speed as the emulator's speed menu does.
 - **The debug projects open**, for the machine, the disk last booted, and the
   program last started. Clicking them opens [their menu](#the-project-menu).
 - At the left, **Replaying history** while a reverse command or a seek is
@@ -444,7 +444,16 @@ back; the tab is marked when its pane has new output. A slid-out pane has a
 title bar: its pin docks the pane back where it was, and dragging it docks the
 pane wherever it is dropped. The arrangement, including floating windows and
 the monitor each is on, is saved between sessions, and **View > Reset window
-layout** puts back the default arrangement.
+layout** restores the default layout. Panes that start closed, such as the
+logs, are closed again.
+
+There are two default arrangements. On a landscape monitor, the logs open in a
+column between the Disassembly and the memory windows. On a portrait monitor, or
+in a window taller than it is wide, they open in a band across the bottom. The
+large device panels, such as **Mockingboard** and **Video**, and the
+**Profiler** open as tabs beside the logs. The small panels, such as **Speaker**,
+open in a strip under the Disassembly on a landscape monitor, and as tabs beside
+the logs on a portrait monitor.
 
 The panes are the disassembly, the source, the console, registers,
 breakpoints, watches, the stack, the call stack, the trace, the heat map, up to
@@ -1069,6 +1078,13 @@ that is older than its file afterward doesn't go over the file: a 5.25-inch
 disk is saved to a new file, and a hard disk or 3.5-inch disk is in memory
 until it's saved to one.
 
+A change to memory or the registers made in the past also discards the history
+after that point, but there is a question first. For a command typed in the
+console, the question is a line in the console. Type `Y` to discard the history
+and make the change, or `N` to cancel the change. Typing another command also
+cancels the change, and that command runs. For a change made in a pane, such as
+Memory or Registers, the question is a message box over the debugger.
+
 | Command | Effect |
 |---|---|
 | `RESET`, `RESET POWER` | resets the machine as its reset key does, or power cycles it |
@@ -1597,7 +1613,7 @@ on a Memory pane's menu over a byte in zero page, run `ZP`.
 
 ### The heat map
 
-The heat map is a tab beside **Memory 1** in the default layout, and **View >
+The heat map is below the memory windows in the default layout, and **View >
 Heat map** (Ctrl+Alt+H) brings it forward. Each memory region, such as zero
 page, the text and hi-res pages, the I/O, each slot's ROM, and the ROM, is
 outlined and labeled. Where the outline's top edge has room, the label lists
@@ -1925,15 +1941,22 @@ keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
 attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
 the printer card, the Super Serial Card, the //c's two serial ports, the
 Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
-accelerator, the Z80 cards, the drive controllers, and the CPU timing. Drive controllers shows
-the registers of each IWM, MIG and 5380 SCSI chip, and the bus state of each
-ProFile and Sider. Each opens as a pane
+accelerator, the Z80 cards, and the CPU timing. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
 `PANEL name CLOSE`) do the same from the command box. In GSSquared mode,
 `debug` lists the panels, `debug "name"` opens one and `nodebug "name"` closes
 it.
+
+Click a heading's chevron, or double-click the heading, to collapse or expand
+it. The Left and Right arrow keys collapse and expand the selected heading.
+
+A register's value is displayed in hex along with its individual bits decoded. A
+set bit is in bold capitals, and a clear bit is dimmed and in lowercase: in
+`$80  BSY req`, BSY is set and REQ is clear. A switch that is on shows a bold
+**ON**, and one that is off shows a dimmed off. A `#` at the end of a name
+indicates an active-low signal, which is on when its bit is clear.
 
 These rows put a device's state in words:
 
@@ -1944,9 +1967,9 @@ These rows put a device's state in words:
 | Video | The addresses and the bank on the screen, such as `$2000-$3FFF, main`. |
 | MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
 | Speaker | The current tone's frequency and note. |
-| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has changes not in the file yet. |
-| Hard disks | For each drive, the volume, whether it is write protected, and the last block a program used. |
-| Drive controllers | The last SCSI command, such as `Read blocks 64 to 71`. |
+| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has unsaved changes. |
+| Hard disks | The cards, in slot order, including registers from their controller chips and the drives attached to them. For a drive, the image's name, path, and format, the volume, whether it is write protected, whether it has unsaved changes, the last read or write, such as `Read blocks 64 to 71`, the result of that transfer, and the total data read and written. |
+| 3.5-inch drives | The cards, in slot order, or the //c's disk port, including registers from their controller chips and the drives attached to them. For a drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
 | Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |
@@ -2208,12 +2231,13 @@ move a cursor across it, and with Ctrl they take bigger steps. Hold Shift to
 select a region from the cursor. Press Enter to zoom to the region.
 
 The graph shows the whole log until you zoom in. The **Timeline** strip over it
-always shows the whole log, with taller marks where there are more entries,
-and a window over the part that is on the graph. Drag the window to move the
-graph, or drag one of its ends to zoom. Click anywhere else on the strip to move
-the window there. Double-click the strip to show the whole log again. When the
-strip has the focus, Left and Right move the window, Up and Down zoom, Home and
-End go to the ends of the log, and Enter zooms out to all of it.
+always shows the whole log. Its marks are taller where there are more entries,
+and the part that is on the graph is highlighted. Drag the highlighted part to
+move the graph, or drag one of its edges to zoom. Click anywhere else on the
+strip to move the highlight there. Double-click the strip to show the whole log
+again. When the strip has the focus, Left and Right move the highlight, Up and
+Down zoom, Home and End go to the ends of the log, and Enter zooms out to all of
+it.
 
 The graphs of the other logs work the same way. To choose the lanes in one, use
 **Lanes** on its bar, or right-click a lane and choose **Hide**. **Show all lanes**
@@ -2774,7 +2798,8 @@ lists the tools.
 ### cc65 programs
 
 A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types and no reliable
-locations for local variables, so it has no C values. These work:
+locations for local variables, so the debugger can't show C values. It does the
+following:
 
 - Stops, steps, and breakpoints go by C line. A step into a call to cc65's
   library runs the library's code and stops at the next C line. A step into
@@ -2791,15 +2816,15 @@ When a cc65 debug file with C symbols loads, the console and MCP replies end
 with the line
 
 ```text
-<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables. Source lines, breakpoints, stepping, and the names of functions and globals work. For full C debugging, build with llvm-mos.
+<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables, so C values aren't shown. You can step and set breakpoints by source line, and use functions and globals by name. For full C debugging, build with llvm-mos.
 ```
 
-with `<file>` the file's name without folders. The window also shows an infobar
-with that text the first time a path loads. **Don't show
-again** and the close button are stops in the window's Tab walk, and a click on one focuses it. **Don't show again** turns it off for
-every file, and the choice is saved. The close button, by a click or by Enter or
-Space on it, takes the infobar down for that path. A debug file with no C
-symbols doesn't show a notice. **Tools > Options... > C debugging > Show the cc65 debug
+`<file>` is the file's name without folders. The window also shows an infobar
+with that text the first time a path loads. Tab stops on **Don't show again**
+and the close button, and a click on one focuses it. **Don't show again** turns
+it off for every file, and the choice is saved. The close button closes the
+infobar for that path. Click it, or press Enter or Space on it. A debug file
+with no C symbols doesn't show a notice. **Tools > Options... > C debugging > Show the cc65 debug
 file notice** turns the infobar back on, and it shows again for files it was
 shown for before.
 
@@ -3020,9 +3045,9 @@ around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
 history, with bars as short as a few cycles. A zoom into a period that was already
 profiled takes a moment at most. A drag with the middle button pans a zoomed
-timeline. The strip over the timeline shows the whole period, with a window over
-the part on the timeline, and works as [the logs' strip](#serial-and-network-logs)
-does.
+timeline. The strip over the timeline shows the whole period and highlights the
+part on the timeline. It works the same way as
+[the Timeline strip in the logs](#serial-and-network-logs).
 
 Drag across the timeline to select a region. The list and the flame graph then
 cover the region alone. Drag either end of it to change its size, or drag

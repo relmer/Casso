@@ -45,6 +45,7 @@ static bool IsGroupRow (const TableRow & row)
 InspectorTableView::InspectorTableView (InspectorViewContext & context) :
     InspectorView (context)
 {
+    m_list.SetParent (this);
     m_list.SetShowHeader (true);
     m_list.SetPreciseAutoFit (true);
     m_list.SetAlwaysShowSelection (true);
@@ -484,6 +485,40 @@ bool InspectorTableView::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::SetOnContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTableView::SetOnContextMenu (MenuFn fn)
+{
+    m_list.SetOnContextMenu ([fn] (int) { return fn(); });
+
+    InspectorView::SetOnContextMenu (std::move (fn));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::TryGetContextMenu
+//
+//  The list's menu, or the view's over its caption and header.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorTableView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    return m_list.AsControl().TryGetContextMenu (request, outItems, outAt) || InspectorView::TryGetContextMenu (request, outItems, outAt);
 }
 
 

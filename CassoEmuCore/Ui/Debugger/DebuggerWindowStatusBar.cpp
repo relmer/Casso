@@ -62,9 +62,9 @@ void DebuggerWindow::CreateStatusBar()
     fields[kStatusZoom].text         = DebuggerStatusText::GetZoomText (m_textZooms.GetWindowZoom());
     fields[kStatusZoom].onClick      = [this] (const RECT &) { OpenZoomPopup(); };
 
-    //  The parts between the replay note and the zoom are narrowed for a
+    //  The parts between the project and the zoom are narrowed for a
     //  long note, such as the reason the machine stopped.
-    for (size_t i = kStatusCursor; i < kStatusZoom; i++)
+    for (size_t i = kStatusProject + 1; i < kStatusZoom; i++)
     {
         fields[i].canNarrow = true;
     }
@@ -173,7 +173,7 @@ void DebuggerWindow::FitProjectField (int widthPx)
         return;
     }
 
-    for (size_t i = kStatusCursor; i <= kStatusZoom; i++)
+    for (size_t i = kStatusProject + 1; i <= kStatusZoom; i++)
     {
         roomDip -= m_statusBar->GetField (i).widthDip;
     }

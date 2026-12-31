@@ -341,6 +341,231 @@ namespace Disk2ControllerEventTests
         }
 
 
+        TEST_METHOD (PhaseChange_twoAdjacentPhasesOn_holdsTheHeadOnTheQuarterTrackBetween)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            // Phase 1 on alone: qt 2. Phase 2 on as well: qt 3, between.
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+
+            // Phase 2 off: back to phase 1's detent.
+            ctrl.Write (0xC0E4, 0x00);
+            Assert::AreEqual (2, ctrl.GetLines().GetQuarterTrack());
+
+            // A DOS step: phase 2 on, then phase 1 off, ends at qt 4.
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (4, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_bothPhasesOffTogether_leavesTheHeadBetween)
+        {
+            Disk2Controller  ctrl (6);
+            uint64_t         cycles = 1000;
+
+
+
+            ctrl.SetCpuCycleSource (&cycles);
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            // Phases 1 and 2 on: qt 3. Both off, 4 cycles apart: still qt 3.
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+
+            cycles += 20000;
+            ctrl.Write (0xC0E4, 0x00);
+            cycles += 4;
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_phasesOffFarApart_movesTheHeadToTheLastPhase)
+        {
+            Disk2Controller  ctrl (6);
+            uint64_t         cycles = 1000;
+
+
+
+            ctrl.SetCpuCycleSource (&cycles);
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+
+            cycles += 20000;
+            ctrl.Write (0xC0E4, 0x00);
+            cycles += Disk2Lines::kArmReleaseCycles + 1;
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (2, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_threePhasesOn_centersTheHeadOnTheMiddlePhase)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            // Phases 0 and 1 on: qt 1. Phase 2 on as well: qt 2, phase 1's.
+            ctrl.Write (0xC0E1, 0x00);
+            ctrl.Write (0xC0E3, 0x00);
+            Assert::AreEqual (1, ctrl.GetLines().GetQuarterTrack());
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (2, ctrl.GetLines().GetQuarterTrack());
+
+            // Phase 0 off: between phases 1 and 2. Phase 1 off: phase 2's.
+            ctrl.Write (0xC0E0, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (4, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_overlappedFastSeek_endsOnTheTargetTrack)
+        {
+            Disk2Controller  ctrl (6);
+            int              step = 0;
+            int              on   = 0;
+            int              off  = 0;
+
+
+
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            // Each half-track step turns the next phase on while two are on,
+            // then turns the oldest off, so three phases are on at once.
+            ctrl.Write (0xC0E1, 0x00);
+
+            for (step = 1; step <= 20; step++)
+            {
+                on  = step % 4;
+                off = (step + 2) % 4;
+
+                ctrl.Write (static_cast<Word> (0xC0E1 + on * 2), 0x00);
+                ctrl.Write (static_cast<Word> (0xC0E0 + off * 2), 0x00);
+                Assert::AreEqual (step * 2 - 1, ctrl.GetLines().GetQuarterTrack());
+            }
+
+            // Phase 3, the older of the two still on, goes off: track 10.
+            ctrl.Write (static_cast<Word> (0xC0E0 + (19 % 4) * 2), 0x00);
+            Assert::AreEqual (40, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_outwardStep_passesTheQuarterTrackBetween)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            // Step in to qt 4, phase 2's.
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            ctrl.Write (0xC0E2, 0x00);
+            Assert::AreEqual (4, ctrl.GetLines().GetQuarterTrack());
+
+            // Phase 1 on: qt 3. Phase 2 off: qt 2.
+            ctrl.Write (0xC0E3, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+            ctrl.Write (0xC0E4, 0x00);
+            Assert::AreEqual (2, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_repeatedOn_leavesTheHeadBetweenPhases)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            ctrl.Write (0xC0E3, 0x00);
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+
+            ctrl.Write (0xC0E5, 0x00);
+            ctrl.Write (0xC0E3, 0x00);
+            Assert::AreEqual (3, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_oppositePhaseAlone_doesNotMoveTheHead)
+        {
+            Disk2Controller  ctrl (6);
+
+
+
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            // Phase 2 on at qt 0 is four quarter tracks away either way.
+            ctrl.Write (0xC0E5, 0x00);
+            Assert::AreEqual (0, ctrl.GetLines().GetQuarterTrack());
+        }
+
+
+        TEST_METHOD (PhaseChange_betweenPhasesAtTrack0_bumpsAndStays)
+        {
+            RecordingEventSink   sink;
+
+
+
+            Disk2Controller      ctrl (6);
+
+            ctrl.SetEventSink (&sink);
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+
+            // Phases 0 and 3 on at qt 0 pull outward, past the stop.
+            ctrl.Write (0xC0E1, 0x00);
+            ctrl.Write (0xC0E7, 0x00);
+            Assert::AreEqual (0, ctrl.GetLines().GetQuarterTrack());
+
+            ctrl.Write (0xC0E0, 0x00);
+            Assert::AreEqual (0, ctrl.GetLines().GetQuarterTrack());
+
+            Assert::AreEqual (0, sink.CountOf (RecordingEventSink::Event::HeadStep));
+            Assert::AreEqual (2, sink.CountOf (RecordingEventSink::Event::HeadBump));
+        }
+
+
+        TEST_METHOD (PhaseChange_pastTheLastQuarterTrack_bumpsAndStays)
+        {
+            RecordingEventSink   sink;
+            int                  step = 0;
+
+
+
+            Disk2Controller      ctrl (6);
+
+            ctrl.SetEventSink (&sink);
+            ctrl.Write (0xC0E9, 0x00);      // motor on: the stepper works only then
+            ctrl.Write (0xC0E1, 0x00);
+
+            for (step = 1; step <= 81; step++)
+            {
+                ctrl.Write (static_cast<Word> (0xC0E1 + (step % 4) * 2), 0x00);
+                ctrl.Write (static_cast<Word> (0xC0E0 + ((step + 3) % 4) * 2), 0x00);
+            }
+
+            Assert::AreEqual (Disk2Drive::kMaxQuarterTrack, ctrl.GetLines().GetQuarterTrack());
+            Assert::IsTrue   (sink.CountOf (RecordingEventSink::Event::HeadBump) > 0);
+        }
+
+
         TEST_METHOD (PhaseChange_oneQuarterStep_firesHeadStepWithPrevAndNewQt)
         {
             RecordingEventSink   sink;
@@ -750,6 +975,42 @@ namespace Disk2ControllerEventTests
 
             slots.Set (ObserverSlot::Breakpoints, nullptr);
             Assert::IsFalse (slots.IsAny());
+        }
+
+
+        //  A probe for a drive watches the data latch with the motor on: a
+        //  drive reads noise with no disk in it, and a port with no drive
+        //  reads the same byte throughout.
+        TEST_METHOD (ADetachedDrive_ReadsTheSameByteThroughout)
+        {
+            Disk2Controller   attached (6);
+            Disk2Controller   detached (6);
+            std::set<Byte>    attachedBytes;
+            std::set<Byte>    detachedBytes;
+            int               i = 0;
+
+
+
+            detached.SetDriveAttached (1, false);
+
+            for (Disk2Controller * controller : { &attached, &detached })
+            {
+                (void) controller->Read (0xC089);
+                (void) controller->Read (0xC08B);
+                (void) controller->Read (0xC08E);
+            }
+
+            for (i = 0; i < 100000; i++)
+            {
+                attached.Tick (4);
+                detached.Tick (4);
+                attachedBytes.insert (attached.Read (0xC08C));
+                detachedBytes.insert (detached.Read (0xC08C));
+            }
+
+            Assert::IsTrue (attachedBytes.size() > 1, L"an empty drive reads noise");
+            Assert::AreEqual<size_t> (1, detachedBytes.size());
+            Assert::AreEqual<int> (0x80, *detachedBytes.begin());
         }
     };
 }

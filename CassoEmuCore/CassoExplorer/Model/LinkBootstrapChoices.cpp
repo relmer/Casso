@@ -138,7 +138,7 @@ std::vector<LinkBootstrapSteps::Step> LinkBootstrapSteps::Build (const LinkBoots
     if (choices.port == LinkBootstrapChoices::Port::Cassette || cassette.cassetteLink)
     {
         steps.push_back ({ cassette.cassetteLink
-                               ? L"Connect this PC's sound output to the cassette input of the ][+ or //e, and the Apple's cassette output to this PC's sound input. Turn the volume up most of the way."
+                               ? L"Connect this PC's sound output to the cassette input of the ][+ or //e, and the computer's cassette output to this PC's sound input. Turn the volume up most of the way."
                                : L"Connect this PC's sound output to the cassette input of the ][+ or //e. Turn the volume up most of the way.",
                            L"" });
         steps.push_back ({ kpszAtPrompt, L"CALL -151" });
@@ -202,7 +202,7 @@ int LinkBootstrapSteps::GetSerialSlot (const LinkBootstrapChoices & choices)
 
 std::wstring LinkBootstrapSteps::MakeSerialFinish()
 {
-    return std::format (L"Choose Bootstrap. The loader is typed into the Apple, which takes about {} seconds.", kSerialSeconds);
+    return std::format (L"Choose Bootstrap. The loader is typed into the computer, which takes about {} seconds.", kSerialSeconds);
 }
 
 

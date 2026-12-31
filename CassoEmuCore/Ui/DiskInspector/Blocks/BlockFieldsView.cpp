@@ -17,6 +17,7 @@
 
 BlockFieldsView::BlockFieldsView()
 {
+    m_list.SetParent                  (this);
     m_list.SetShowHeader              (true);
     m_list.SetPreciseAutoFit          (true);
     m_list.SetHorizontalScrollEnabled (true);

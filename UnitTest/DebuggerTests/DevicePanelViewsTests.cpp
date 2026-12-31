@@ -604,7 +604,8 @@ namespace DebuggerViewStateTests
 
 
         //  The rows a panel draws: the group's title on a row of its own, each
-        //  row under it, and a bit's name dimmed while the bit is clear.
+        //  row under it, and the bits after the value, a set one in bold
+        //  capitals and a clear one in dimmed lowercase.
         TEST_METHOD (APanelRendersASyntheticSnapshot)
         {
             FakeDiagnosticsProvider                       provider;
@@ -618,13 +619,13 @@ namespace DebuggerViewStateTests
 
             Assert::AreEqual ((size_t) 3, rows.size(), L"the group, then two rows");
             Assert::AreEqual (std::wstring (L"Group"),       rows[0][0].text);
-            Assert::AreEqual (std::wstring (L"  Register"),  rows[1][0].text);
-            Assert::AreEqual (std::wstring (L"$80"),         rows[1][1].text);
-            Assert::AreEqual (std::wstring (L"HI LO"),       rows[1][2].text);
-            Assert::AreEqual ((size_t) 1, rows[1][2].dimRanges.size(), L"only LO is clear");
-            Assert::AreEqual (3, rows[1][2].dimRanges[0].first);
-            Assert::AreEqual (5, rows[1][2].dimRanges[0].second);
-            Assert::AreEqual (std::wstring (L""),            rows[2][2].text, L"a row with no decode");
+            Assert::AreEqual (std::wstring (L"Register"),    rows[1][0].text);
+            Assert::AreEqual (std::wstring (L"$80  HI lo"),  rows[1][1].text);
+            Assert::IsTrue   (rows[1][1].boldRanges == std::vector<std::pair<int, int>> { { 5, 7 } },  L"only HI is set");
+            Assert::IsTrue   (rows[1][1].dimRanges  == std::vector<std::pair<int, int>> { { 8, 10 } }, L"only LO is clear");
+            Assert::IsTrue   (rows[2][1].boldRanges.empty() && rows[2][1].dimRanges.empty(), L"a row with no decode");
+            Assert::AreEqual (0, rows[0][0].treeDepth);
+            Assert::AreEqual (1, rows[1][0].treeDepth);
         }
 
 
@@ -639,8 +640,54 @@ namespace DebuggerViewStateTests
             snapshot.groups.push_back ({ "5380", { IDiagnosticsProvider::MakeByteRow ("Mode", 0x20, { "block DMA", "target", "parity", "parity IRQ", "", "", "", "" }) } });
             rows = DiagnosticsPane::MakeRows (snapshot);
 
-            Assert::AreEqual (std::wstring (L"block DMA    target    parity    parity IRQ"), rows[1][2].text);
-            Assert::IsTrue   (rows[1][2].dimRanges == std::vector<std::pair<int, int>> { { 0, 9 }, { 13, 19 }, { 33, 43 } });
+            Assert::AreEqual (std::wstring (L"$20  block dma  target  PARITY  parity irq"), rows[1][1].text);
+            Assert::IsTrue   (rows[1][1].dimRanges  == std::vector<std::pair<int, int>> { { 5, 14 }, { 16, 22 }, { 32, 42 } });
+            Assert::IsTrue   (rows[1][1].boldRanges == std::vector<std::pair<int, int>> { { 24, 30 } });
+        }
+
+
+        //  A closed group is its title alone, and a closed device's parts are
+        //  hidden with it. Parts of one title open and close apart when they
+        //  are in different devices.
+        TEST_METHOD (APanelsGroupsOpenAndClose)
+        {
+            using Twisty = DxuiListView::Cell::Twisty;
+
+            DxuiListView         list;
+            MemoryMapBar         map;
+            DiskHeadView         head;
+            MeterBar             meters;
+            SoundBoardView       board;
+            DiagnosticsPane      pane ("fake", L"Fake", &list, &map, &head, &meters, &board);
+            DiagnosticsSnapshot  snapshot;
+            auto                 getDrive = [&snapshot] (const std::set<std::string> & closed) { return DiagnosticsPane::MakeRows (snapshot, closed)[2][0]; };
+
+
+
+            for (const char * device : { "Slot 1", "Slot 2" })
+            {
+                snapshot.groups.push_back ({ device,  { IDiagnosticsProvider::MakeTextRow ("Bank",  "0") } });
+                snapshot.groups.push_back ({ "Drive", { IDiagnosticsProvider::MakeTextRow ("Image", "a") }, 1 });
+            }
+
+            pane.Configure();
+            pane.Apply (snapshot);
+            Assert::AreEqual (8, list.GetRowCount());
+            Assert::IsTrue   (getDrive ({}).twisty == Twisty::Expanded && getDrive ({}).treeDepth == 1);
+            Assert::IsTrue   (getDrive ({ "Slot 1\nDrive" }).twisty == Twisty::Collapsed);
+
+            Assert::IsFalse  (pane.ToggleGroup (1), L"a row that isn't a title");
+            Assert::IsTrue   (pane.ToggleGroup (2));
+            Assert::AreEqual (7, list.GetRowCount(), L"the first drive alone");
+
+            Assert::IsTrue   (pane.ToggleGroup (0));
+            Assert::AreEqual (5, list.GetRowCount(), L"the device's title, then the other device");
+
+            pane.Apply (snapshot);
+            Assert::AreEqual (5, list.GetRowCount(), L"the same after new values");
+
+            Assert::IsTrue   (pane.ToggleGroup (0));
+            Assert::AreEqual (7, list.GetRowCount(), L"the drive is closed under the opened device");
         }
 
 

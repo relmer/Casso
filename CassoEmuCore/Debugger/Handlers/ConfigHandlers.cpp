@@ -1264,7 +1264,8 @@ void ConfigHandlers::ListPanels (DebugSession & session, Reply & reply)
 //  ConfigHandlers::ShowPanel
 //
 //  The panel's rows as they are now, whether or not it is open in the
-//  window. The set bits of a row of bits follow its value, in parentheses.
+//  window. The set bits of a row of bits follow its value, in parentheses. A
+//  part's title is after its device's: "Slot 2: Sider host adapter > Drive 1".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1274,6 +1275,7 @@ void ConfigHandlers::ShowPanel (DebugSession & session, const DebugCommand & com
     const IDiagnosticsProvider               * provider  = IDiagnosticsProvider::Find (providers, command.text);
     DiagnosticsSnapshot                        snapshot;
     PanelData                                  panel;
+    std::string                                device;
 
 
 
@@ -1293,9 +1295,11 @@ void ConfigHandlers::ShowPanel (DebugSession & session, const DebugCommand & com
 
     for (const DiagnosticsGroup & group : snapshot.groups)
     {
-        PanelGroup  out { group.title, {} };
+        PanelGroup  out { (group.level == 0) ? group.title : device + " > " + group.title, {} };
 
 
+
+        device = (group.level == 0) ? group.title : device;
 
         for (const DiagnosticsRow & row : group.rows)
         {

@@ -74,6 +74,13 @@ public:
     void     EjectDisk       (int drive);
     void     SetExternalDisk (int drive, DiskImage * external);
 
+    // Attaches or detaches a drive. A detached drive's port reads as one with
+    // no drive on it.
+    void     SetDriveAttached (int drive, bool isAttached);
+
+    // Sets a drive's faults for a test.
+    void     SetDriveFaults   (int drive, const DriveFaultModel & faults) { GetDrive (drive).SetFaults (faults); }
+
     //  Sets the slot in the signals and in the address-mark watcher, which
     //  reports its marks through the same sinks. The one-argument form sets
     //  the panel's slot. Caller-owned; nullptr detaches.
@@ -152,17 +159,20 @@ public:
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag                 = IMachineState::MakeTag ('D', 'S', 'K', '2');
-    static constexpr uint16_t  kStateVersion             = 6;
+    static constexpr uint16_t  kStateVersion             = 7;
     static constexpr uint16_t  kWatcherStateVersion      = 2;   // the first with the watcher's section
     static constexpr uint16_t  kPerDriveHeadStateVersion = 3;   // the first with a head position per drive
     static constexpr uint16_t  kNibbleRecordStateVersion = 3;   // the first with the recent nibbles
     static constexpr uint16_t  kIwmStateVersion          = 6;   // the first with the //c's IWM
+    static constexpr uint16_t  kArmReleaseStateVersion   = 7;   // the first with the head before the last phase went off
     static constexpr uint16_t  kFirstUnreleasedVersion   = 4;   // versions 4 and 5 had other IWM fields and were never released
 
 private:
     static DiagnosticsGroup  MakeDriveGroup (const std::string & title, const Disk2Drive & drive);
 
     HRESULT  LoadParts      (StateReader & reader, uint16_t version, Byte quarterTrack);
+    void     SaveRelease    (StateWriter & writer) const;
+    HRESULT  LoadRelease    (StateReader & reader, Disk2Lines::ArmRelease & outRelease);
     void     NoteAccess     ();
 
     int   m_slot         = 0;
@@ -181,7 +191,7 @@ private:
     Disk2Signals         m_signals;
     Disk2Recorder        m_recorder;
     Disk2Clock           m_clock;
-    Disk2Lines           m_lines    { m_drives, m_recorder, m_signals };
+    Disk2Lines           m_lines    { m_drives, m_recorder, m_signals, m_clock };
     Disk2CardSequencer   m_card     { m_lines, m_drives, m_signals, m_recorder, m_clock };
     Disk2IwmPort         m_iwmPort  { m_lines, m_drives, m_signals, m_recorder, m_clock };
 

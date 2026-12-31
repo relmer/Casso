@@ -870,28 +870,6 @@ bool ShellRenderer::TryPresentUiFrame()
             m_d3dRenderer.MarkRedrawNeeded();
         }
 
-        // An open menu's submenu waits out the system's show delay before it
-        // opens, and the pointer resting on the row produces no messages, so
-        // a present is requested every frame one is armed, as for the compass.
-        if (m_shell.m_chrome->GetMainMenu().WantsTick() || m_shell.m_chrome->GetToolbar().WantsTick() || m_shell.m_chrome->GetStatus().GetBar().WantsTick())
-        {
-            m_shell.m_chrome->GetMainMenu().TickMenus         (nowMs);
-            m_shell.m_chrome->GetToolbar().TickMenus          (nowMs);
-            m_shell.m_chrome->GetStatus().GetBar().TickMenus (nowMs);
-
-            m_d3dRenderer.MarkRedrawNeeded();
-        }
-
-        // The devices' right-click menu unfolds as it opens, and nothing but
-        // a tick moves that along: unticked, it stays on its first frame, a
-        // sliver a pixel or two tall.
-        if (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().WantsTick())
-        {
-            m_shell.m_host->GetContextMenu().Tick (nowMs);
-
-            m_d3dRenderer.MarkRedrawNeeded();
-        }
-
         // A pressed compass arrow repeats; see ShellDeskScene::TickCompass.
         if (m_shell.m_scene->TickCompass (nowMs))
         {

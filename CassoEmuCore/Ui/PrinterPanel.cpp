@@ -2340,10 +2340,10 @@ void PrinterPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
     if (m_focus != nullptr)
     {
-        m_statusBand.PaintFocus (painter, theme, m_focus->IsZoomFocused());
+        m_statusBand.PaintFocus (painter, theme, m_focus->IsZoomFocused() && IsFocusCueVisible());
     }
 
-    if (m_focus != nullptr && m_focus->IsCompassFocused() && m_compass->IsVisible())
+    if (m_focus != nullptr && IsFocusCueVisible() && m_focus->IsCompassFocused() && m_compass->IsVisible())
     {
         RECT  rc = m_compass->GetBounds();
 
