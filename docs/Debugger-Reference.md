@@ -1930,6 +1930,14 @@ level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `debug` lists the panels, `debug "name"` opens one and `nodebug "name"` closes
 it.
 
+Click a heading's chevron, or double-click the heading, to close or open the rows
+under it. The Left and Right arrow keys close and open the selected heading.
+
+A register's bits are after its value. A set bit is in bold capitals, and a clear
+bit is dimmed and in lowercase: `$80  BSY req` is a register with BSY set and REQ
+clear. A switch is **ON** or off in the same way. A name that ends in `#` is a
+signal that is on when its bit is clear.
+
 These rows put a device's state in words:
 
 | Panel | Rows |
@@ -1940,8 +1948,8 @@ These rows put a device's state in words:
 | MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
 | Speaker | The current tone's frequency and note. |
 | Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has changes not in the file yet. |
-| Hard disks | For each card, its registers or bus state. For each drive, the image's name, path, and format, the volume, whether it is write protected, whether it has changes not in the file yet, the last read or write, such as `Read blocks 64 to 71`, its result, and the total data read and written. |
-| 3.5-inch drives | The registers of each IWM, SWIM, or MIG chip. For each drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
+| Hard disks | The cards in slot order, each with its chips and drives under it. For a card, its registers or bus state. For a drive, the image's name, path, and format, the volume, whether it is write protected, whether it has changes not in the file yet, the last read or write, such as `Read blocks 64 to 71`, its result, and the total data read and written. |
+| 3.5-inch drives | The cards in slot order, or the disk port, with the chips and drives under each. For a chip, its registers. For a drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
 | Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |

@@ -1319,8 +1319,8 @@ namespace DebuggerTests
         }
 
 
-        //  The //c Plus's disk port has an IWM and a MIG, ahead of its drives,
-        //  and a machine with no such drives or chips has no panel for them.
+        //  The //c Plus's disk port, then in it an IWM and a MIG, ahead of its
+        //  drives. A machine with no such drives or chips has no panel for them.
         TEST_METHOD (The35InchPanelHasItsChipsThenItsDrives)
         {
             TestMachine                   plus      ("Apple2cPlus", TestMachine::Slots::AsShipped);
@@ -1335,10 +1335,16 @@ namespace DebuggerTests
 
             snapshot = Snapshot (*panel);
 
-            Assert::AreEqual (2 + plus.GetRefs().floppy35Drives.size(), snapshot.groups.size());
-            Assert::AreEqual (std::string ("IWM"),     snapshot.groups[0].title);
-            Assert::AreEqual (std::string ("MIG"),     snapshot.groups[1].title);
-            Assert::AreEqual (std::string ("Drive 1"), snapshot.groups[2].title);
+            Assert::IsTrue   (snapshot.groups.size() >= 4);
+            Assert::AreEqual (std::string ("Disk port"),      snapshot.groups[0].title);
+            Assert::AreEqual (std::string ("IWM"),            snapshot.groups[1].title);
+            Assert::AreEqual (std::string ("MIG"),            snapshot.groups[2].title);
+            Assert::AreEqual (std::string ("Internal drive"), snapshot.groups[3].title);
+
+            for (size_t i = 0; i < snapshot.groups.size(); i++)
+            {
+                Assert::AreEqual ((i == 0) ? 0 : 1, snapshot.groups[i].level);
+            }
 
             plus.GetRefs().apple2cPlusDiskPort->GetIwm().Access (9, false, 0, 0);
 
@@ -1379,9 +1385,10 @@ namespace DebuggerTests
             snapshot = Snapshot (*panel);
 
             Assert::AreEqual ((size_t) 3,                               snapshot.groups.size());
-            Assert::AreEqual (std::string ("SCSI card, slot 7"),        snapshot.groups[0].title);
-            Assert::AreEqual (std::string ("5380, slot 7"),             snapshot.groups[1].title);
-            Assert::AreEqual (std::string ("SCSI drive ID 0, slot 7"),  snapshot.groups[2].title);
+            Assert::AreEqual (std::string ("Slot 7: Apple II SCSI Card"), snapshot.groups[0].title);
+            Assert::AreEqual (std::string ("5380 SCSI controller"),       snapshot.groups[1].title);
+            Assert::AreEqual (std::string ("Drive at SCSI ID 0"),         snapshot.groups[2].title);
+            Assert::IsTrue   (snapshot.groups[0].level == 0 && snapshot.groups[1].level == 1 && snapshot.groups[2].level == 1);
             Assert::AreEqual (std::string ("bus free"),                 FindRow (snapshot, "Phase").value);
             Assert::AreEqual (std::string ("h.po (2000 blocks)"),       FindRow (snapshot, "Image").value);
             Assert::AreEqual (std::string ("Disks/h.po"),               FindRow (snapshot, "Path").value);
@@ -1409,6 +1416,39 @@ namespace DebuggerTests
             drive.RecordFastAccess (BlockDeviceOp::Write, 2, 0, {}, 3);
             Assert::AreEqual (std::string ("Write block 2"), FindRow (Snapshot (*panel), "Last transfer").value, L"by Casso's block firmware");
             Assert::AreEqual (std::string ("0.5 KB"),        FindRow (Snapshot (*panel), "Data written").value);
+        }
+
+
+        //  The cards are in slot order, whatever their kinds, each with its
+        //  drives after it.
+        TEST_METHOD (TheHardDiskPanelIsInSlotOrder)
+        {
+            FakeDiskFileIo            io;
+            TestMachine::BlockCard    scsi;
+            TestMachine::BlockCard    proFile;
+            std::vector<std::string>  devices;
+
+
+
+            scsi.slot      = 2;
+            scsi.device    = kpszAppleScsiCardDevice;
+            proFile.slot   = 1;
+            proFile.device = kpszProFileCardDevice;
+
+            TestMachine                   machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { scsi, proFile }, io);
+            const IDiagnosticsProvider  * panel   = FindProvider (machine, "hard-disks");
+
+            Assert::IsNotNull (panel);
+
+            for (const DiagnosticsGroup & group : Snapshot (*panel).groups)
+            {
+                if (group.level == 0)
+                {
+                    devices.push_back (group.title);
+                }
+            }
+
+            Assert::IsTrue (devices == std::vector<std::string> { "Slot 1: ProFile interface card", "Slot 2: Apple II SCSI Card" });
         }
 
 
