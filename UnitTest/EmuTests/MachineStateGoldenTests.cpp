@@ -55,13 +55,13 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0x938F014A1308A8CC, 0xA9411FDAF17A5C1A, 0x571D07EDAD83F4A0 } },
-        { "Apple2Plus",      { 0x9CF4D721EC364071, 0x7818F65885E20DE1, 0xB61F0804CB919A06 } },
-        { "Apple2e",         { 0xD2CEA7DD7AFE1827, 0x7AA6D6DF227C616A, 0xD819465EAD719858 } },
-        { "Apple2eEnhanced", { 0x6E3A94E2882DD04A, 0x703E92BAA1926774, 0x1834FBB5A545C4C1 } },
-        { "Apple2c",         { 0x7170EA66105ADF28, 0x4E107F0BCE81E9F5, 0xFE962BB9B71FA117 } },
+        { "Apple2",          { 0x6726FD29335EB55F, 0xB4A78177D17B96D0, 0x1E855E0F3E998FB6 } },
+        { "Apple2Plus",      { 0xE18225964B7E0751, 0xB09E1C411A700034, 0xEB793489A13AB675 } },
+        { "Apple2e",         { 0x170C3097244CB61C, 0x45FA781E058CC003, 0x852344B66D3B8042 } },
+        { "Apple2eEnhanced", { 0x9A96AC5004F8E221, 0x210CA699539EDE36, 0x181383DE32982B36 } },
+        { "Apple2c",         { 0x649CC78D04D0B57D, 0xAC38D15729B886A6, 0x52C7508160AB5201 } },
         { "Apple2cPlus",     { 0x4FEDF4A62AF16410, 0xF6252613CCFE59F4, 0xD27B841F7D82B03F } },
-        { "Apple2eGs",       { 0xFACF12ECE96D9326, 0x64A9C738B11A97A8, 0x661D1C1186A5706A } },
+        { "Apple2eGs",       { 0x09512CE1C67D038A, 0xF9DB4AEDBC886390, 0x1945F5EAE5935765 } },
     };
 
     static constexpr uint64_t  kEveryCard[kPoints] = { 0x5A90DFB995B5250C, 0x086B69FE0143D320, 0x9409F41AC9E2C6DA };
@@ -91,7 +91,7 @@ public:
     //  was in its default setup, with the same bytes.
     TEST_METHOD (APlusWithAnEmptySlotZeroSavesTheSameBytes)
     {
-        constexpr uint64_t  kSums[kPoints] = { 0x7F113A0473611A93, 0x8564D2EF25FA0AE6, 0x79F14A1D18D68716 };
+        constexpr uint64_t  kSums[kPoints] = { 0x9ED98EBA44E556F7, 0x34B1917D7CB3306B, 0x53F98170644C51A8 };
         TestMachine         machine ("Apple2Plus", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
         {
             config.languageCard = false;

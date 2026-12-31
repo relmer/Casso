@@ -139,7 +139,7 @@ public:
         //  sent to the Apple.
         void  AssertApplied()
         {
-            Assert::IsTrue (HasActivity (armed == LinkFault::Source::Pc ? "Injected a fault" : "Sent a fault to the Apple"), L"the fault was applied");
+            Assert::IsTrue (HasActivity (armed == LinkFault::Source::Pc ? "Injected a fault" : "Sent a fault to the computer"), L"the fault was applied");
         }
 
         std::vector<Byte>  Read (Byte drive, Byte track, std::span<const Byte> sectors, Byte expectedError = CassoLinkHost::kErrorNone)

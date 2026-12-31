@@ -122,6 +122,9 @@ public:
         DriveSuiteSteps  steps (host, 1, run.GetSettings(), *run.GetPrompt(), feeds, [] (int) {}, []() { return false; });
         LeaveOnly        leave (steps, run);
 
+
+
+        AssertSucceeded (host.PromptReady());
         AssertSucceeded (run.RunSteps (leave, nullptr));
 
         apple.Detach();

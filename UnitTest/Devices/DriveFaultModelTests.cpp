@@ -548,8 +548,8 @@ namespace DriveFaultModelTests
         {
             constexpr size_t              kSpotBits  = 16;
             constexpr size_t              kWriteBits = 32;
-            unique_ptr<Disk2Controller>   ctrl       = make_unique<Disk2Controller> (kSlot);
             unique_ptr<DiskImage>         image      = MakeImage (kNoMark);
+            unique_ptr<Disk2Controller>   ctrl       = make_unique<Disk2Controller> (kSlot);   // freed before the image, as it ends its write there
             DriveFaultModel               faults;
             size_t                        start      = 0;
             size_t                        bit        = 0;

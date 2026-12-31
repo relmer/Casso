@@ -131,6 +131,11 @@ DWORD CassoLinkHost::GetQuietMs (Byte command)
 
 
 
+    if (IsDriveTest (command))
+    {
+        return kDriveTestMs - kReplyMs;
+    }
+
     switch (command)
     {
         case CassoLinkCodec::kFormatTrack:
@@ -172,6 +177,11 @@ DWORD CassoLinkHost::GetLongestMs (Byte command)
     DWORD                   longest   = kOtherMs;
 
 
+
+    if (IsDriveTest (command))
+    {
+        return kDriveTestMs;
+    }
 
     switch (command)
     {

@@ -115,11 +115,10 @@ VKEEPLEN   = VPTRKAT + 1 - DTDATA ; the data copied across dtbegin
 ;
 ; The PC acknowledges each reading with the keepalive byte, CMDDTACK, sent
 ; outside any packet. The link is read between readings (dtpoll): the
-; keepalive is taken, and any other byte is the first of a Cancel, since the
-; 6551 has room for one byte while the drive is read. The test stops when
-; DSIDLEMAX readings go with no keepalive, about 2 seconds with nothing from
-; the PC; a Cancel whose bytes came after a keepalive is lost the same way,
-; and ends the test then.
+; keepalive is taken, and any other byte is a Cancel. The 6551 has room for
+; one byte while the drive is read. The test stops when DSIDLEMAX readings go
+; with no keepalive, about 2 seconds with nothing from the PC; a Cancel sent
+; right after a keepalive can be lost, and the test ends then.
 ;
 ; With no address field within 2 revolutions the test ends with status 4.
 ; The Status's count is 0 when no nibble at all came from the drive, as with
@@ -990,10 +989,18 @@ vgdask: lda vwtrk
         ldx #3
         jsr dtsend
         jsr dtsettle
+        ifdef p_CASSETTE
         jsr p_getenvt
         bcs vgdretry
         cmp #CMDCANCEL
         beq vgdcancel
+        else
+        jsr vgdwait
+        bcs vgdretry
+        cmp #DTCANCEL
+        beq vgdcancel
+        jsr p_gestart           ; the rest of its envelope, as getenvt reads it
+        endif
         jsr p_gsdatacmd
         bcs vgdretry
         jsr vsbcrc
@@ -1004,11 +1011,39 @@ vgdask: lda vwtrk
         cmp #16
         bne vgdsec
         rts
-vgdretry: jsr p_drain
+vgdretry:
+        ifdef p_CASSETTE
+        jsr p_drain
+        endif
         dec vtries
         bne vgdask
 vgdcancel: lda #DTCANCELED
         jmp dtend
+
+        ifndef p_CASSETTE
+; vgdwait: the first byte of the PC's packet, or a Cancel, in A with C clear;
+; C set after about 4 seconds with neither. Any other byte is dropped. The
+; program's getenvt has no end to its wait, and drops a Cancel, as p_op is 0
+; during a test.
+vgdwait: lda #0
+        sta dtwl
+        sta dtwm
+vgdpoll: jsr dtpoll
+        bcs vgdbyte
+        dec dtwl
+        bne vgdpoll
+        dec dtwm
+        bne vgdpoll
+        sec
+        rts
+vgdbyte: cmp #DTCANCEL
+        beq vgdhave
+        cmp #$C1
+        bne vgdpoll
+        sta p_inpkt             ; a wait inside a packet is not one at main
+vgdhave: clc
+        rts
+        endif
 
 ; vsbcrc: the CRC-16/XMODEM of p_SECBUF kept for sector vsec.
 vsbcrc: lda #<p_SECBUF

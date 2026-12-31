@@ -95,9 +95,12 @@ CTLIWM     = 2
 DTSPINUP   = 3                  ; and the 250 ms waits for the disk's speed after it
 DTPKTMAX   = 72                 ; the longest payload dtsend sends: the disk check's reply is 71 bytes
 
-; dtawait's polls: about 45 cycles each on a serial card, DTWAITHI * 65,536
+; dtawait's polls: about 60 cycles each on a serial card, DTWAITHI * 65,536
 ; of them, about 60 seconds at 1.02 MHz.
-DTWAITHI   = 21
+DTWAITHI   = 16
+
+DTESCAPE   = $DC                ; the first of the four bytes the PC sends only outside a packet
+DTCANCEL   = $DF                ; and the last, a Cancel
 
 ; The disk check (ckrun), and the reads and writes of a track.
 DSANYHI    = 32                 ; dsany's wait: 32 rounds of 256 polls, about 0.1 seconds
@@ -380,21 +383,19 @@ dinone: sec
 ; drive checked, the motor is turned on and brought up to speed, and the
 ; command returns in A. The keepalive byte, CMDDTACK,
 ; starts the wait again, so the PC keeps the Apple waiting while the user
-; decides. A byte other than a packet's first or the keepalive, a damaged packet, a packet other than CMDDTGO, one with no command,
-; or the end of the wait ends the test with status 2 through dtend.
-;
-; While the drive was read, the 6551 had room for only one byte, so a Cancel
-; sent then is its first byte alone, which ends the wait here.
+; decides. A Cancel, a byte other than a packet's first or the keepalive, a
+; damaged packet, a packet other than CMDDTGO, one with no command, or the end
+; of the wait ends the test with status 2 through dtend.
 dtawait: jsr p_motoroff
         lda #0
 dawagain: sta dtwl
         sta dtwm
         lda #DTWAITHI
         sta dtwh
-dawpoll: jsr dtpoll             ; 33 on a serial card, its JSR included
+dawpoll: jsr dtpoll             ; 49 on a serial card, its JSR included
         bcs dawbyte             ; 2
         dec dtwl                ; 6
-        bne dawpoll             ; 3: about 45 a poll
+        bne dawpoll             ; 3: about 60 a poll
         dec dtwm
         bne dawpoll
         dec dtwh
@@ -407,6 +408,9 @@ dawbyte: cmp #CMDDTACK
         beq dawagain            ; always
 dawpkt: cmp #$C1                ; a packet's first byte
         bne dawstop
+        ifndef p_CASSETTE
+        sta p_inpkt             ; a wait inside a packet is not one at main
+        endif
         jsr p_gestart           ; the rest of its envelope, as getenvt reads it
         bcs dawstop
         cmp #CMDDTGO
@@ -519,62 +523,22 @@ dtnotsup: jsr dtbegin
         jmp dtend
 
 ; dtpoll: C set with the byte in A when the PC sent one, read as the
-; program's pollcancel reads it; C clear when none is waiting.
+; program's pollcancel reads it; C clear when none is waiting. A Cancel is the
+; byte DTCANCEL. The PC's other reserved bytes, for an escape, a heartbeat,
+; and a resync, are dropped, as a test's reply is on its way.
 dtpoll:
-        ifdef p_NETWORK
-        lda p_rxn
-        ora p_rxn+1
-        bne dpany
-        lda #0                  ; the card checked once
-        jsr p_SHIMRECV
-        bcs dpnone
-        jsr p_gbload
-        lda p_rxn
-        ora p_rxn+1
-        beq dpnone
-dpany:  jsr p_getbtq
-        bcs dpnone
-        sec
-        rts
-        else
         ifdef p_CASSETTE
         clc
-        rts
         else
-        ifdef p_W5100
-        lda p_rxn
-        ora p_rxn+1
-        bne dpany
-        ldy #p_SKRXRSR
-        jsr p_wzsock
-        lda p_WZDATA,x
-        ora p_WZDATA,x
-        beq dpnone
-dpany:  jsr p_getbtq
-        bcs dpnone
-        sec
-        rts
-        else
-        bit p_SHIMPAS
-        bpl dpacia
-        lda #1                  ; input ready
-        jsr p_SHIMPSTAT
+        jsr p_pollbyte
         bcc dpnone
-        jsr p_SHIMPREAD
-        sec
-        rts
-dpacia: ldx p_slotx
-        lda p_ACIASTAT,x
-        and #p_RDRF
-        beq dpnone
-        lda p_ACIADATA,x
-        sec
-        rts
+        cmp #DTESCAPE
+        bcc dpbyte
+        cmp #DTCANCEL
+        bcc dtpoll
+dpbyte: sec
         endif
-        endif
-        endif
-dpnone: clc
-        rts
+dpnone: rts
 
 
 ; dtsend: a packet of the command in A with the X bytes at dtpkt, sent at

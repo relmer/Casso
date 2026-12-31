@@ -58,6 +58,31 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::IsDriveTest
+//
+//  Whether `command` starts a drive test or continues one after its disk
+//  check. The results area is sent at once, so its request isn't one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkHost::IsDriveTest (Byte command)
+{
+    return command == CassoLinkCodec::kDriveTestSpeed
+        || command == CassoLinkCodec::kDriveTestVerify
+        || command == CassoLinkCodec::kDriveTestScan
+        || command == CassoLinkCodec::kDriveTestCheck
+        || command == CassoLinkCodec::kDriveTestGo
+        || command == CassoLinkCodec::kStepTestStep
+        || command == CassoLinkCodec::kStepTestAlign
+        || command == CassoLinkCodec::kDiskScanRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::RunCheckedDriveTest
 //
 //  The check is in every diagnostics module with a writing command, so the
@@ -213,7 +238,7 @@ Error:
 //
 //  CassoLinkHost::EndDiskCheck
 //
-//  Cancel, as a packet, ends the Apple's wait at its first byte.
+//  Cancel ends the Apple's wait at its first byte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -227,7 +252,7 @@ HRESULT CassoLinkHost::EndDiskCheck (CassoLinkStatus & outStatus)
 
     outStatus = {};
 
-    hr = SendPacket (CassoLinkCodec::kCancel, {});
+    hr = SendCancel();
     CHR (hr);
 
     hr = ReadReply (packet);

@@ -485,6 +485,7 @@ namespace DebuggerTests
             window.Relayout();
             window.FocusControl (view);
 
+            window.SetFocusCueVisible (true);   // as the key router does for a key that moves the focus
             (void) window.OnKey (right);
             Assert::IsFalse  (window.GetTooltip().IsVisible(), L"the open delay first");
 

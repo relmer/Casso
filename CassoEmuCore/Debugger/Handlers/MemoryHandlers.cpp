@@ -1064,8 +1064,8 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, error.reason == kNoLinesReason ? "no program" : "program not listable",
-                        error.reason == kNoLinesReason ? std::string ("There is no BASIC program in memory.") : DescribeListingError (error, "A line in memory"));
+        reply.SetError (CommandStatus::Error, error.reason == ApplesoftTokenizer::kEmptyProgramReason ? "no program" : "program not listable",
+                        error.reason == ApplesoftTokenizer::kEmptyProgramReason ? std::string ("There is no BASIC program in memory.") : DescribeListingError (error, "A line in memory"));
         return;
     }
 

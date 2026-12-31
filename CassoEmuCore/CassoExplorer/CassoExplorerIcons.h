@@ -487,9 +487,9 @@ namespace CassoExplorerIcons
     static constexpr DxuiVectorIconLayer  s_kPictureColorLayers[] =
     {
         { 0x07u, false, 0.0f, 0.0f },
-        { 0x08u, false, 0.0f, 0.0f, 0xFFE0453Au },
-        { 0x10u, false, 0.0f, 0.0f, 0xFF2EB82Eu },
-        { 0x20u, false, 0.0f, 0.0f, 0xFF3A7BE0u },
+        { 0x08u, false, 0.0f, 0.0f, 1.0f, 0xFFE0453Au },
+        { 0x10u, false, 0.0f, 0.0f, 1.0f, 0xFF2EB82Eu },
+        { 0x20u, false, 0.0f, 0.0f, 1.0f, 0xFF3A7BE0u },
     };
 
     static constexpr DxuiVectorIcon  s_kPictureColor =
@@ -508,7 +508,7 @@ namespace CassoExplorerIcons
     static constexpr DxuiVectorIconLayer  s_kCrtLayers[] =
     {
         { 0x07u, false, 0.0f, 0.0f },
-        { 0x78u, false, 0.0f, 0.0f, 0xFF2EB82Eu },
+        { 0x78u, false, 0.0f, 0.0f, 1.0f, 0xFF2EB82Eu },
     };
 
     static constexpr DxuiVectorIcon  s_kCrt =
