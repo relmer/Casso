@@ -2849,7 +2849,8 @@ panes and commands are for that one.
 
 At each stop, the current processor is the one with the next instruction. On a
 Premium SoftCard IIe both processors run, so there it is the one whose
-breakpoint or step stopped the machine, and a pause doesn't change it.
+breakpoint or step stopped the machine. A pause there selects the Z80 while it
+runs, and the 6502 while the Z80 is stopped or waiting for it.
 
 To change it, click the processor on the status bar, or use **Debug > Switch to
 Z80**, Ctrl+Alt+Z, or the `CPU` command:

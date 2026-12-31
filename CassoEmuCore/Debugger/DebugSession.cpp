@@ -850,7 +850,8 @@ void DebugSession::OnUserPaused()
         return;
     }
 
-    m_state = RunState::Paused;
+    m_state     = RunState::Paused;
+    m_processor = m_target.GetActiveProcessor();
     UpdateProcessor();
     UpdateHookInstalled();
     m_parts->callRecords.Settle();
@@ -2694,8 +2695,8 @@ void DebugSession::UpdateProcessor()
 //  DebugSession::SetStopProcessor
 //
 //  The processor a stop is for: the one with control, or when both run, the one
-//  whose breakpoint it is or that made the access. A pause on a machine whose
-//  processors both run is for the current one.
+//  whose breakpoint it is or that made the access. A pause is for the active
+//  one, and any other stop is for the current one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2715,6 +2716,10 @@ void DebugSession::SetStopProcessor (StopEvent & stop) const
     else if (m_target.IsZ80Exclusive())
     {
         stop.processor = m_target.GetNextProcessor();
+    }
+    else if (stop.reason == StopReason::Pause)
+    {
+        stop.processor = m_target.GetActiveProcessor();
     }
     else if (!isBreakpoint && !isRunEnd)
     {

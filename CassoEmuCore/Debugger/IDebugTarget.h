@@ -142,11 +142,14 @@ public:
     //  The Z80 of a SoftCard or an Applied Engineering board. Nothing else
     //  here applies on a machine without one. It is exclusive when it runs
     //  only while the 6502 is stopped. The next processor is the one whose
-    //  instruction the machine's next step runs.
+    //  instruction the machine's next step runs. The active one runs the
+    //  program: the Z80 while it has control, or on a Premium SoftCard IIe
+    //  while it isn't stopped or waiting for the 6502.
     virtual bool                HasZ80            () const { return false; }
     virtual bool                IsZ80Exclusive    () const { return false; }
     bool                        HasPremiumZ80     () const { return HasZ80() && !IsZ80Exclusive(); }
     virtual DebugProcessor      GetNextProcessor  () const { return DebugProcessor::M6502; }
+    virtual DebugProcessor      GetActiveProcessor() const { return GetNextProcessor(); }
     virtual Z80Registers        GetZ80Registers   () const { return {}; }
     virtual void                SetZ80Registers   (const Z80Registers & registers) { (void) registers; }
 

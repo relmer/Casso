@@ -496,6 +496,53 @@ namespace DebuggerTests
 
 
 
+        //  A pause selects the processor that runs the program, whichever was
+        //  current before.
+        TEST_METHOD (APauseSelectsTheActiveProcessor)
+        {
+            for (Card card : kCards)
+            {
+                for (const char * before : { "CPU 6502", "CPU Z80" })
+                {
+                    Rig           rig   (card);
+                    std::wstring  where = TextEncoding::NarrowToWide (std::format ("{} on card {}", before, (int) card));
+
+
+
+                    rig.RunOk (before);
+                    rig.sink.stops.clear();
+                    rig.session.OnUserResumed();
+                    rig.session.OnUserPaused();
+
+                    Assert::AreEqual ((size_t) 1,                rig.sink.stops.size(),                  where.c_str());
+                    Assert::AreEqual ((int) DebugProcessor::Z80, (int) rig.sink.stops.back().processor,  where.c_str());
+                    Assert::AreEqual ((int) DebugProcessor::Z80, (int) rig.session.GetProcessor(),       where.c_str());
+                    Assert::AreEqual ((int) rig.target.GetZ80Registers().pc, (int) rig.sink.stops.back().pc, where.c_str());
+                }
+            }
+        }
+
+
+
+        //  The Premium card's Z80 is in reset, so the 6502 runs alone.
+        TEST_METHOD (APauseWithTheZ80StoppedSelectsThe6502)
+        {
+            Rig  rig (Card::Premium);
+
+
+
+            rig.machine.GetMemoryBus().WriteByte (PremiumSoftCard::kRegisterAddress, 0);
+            rig.RunOk ("CPU Z80");
+            rig.sink.stops.clear();
+            rig.session.OnUserResumed();
+            rig.session.OnUserPaused();
+
+            Assert::AreEqual ((int) DebugProcessor::M6502, (int) rig.sink.stops.back().processor);
+            Assert::AreEqual ((int) DebugProcessor::M6502, (int) rig.session.GetProcessor());
+        }
+
+
+
         //  A load of I stops the Premium card's Z80.
         TEST_METHOD (AStepOfAStoppedZ80EndsAtThe6502)
         {
