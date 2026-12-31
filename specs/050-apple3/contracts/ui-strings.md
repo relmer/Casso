@@ -22,11 +22,11 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, joystick port options | None, Player 1, Player 2 | approved 2026-12-23 |
 | Controllers page, button line label | PB3: (player 2's second button on the Apple ///, beside the existing PB0: to PB2:) | approved 2026-12-26 |
 | Machine page, Apple /// Plus checkbox | Text interlace | approved 2026-12-26 |
-| Machine page, Apple /// row label | Apple II emulation: | awaiting approval |
-| Machine page, Apple II emulation options | Off, Applesoft BASIC, Integer BASIC | awaiting approval |
+| Machine page, Apple /// row label | Apple II emulation: | approved 2026-12-30 |
+| Machine page, Apple II emulation options | Off, Applesoft BASIC, Integer BASIC | approved 2026-12-30 |
 | Message when a language is picked and the emulation disk is not downloaded (title Apple II emulation; buttons Download, Cancel) | Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now? | approved 2026-12-30 |
-| Message when that download fails (title Apple II emulation) | The Apple II Emulation disk could not be downloaded. %1 | awaiting approval |
-| Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | awaiting approval |
+| Message when that download fails (title Apple II emulation) | The Apple II Emulation disk could not be downloaded. %1 | approved 2026-12-30 |
+| Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | approved 2026-12-30 |
 | Download list description of the emulation disk | Apple II Emulation disk for the Apple /// | approved 2026-12-30 |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
 | Desk page | ProFile placement | approved 2026-11-18 |
@@ -127,12 +127,12 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Casso Explorer and disk inspector chip, 5.25-inch SOS volume (was ProDOS) | SOS | approved 2026-12-30 |
 | Casso Explorer and `CassoCli disk`, listing heading of a SOS volume (was ProDOS disk) | SOS disk | approved 2026-12-30 |
 | Casso Explorer, File system of a SOS volume in a folder's list and in a collection's results (was ProDOS) | SOS | approved 2026-12-30 |
-| `BASICLOAD` and `BASICCLEAR` error on a machine with Integer BASIC (the existing text of the other BASIC commands) | no Applesoft BASIC: Applesoft BASIC is not in memory: the $D000 bank has other code. | awaiting approval |
-| `BASICLOAD` errors for a Business BASIC listing (the Applesoft wording with the other BASIC) | Line 64000 is numbered above the highest Business BASIC accepts, which is 63999. Line 10 has a line number and no statement, which Business BASIC reads as deleting that line. Line 10 is too long for a Business BASIC line once tokenized. | awaiting approval |
+| `BASICLOAD` and `BASICCLEAR` error on a machine with Integer BASIC (the text of the other BASIC commands) | no Applesoft BASIC: Applesoft BASIC is not in memory. The $D000 bank has other code. | approved 2026-12-30 |
+| `BASICLOAD` errors for a Business BASIC listing | Line 64000 is too high. The highest line number in Business BASIC is 63999. Line 10 has no statement. Business BASIC would delete that line. Line 10 is too long for a Business BASIC line once tokenized. | approved 2026-12-30 |
 | `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing is too large for Business BASIC's program memory. | approved 2026-12-30 |
-| BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | awaiting approval |
+| BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | approved 2026-12-30 |
 | Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: Business BASIC is not in memory. | approved 2026-12-30 |
-| `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | awaiting approval |
-| Insert disk window, Last used of a disk in an Apple /// drive (was In slot 6 drive %1) | In drive %1 | awaiting approval |
-| `U` reply, the line at the stop with an extended access | 6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C | awaiting approval |
-| Disassembly Operand and result, the line at the stop with an extended access | BANK0:289C=00 in place of $089C=00 | awaiting approval |
+| `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | approved 2026-12-30 |
+| Insert disk window, Last used of a disk in an Apple /// drive (was In slot 6 drive %1) | In drive %1 | approved 2026-12-30 |
+| `U` reply, the line at the stop with an extended access | 6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C | approved 2026-12-30 |
+| Disassembly Operand and result, the line at the stop with an extended access | BANK0:289C=00 in place of $089C=00 | approved 2026-12-30 |

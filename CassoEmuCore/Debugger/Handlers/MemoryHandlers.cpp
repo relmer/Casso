@@ -775,7 +775,7 @@ void MemoryHandlers::AddRegionSpan (std::vector<RegionSpan> & spans, Word addres
 //  MemoryHandlers::DescribeListingError
 //
 //  The tokenizer's reason as a sentence: most reasons are about a line,
-//  "is numbered above ...", so the line's number or `subject` goes first;
+//  "is too long for ...", so the line's number or `subject` goes first;
 //  one about the whole listing or program starts with "the".
 //
 ////////////////////////////////////////////////////////////////////////////////

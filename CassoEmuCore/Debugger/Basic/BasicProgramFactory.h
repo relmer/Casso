@@ -45,7 +45,7 @@ public:
     //  Apple II's.
     static bool  IsBusinessBasicMachine (const IDebugExpressionContext & context);
 
-    static constexpr const char * kNoApplesoft = "Applesoft BASIC is not in memory: the $D000 bank has other code.";
+    static constexpr const char * kNoApplesoft = "Applesoft BASIC is not in memory. The $D000 bank has other code.";
 
     //  True when Applesoft BASIC is in view at $D000 or in the machine's
     //  ROM. False on a machine whose BASIC is Integer BASIC.

@@ -152,7 +152,7 @@ bool BusinessBasicTokenizer::TryParseLine (
 
     if (number > kMaxLineNumber)
     {
-        error.reason = "is numbered above the highest Business BASIC accepts, which is 63999";
+        error.reason = "is too high. The highest line number in Business BASIC is 63999";
         return false;
     }
 
@@ -162,7 +162,7 @@ bool BusinessBasicTokenizer::TryParseLine (
 
     if (line.body.empty())
     {
-        error.reason = "has a line number and no statement, which Business BASIC reads as deleting that line";
+        error.reason = "has no statement. Business BASIC would delete that line";
         return false;
     }
 

@@ -149,12 +149,12 @@ namespace DebuggerTests
 
         TEST_METHOD (ALineBusinessBasicWouldNotStore_FailsTheListing)
         {
-            Assert::AreEqual (std::string ("has no line number, so there is no program line to make of it"),                          GetReason ("10 A=6\nPRINT A\n"));
-            Assert::AreEqual (std::string ("is numbered above the highest Business BASIC accepts, which is 63999"),                   GetReason ("64000 A=6\n"));
-            Assert::AreEqual (std::string ("has a line number and no statement, which Business BASIC reads as deleting that line"),   GetReason ("10\n"));
-            Assert::AreEqual (std::string ("shares its number with another line"),                                                    GetReason ("10 A=6\n10 A=7\n"));
-            Assert::AreEqual (std::string ("the listing has no numbered lines"),                                                      GetReason ("\n  \n"));
-            Assert::AreEqual (std::string ("is too long for a Business BASIC line once tokenized"),                                  GetReason (("10 REM" + std::string (260, 'X') + "\n").c_str()));
+            Assert::AreEqual (std::string ("has no line number, so there is no program line to make of it"),    GetReason ("10 A=6\nPRINT A\n"));
+            Assert::AreEqual (std::string ("is too high. The highest line number in Business BASIC is 63999"),  GetReason ("64000 A=6\n"));
+            Assert::AreEqual (std::string ("has no statement. Business BASIC would delete that line"),          GetReason ("10\n"));
+            Assert::AreEqual (std::string ("shares its number with another line"),                              GetReason ("10 A=6\n10 A=7\n"));
+            Assert::AreEqual (std::string ("the listing has no numbered lines"),                                GetReason ("\n  \n"));
+            Assert::AreEqual (std::string ("is too long for a Business BASIC line once tokenized"),             GetReason (("10 REM" + std::string (260, 'X') + "\n").c_str()));
         }
     };
 }
