@@ -81,12 +81,31 @@ std::wstring DebuggerStatusText::GetZoomResetTip()
 
 std::wstring DebuggerStatusText::GetProcessorText (const DebuggerViewSnapshot & snapshot)
 {
-    if (!snapshot.hasZ80 || !snapshot.isPaused)
+    return snapshot.hasZ80 ? TextEncoding::NarrowToWide (snapshot.GetProcessorName (snapshot.processor)) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerStatusText::GetProcessorTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetProcessorTip (const DebuggerViewSnapshot & snapshot)
+{
+    std::wstring  tip = L"Choose the processor for the panes and commands";
+
+
+
+    if (snapshot.isPaused && snapshot.nextProcessor != snapshot.processor)
     {
-        return {};
+        tip += L"\nThe " + TextEncoding::NarrowToWide (snapshot.GetProcessorName (snapshot.nextProcessor)) + L" runs next";
     }
 
-    return L"Next instruction: " + TextEncoding::NarrowToWide (snapshot.GetProcessorName (snapshot.nextProcessor));
+    return tip;
 }
 
 

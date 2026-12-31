@@ -408,6 +408,8 @@ A status bar runs along the bottom of the window. From the right:
   example `Begins at 10:42:07 PM (0.0 s)`. Once the budget is full the oldest
   snapshots are dropped to make room, so both times move forward as the
   machine runs.
+- **The current processor**, on a machine with a Z80 card. Clicking it opens a
+  menu of the two. See [the current processor](#the-current-processor).
 - **Scanline:cycle**, where the video beam is, in decimal and then in hex
   as `VIDEOINFO` prints it, for example `192:1 ($0C0:01)`. Clicking it turns
   **Show beam on screen** on and off.
@@ -2822,7 +2824,7 @@ At each stop, the current processor is the one with the next instruction. On a
 Premium SoftCard IIe both processors run, so there it is the one whose
 breakpoint or step stopped the machine, and a pause doesn't change it.
 
-To change it, use the **Processor:** list on the toolbar, **Debug > Switch to
+To change it, click the processor on the status bar, or use **Debug > Switch to
 Z80**, Ctrl+Alt+Z, or the `CPU` command:
 
 ```text
@@ -2835,8 +2837,8 @@ M6502:U 0300      one command for the 6502
 
 The Disassembly, Registers, Flags, Stack, and Call Stack panes switch together,
 with the processor in the title, as in "Disassembly - Z80". The Breakpoints and
-Trace panes list both processors and have a **CPU** column. The status bar shows
-which processor has the next instruction.
+Trace panes list both processors and have a **CPU** column. When the
+other processor runs next, the tip over the status bar's processor specifies it.
 
 `A`, `JSR`, `NOP`, `POP`, and `PUSH` are for the 6502 only. So are source lines,
 Applesoft BASIC, C, and `BRK`, interrupt, and disk breakpoints. There is no Z80

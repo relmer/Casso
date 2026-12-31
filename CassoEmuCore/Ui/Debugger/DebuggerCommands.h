@@ -47,7 +47,7 @@ public:
     static constexpr int  kGoLive          = 103;
     static constexpr int  kLoadFile        = 104;
 
-    //  The list of processors, and the switch to the other one.
+    //  The switch to the other processor.
     static constexpr int  kProcessor       = 105;
 
     //  The bar's icon size. Its buttons are 32 DIP tall, so icons of

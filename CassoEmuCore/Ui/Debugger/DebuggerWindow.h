@@ -389,7 +389,7 @@ protected:
     static constexpr size_t  kStatusProject   = 1;   // the debug project's levels in effect
     static constexpr size_t  kStatusCursor    = 2;   // the source cursor's line and column
     static constexpr size_t  kStatusBeam      = 3;
-    static constexpr size_t  kStatusProcessor = 4;   // the processor whose instruction is next, on a machine with a Z80
+    static constexpr size_t  kStatusProcessor = 4;   // the current processor, on a machine with a Z80
     static constexpr size_t  kStatusHistory   = 5;
     static constexpr size_t  kStatusStep      = 6;   // steps by source line or by instruction
     static constexpr size_t  kStatusSpeed     = 7;
@@ -402,6 +402,10 @@ protected:
     RECT                 GetZoomResetRect () const { return m_windowZoom.GetResetRect(); }
 
     void             UpdateStatusBar     ();
+
+    //  The status bar's processors, the current one checked. Empty on a
+    //  machine with no Z80.
+    std::vector<DxuiPopupMenuItem>  MakeProcessorMenu ();
 
     //  The line and column of the cursor in the last source document used,
     //  none while it is closed or has no row focused.
@@ -576,6 +580,7 @@ private:
     void         PaintAnimationLayer  (IDxuiPainter & painter, IDxuiTextRenderer &, const IDxuiTheme &) override { PaintTimelineShimmer (painter); }
     std::string  GetUndoHistoriesText () const;
     void         OpenSpeedMenu        (const RECT & field);
+    void         OpenProcessorMenu    (const RECT & field);
     void         SaveMemoryToFile     ();
 
     //  A listing replaces the program in memory, after a question when there
@@ -858,10 +863,11 @@ private:
     static constexpr int                  kStatusStepDip        = 150;
     static constexpr int                  kStatusHistoryDip     = 480;
     static constexpr int                  kStatusBeamDip        = 220;
-    static constexpr int                  kStatusProcessorDip   = 170;
+    static constexpr int                  kStatusProcessorDip   = 64;
     DxuiStatusBar                       * m_statusBar           = nullptr;
     HeatMapZoomWidget                     m_windowZoom;
     bool                                  m_isSpeedPressed      = false;
+    bool                                  m_isProcessorPressed  = false;
     bool                                  m_isProjectPressed    = false;
     bool                                  m_isHistoryPressed    = false;
     std::optional<bool>                   m_liveTraceRequest;           // the live trace state requested of the session, until a snapshot has it

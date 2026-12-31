@@ -115,9 +115,11 @@ namespace Z80WindowTests
         using DebuggerWindow::OnCreate;
         using DebuggerWindow::Layout;
         using DebuggerWindow::TakeSnapshot;
-        using DebuggerWindow::GetCommandBar;
         using DebuggerWindow::GetMenuBarItems;
         using DebuggerWindow::GetStatusBar;
+        using DebuggerWindow::kStatusProcessor;
+        using DebuggerWindow::UpdateStatusBar;
+        using DebuggerWindow::MakeProcessorMenu;
         using DebuggerWindow::GetBreakpointsPane;
         using DebuggerWindow::GetWatchesPane;
         using DebuggerWindow::GetCodeGroup;
@@ -161,14 +163,7 @@ namespace Z80WindowTests
 
         std::wstring GetTitle (const std::wstring & pane) { return window.GetDockSite()->GetTitle (pane); }
 
-        bool HasProcessorList() const
-        {
-            RECT  rect = {};
-
-
-
-            return window.GetCommandBar()->TryGetEntryRect (DebuggerCommands::kProcessor, rect);
-        }
+        const DxuiStatusBar::Field & GetProcessorField() const { return window.GetStatusBar()->GetField (CpuWindow::kStatusProcessor); }
 
         const DxuiCommand * GetMenuRow (const std::wstring & menu, const std::wstring & label)
         {
@@ -312,50 +307,72 @@ namespace Z80WindowTests
         }
 
 
-        TEST_METHOD (TheProcessorListIsOnTheBarOnlyWithAZ80)
+        TEST_METHOD (TheStatusBarHasTheCurrentProcessorOnlyWithAZ80)
         {
             WindowRig  rig;
 
 
 
             rig.window.TakeSnapshot (MakeSnapshot (DebugProcessor::M6502, false));
-            Assert::IsFalse (rig.HasProcessorList());
+            rig.window.UpdateStatusBar();
+            Assert::AreEqual (std::wstring(), rig.GetProcessorField().text);
+            Assert::AreEqual (0, rig.GetProcessorField().widthDip);
+
+            rig.window.TakeSnapshot (MakeSnapshot (DebugProcessor::Z80));
+            rig.window.UpdateStatusBar();
+            Assert::AreEqual (std::wstring (L"Z80"), rig.GetProcessorField().text);
+            Assert::IsTrue   (rig.GetProcessorField().widthDip > 0);
 
             rig.window.TakeSnapshot (MakeSnapshot (DebugProcessor::M6502));
-            Assert::IsTrue  (rig.HasProcessorList());
+            rig.window.UpdateStatusBar();
+            Assert::AreEqual (std::wstring (L"65C02"), rig.GetProcessorField().text);
 
             rig.window.TakeSnapshot (MakeSnapshot (DebugProcessor::M6502, false));
-            Assert::IsFalse (rig.HasProcessorList());
+            rig.window.UpdateStatusBar();
+            Assert::AreEqual (0, rig.GetProcessorField().widthDip);
         }
 
 
-        //  A bar docked to a side is one button wide.
-        TEST_METHOD (TheProcessorListFitsABarDockedToASide)
+        TEST_METHOD (TheStatusBarsMenuMakesAProcessorCurrent)
         {
-            WindowRig      rig;
-            DxuiToolbar  * bar  = rig.window.GetCommandBar();
-            RECT           rect = {};
-            int            last = 0;
+            WindowRig                       rig;
+            std::vector<DxuiPopupMenuItem>  menu;
 
 
+
+            rig.window.TakeSnapshot (MakeSnapshot (DebugProcessor::Z80, false));
+            Assert::IsTrue (rig.window.MakeProcessorMenu().empty());
 
             rig.window.TakeSnapshot (MakeSnapshot (DebugProcessor::Z80));
-            last = bar->GetEntryCount() - 1;
+            menu = rig.window.MakeProcessorMenu();
+            Assert::AreEqual ((size_t) 2, menu.size());
+            Assert::AreEqual (std::wstring (L"65C02"), menu[0].command->label);
+            Assert::AreEqual (std::wstring (L"Z80"),   menu[1].command->label);
+            Assert::IsFalse  (menu[0].command->IsChecked());
+            Assert::IsTrue   (menu[1].command->IsChecked());
 
-            while (last > 0 && bar->GetEntryCommandId (last) != DebuggerCommands::kProcessor)
-            {
-                last--;
-            }
+            menu[0].command->dispatch();
+            Assert::AreEqual (std::string ("CPU 6502"), rig.host.commands.back());
+            menu[1].command->dispatch();
+            Assert::AreEqual (std::string ("CPU Z80"),  rig.host.commands.back());
+        }
 
-            Assert::IsTrue  (bar->IsLabeled (DebuggerCommands::kProcessor));
-            Assert::IsTrue  (bar->IsEntryShown (last - 1), L"Processor:");
 
-            bar->SetVertical (true);
-            bar->Layout      (RECT { 0, 0, 42, 1200 }, rig.scaler);
-            Assert::IsFalse (bar->IsLabeled (DebuggerCommands::kProcessor), L"Z80 is the button's face");
-            Assert::IsTrue  (bar->TryGetEntryRect (DebuggerCommands::kProcessor, rect));
-            Assert::IsTrue  (rect.right <= 42);
-            Assert::IsFalse (bar->IsEntryShown (last - 1), L"no room for Processor:");
+        TEST_METHOD (TheProcessorOnTheStatusBarHasATip)
+        {
+            WindowRig  rig;
+            DxuiTip    tip;
+            RECT       rect     = {};
+            auto       snapshot = MakeSnapshot (DebugProcessor::Z80);
+
+
+
+            rig.window.TakeSnapshot (snapshot);
+            rig.window.UpdateStatusBar();
+            rect = rig.window.GetStatusBar()->GetFieldRect (CpuWindow::kStatusProcessor);
+            Assert::IsTrue   (rect.right > rect.left);
+            Assert::IsTrue   (rig.window.GetStatusBar()->TryGetTip (POINT { (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 }, tip));
+            Assert::AreEqual (DebuggerStatusText::GetProcessorTip (*snapshot), tip.text);
         }
 
 
@@ -398,21 +415,18 @@ namespace Z80WindowTests
         }
 
 
-        TEST_METHOD (TheStatusTextHasTheProcessorThatRunsNext)
+        TEST_METHOD (TheTipHasTheProcessorThatRunsNextWhereItIsTheOther)
         {
-            auto  snapshot = MakeSnapshot (DebugProcessor::M6502);
+            auto                snapshot = MakeSnapshot (DebugProcessor::M6502);
+            const std::wstring  choose   = L"Choose the processor for the panes and commands";
 
 
 
+            Assert::AreEqual (choose, DebuggerStatusText::GetProcessorTip (*snapshot));
             snapshot->nextProcessor = DebugProcessor::Z80;
-            Assert::AreEqual (std::wstring (L"Next instruction: Z80"),   DebuggerStatusText::GetProcessorText (*snapshot), L"not the one the panes are for");
-            snapshot->nextProcessor = DebugProcessor::M6502;
-            Assert::AreEqual (std::wstring (L"Next instruction: 65C02"), DebuggerStatusText::GetProcessorText (*snapshot));
+            Assert::AreEqual (choose + L"\nThe Z80 runs next", DebuggerStatusText::GetProcessorTip (*snapshot));
             snapshot->isPaused = false;
-            Assert::AreEqual (std::wstring(), DebuggerStatusText::GetProcessorText (*snapshot));
-            snapshot->isPaused = true;
-            snapshot->hasZ80   = false;
-            Assert::AreEqual (std::wstring(), DebuggerStatusText::GetProcessorText (*snapshot));
+            Assert::AreEqual (choose, DebuggerStatusText::GetProcessorTip (*snapshot), L"nothing is next while the machine runs");
         }
 
 

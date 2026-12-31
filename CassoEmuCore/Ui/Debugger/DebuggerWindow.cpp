@@ -1531,8 +1531,7 @@ bool DebuggerWindow::IsAnyHeatColumnOn() const
 //
 //  DebuggerWindow::ApplyProcessor
 //
-//  The processor list on the command bar, and the processor in the titles of
-//  the panes that are for one processor.
+//  The processor in the titles of the panes that are for one processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1541,12 +1540,6 @@ void DebuggerWindow::ApplyProcessor()
     bool  hasZ80 = m_latest.Get()->hasZ80;
 
 
-
-    if (m_runControls.SyncProcessor (*m_commandBar))
-    {
-        LayoutWidgets();
-        Invalidate();
-    }
 
     if (!hasZ80 && !m_isProcessorInTitles)
     {
