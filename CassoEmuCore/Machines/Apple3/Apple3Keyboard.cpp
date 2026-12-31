@@ -194,6 +194,8 @@ Byte Apple3Keyboard::TranslateTypedChar (Byte ch) const
 //
 //  OnKeyLatched
 //
+//  With Alpha Lock set, a capital letter is its key without Shift.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Apple3Keyboard::OnKeyLatched (Byte asciiChar, bool isSpecialKey)
@@ -206,7 +208,12 @@ void Apple3Keyboard::OnKeyLatched (Byte asciiChar, bool isSpecialKey)
     {
         stroke = { (Byte) (asciiChar | s_kSpecialBit), false, false, true };
     }
+    else if (stroke.code >= 'A' && stroke.code <= 'Z' && !stroke.isControl && m_alphaLock.load (memory_order_acquire))
+    {
+        stroke.isShift = false;
+    }
 
+    m_strokeApple2.store  (m_apple2.load (memory_order_acquire), memory_order_release);
     m_strokeShift.store   (stroke.isShift,                       memory_order_release);
     m_strokeControl.store (stroke.isControl,                     memory_order_release);
     m_strokeSpecial.store ((stroke.code & s_kSpecialBit) != 0,   memory_order_release);
@@ -239,7 +246,7 @@ void Apple3Keyboard::PressStroke (const Stroke & stroke)
 //
 //  MapSpecialKey
 //
-//  The arrows, Tab and Escape. The Apple /// has no Delete key.
+//  The arrows, Tab and Escape, and Delete on the Apple /// Plus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -257,6 +264,7 @@ Byte Apple3Keyboard::MapSpecialKey (AppleSpecialKey key) const
     case AppleSpecialKey::Down:     code = kAppleKeyDown;   break;
     case AppleSpecialKey::Tab:      code = kAppleKeyTab;    break;
     case AppleSpecialKey::Escape:   code = kAppleKeyEscape; break;
+    case AppleSpecialKey::Delete:   code = m_hasDeleteKey ? kAppleKeyDelete : 0; break;
     default:                                                break;
     }
 
@@ -292,7 +300,7 @@ Byte Apple3Keyboard::GetKbPort() const
     value |= isControl                                   ? 0 : kKbControl;
     value |= m_alphaLock.load (memory_order_acquire)     ? 0 : kKbAlphaLock;
     value |= m_apple1.load (memory_order_acquire)        ? 0 : kKbApple1;
-    value |= m_apple2.load (memory_order_acquire)        ? 0 : kKbApple2;
+    value |= m_strokeApple2.load (memory_order_acquire)  ? 0 : kKbApple2;
     value |= m_strokeSpecial.load (memory_order_acquire) ? kKbSpecial : 0;
     value |= kKbStartup;
 
@@ -383,6 +391,7 @@ void Apple3Keyboard::Reset()
     m_strokeShift.store   (false, memory_order_release);
     m_strokeControl.store (false, memory_order_release);
     m_strokeSpecial.store (false, memory_order_release);
+    m_strokeApple2.store  (false, memory_order_release);
 
     m_lastKbPort = kNoKbPort;
 
@@ -506,6 +515,7 @@ HRESULT Apple3Keyboard::SaveState (StateWriter & writer) const
     writer.WriteBool (m_strokeShift.load   (memory_order_acquire));
     writer.WriteBool (m_strokeControl.load (memory_order_acquire));
     writer.WriteBool (m_strokeSpecial.load (memory_order_acquire));
+    writer.WriteBool (m_strokeApple2.load  (memory_order_acquire));
 
     hr = writer.EndSection();
     CHR (hr);
@@ -529,6 +539,7 @@ HRESULT Apple3Keyboard::LoadState (StateReader & reader)
     HRESULT              hr      = S_OK;
     uint16_t             version = 0;
     std::array<bool, 8>  flags   = {};
+    bool                 latched = false;
 
 
 
@@ -543,6 +554,13 @@ HRESULT Apple3Keyboard::LoadState (StateReader & reader)
         reader.ReadBool (flag);
     }
 
+    latched = flags[4];
+
+    if (version >= kFirstVersionWithApple2)
+    {
+        reader.ReadBool (latched);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -554,6 +572,7 @@ HRESULT Apple3Keyboard::LoadState (StateReader & reader)
     m_strokeShift.store   (flags[5], memory_order_release);
     m_strokeControl.store (flags[6], memory_order_release);
     m_strokeSpecial.store (flags[7], memory_order_release);
+    m_strokeApple2.store  (latched,  memory_order_release);
 
     SyncObservedInputs();
 
@@ -618,7 +637,7 @@ void Apple3Keyboard::ObserveLine (int index, bool isOn)
 
 bool Apple3Keyboard::GetHostLine (int index) const
 {
-    const atomic<bool>  * lines[kObservedLineCount] = { &m_shift, &m_control, &m_alphaLock, &m_apple1, &m_apple2,
+    const atomic<bool>  * lines[kObservedLineCount] = { &m_shift, &m_control, &m_alphaLock, &m_apple1, &m_strokeApple2,
                                                         &m_strokeShift, &m_strokeControl, &m_strokeSpecial };
 
 
@@ -638,7 +657,7 @@ bool Apple3Keyboard::GetHostLine (int index) const
 
 void Apple3Keyboard::SetHostLine (int index, bool isOn)
 {
-    atomic<bool>  * lines[kObservedLineCount] = { &m_shift, &m_control, &m_alphaLock, &m_apple1, &m_apple2,
+    atomic<bool>  * lines[kObservedLineCount] = { &m_shift, &m_control, &m_alphaLock, &m_apple1, &m_strokeApple2,
                                                   &m_strokeShift, &m_strokeControl, &m_strokeSpecial };
 
 

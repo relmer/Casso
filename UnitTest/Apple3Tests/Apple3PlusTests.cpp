@@ -171,6 +171,7 @@ public:
 
 
             Assert::AreEqual (isPlus,         machine->hasTextInterlaceSwitch,     name.c_str());
+            Assert::AreEqual (isPlus,         machine->hasApple3DeleteKey,         name.c_str());
             Assert::AreEqual (isPlus,         TextInterlaceSwitch::IsPresent (id), name.c_str());
             Assert::AreEqual (is2c,           machine->hasCaseSwitches,            name.c_str());
         }
