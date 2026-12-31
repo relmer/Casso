@@ -12,7 +12,7 @@ An `auxCard` that Casso doesn't recognize loads as the extended 80-column card.
 
 ## User interface
 
-None of these strings is approved yet.
+The owner approved the second note, the "Memory:" line, and the MMU panel row and tip. The other strings are not approved yet.
 
 | Place | Control | Text |
 |---|---|---|
