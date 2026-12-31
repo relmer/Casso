@@ -103,12 +103,12 @@ private:
 
     bool   TryFindRegion    (const Byte * cell, HeatLocation & outLocation) const;
 
-    const MemoryBus      * m_bus    = nullptr;
-    const LanguageCard   * m_card   = nullptr;
-    const Apple2eMmu     * m_mmu    = nullptr;   // set only with a memory board
-    std::span<const Byte>  m_banks;              // the board's banks other than 0
-    std::vector<Region>    m_regions;
-    size_t                 m_bankSpaces = 0;
-    bool                   m_hasZ80     = false;
-    mutable size_t         m_last       = 0;          // the region the last lookup found
+    const MemoryBus        * m_bus        = nullptr;
+    const LanguageCard     * m_card       = nullptr;
+    const Apple2eMmu       * m_mmu        = nullptr;   // set only with a memory board
+    std::span<const Byte>    m_banks;   // the board's banks other than 0
+    std::vector<Region>      m_regions;
+    size_t                   m_bankSpaces = 0;
+    bool                     m_hasZ80     = false;
+    mutable size_t           m_last       = 0;   // the region the last lookup found
 };

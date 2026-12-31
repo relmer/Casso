@@ -383,7 +383,7 @@ std::string AppleWinFormatter::FormatAddress (const BreakpointInfo & breakpoint)
 
     for (Word address : breakpoint.moreAddresses)
     {
-        text += std::format (", {}${:04X}", cpu, address);
+        text += std::format (", {}{}${:04X}", prefix, space, address);
     }
 
     return text;

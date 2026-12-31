@@ -304,8 +304,9 @@ void MachineGamePortSink::WriteButtons (
     const GamePortState    & target,
     const GamePortState    * lastApplied)
 {
-    constexpr int  kOpenAppleButton  = 0;
-    constexpr int  kSolidAppleButton = 1;
+    constexpr int  kOpenAppleButton    = 0;
+    constexpr int  kSolidAppleButton   = 1;
+    constexpr int  kLastGamePortButton = 2;
 
 
 
@@ -320,7 +321,7 @@ void MachineGamePortSink::WriteButtons (
         }
 
         // PB3 is an Apple /// line only.
-        if (targets.gamePort != nullptr && index <= kShiftButton)
+        if (targets.gamePort != nullptr && index <= kLastGamePortButton)
         {
             targets.gamePort->SetButton (index, isPressed);
         }

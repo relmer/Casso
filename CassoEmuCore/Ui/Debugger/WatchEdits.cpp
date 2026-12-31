@@ -32,14 +32,14 @@
 std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, const std::string & typed)
 {
     static constexpr std::string_view  kBasic  = "BASIC ";
-    std::string                        text;
-    std::optional<DebugProcessor>      prefix  = WatchItem::SplitProcessor (typed, text);
-    std::string                        name;
-    std::string                        error;
-    BasicReference                     reference;
-    Expression                         parsed;
-    HRESULT                            hr           = S_OK;
-    bool                               hasLongNames = snapshot.basic.has_value() && snapshot.basic->hasLongNames;
+    std::string                    text;
+    std::optional<DebugProcessor>  prefix       = WatchItem::SplitProcessor (typed, text);
+    std::string                    name;
+    std::string                    error;
+    BasicReference                 reference;
+    Expression                     parsed;
+    HRESULT                        hr           = S_OK;
+    bool                           hasLongNames = snapshot.basic.has_value() && snapshot.basic->hasLongNames;
 
 
 
