@@ -371,7 +371,7 @@ namespace BreakpointColumnsTests
             {
                 Column  column   = (Column) i;
                 bool    expected = column == Column::Name || column == Column::Condition || column == Column::HitCount ||
-                                   column == Column::Kind || column == Column::Trigger   || column == Column::KeptFor;
+                                   column == Column::Kind || column == Column::Trigger   || column == Column::KeptFor || column == Column::Cpu;
 
                 Assert::AreEqual (expected, shown[i], BreakpointColumns::GetHeading (column).c_str());
             }
@@ -396,7 +396,7 @@ namespace BreakpointColumnsTests
             text                             = "follow=1" + BreakpointColumns::FormatShown (shown) + " memory2=0400";
 
             Assert::IsTrue (BreakpointColumns::ParseShown (text) == shown);
-            Assert::IsTrue (text.find (" bpcols4=") != std::string::npos, L"written under the token whose bits follow the columns' order now");
+            Assert::IsTrue (text.find (" bpcols5=") != std::string::npos, L"written under the token whose bits follow the columns' order now");
         }
 
 

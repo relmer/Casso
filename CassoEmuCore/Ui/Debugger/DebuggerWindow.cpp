@@ -460,6 +460,12 @@ std::string DebuggerWindow::GetMenuState() const
     //  info is loaded.
     state += std::format ("|c={}", m_latest.Get()->cInfo != nullptr ? 1 : 0);
 
+    //  The Debug menu's switch to the other processor.
+    if (m_latest.Get()->hasZ80)
+    {
+        state += "|cpu=" + m_latest.Get()->GetProcessorName (m_latest.Get()->processor);
+    }
+
     for (const DebuggerViewSnapshot::PanelInfo & panel : m_latest.Get()->panels)
     {
         state += std::format ("|{}={}", panel.id, panel.open ? 1 : 0);
@@ -1523,6 +1529,47 @@ bool DebuggerWindow::IsAnyHeatColumnOn() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::ApplyProcessor
+//
+//  The processor list on the command bar, and the processor in the titles of
+//  the panes that are for one processor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ApplyProcessor()
+{
+    bool  hasZ80 = m_latest.Get()->hasZ80;
+
+
+
+    if (m_runControls.SyncProcessor (*m_commandBar))
+    {
+        LayoutWidgets();
+        Invalidate();
+    }
+
+    if (!hasZ80 && !m_isProcessorInTitles)
+    {
+        return;
+    }
+
+    m_isProcessorInTitles = hasZ80;
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        if (pane->IsForOneProcessor())
+        {
+            SetPaneTitle (pane->GetId(), GetPaneTitle (pane->GetId()));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::ApplySnapshot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1546,6 +1593,7 @@ void DebuggerWindow::ApplySnapshot()
         pane->Apply (*m_latest.Get());
     }
 
+    ApplyProcessor();
 
     ApplyUndoHistories();
     m_sources->Apply();

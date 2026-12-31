@@ -132,11 +132,47 @@ Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DataDirectiveHandlers::DisassembleZ80
+//  DataDirectiveHandlers::DisassembleCurrent
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word DataDirectiveHandlers::DisassembleZ80 (IDebugTarget & target, Word first, std::optional<Word> last, int count, DisassemblyData & data)
+Word DataDirectiveHandlers::DisassembleCurrent (
+    DebugSession         & session,
+    Word                   first,
+    std::optional<Word>    last,
+    int                    count,
+    DisassemblyData      & data,
+    std::optional<Word>    pc,
+    std::optional<Word>    start)
+{
+    bool  isZ80 = session.GetProcessor() == DebugProcessor::Z80;
+
+
+
+    return isZ80 ? DisassembleZ80 (session.GetTarget(), first, last, count, data, pc, start)
+                 : Disassemble    (session, first, last, count, data, pc, start);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataDirectiveHandlers::DisassembleZ80
+//
+//  An instruction that runs over pc or start is listed as its bytes before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DataDirectiveHandlers::DisassembleZ80 (
+    IDebugTarget         & target,
+    Word                   first,
+    std::optional<Word>    last,
+    int                    count,
+    DisassemblyData      & data,
+    std::optional<Word>    pc,
+    std::optional<Word>    start)
 {
     static constexpr uint32_t  kLastAddress = 0xFFFF;
     uint32_t                   address      = first;
@@ -162,6 +198,16 @@ Word DataDirectiveHandlers::DisassembleZ80 (IDebugTarget & target, Word first, s
         //  Four bytes are enough for any instruction.
         isComplete = Z80Disassembler::TryDecode ((Word) address, bytes, decoded);
         IGNORE_RETURN_VALUE (isComplete, true);
+
+        for (uint32_t inside = 1; inside < decoded.line.bytes.size(); inside++)
+        {
+            if (pc == address + inside || start == address + inside)
+            {
+                isComplete = Z80Disassembler::TryDecode ((Word) address, std::span (bytes).first (inside), decoded);
+                line.dataOrigin = DataOrigin::Marked;
+                break;
+            }
+        }
 
         line.instruction = decoded.line;
         address         += (uint32_t) line.instruction.bytes.size();
@@ -397,8 +443,7 @@ void DataDirectiveHandlers::List (DebugSession & session, const DebugCommand & c
         last = command.a2;
     }
 
-    next = isZ80 ? DisassembleZ80 (session.GetTarget(), first, last, count, data)
-                 : Disassemble    (session, first, last, count, data);
+    next = DisassembleCurrent (session, first, last, count, data);
 
     reply.data = data;
 }

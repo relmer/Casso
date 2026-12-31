@@ -334,11 +334,12 @@ int BreakpointDialog::GetRowOf (Type type)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BreakpointDialog::GetTitle (Type type, std::optional<int> id)
+std::wstring BreakpointDialog::GetTitle (Type type, std::optional<int> id, const std::wstring & processor)
 {
     const std::vector<TypeRow>  & rows    = GetTypeRows();
     int                           row     = GetRowOf (type);
     std::wstring                  heading;
+    std::wstring                  suffix  = (processor.empty() || !HasProcessor (type)) ? std::wstring() : L" - " + processor;
 
 
 
@@ -353,7 +354,7 @@ std::wstring BreakpointDialog::GetTitle (Type type, std::optional<int> id)
 
     if (id.has_value())
     {
-        return std::format (L"{} breakpoint #{}: {}", heading, *id, rows[(size_t) row].label);
+        return std::format (L"{} breakpoint #{}: {}{}", heading, *id, rows[(size_t) row].label, suffix);
     }
 
     //  BASIC is an acronym; the other headings are words.
@@ -362,7 +363,22 @@ std::wstring BreakpointDialog::GetTitle (Type type, std::optional<int> id)
         heading[0] = (wchar_t) towlower (heading[0]);
     }
 
-    return std::format (L"New {} breakpoint: {}", heading, rows[(size_t) row].label);
+    return std::format (L"New {} breakpoint: {}{}", heading, rows[(size_t) row].label, suffix);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDialog::HasProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointDialog::HasProcessor (Type type)
+{
+    return type == Type::Execute || type == Type::Condition || type == Type::Read || type == Type::Write || type == Type::ReadWrite || type == Type::Value;
 }
 
 
@@ -1836,7 +1852,8 @@ std::wstring BreakpointDialog::GetLogTip (Type type)
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, std::optional<Type> type, Validator validator,
-                                                                    std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels)
+                                                                    std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels,
+                                                                    const std::wstring & processor)
 {
     HRESULT                            hr     = S_OK;
     std::unique_ptr<BreakpointDialog>  dialog = std::make_unique<BreakpointDialog>();
@@ -1854,7 +1871,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
     dialog->m_sourcePlace = std::move (sourcePlace);
     dialog->m_levelChoices = GetLevelChoices (levels, type.value_or (GetType (info)), info.id < 0);
 
-    params.title                    = GetTitle (dialog->m_sourcePlace.has_value() ? Type::SourceLine : type.value_or (GetType (info)), (info.id < 0) ? std::nullopt : std::optional<int> (info.id));
+    params.title                    = GetTitle (dialog->m_sourcePlace.has_value() ? Type::SourceLine : type.value_or (GetType (info)), (info.id < 0) ? std::nullopt : std::optional<int> (info.id), processor);
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
     params.initialSizeDip           = { 500, 300 };
@@ -1889,7 +1906,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, Validator validator,
-                                                                  std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels)
+                                                                  std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels, const std::wstring & processor)
 {
     BreakpointInfo  info;
 
@@ -1900,7 +1917,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, co
     info.address = pc;
     info.last    = pc;
 
-    return RunModal (owner, theme, info, std::move (diskSlots), type, std::move (validator), std::move (sourceFiles), std::nullopt, std::move (levels));
+    return RunModal (owner, theme, info, std::move (diskSlots), type, std::move (validator), std::move (sourceFiles), std::nullopt, std::move (levels), processor);
 }
 
 

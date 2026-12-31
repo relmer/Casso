@@ -20,16 +20,18 @@
 
 std::optional<DisassemblyLine> InstructionLookup::GetInstructionAt (DebugSession & session, Word address)
 {
+    bool             isZ80 = session.GetProcessor() == DebugProcessor::Z80;
+    Byte             value = 0;
     DisassemblyData  data;
 
 
 
-    if (session.GetTarget().GetRegion (address) == MemoryRegion::Io)
+    if (isZ80 ? !session.TryPeek (address, value) : session.GetTarget().GetRegion (address) == MemoryRegion::Io)
     {
         return std::nullopt;
     }
 
-    (void) DataDirectiveHandlers::Disassemble (session, address, address, 1, data);
+    (void) DataDirectiveHandlers::DisassembleCurrent (session, address, address, 1, data);
 
     if (data.lines.empty() || data.lines.front().instruction.address != address)
     {
@@ -55,7 +57,7 @@ Word InstructionLookup::GetInstructionLength (DebugSession & session, Word addre
 
 
 
-    (void) DataDirectiveHandlers::Disassemble (session, address, std::nullopt, 1, data);
+    (void) DataDirectiveHandlers::DisassembleCurrent (session, address, std::nullopt, 1, data);
 
     if (data.lines.empty() || data.lines[0].instruction.bytes.empty())
     {
@@ -82,20 +84,22 @@ Word InstructionLookup::GetInstructionLength (DebugSession & session, Word addre
 
 Word InstructionLookup::GetPreviousInstruction (DebugSession & session, Word address)
 {
-    Word            before = (Word) (address - 1);
+    bool            isZ80   = session.GetProcessor() == DebugProcessor::Z80;
+    Word            longest = isZ80 ? 4 : 3;
+    Word            before  = (Word) (address - 1);
     DataBlockEntry  block;
-    DataOrigin      origin = DataOrigin::None;
-    Word            length = 0;
+    DataOrigin      origin  = DataOrigin::None;
+    Word            length  = 0;
 
 
 
-    if (session.TryFindData (before, block, origin))
+    if (!isZ80 && session.TryFindData (before, block, origin))
     {
         length = GetInstructionLength (session, block.first);
         return (Word) (block.first + (before - block.first) / length * length);
     }
 
-    for (Word back = 3; back >= 1; back--)
+    for (Word back = longest; back >= 1; back--)
     {
         if (GetInstructionLength (session, (Word) (address - back)) == back)
         {
@@ -114,8 +118,8 @@ Word InstructionLookup::GetPreviousInstruction (DebugSession & session, Word add
 //
 //  InstructionLookup::GetReturnAddress
 //
-//  JSR pushes the address of its own last byte, so RTS returns one past what
-//  the stack holds.
+//  JSR pushes the address of its last byte, so RTS returns one past what is on
+//  the stack. The Z80's CALL pushes the address after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,10 +127,16 @@ std::optional<Word> InstructionLookup::GetReturnAddress (DebugSession & session)
 {
     const IDebugTarget  & target = session.GetTarget();
     Byte                  s      = target.GetRegisters().sp;
+    Word                  sp     = target.GetZ80Registers().sp;
     Byte                  low    = 0;
     Byte                  high   = 0;
 
 
+
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        return (target.TryPeekZ80 (sp, low) && target.TryPeekZ80 ((Word) (sp + 1), high)) ? std::optional<Word> ((Word) ((high << 8) | low)) : std::nullopt;
+    }
 
     if (!target.TryPeek ((Word) (0x0100 + (Byte) (s + 1)), low) ||
         !target.TryPeek ((Word) (0x0100 + (Byte) (s + 2)), high))
@@ -158,7 +168,7 @@ std::optional<Word> InstructionLookup::GetOperandAddress (DebugSession & session
 
 
 
-    (void) DataDirectiveHandlers::Disassemble (session, address, std::nullopt, 1, data);
+    (void) DataDirectiveHandlers::DisassembleCurrent (session, address, std::nullopt, 1, data);
 
     if (data.lines.empty())
     {
@@ -168,6 +178,11 @@ std::optional<Word> InstructionLookup::GetOperandAddress (DebugSession & session
     if (data.lines[0].instruction.hasTarget)
     {
         return data.lines[0].instruction.target;
+    }
+
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        return data.lines[0].instruction.hasOperandAddress ? std::optional<Word> (data.lines[0].instruction.operandAddress) : std::nullopt;
     }
 
     const std::string & text = data.lines[0].instruction.operand;

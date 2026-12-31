@@ -159,6 +159,7 @@ private:
     void  BuildWatches   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     static void  AddSessionStops  (DebugSession & session, DebuggerViewSnapshot & snapshot);
+    static void  AddRegisters     (DebugSession & session, DebuggerViewSnapshot & snapshot);
     static void  AddSoftRegisters (DebugSession & session, DebuggerViewSnapshot & snapshot);
     static void  BuildSymbolBytes (DebugSession & session, DebuggerViewSnapshot & snapshot);
 

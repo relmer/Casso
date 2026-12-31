@@ -35,7 +35,7 @@ public:
 
     //  Runs to the address. Its echo is Casso's G, whatever the mode, since
     //  GSSquared's g takes no address.
-    static DebuggerAction  GetRunToCursor      (Word address);
+    static DebuggerAction  GetRunToCursor      (Word address, DebugProcessor processor = DebugProcessor::M6502);
     static DebuggerAction  GetRunFrame         ();
 
     //  RCC, which starts the trip count again.

@@ -46,6 +46,11 @@ struct DebuggerAction
     std::string                    echo;
     std::optional<CommandMode>     echoMode;
 
+    //  The processor whose addresses and registers the command uses, or
+    //  without one, the current processor when the action runs. It has no
+    //  effect on a machine with no Z80.
+    std::optional<DebugProcessor>  processor;
+
     //  What the user typed for the command's value, evaluated in the
     //  session's mode when the action runs: into `a1` for AddWatch and
     //  SetRegister, and as the values for EnterBytes and EnterWords.
@@ -116,4 +121,11 @@ public:
     //  mode. RunActions, BreakpointActions, WatchActions, MemoryActions,
     //  SymbolActions and SessionActions build every action through here.
     static DebuggerAction  Make (DebugVerb verb, const std::string & appleWinLine, CommandMode mode);
+
+    //  The echo with the word for a processor before the command, as a person
+    //  would type it: Z80:BP 0100.
+    static std::string     GetPrefixedEcho (const std::string & echo, DebugProcessor processor, CommandMode mode);
+
+private:
+    static bool            Is6502AddressVerb (DebugVerb verb);
 };

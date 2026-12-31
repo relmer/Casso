@@ -31,6 +31,13 @@ public:
     Cpu6502Registers    GetRegisters      () const override { return m_capture->registers; }
     void                SetRegisters      (const Cpu6502Registers &) override {}
 
+    bool                HasZ80            () const override { return m_capture->z80.has_value(); }
+    bool                IsZ80Exclusive    () const override { return HasZ80() && m_capture->z80->isExclusive; }
+    DebugProcessor      GetNextProcessor  () const override { return HasZ80() ? m_capture->z80->next : DebugProcessor::M6502; }
+    Z80Registers        GetZ80Registers   () const override { return HasZ80() ? m_capture->z80->registers : Z80Registers(); }
+    bool                TryPeekZ80        (Word address, Byte & value) const override;
+    bool                TryGet6502Address (Word z80Address, Word & address) const override;
+
     bool                TryPeek           (Word address, Byte & value) const override;
     bool                TryPeekIo         (Word address, Byte & value) const override;
     bool                TryPoke           (Word, Byte) override { return false; }

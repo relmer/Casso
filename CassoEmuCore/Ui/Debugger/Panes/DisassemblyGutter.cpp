@@ -219,7 +219,7 @@ bool DisassemblyGutter::Drop (const DxuiMouseEvent & ev)
 
 void DisassemblyGutter::SetNextStatement (Word address)
 {
-    m_paneCommands.RunAction (MemoryActions::GetSetRegister ("PC", std::format ("{:04X}", address), m_latest.GetMode()));
+    m_paneCommands.RunAction (MemoryActions::GetSetRegister ("PC", std::format ("{:04X}", address), m_latest.GetMode(), m_latest.GetProcessor()));
 }
 
 

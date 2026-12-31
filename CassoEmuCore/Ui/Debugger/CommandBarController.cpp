@@ -1,11 +1,15 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
+#include "Debugger/DebugProcessor.h"
 #include "Ui/Debugger/CommandBarController.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerCommands.h"
+#include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
+#include "Ui/Debugger/ToolbarLabelEntry.h"
 
 
 
@@ -46,9 +50,59 @@ CommandBarController::~CommandBarController() = default;
 
 std::vector<DxuiToolbar::Entry> CommandBarController::CreateEntries()
 {
+    std::vector<DxuiToolbar::Entry>  entries;
+    DxuiToolbar::Entry               label;
+    DxuiToolbar::Entry               list;
+
+
+
+    MakeCommands();
+
+    entries = m_commands->BuildEntries();
+
+    if (m_hasZ80)
+    {
+        label.command        = m_processorLabel->GetCommand();
+        label.custom         = m_processorLabel.get();
+        label.group          = kProcessorGroup;
+        label.pinned         = true;
+        label.horizontalOnly = true;
+
+        list.command         = m_processorList;
+        list.kind            = DxuiToolbar::Kind::DropDown;
+        list.group           = kProcessorGroup;
+        list.pinned          = true;
+        list.isLabelFace     = true;
+
+        entries.push_back (std::move (label));
+        entries.push_back (std::move (list));
+    }
+
+    return entries;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandBarController::MakeCommands
+//
+//  Once, so the entries made later have the same commands, with their keys.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandBarController::MakeCommands()
+{
     DebuggerCommands::Handlers  handlers;
 
 
+
+    if (m_commands != nullptr)
+    {
+        return;
+    }
 
     handlers.dispatch  = [this] (int id) { Run (id); };
     handlers.isEnabled = [this] (int id) { return IsEnabled (id); };
@@ -56,7 +110,66 @@ std::vector<DxuiToolbar::Entry> CommandBarController::CreateEntries()
     handlers.isDark    = [this]          { return m_host.IsDarkTheme(); };
 
     m_commands = std::make_unique<DebuggerCommands> (std::move (handlers));
-    return m_commands->BuildEntries();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandBarController::SyncProcessor
+//
+//  The entries are set again only where the list comes or goes, since that
+//  closes any menu open on the bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommandBarController::SyncProcessor (DxuiToolbar & bar)
+{
+    const DebuggerViewSnapshot      * snapshot = m_host.GetCommandBarSnapshot();
+    bool                              hasZ80   = snapshot != nullptr && snapshot->hasZ80;
+    bool                              isMoved  = hasZ80 != m_hasZ80;
+    std::wstring                      name;
+    std::vector<DxuiPopupMenuItem>    items;
+
+
+
+    if (hasZ80 && m_processorList == nullptr)
+    {
+        m_processorLabel     = std::make_unique<ToolbarLabelEntry> (L"Processor:");
+        m_processorList      = std::make_shared<DxuiCommand>();
+        m_processorList->id  = DebuggerCommands::kProcessor;
+        m_processorList->tip = L"Choose the processor for the panes and commands";
+    }
+
+    if (isMoved)
+    {
+        m_hasZ80 = hasZ80;
+        bar.SetEntries (CreateEntries());
+    }
+
+    if (!hasZ80)
+    {
+        return isMoved;
+    }
+
+    name = TextEncoding::NarrowToWide (snapshot->GetProcessorName (snapshot->processor));
+
+    if (!isMoved && name == m_processorList->label)
+    {
+        return false;
+    }
+
+    for (DebugProcessor each : { DebugProcessor::M6502, DebugProcessor::Z80 })
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (snapshot->GetProcessorName (each)), each == snapshot->processor,
+                                                                                   [this, each] { m_host.RunAction (SessionActions::GetSetProcessor (each, m_host.GetMode())); })));
+    }
+
+    m_processorList->label = name;
+    bar.SetDropDownItems (DebuggerCommands::kProcessor, std::move (items));
+    return true;
 }
 
 
@@ -132,6 +245,16 @@ void CommandBarController::Run (int id)
         return;
     }
 
+    if (id == DebuggerCommands::kProcessor)
+    {
+        if (IsEnabled (id))
+        {
+            m_host.RunAction (SessionActions::GetSetProcessor (DebugProcessorText::GetOther (m_host.GetCommandBarSnapshot()->processor), m_host.GetMode()));
+        }
+
+        return;
+    }
+
     (void) m_host.RunMappedCommand (id);
 }
 
@@ -182,6 +305,11 @@ bool CommandBarController::IsEnabled (int id, const DebuggerViewSnapshot * snaps
     if (id == DebuggerCommands::kTrace)
     {
         return snapshot == nullptr || !snapshot->history.isRecording;
+    }
+
+    if (id == DebuggerCommands::kProcessor)
+    {
+        return snapshot != nullptr && snapshot->hasZ80;
     }
 
     if (id == DebuggerCommands::kRun)

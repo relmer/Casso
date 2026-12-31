@@ -86,6 +86,16 @@ struct DebuggerViewSnapshot
         std::string          memoryOperand;
         std::string          shownOperand;
 
+        //  Whether the instruction is the Z80's.
+        bool                 isZ80         = false;
+
+        //  A Z80 line's address in its operand, which has neither of the two
+        //  above, and the 6502 addresses of the line and of the operand's
+        //  address, where the 6502 has one.
+        std::optional<Word>  z80Operand;
+        std::optional<Word>  memory;
+        std::optional<Word>  operandMemory;
+
         //  The outermost source line that produced this address, where a
         //  debug file is loaded and one did.
         int          sourceFileId  = -1;
@@ -99,10 +109,12 @@ struct DebuggerViewSnapshot
         DataOrigin   dataOrigin    = DataOrigin::None;
     };
 
+    //  A Z80 register pair, IX, IY, SP, and either processor's PC is a word.
     struct RegisterRow
     {
         std::string  name;
         std::string  value;
+        bool         isWord = false;
     };
 
     //  Where the video beam is: the scanline, and the cycle within it.
@@ -130,10 +142,14 @@ struct DebuggerViewSnapshot
         std::vector<MemoryRegion>         regions;
     };
 
+    //  A byte of the 6502's stack, or a word of the Z80's. `memory` is its
+    //  address in a memory pane, none for a Premium SoftCard IIe's memory.
     struct StackLine
     {
-        Word  address = 0;
-        Byte  value   = 0;
+        Word                 address = 0;
+        Word                 value   = 0;
+        bool                 isWord  = false;
+        std::optional<Word>  memory;
     };
 
     struct BreakpointLine
@@ -170,6 +186,11 @@ struct DebuggerViewSnapshot
 
         //  A C watch's value, then its members, elements, or target.
         std::vector<CWatchRow>  cRows;
+
+        //  The processor the address and the expression are for, and the
+        //  address in a memory pane, none for a Premium SoftCard IIe's memory.
+        DebugProcessor       processor = DebugProcessor::M6502;
+        std::optional<Word>  memory;
     };
 
     //  One thing the instruction at the PC, or the one just executed, reads or
@@ -317,6 +338,11 @@ struct DebuggerViewSnapshot
     DebugProcessor               processor     = DebugProcessor::M6502;
     bool                         hasZ80        = false;
     std::string                  name6502      = "6502";    // or "65C02"
+    //  The processor whose instruction is next.
+    DebugProcessor               nextProcessor = DebugProcessor::M6502;
+
+    std::string  GetProcessorName (DebugProcessor each) const { return (each == DebugProcessor::Z80) ? std::string ("Z80") : name6502; }
+
     //  Whether the line assembler takes the command box's lines, which read no
     //  command, so that Return on an empty box ends it rather than acting as a key.
     bool                         isAssembling  = false;

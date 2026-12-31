@@ -96,7 +96,11 @@ public:
 
     //  The dialog's title for a type: "New memory breakpoint: Address", or
     //  "Memory breakpoint #3: Address" for breakpoint 3.
-    static std::wstring                  GetTitle    (Type type, std::optional<int> id);
+    static std::wstring                  GetTitle    (Type type, std::optional<int> id, const std::wstring & processor = {});
+
+    //  Whether a type of breakpoint can be for either processor. The rest are
+    //  for the 6502, or for the machine.
+    static bool                          HasProcessor (Type type);
 
     //  The values of the dialog's controls. A disk breakpoint's event is an
     //  index into DiskBreakSpecText::GetEventWords, its drive 0 for either,
@@ -226,17 +230,20 @@ public:
     //  closes the dialog only once the validator, when given, accepts the
     //  definition; otherwise its reason is drawn under the fields. The Disk
     //  II cards' slots, the main card's first, are for the Drive list.
+    //  `processor` is the one the breakpoint is for, for the title, and
+    //  empty on a machine with no Z80.
     //  A source file's name and a line in it, from 1.
     using SourcePlace = std::pair<std::wstring, int>;
 
     static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, std::optional<Type> type = std::nullopt,
                                             Validator validator = {}, std::vector<std::wstring> sourceFiles = {},
-                                            std::optional<SourcePlace> sourcePlace = std::nullopt, std::vector<ProjectLevel> levels = {});
+                                            std::optional<SourcePlace> sourcePlace = std::nullopt, std::vector<ProjectLevel> levels = {},
+                                            const std::wstring & processor = {});
 
     //  A new breakpoint's dialog for the type chosen: an execution address
     //  starts at the PC, and every other type's fields start empty.
     static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, Validator validator = {},
-                                            std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {});
+                                            std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {}, const std::wstring & processor = {});
 
     //  The Keep for list's rows, Automatic first for a new breakpoint, and the
     //  level a row is, none for Automatic. No rows for fewer than two levels,

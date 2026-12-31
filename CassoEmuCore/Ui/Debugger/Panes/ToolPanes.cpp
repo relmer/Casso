@@ -257,7 +257,7 @@ void SymbolsPane::Configure()
         }
         else if (each != nullptr)
         {
-            m_paneNavigator.GoToCode (each->address);
+            m_paneNavigator.GoToCode (each->address, DebugProcessor::M6502);
         }
     });
 
@@ -465,7 +465,7 @@ bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
     if (each != nullptr)
     {
-        items.push_back ({ L"Go to",  [this, at = each->address] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = each->address] { m_paneNavigator.GoToCode (at, DebugProcessor::M6502); } });
         items.push_back ({ L"Remove", [this, rows = GetActedRows (row)] { RemoveRows (rows); } });
     }
 
@@ -769,7 +769,7 @@ void BookmarksPane::Configure()
 
         if (bookmark.has_value())
         {
-            m_paneNavigator.GoToCode (bookmark->address);
+            m_paneNavigator.GoToCode (bookmark->address, bookmark->processor);
         }
     });
 }
@@ -855,9 +855,9 @@ std::vector<DebuggerViewSnapshot::WatchLine> BookmarksPane::GetSorted (std::vect
     std::ranges::stable_sort (bookmarks, [symbols, column, isReverse] (const DebuggerViewSnapshot::WatchLine & left, const DebuggerViewSnapshot::WatchLine & right)
     {
         int  order = (column == 0) ? left.id - right.id
-                   : (column == 1) ? (int) left.address - (int) right.address
+                   : (column == 1) ? GetPlace (left) - GetPlace (right)
                    : (column == 3) ? (int) left.level - (int) right.level
-                   :                 _stricmp (FindSymbolName (symbols, left.address).c_str(), FindSymbolName (symbols, right.address).c_str());
+                   :                 _stricmp (GetSymbolName (symbols, left).c_str(), GetSymbolName (symbols, right).c_str());
 
 
 
@@ -911,7 +911,7 @@ bool BookmarksPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & 
 
     if (bookmark.has_value())
     {
-        items.push_back ({ L"Go to",  [this, at = bookmark->address] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = bookmark->address, processor = bookmark->processor] { m_paneNavigator.GoToCode (at, processor); } });
         items.push_back ({ L"Delete", [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
 
         for (int each : GetActedRows (row))
@@ -1005,8 +1005,8 @@ std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std:
 
     for (const DebuggerViewSnapshot::WatchLine & bookmark : bookmarks)
     {
-        cells.push_back ({ { std::format (L"#{}", bookmark.id) }, { std::format (L"${:04X}", bookmark.address) },
-                           { TextEncoding::NarrowToWide (FindSymbolName (symbols, bookmark.address)) }, { ProjectLevelText::GetColumnText (bookmark.level) } });
+        cells.push_back ({ { std::format (L"#{}", bookmark.id) }, { TextEncoding::NarrowToWide (std::format ("{}${:04X}", DebugProcessorText::GetPrefix (bookmark.processor), bookmark.address)) },
+                           { TextEncoding::NarrowToWide (GetSymbolName (symbols, bookmark)) }, { ProjectLevelText::GetColumnText (bookmark.level) } });
     }
 
     if (cells.empty())
@@ -1023,11 +1023,51 @@ std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BookmarksPane::GetNext
+//  BookmarksPane::GetSymbolName
+//
+//  The symbols are for 6502 addresses.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> BookmarksPane::GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward)
+std::string BookmarksPane::GetSymbolName (const DebuggerViewSnapshot::SymbolsState * symbols, const DebuggerViewSnapshot::WatchLine & bookmark)
+{
+    return (bookmark.processor == DebugProcessor::Z80) ? std::string() : FindSymbolName (symbols, bookmark.address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BookmarksPane::GetPlace
+//
+//  Its place in address order, with the Z80's addresses after the 6502's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BookmarksPane::GetPlace (const DebuggerViewSnapshot::WatchLine & bookmark)
+{
+    static constexpr int  kAddresses = 0x10000;
+
+
+
+    return (int) bookmark.address + ((bookmark.processor == DebugProcessor::Z80) ? kAddresses : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BookmarksPane::GetNext
+//
+//  Among the bookmarks of one processor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> BookmarksPane::GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward, DebugProcessor processor)
 {
     std::vector<Word>  addresses;
 
@@ -1035,7 +1075,10 @@ std::optional<Word> BookmarksPane::GetNext (const std::vector<DebuggerViewSnapsh
 
     for (const DebuggerViewSnapshot::WatchLine & bookmark : bookmarks)
     {
-        addresses.push_back (bookmark.address);
+        if (bookmark.processor == processor)
+        {
+            addresses.push_back (bookmark.address);
+        }
     }
 
     if (addresses.empty())
@@ -1119,7 +1162,7 @@ void DataBlocksPane::Configure()
 
         if (block.has_value())
         {
-            m_paneNavigator.GoToCode (block->first);
+            m_paneNavigator.GoToCode (block->first, DebugProcessor::M6502);
         }
     });
 }
@@ -1300,7 +1343,7 @@ bool DataBlocksPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems &
 
     if (block.has_value())
     {
-        items.push_back ({ L"Go to",     [this, at = block->first] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",     [this, at = block->first] { m_paneNavigator.GoToCode (at, DebugProcessor::M6502); } });
         items.push_back ({ L"Rename...", [this, renamed = *block] { Rename (renamed); } });
         items.push_back ({ L"Delete",    [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
 
@@ -1527,7 +1570,7 @@ void StepFiltersPane::Configure()
 
         if (entry.has_value())
         {
-            m_paneNavigator.GoToCode (entry->first);
+            m_paneNavigator.GoToCode (entry->first, DebugProcessor::M6502);
         }
     });
 }
@@ -1669,7 +1712,7 @@ bool StepFiltersPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
 
     if (entry.has_value())
     {
-        items.push_back ({ L"Go to",  [this, at = entry->first] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = entry->first] { m_paneNavigator.GoToCode (at, DebugProcessor::M6502); } });
         items.push_back ({ L"Delete", [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
 
         for (int each : GetActedRows (row))

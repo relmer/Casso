@@ -538,6 +538,7 @@ HeatAccessInfo HeatMapReader::GetHeatAccess (
     HeatLastAccess                   access;
     HeatAccessState                  state = HeatAccessState::None;
     std::optional<DisassemblyLine>   line;
+    std::optional<DebugProcessor>    outer;
 
 
 
@@ -552,7 +553,11 @@ HeatAccessInfo HeatMapReader::GetHeatAccess (
 
     info.pc    = access.GetPc();
     info.cycle = access.cycle;
-    line       = InstructionLookup::GetInstructionAt (session, info.pc);
+
+    //  The map has the 6502's accesses, so the instruction is the 6502's.
+    outer = session.SetLineProcessor (DebugProcessor::M6502);
+    line  = InstructionLookup::GetInstructionAt (session, info.pc);
+    session.SetLineProcessor (outer);
 
     if (line.has_value())
     {

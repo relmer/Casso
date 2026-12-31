@@ -109,6 +109,7 @@ struct DebugSessionView
     uint64_t                                    filesRevision      = 0;
     std::shared_ptr<const ProgramChecks>        programChecks;
     CommandMode                                 mode               = CommandMode::AppleWin;
+    DebugProcessor                              processor          = DebugProcessor::M6502;
     std::optional<Word>                         assemblyAddress;
     bool                                        isStepBySource     = false;
     CallStackMechanism                          callMechanism      = CallStackMechanism::Hybrid;

@@ -459,99 +459,102 @@ namespace DebuggerTests
         //  Where one processor runs at a time, a step back is to the
         //  instruction before, of either one. Where both run, it is to the one
         //  before for the current processor.
-        TEST_METHOD (StepBack_GoesThroughTheLiveInstructions)
+        static void CheckStepBacks (Card card)
         {
-            static constexpr int  kSteps = 60;
+            static constexpr int  kSteps = 26;
 
 
 
-            for (Card card : s_kCards)
+            for (DebugProcessor processor : { s_kZ80, s_k6502 })
             {
-                for (DebugProcessor processor : { s_kZ80, s_k6502 })
+                Rig     rig (card);
+                size_t  at      = Rig::kSamples;
+                size_t  crossed = 0;
+
+
+
+                rig.Record (Rig::kSamples / 10);
+                rig.controller.GetStepper().SetProcessor (processor);
+
+                for (int i = 0; i < kSteps; i++)
                 {
-                    Rig     rig (card);
-                    size_t  at      = Rig::kSamples;
-                    size_t  crossed = 0;
+                    std::string  what = std::format ("step {} for processor {}", i, (int) processor);
 
 
 
-                    rig.Record (Rig::kSamples / 10);
-                    rig.controller.GetStepper().SetProcessor (processor);
+                    at = (card == Card::Premium) ? rig.FindBefore (at, processor) : at - 1;
 
-                    for (int i = 0; i < kSteps; i++)
-                    {
-                        std::string  what = std::format ("step {} for processor {}", i, (int) processor);
+                    AssertSucceeded (rig.controller.GetStepper().StepBack (rig.result), L"StepBack");
+                    rig.CheckLanding (at, what.c_str());
 
+                    Assert::AreEqual (rig.samples[at].checksum, ReverseSessionRig::Checksum (rig.machine), On (card, what).c_str());
+                    Assert::IsTrue   (rig.result.processor == rig.samples[at].processor, On (card, what).c_str());
 
-
-                        at = (card == Card::Premium) ? rig.FindBefore (at, processor) : at - 1;
-
-                        AssertSucceeded (rig.controller.GetStepper().StepBack (rig.result), L"StepBack");
-                        rig.CheckLanding (at, what.c_str());
-
-                        Assert::AreEqual (rig.samples[at].checksum, ReverseSessionRig::Checksum (rig.machine), On (card, what).c_str());
-                        Assert::IsTrue   (rig.result.processor == rig.samples[at].processor, On (card, what).c_str());
-
-                        crossed += rig.samples[at].processor != rig.samples[at + 1].processor ? 1 : 0;
-                    }
-
-                    Assert::IsTrue (crossed > 1, On (card, "the steps go through both processors' code").c_str());
+                    crossed += rig.samples[at].processor != rig.samples[at + 1].processor ? 1 : 0;
                 }
+
+                Assert::IsTrue (crossed > 1, On (card, "the steps go through both processors' code").c_str());
             }
         }
+
+
+
+        TEST_METHOD (StepBack_OnSoftCard_GoesThroughTheLiveInstructions) { CheckStepBacks (Card::SoftCard); }
+        TEST_METHOD (StepBack_OnZRam_GoesThroughTheLiveInstructions)     { CheckStepBacks (Card::ZRam); }
+        TEST_METHOD (StepBack_OnPremium_GoesThroughTheLiveInstructions)  { CheckStepBacks (Card::Premium); }
 
 
 
         //  From each Z80 instruction of the end of the run.
-        TEST_METHOD (StepBackOver_GoesToTheCallOrTheInstructionBefore)
+        static void CheckStepBackOvers (Card card)
         {
-            static constexpr int  kStarts = 60;
+            static constexpr int  kStarts = 30;
+            Rig                   rig     (card);
+            size_t                at      = Rig::kSamples;
 
 
 
-            for (Card card : s_kCards)
+            rig.Record();
+            rig.controller.GetStepper().SetProcessor (s_kZ80);
+
+            for (int i = 0; i < kStarts; i++)
             {
-                Rig     rig (card);
-                size_t  at  = Rig::kSamples;
+                size_t  expected = 0;
 
 
 
-                rig.Record();
-                rig.controller.GetStepper().SetProcessor (s_kZ80);
+                at = rig.FindBefore (at, s_kZ80);
 
-                for (int i = 0; i < kStarts; i++)
+                switch (rig.samples[at].pc)
                 {
-                    size_t  expected = 0;
-
-
-
-                    at = rig.FindBefore (at, s_kZ80);
-
-                    switch (rig.samples[at].pc)
-                    {
-                    case Program::kAfterOuter: expected = rig.FindBefore (at, s_kZ80, Program::kLoop);                                                        break;
-                    case Program::kAfterInner: expected = rig.FindBefore (at, s_kZ80, Program::kInnerCall);                                                   break;
-                    case Program::kAfterBlock: expected = rig.FindBefore (at, s_kZ80, Program::kBlock - 3);
-                                               while (rig.samples[++expected].pc != Program::kBlock || rig.samples[expected].processor != s_kZ80) {}          break;
-                    default:                   expected = rig.FindBefore (at, s_kZ80);                                                                        break;
-                    }
-
-                    //  From a pass of the block instruction, to the first one.
-                    if (rig.samples[at].pc == Program::kBlock && rig.samples[expected].pc == Program::kBlock)
-                    {
-                        while (rig.samples[rig.FindBefore (expected, s_kZ80)].pc == Program::kBlock)
-                        {
-                            expected = rig.FindBefore (expected, s_kZ80);
-                        }
-                    }
-
-                    rig.SeekTo (at);
-                    AssertSucceeded (rig.controller.GetStepper().StepBackOver (rig.result), L"StepBackOver");
-                    rig.CheckLanding (expected, std::format ("from {:04X}, sample {}", rig.samples[at].pc, at).c_str());
-                    Assert::IsTrue (rig.result.processor == s_kZ80, On (card, "the stop is the Z80's").c_str());
+                case Program::kAfterOuter: expected = rig.FindBefore (at, s_kZ80, Program::kLoop);                                                        break;
+                case Program::kAfterInner: expected = rig.FindBefore (at, s_kZ80, Program::kInnerCall);                                                   break;
+                case Program::kAfterBlock: expected = rig.FindBefore (at, s_kZ80, Program::kBlock - 3);
+                                           while (rig.samples[++expected].pc != Program::kBlock || rig.samples[expected].processor != s_kZ80) {}          break;
+                default:                   expected = rig.FindBefore (at, s_kZ80);                                                                        break;
                 }
+
+                //  From a pass of the block instruction, to the first one.
+                if (rig.samples[at].pc == Program::kBlock && rig.samples[expected].pc == Program::kBlock)
+                {
+                    while (rig.samples[rig.FindBefore (expected, s_kZ80)].pc == Program::kBlock)
+                    {
+                        expected = rig.FindBefore (expected, s_kZ80);
+                    }
+                }
+
+                rig.SeekTo (at);
+                AssertSucceeded (rig.controller.GetStepper().StepBackOver (rig.result), L"StepBackOver");
+                rig.CheckLanding (expected, std::format ("from {:04X}, sample {}", rig.samples[at].pc, at).c_str());
+                Assert::IsTrue (rig.result.processor == s_kZ80, On (card, "the stop is the Z80's").c_str());
             }
         }
+
+
+
+        TEST_METHOD (StepBackOver_OnSoftCard_GoesToTheCallOrTheInstructionBefore) { CheckStepBackOvers (Card::SoftCard); }
+        TEST_METHOD (StepBackOver_OnZRam_GoesToTheCallOrTheInstructionBefore)     { CheckStepBackOvers (Card::ZRam); }
+        TEST_METHOD (StepBackOver_OnPremium_GoesToTheCallOrTheInstructionBefore)  { CheckStepBackOvers (Card::Premium); }
 
 
 

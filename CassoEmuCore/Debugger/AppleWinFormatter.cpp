@@ -724,9 +724,10 @@ void AppleWinFormatter::FormatWatchList (const WatchListData & data, Lines & lin
 
     for (const WatchEntry & entry : data.entries)
     {
-        std::string  text = !entry.basicName.empty()  ? std::format ("#{} {}", entry.id, entry.basicName)
-                          : !entry.expression.empty() ? std::format ("#{} {}", entry.id, entry.expression)
-                          :                             std::format ("#{} ${:04X}", entry.id, entry.address);
+        std::string  prefix = DebugProcessorText::GetPrefix (entry.processor);
+        std::string  text   = !entry.basicName.empty()  ? std::format ("#{} {}", entry.id, entry.basicName)
+                            : !entry.expression.empty() ? std::format ("#{} {}{}", entry.id, prefix, entry.expression)
+                            :                             std::format ("#{} {}${:04X}", entry.id, prefix, entry.address);
 
 
 

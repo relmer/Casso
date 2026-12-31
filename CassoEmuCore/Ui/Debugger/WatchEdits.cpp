@@ -29,7 +29,8 @@
 std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, const std::string & typed)
 {
     static constexpr std::string_view  kBasic  = "BASIC ";
-    std::string                        text    = typed;
+    std::string                        text;
+    std::optional<DebugProcessor>      prefix  = WatchItem::SplitProcessor (typed, text);
     std::string                        name;
     std::string                        error;
     BasicReference                     reference;
@@ -44,6 +45,11 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
     if (text.empty())
     {
         return "There is nothing to watch.";
+    }
+
+    if (prefix == DebugProcessor::Z80 && !snapshot.hasZ80)
+    {
+        return "This machine doesn't have a Z80 card.";
     }
 
     if (text.size() > kBasic.size() && _strnicmp (text.c_str(), kBasic.data(), kBasic.size()) == 0)
@@ -91,7 +97,8 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
 //  Each edit runs as the command anyone could have typed, and is echoed as
 //  that command in the console:
 //
-//    manual watch, expression   the watch moved to the new address
+//    manual watch, expression   the watch moved to the new address, a Z80
+//                               one only with the row's prefix
 //    manual watch, value        the word written to the watched address,
 //                               or R <register> <value> for a register
 //    automatic register         R <register> <value>
@@ -112,6 +119,7 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     std::string  key;
     Word         address  = 0;
     auto         oneValue = [] (DebuggerAction action) { action.isOneValue = true; return action; };
+    auto         forWatch = [] (DebuggerAction action, const DebuggerViewSnapshot::WatchLine & watch) { action.processor = watch.processor; return action; };
 
 
 
@@ -130,11 +138,11 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
             if (watch.id == *watchId)
             {
                 //  A BASIC watch's value is the program's to change.
-                return (column == 0)               ? std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (text, mode, watch.level) }
+                return (column == 0)               ? std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (text, mode, watch.level, DebugProcessor::M6502) }
                      : !watch.basicName.empty() || !watch.isValueEditable ? std::vector<DebuggerAction> {}
-                     : IsRegisterWatch (watch)      ? std::vector<DebuggerAction> { MemoryActions::GetSetRegister (GetUpper (watch.expression), text, mode) }
-                     : IsByteWatch (watch)          ? std::vector<DebuggerAction> { oneValue (MemoryActions::GetEnterByte (watch.address, text, mode)) }
-                     :                               std::vector<DebuggerAction> { oneValue (MemoryActions::GetEnterWord (watch.address, text, mode)) };
+                     : IsRegisterWatch (watch)      ? std::vector<DebuggerAction> { MemoryActions::GetSetRegister (GetUpper (watch.expression), text, mode, watch.processor) }
+                     : IsByteWatch (watch)          ? std::vector<DebuggerAction> { oneValue (forWatch (MemoryActions::GetEnterByte (watch.address, text, mode), watch)) }
+                     :                               std::vector<DebuggerAction> { oneValue (forWatch (MemoryActions::GetEnterWord (watch.address, text, mode), watch)) };
             }
         }
 
@@ -261,6 +269,27 @@ bool WatchEdits::IsByteWatch (const DebuggerViewSnapshot::WatchLine & watch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchEdits::GetTypedText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WatchEdits::GetTypedText (const DebuggerViewSnapshot::WatchLine & watch)
+{
+    std::string  text = !watch.expression.empty() ? watch.expression
+                      : watch.basicName.empty()   ? std::format ("{:04X}", watch.address)
+                      :                             "BASIC " + watch.basicName;
+
+
+
+    return DebugProcessorText::GetPrefix (watch.processor) + text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchEdits::GetUpper
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -311,9 +340,7 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
 
             if (column == 0)
             {
-                undo.restoreText = !watch.expression.empty() ? watch.expression
-                                 : watch.basicName.empty()   ? std::format ("{:04X}", watch.address)
-                                 :                             "BASIC " + watch.basicName;
+                undo.restoreText = GetTypedText (watch);
 
                 for (const DebuggerViewSnapshot::WatchLine & other : before.watches)
                 {
@@ -328,9 +355,10 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
                 return std::nullopt;
             }
 
-            undo.actions = { IsRegisterWatch (watch) ? MemoryActions::GetSetRegister (GetUpper (watch.expression), value, mode)
+            undo.actions = { IsRegisterWatch (watch) ? MemoryActions::GetSetRegister (GetUpper (watch.expression), value, mode, watch.processor)
                            : IsByteWatch (watch)     ? MemoryActions::GetEnterByte (watch.address, (Byte) value, mode)
                            :                           MemoryActions::GetEnterWord (watch.address, value, mode) };
+            undo.actions[0].processor = watch.processor;
             return undo;
         }
 
@@ -472,7 +500,7 @@ std::optional<std::vector<DebuggerAction>> WatchEdits::GetWatchUndoActions (cons
     {
         if (watch.id == *undo.movedToId)
         {
-            return std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (*undo.restoreText, mode, watch.level) };
+            return std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (*undo.restoreText, mode, watch.level, DebugProcessor::M6502) };
         }
     }
 

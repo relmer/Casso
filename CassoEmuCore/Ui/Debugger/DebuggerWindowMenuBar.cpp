@@ -101,7 +101,9 @@ std::shared_ptr<DxuiCommand> DebuggerWindow::MakeKeyedMenuCommand (int id, const
 
     command->id          = id;
     command->label       = label;
-    command->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((id == DebuggerCommands::kShowNext) ? (int) DebuggerKeySchemes::Action::ShowNextStatement : id);
+    command->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((id == DebuggerCommands::kShowNext)  ? (int) DebuggerKeySchemes::Action::ShowNextStatement
+                                                                                : (id == DebuggerCommands::kProcessor) ? (int) DebuggerKeySchemes::Action::SwitchProcessor
+                                                                                                                       : id);
     command->dispatch    = [this, id] { RunCommandBarEntry (id); };
     command->isEnabled   = [this, id] { return IsCommandBarEntryEnabled (id); };
 
@@ -311,6 +313,14 @@ void DebuggerWindow::SetWindowMenus()
     row->isChecked = [this] { return m_latest.Get() != nullptr && m_latest.Get()->trace.isOn; };
     add (debug, row);
     add (debug, DebuggerMenuCommand::Make (L"Step filters", [this] { ShowPane (DebuggerLayout::kStepFilters); }));
+
+    if (m_latest.Get() != nullptr && m_latest.Get()->hasZ80)
+    {
+        std::string  other = m_latest.Get()->GetProcessorName (DebugProcessorText::GetOther (m_latest.Get()->processor));
+
+        debug.push_back (DxuiPopupMenuItem::ForSeparator());
+        add (debug, MakeKeyedMenuCommand (DebuggerCommands::kProcessor, L"Switch to " + TextEncoding::NarrowToWide (other)));
+    }
 
     //  Machine: the machine's own restarts. The main window's Restart under
     //  debugger is not here: with the debugger open, it is Power cycle.

@@ -56,19 +56,20 @@ public:
     //  the debug file first when isDebugFileStale is set; empty for none.
     static std::wstring              GetStaleText   (const std::vector<std::string> & names, bool isDebugFileStale);
 
-    const std::wstring               & GetId            () const override;
-    std::wstring                       GetTitle         () const override;
-    std::wstring                       GetTabTitle      () const override;
-    int                                GetStopFocusRank () const override;
-    void                               CreateControls   () override;
-    void                               Configure        () override;
-    bool                               TryGetOpened     (bool & isOpened) const override;
-    bool                               RequestOpen      () override;
-    bool                               RequestClose     () override;
-    bool                               IsFixed          () const override { return m_view == 0; }
-    void                               AddToDock        (DxuiDockSite & dock) override;
-    IDxuiControl                     * GetContent       () const override;
-    IDxuiFindTarget                  * GetFindView      () const override;
+    const std::wstring  & GetId             () const override;
+    std::wstring          GetTitle          () const override;
+    std::wstring          GetTabTitle       () const override;
+    bool                  IsForOneProcessor () const override { return true; }
+    int                   GetStopFocusRank  () const override;
+    void                  CreateControls    () override;
+    void                  Configure         () override;
+    bool                  TryGetOpened      (bool & isOpened) const override;
+    bool                  RequestOpen       () override;
+    bool                  RequestClose      () override;
+    bool                  IsFixed           () const override { return m_view == 0; }
+    void                  AddToDock         (DxuiDockSite & dock) override;
+    IDxuiControl        * GetContent        () const override;
+    IDxuiFindTarget     * GetFindView       () const override;
 
     //  A new snapshot: a find waiting for every line's text runs once it is in.
     void                               ApplyFind        ();
@@ -83,10 +84,11 @@ public:
     bool                               AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
 
 private:
-    std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>  GetFindLines     () const;
-    std::optional<Word>                                                 GetFindStart     (bool isTop) const;
-    void                                                                RequestFindLines ();
-    void                                                                SelectFound      (Word address);
+    std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>  GetFindLines      () const;
+    std::optional<Word>                                                 GetFindStart      (bool isTop) const;
+    void                                                                RequestFindLines  ();
+    void                                                                SelectFound       (Word address);
+    void                                                                AddShowZ80InItems (Word address, std::optional<Word> memory, PaneMenuItems & items);
 
     IDebuggerWindowHost * const                 & m_windowHost;
     DxuiWindow                                  & m_paneWindow;

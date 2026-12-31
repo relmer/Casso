@@ -1621,6 +1621,11 @@ JsonValue ReplyJson::MakeWatchList (const WatchListData & data)
 
 
 
+        if (entry.processor == DebugProcessor::Z80)
+        {
+            members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+        }
+
         //  A BASIC watch has its variable and the value as PRINT writes it.
         if (!entry.basicName.empty())
         {

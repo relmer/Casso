@@ -181,7 +181,7 @@ void HeatMapPane::Configure()
     {
         if (IsFetched (address))
         {
-            m_paneNavigator.GoToCode (address);
+            m_paneNavigator.GoToCode (address, DebugProcessor::M6502);
         }
         else
         {
@@ -1110,7 +1110,7 @@ void HeatMapPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
 
     if (byte.has_value())
     {
-        items.push_back ({ L"Show in disassembly", [this, address = *byte] { m_paneNavigator.GoToCode (address); } });
+        items.push_back ({ L"Show in disassembly", [this, address = *byte] { m_paneNavigator.GoToCode (address, DebugProcessor::M6502); } });
         AddAccessItems (*byte, m_view->GetShownBank(), items);
     }
 }

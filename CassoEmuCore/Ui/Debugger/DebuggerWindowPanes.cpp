@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/RunActions.h"
+#include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
 #include "Core/TextEncoding.h"
@@ -852,6 +853,54 @@ void DebuggerWindow::ShowCode (std::optional<Word> address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GoToCode
+//
+//  The processor changes first, so the address is put in its view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::GoToCode (Word address, DebugProcessor processor)
+{
+    if (processor != m_latest.GetProcessor())
+    {
+        RunAction (SessionActions::GetSetProcessor (processor, GetMode()));
+    }
+
+    ShowCode (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::SetPaneTitle
+//
+//  A floating pane's title is in its window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::SetPaneTitle (const std::wstring & pane, const std::wstring & title)
+{
+    DxuiDockSite  * floating = m_floating->FindSite (pane);
+
+
+
+    m_dockSite->SetTitle (pane, title);
+
+    if (floating != nullptr)
+    {
+        floating->SetTitle (pane, title);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::TryGetBranchTip
 //
 //  Over the PC's branch arrow, whether the branch is taken and why.
@@ -1104,15 +1153,20 @@ void DebuggerWindow::ApplyHeatMap()
 //  DebuggerWindow::GetCursorAddress
 //
 //  In a source document that has the keyboard, the address of its selected
-//  line; otherwise the selected disassembly line's address, or the PC's.
+//  line, which is the 6502's; otherwise the selected disassembly line's
+//  address, or the PC's, for the current processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word DebuggerWindow::GetCursorAddress() const
+Word DebuggerWindow::GetCursorAddress (DebugProcessor * outProcessor) const
 {
-    int  line = GetCodeLineOfRow (m_code->GetActive(), m_code->GetCodeList (m_code->GetActive())->GetSelectedRow());
+    int               line      = GetCodeLineOfRow (m_code->GetActive(), m_code->GetCodeList (m_code->GetActive())->GetSelectedRow());
+    DebugProcessor    unused    = DebugProcessor::M6502;
+    DebugProcessor  & processor = (outProcessor != nullptr) ? *outProcessor : unused;
 
 
+
+    processor = m_latest.GetProcessor();
 
     for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
     {
@@ -1122,6 +1176,7 @@ Word DebuggerWindow::GetCursorAddress() const
 
         if (address.has_value())
         {
+            processor = DebugProcessor::M6502;
             return *address;
         }
     }
@@ -1149,13 +1204,14 @@ Word DebuggerWindow::GetCursorAddress() const
 
 void DebuggerWindow::ToggleBookmarkAtCursor()
 {
-    Word  at       = GetCursorAddress();
-    auto  bookmark = std::ranges::find_if (m_latest.Get()->bookmarks, [at] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at; });
+    DebugProcessor  processor = DebugProcessor::M6502;
+    Word            at        = GetCursorAddress (&processor);
+    auto            bookmark  = std::ranges::find_if (m_latest.Get()->bookmarks, [at, processor] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at && each.processor == processor; });
 
 
 
     RunAction (bookmark != m_latest.Get()->bookmarks.end() ? WatchActions::GetClearBookmark (bookmark->id, GetMode())
-                                                       : WatchActions::GetAddBookmark (at, GetMode()));
+                                                       : WatchActions::GetAddBookmark (at, GetMode(), processor));
 }
 
 
@@ -1167,19 +1223,22 @@ void DebuggerWindow::ToggleBookmarkAtCursor()
 //  DebuggerWindow::GoToBookmark
 //
 //  Ctrl+K, N and Ctrl+K, P: the next bookmark after the selected line, or
-//  the one before it, round from the last to the first.
+//  the one before it, round from the last to the first, among those of the
+//  line's processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::GoToBookmark (bool isBackward)
 {
-    std::optional<Word>  next = BookmarksPane::GetNext (m_latest.Get()->bookmarks, GetCursorAddress(), isBackward);
+    DebugProcessor       processor = DebugProcessor::M6502;
+    Word                 from      = GetCursorAddress (&processor);
+    std::optional<Word>  next      = BookmarksPane::GetNext (m_latest.Get()->bookmarks, from, isBackward, processor);
 
 
 
     if (next.has_value())
     {
-        ShowCode (*next);
+        GoToCode (*next, processor);
     }
 }
 

@@ -34,9 +34,9 @@ public:
     //  The breakpoints pane's changes, where `*` is every breakpoint.
     static DebuggerAction  GetEnableAllBreakpoints (bool enable, CommandMode mode);
     static DebuggerAction  GetClearAllBreakpoints  (CommandMode mode);
-    static DebuggerAction  GetEditBreakpoint       (int id, const BreakpointDefinition & definition, CommandMode mode);
+    static DebuggerAction  GetEditBreakpoint       (int id, const BreakpointDefinition & definition, CommandMode mode, DebugProcessor processor = DebugProcessor::M6502);
     static DebuggerAction  GetChangeBreakpoint     (int id, bool enabled, bool temporary, bool stops, CommandMode mode);
-    static DebuggerAction  GetDefineBreakpoint     (const BreakpointDefinition & definition, CommandMode mode);
+    static DebuggerAction  GetDefineBreakpoint     (const BreakpointDefinition & definition, CommandMode mode, DebugProcessor processor = DebugProcessor::M6502);
 
     //  A definition as the line that would set it, for the console's echo.
     //  Nothing parses it.

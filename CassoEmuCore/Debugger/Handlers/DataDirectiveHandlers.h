@@ -39,7 +39,12 @@ public:
                               std::optional<Word> start = std::nullopt);
 
     // The same for Z80 code at Z80 addresses, with no data blocks or labels.
-    static Word  DisassembleZ80 (IDebugTarget & target, Word first, std::optional<Word> last, int count, DisassemblyData & data);
+    static Word  DisassembleZ80 (IDebugTarget & target, Word first, std::optional<Word> last, int count, DisassemblyData & data, std::optional<Word> pc = std::nullopt,
+                                 std::optional<Word> start = std::nullopt);
+
+    // The one of the two for the session's current processor.
+    static Word  DisassembleCurrent (DebugSession & session, Word first, std::optional<Word> last, int count, DisassemblyData & data, std::optional<Word> pc = std::nullopt,
+                                     std::optional<Word> start = std::nullopt);
 
     // The symbol put in a line's operand: for an I/O address, the one for the
     // direction the opcode accesses it in.

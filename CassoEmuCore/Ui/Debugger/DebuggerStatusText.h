@@ -51,6 +51,10 @@ public:
     //  decimal and then in hex as VIDEOINFO gives it, or empty with no beam.
     static std::wstring  GetBeamText     (const std::optional<DebuggerViewSnapshot::BeamState> & beam, bool isPaused);
 
+    //  The processor whose instruction is next: "Next instruction: Z80". Empty
+    //  on a machine with no Z80 and while the machine runs.
+    static std::wstring  GetProcessorText (const DebuggerViewSnapshot & snapshot);
+
     //  How far the history section fills: the fraction of the budget history
     //  holds, or -1 for no fill while not recording or once the oldest
     //  history is being dropped.

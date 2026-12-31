@@ -14,6 +14,8 @@
 //
 //  BreakpointActions::GetToggleBreakpoint
 //
+//  At an address of the snapshot's processor.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 DebuggerAction BreakpointActions::GetToggleBreakpoint (const DebuggerViewSnapshot & snapshot, Word address, CommandMode mode)
@@ -24,7 +26,7 @@ DebuggerAction BreakpointActions::GetToggleBreakpoint (const DebuggerViewSnapsho
 
     for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
     {
-        if (DebuggerCommandLines::IsCodeBreakpointAt (bp, address))
+        if (DebuggerCommandLines::IsCodeBreakpointAt (bp, address, snapshot.processor))
         {
             return GetClearBreakpoint (bp.id, mode);
         }
@@ -33,6 +35,7 @@ DebuggerAction BreakpointActions::GetToggleBreakpoint (const DebuggerViewSnapsho
     action               = DebuggerActions::Make (DebugVerb::SetBreakpoint, std::format ("BP {:04X}", address), mode);
     action.command.a1    = address;
     action.command.hasA1 = true;
+    action.processor     = snapshot.processor;
     return action;
 }
 
@@ -198,7 +201,7 @@ DebuggerAction BreakpointActions::GetClearAllBreakpoints (CommandMode mode)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction BreakpointActions::GetEditBreakpoint (int id, const BreakpointDefinition & definition, CommandMode mode)
+DebuggerAction BreakpointActions::GetEditBreakpoint (int id, const BreakpointDefinition & definition, CommandMode mode, DebugProcessor processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::EditBreakpoint, std::format ("BPEDIT {} {}", id, GetBreakpointEcho (definition)), mode);
 
@@ -206,6 +209,7 @@ DebuggerAction BreakpointActions::GetEditBreakpoint (int id, const BreakpointDef
 
     action.command.count = (uint32_t) id;
     action.breakpoint    = definition;
+    action.processor     = processor;
     return action;
 }
 
@@ -246,13 +250,14 @@ DebuggerAction BreakpointActions::GetChangeBreakpoint (int id, bool enabled, boo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction BreakpointActions::GetDefineBreakpoint (const BreakpointDefinition & definition, CommandMode mode)
+DebuggerAction BreakpointActions::GetDefineBreakpoint (const BreakpointDefinition & definition, CommandMode mode, DebugProcessor processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::SetBreakpoint, GetBreakpointEcho (definition), mode);
 
 
 
     action.breakpoint = definition;
+    action.processor  = processor;
     return action;
 }
 

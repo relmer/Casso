@@ -31,7 +31,8 @@ public:
 
     //  Why a condition typed alone, such as a trace filter, can't be used:
     //  it can't be read, or it has a name that is no register, number or
-    //  symbol. Nothing for one that can, and for blank text.
+    //  symbol. Nothing for one that can, and for blank text. On a machine with
+    //  a Z80, a name can be a register of either processor.
     static std::string  GetConditionError (const std::string & text, const DebuggerViewSnapshot & snapshot);
 
 private:
@@ -41,21 +42,24 @@ private:
     class SnapshotContext : public IDebugExpressionContext
     {
     public:
-        explicit SnapshotContext (const DebuggerViewSnapshot & snapshot) : m_snapshot (snapshot) {}
+        SnapshotContext (const DebuggerViewSnapshot & snapshot, DebugProcessor processor) : m_snapshot (snapshot), m_processor (processor) {}
 
         bool          TryGetRegister   (const std::string & name, Word & value) const override;
         bool          TryPeek          (Word address, Byte & value) const override;
         bool          TryResolveSymbol (const std::string & name, Word & address) const override;
         bool          IsCExpression    (const std::string & text) const override;
+        bool          IsZ80            () const override { return m_processor == DebugProcessor::Z80; }
         NumberSyntax  GetNumberSyntax  () const override { return CommandModeHelp::GetNumberSyntax (m_snapshot.mode); }
 
     private:
         const DebuggerViewSnapshot  & m_snapshot;
+        DebugProcessor                m_processor;
     };
 
-    static std::string  ToUpper            (const std::string & text);
-    static std::string  GetCError          (const Expression & condition, const IDebugExpressionContext & context, const DebuggerViewSnapshot & snapshot);
-    static std::string  GetRangeError      (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
-    static std::string  GetSourceFileError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
-    static std::string  GetDuplicateError  (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
+    static DebugProcessor  GetProcessor       (const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
+    static std::string     ToUpper            (const std::string & text);
+    static std::string     GetCError          (const Expression & condition, const IDebugExpressionContext & context, const DebuggerViewSnapshot & snapshot);
+    static std::string     GetRangeError      (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
+    static std::string     GetSourceFileError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
+    static std::string     GetDuplicateError  (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
 };

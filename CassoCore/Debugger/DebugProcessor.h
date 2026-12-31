@@ -44,6 +44,8 @@ public:
     //  The word for it in a command and in saved settings.
     static const char *  GetWord (DebugProcessor processor) { return (processor == DebugProcessor::Z80) ? "Z80" : "6502"; }
 
+    static DebugProcessor  GetOther (DebugProcessor processor) { return (processor == DebugProcessor::Z80) ? DebugProcessor::M6502 : DebugProcessor::Z80; }
+
     //  Reads the word, in uppercase. 65C02 is the 6502 too.
     static bool  TryParse (const std::string & word, DebugProcessor & outProcessor)
     {

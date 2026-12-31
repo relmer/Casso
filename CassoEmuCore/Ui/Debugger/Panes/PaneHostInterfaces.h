@@ -71,8 +71,10 @@ class IPaneNavigator
 public:
     virtual ~IPaneNavigator() = default;
 
-    //  The disassembly to an address, or to the PC with none.
+    //  The disassembly to an address of the processor it is for, or to the PC
+    //  with none; and to a processor's address, which makes it current.
     virtual void  GoToCode (std::optional<Word> address) = 0;
+    virtual void  GoToCode (Word address, DebugProcessor processor) = 0;
 
     //  The memory window in front, or the first one in view, to an address,
     //  bringing that window forward.

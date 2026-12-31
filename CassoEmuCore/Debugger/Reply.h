@@ -259,6 +259,7 @@ struct WatchEntry
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
     std::vector<CWatchRow>      cRows;      // a C watch's value, then its members, elements, or target
+    DebugProcessor              processor       = DebugProcessor::M6502;
 };
 
 struct WatchListData

@@ -1009,7 +1009,7 @@ void DisassemblyGroup::MarkRow (int view, int row, const DebuggerViewSnapshot::C
     //  A bookmark's outline goes around the dot's place, so a breakpoint on
     //  the line is seen inside it.
     if (m_latest.Get() != nullptr &&
-        std::ranges::any_of (m_latest.Get()->bookmarks, [&line] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == line.address; }))
+        std::ranges::any_of (m_latest.Get()->bookmarks, [this, &line] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == line.address && each.processor == m_latest.GetProcessor(); }))
     {
         gutter.icon = m_look.GetBookmarkMark (gutter.icon);
         gutter.tip  = ColorLegend::JoinLines ({ gutter.tip, L"Bookmark" });

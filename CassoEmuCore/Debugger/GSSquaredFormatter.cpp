@@ -349,7 +349,8 @@ void GSSquaredFormatter::FormatWatchList (const WatchListData & data, bool isAdd
     for (const WatchEntry & entry : data.entries)
     {
         lines.push_back (std::format ("[{}] {}", entry.id, !entry.basicName.empty()  ? entry.basicName  :
-                                                           !entry.expression.empty() ? entry.expression : FormatAddress (entry.address)));
+                                                           !entry.expression.empty() ? DebugProcessorText::GetPrefix (entry.processor, '/') + entry.expression :
+                                                                                       FormatAddress (entry.address, entry.processor)));
     }
 }
 

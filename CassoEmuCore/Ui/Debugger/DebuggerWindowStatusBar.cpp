@@ -23,7 +23,8 @@
 //  which takes whatever width the fixed parts leave and so leaves room for
 //  more, then the debug project's levels, whose click opens their menu, then
 //  where the beam is, which a press turns its mark on the screen
-//  on and off, then the history section, whose bar under its text fills as
+//  on and off, then the processor whose instruction is next, on a machine
+//  with a Z80, then the history section, whose bar under its text fills as
 //  the history budget does, and the text zoom at the right. Pressing the zoom opens a slider over
 //  it, from the smallest text size to the largest in the steps the keys take.
 //  The slider has marks at the smallest size, 100% and the largest only. The
@@ -235,11 +236,13 @@ void DebuggerWindow::UpdateStatusBar()
 {
     using Beam = std::optional<DebuggerViewSnapshot::BeamState>;
 
-    HistoryStatus  status      = (m_latest.Get() != nullptr) ? m_latest.Get()->history  : HistoryStatus();
-    Beam           beam        = (m_latest.Get() != nullptr) ? m_latest.Get()->beam     : std::nullopt;
-    bool           isPaused    = (m_latest.Get() != nullptr) && m_latest.Get()->isPaused;
-    ReplayProgress progress    = (m_host != nullptr) ? m_host->GetReplayProgress() : ReplayProgress();
-    float          fill        = DebuggerStatusText::GetHistoryFill (status);
+    HistoryStatus   status       = (m_latest.Get() != nullptr) ? m_latest.Get()->history  : HistoryStatus();
+    Beam            beam         = (m_latest.Get() != nullptr) ? m_latest.Get()->beam     : std::nullopt;
+    bool            isPaused     = (m_latest.Get() != nullptr) && m_latest.Get()->isPaused;
+    ReplayProgress  progress     = (m_host != nullptr) ? m_host->GetReplayProgress() : ReplayProgress();
+    float           fill         = DebuggerStatusText::GetHistoryFill (status);
+    std::wstring    processor    = (m_latest.Get() != nullptr) ? DebuggerStatusText::GetProcessorText (*m_latest.Get()) : std::wstring();
+    int             processorDip = (m_latest.Get() != nullptr && m_latest.Get()->hasZ80) ? kStatusProcessorDip : 0;
 
 
 
@@ -300,9 +303,16 @@ void DebuggerWindow::UpdateStatusBar()
         return;
     }
 
+    if (m_statusBar->GetField (kStatusProcessor).widthDip != processorDip)
+    {
+        m_statusBar->SetWidth (kStatusProcessor, processorDip);
+        LayoutWidgets();
+    }
+
     m_statusBar->SetText  (kStatusReplay,  DebuggerStatusText::GetReplayText (progress, (m_latest.Get() != nullptr) ? m_latest.Get()->runNotice : std::string(), (m_latest.Get() != nullptr && m_latest.Get()->isPaused) ? m_latest.Get()->stopText : std::wstring()));
     m_statusBar->SetText  (kStatusCursor,  DebuggerStatusText::GetCursorText (GetSourceCursor()));
     m_statusBar->SetText  (kStatusBeam,    DebuggerStatusText::GetBeamText (beam, isPaused));
+    m_statusBar->SetText  (kStatusProcessor, processor);
     m_statusBar->SetText  (kStatusHistory, DebuggerStatusText::GetHistoryText (status));
     m_statusBar->SetBar   (kStatusHistory, fill, DebuggerStatusText::kEmptyArgb, DebuggerStatusText::GetBudgetColor (fill));
     m_statusBar->SetText  (kStatusStep,    (m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->stepBySource)

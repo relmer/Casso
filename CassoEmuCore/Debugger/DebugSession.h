@@ -172,6 +172,7 @@ public:
     //  have no prefix, whichever is current. Returns the one before.
     std::optional<DebugProcessor>  SetScriptProcessor (std::optional<DebugProcessor> processor) { return std::exchange (m_scriptProcessor, processor); }
     void                           UpdateProcessor    ();
+    Word                           GetProcessorPc     () const;
     DebugCpuKind                   GetCurrentCpuKind  () const { return GetProcessor() == DebugProcessor::Z80 ? DebugCpuKind::Z80 : m_target.GetCpuKind(); }
 
     //  The processor for one line, from its prefix, or empty for the current

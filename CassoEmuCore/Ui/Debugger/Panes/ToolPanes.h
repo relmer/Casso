@@ -201,7 +201,10 @@ public:
 
     //  The bookmark after `from`, or before it with `isBackward`, round
     //  from the last to the first; none when there are none.
-    static std::optional<Word>  GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward);
+    static std::optional<Word>  GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward, DebugProcessor processor = DebugProcessor::M6502);
+
+    static std::string  GetSymbolName (const DebuggerViewSnapshot::SymbolsState * symbols, const DebuggerViewSnapshot::WatchLine & bookmark);
+    static int          GetPlace      (const DebuggerViewSnapshot::WatchLine & bookmark);
 
     //  The bookmarks in a column's order: by number, by address, by the
     //  symbol's text ignoring case, or by level from the machine inward; backward with `isReverse`, and as given

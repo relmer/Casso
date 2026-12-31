@@ -262,6 +262,7 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
     bool                           is6502Stop  = Is6502StopVerb (command.verb);
     bool                           isMemory    = IsMemoryVerb (command.verb);
     bool                           isMain      = command.space == DebugMemorySpace::kpszMain && IsBreakpointVerb (command.verb);
+    bool                           isMark      = command.verb == DebugVerb::AddWatch || command.verb == DebugVerb::AddBookmark;
     bool                           isPlain     = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
     std::optional<DebugProcessor>  outer;
     DebugCommand                   inner       = command;
@@ -298,7 +299,7 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         reply       = ExecuteInSpace (inner, reply);
         SetDataProcessor (reply, processor);
     }
-    else if (command.space.empty() || isMain || (isPlain && (isRun || isWriteFind || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb))))
+    else if (command.space.empty() || isMain || (isPlain && (isRun || isWriteFind || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb) || isMark)))
     {
         reply = ExecuteInView (command, reply);
     }
@@ -2013,6 +2014,7 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.bookmarks        = m_parts->bookmarks;
     out.dataBlocks       = m_parts->dataBlocks;
     out.mode             = m_mode;
+    out.processor        = GetProcessor();
     out.assemblyAddress  = m_parts->interpreter.GetAssemblyAddress();
     out.cycleMarker      = m_cycleMarker;
     out.lastStopReason     = m_lastStopReason;
@@ -2101,6 +2103,7 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_parts->bookmarks        = view.bookmarks;
     m_parts->dataBlocks       = view.dataBlocks;
     m_mode             = view.mode;
+    m_processor        = view.processor;
     m_cycleMarker      = view.cycleMarker;
     m_lastStopReason     = view.lastStopReason;
     m_lastStopBreakpoint = view.lastStopBreakpoint;
@@ -2498,6 +2501,23 @@ void DebugSession::SetDataProcessor (Reply & reply, DebugProcessor processor)
 DebugProcessor DebugSession::GetProcessor() const
 {
     return m_target.HasZ80() ? m_lineProcessor.value_or (m_scriptProcessor.value_or (m_processor)) : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetProcessorPc
+//
+//  The current processor's PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DebugSession::GetProcessorPc() const
+{
+    return (GetProcessor() == DebugProcessor::Z80) ? m_target.GetZ80Registers().pc : m_target.GetRegisters().pc;
 }
 
 

@@ -631,8 +631,8 @@ void RegistersPane::AddMiddleParts (DebuggerPaneFrame & frame)
 //
 //  RegistersPane::Apply
 //
-//  THE FLAGS ARE THE P REGISTER written so a person can read it, so they sit
-//  on P's row beside the byte they come from, in the same monospace face,
+//  THE FLAGS ARE THE P REGISTER, or the Z80's F, written so a person can read
+//  it, so they sit on P's row, or AF's, beside the byte they come from, in the same monospace face,
 //  where a bit changing moves nothing else. The cycle count's row runs across
 //  the pane, its digits grouped, with how far it moved since the stop before
 //  after it, signed, so a step back reads as one. Spanning, it sets no
@@ -651,6 +651,13 @@ void RegistersPane::Apply (const DebuggerViewSnapshot & snapshot)
 
     ValueEditPane::Apply (snapshot);
 
+    //  An edit of the other processor's registers can't be undone by R here.
+    if (snapshot.processor != m_processor)
+    {
+        m_history.Clear();
+        m_processor = snapshot.processor;
+    }
+
     m_registers      = snapshot.registers;
     m_lastBranchFrom = snapshot.lastBranchFrom;
     m_lastBranchTo   = snapshot.lastBranchTo;
@@ -661,7 +668,8 @@ void RegistersPane::Apply (const DebuggerViewSnapshot & snapshot)
         bool                isCount  = isCycles || reg.name == DebuggerViewState::kTripRegister;
         bool                isBranch = reg.name == DebuggerViewState::kLastBranchRegister;
         DxuiListView::Cell  value    = { TextEncoding::NarrowToWide (reg.value) };
-        DxuiListView::Cell  flags    = { reg.name == "P" ? L"Flags: " + TextEncoding::NarrowToWide (snapshot.flags) : L"" };
+        std::string         key      = LatestSnapshot::GetRegisterKey (snapshot.processor, reg.name);
+        DxuiListView::Cell  flags    = { reg.name == GetFlagsRegister() ? L"Flags: " + TextEncoding::NarrowToWide (snapshot.flags) : L"" };
         std::wstring        delta;
         uint64_t            count    = 0;
 
@@ -671,7 +679,7 @@ void RegistersPane::Apply (const DebuggerViewSnapshot & snapshot)
 
         if (isCount)
         {
-            delta = isCycles ? TextEncoding::NarrowToWide (changes.GetDelta ("R:" + reg.name)) : std::wstring();
+            delta = isCycles ? TextEncoding::NarrowToWide (changes.GetDelta (key)) : std::wstring();
 
             if (std::from_chars (reg.value.data(), reg.value.data() + reg.value.size(), count).ec == std::errc())
             {
@@ -693,16 +701,16 @@ void RegistersPane::Apply (const DebuggerViewSnapshot & snapshot)
         }
 
         //  On P's row only the flags that changed are in the changed color.
-        if (!isCount && !isBranch && changes.IsChanged ("R:" + reg.name))
+        if (!isCount && !isBranch && changes.IsChanged (key))
         {
             value.argb = changed;
             value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
             flags.tip  = value.tip;
         }
 
-        if (reg.name == "P")
+        if (reg.name == GetFlagsRegister())
         {
-            AddChangedFlagRanges (changes.GetChangedBits ("R:P"), flags);
+            AddChangedFlagRanges (changes.GetChangedBits (key), flags);
         }
 
         rows.push_back ({ { TextEncoding::NarrowToWide (reg.name) }, value, flags });
@@ -779,7 +787,7 @@ std::optional<Byte> RegistersPane::GetRegisterByte (const std::string & name) co
 
     for (const DebuggerViewSnapshot::RegisterRow & reg : m_registers)
     {
-        if (reg.name == name && !DebuggerViewState::IsReadOnlyRegister (name) && TextDialog::TryParseHexWord (TextEncoding::NarrowToWide (reg.value), value) && value <= 0xFF)
+        if (reg.name == name && !reg.isWord && !DebuggerViewState::IsReadOnlyRegister (name) && TextDialog::TryParseHexWord (TextEncoding::NarrowToWide (reg.value), value) && value <= 0xFF)
         {
             return (Byte) value;
         }
@@ -829,7 +837,7 @@ void RegistersPane::CommitEdit (int row, Byte typed)
 //
 //  RegistersPane::GetEditWord
 //
-//  PC's value, the one register that is a word.
+//  PC's value, or that of any of the Z80's registers that are words.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -839,7 +847,7 @@ std::optional<Word> RegistersPane::GetEditWord (int row) const
 
 
 
-    if (row < 0 || row >= (int) m_registers.size() || m_registers[(size_t) row].name != "PC" ||
+    if (row < 0 || row >= (int) m_registers.size() || !m_registers[(size_t) row].isWord ||
         !TextDialog::TryParseHexWord (TextEncoding::NarrowToWide (m_registers[(size_t) row].value), value))
     {
         return std::nullopt;
@@ -856,16 +864,72 @@ std::optional<Word> RegistersPane::GetEditWord (int row) const
 //
 //  RegistersPane::CommitWord
 //
-//  PC is set by R PC, as the command a person would type sets it.
+//  Set by R, as the command a person would type sets it. An edit is undone
+//  only at the PC it was made at, so a new PC isn't in the history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void RegistersPane::CommitWord (int row, Word typed)
 {
-    if (GetEditWord (row).has_value() && *GetEditWord (row) != typed)
+    std::optional<Word>  value = GetEditWord (row);
+    std::string          name;
+
+
+
+    if (!value.has_value() || *value == typed)
     {
-        m_paneCommands.RunAction (MemoryActions::GetSetRegister ("PC", typed, m_latest.GetMode()));
+        return;
     }
+
+    name = m_registers[(size_t) row].name;
+
+    if (name != "PC")
+    {
+        m_history.Record (name, *value, typed, m_pc, m_cycles);
+    }
+
+    m_paneCommands.RunAction (MemoryActions::GetSetRegister (name, typed, m_latest.GetMode(), m_processor));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegistersPane::GetFlagsRegister
+//
+//  The register whose row has the flags.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * RegistersPane::GetFlagsRegister() const
+{
+    return (m_processor == DebugProcessor::Z80) ? "AF" : "P";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegistersPane::GetFlagsByte
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Byte> RegistersPane::GetFlagsByte (int row) const
+{
+    std::optional<Word>  af = GetEditWord (row);
+
+
+
+    if (row < 0 || row >= (int) m_registers.size() || m_registers[(size_t) row].name != GetFlagsRegister())
+    {
+        return std::nullopt;
+    }
+
+    return af.has_value() ? std::optional<Byte> ((Byte) *af) : GetEditValue (row);
 }
 
 
@@ -893,7 +957,7 @@ void RegistersPane::CommitRegister (const std::string & name, Byte typed)
     }
 
     m_history.Record (name, *value, typed, m_pc, m_cycles);
-    m_paneCommands.RunAction (MemoryActions::GetSetRegister (name, typed, m_latest.GetMode()));
+    m_paneCommands.RunAction (MemoryActions::GetSetRegister (name, typed, m_latest.GetMode(), m_processor));
 }
 
 
@@ -908,9 +972,11 @@ void RegistersPane::CommitRegister (const std::string & name, Byte typed)
 
 void RegistersPane::EditRegister (int row, bool onFlags)
 {
-    std::string          name;
-    std::optional<Byte>  value;
-    Byte                 p     = 0;
+    static constexpr Word  kHighByte = 0xFF00;
+    std::string            name;
+    std::optional<Byte>    value;
+    std::optional<Word>    af;
+    Byte                   p         = 0;
 
 
 
@@ -920,14 +986,15 @@ void RegistersPane::EditRegister (int row, bool onFlags)
     }
 
     name  = m_registers[(size_t) row].name;
-    value = GetRegisterByte (name);
+    value = GetFlagsByte (row);
+    af    = GetEditWord  (row);
 
     if (DebuggerViewState::IsReadOnlyRegister (name))
     {
         return;
     }
 
-    if (name != "P" || !onFlags)
+    if (name != GetFlagsRegister() || !onFlags)
     {
         BeginEdit (row);
         return;
@@ -939,9 +1006,18 @@ void RegistersPane::EditRegister (int row, bool onFlags)
         return;
     }
 
-    if (value.has_value() && FlagsDialog::Ask (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), *value, p))
+    if (!value.has_value() || !FlagsDialog::Ask (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), *value, p, m_processor))
     {
-        CommitRegister ("P", p);
+        return;
+    }
+
+    if (af.has_value())
+    {
+        CommitWord (row, (Word) ((*af & kHighByte) | p));
+    }
+    else
+    {
+        CommitEdit (row, p);
     }
 }
 
@@ -1021,7 +1097,7 @@ bool RegistersPane::RouteBarMouse (const DxuiMouseEvent & ev)
 //
 //  RegistersPane::TryGetTipAt
 //
-//  Over P's flags, a line for each flag, a flag that changed since the last
+//  Over the flags, a line for each flag, a flag that changed since the last
 //  stop in the changed color, as its letter is in the cell.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1043,11 +1119,11 @@ bool RegistersPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
     row = m_list->HitTestRow (clientPx.x - bounds.left, clientPx.y - bounds.top);
 
-    if (row >= 0 && row < (int) m_registers.size() && m_registers[(size_t) row].name == "P" &&
+    if (GetFlagsByte (row).has_value() &&
         m_list->GetCellTextRectPx (row, 2, cell) &&
         clientPx.x - bounds.left >= cell.left && clientPx.x - bounds.left < cell.right)
     {
-        p = GetRegisterByte ("P");
+        p = GetFlagsByte (row);
     }
 
     if (!p.has_value())
@@ -1055,9 +1131,9 @@ bool RegistersPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
         return false;
     }
 
-    changed = m_latest.GetStopChanges().GetChangedBits ("R:P");
+    changed = m_latest.GetStopChanges().GetChangedBits (LatestSnapshot::GetRegisterKey (m_processor, GetFlagsRegister()));
 
-    for (const FlagsDialog::Flag & flag : FlagsDialog::GetFlags())
+    for (const FlagsDialog::Flag & flag : FlagsDialog::GetFlags (m_processor))
     {
         tip.lineColors.push_back ((changed & flag.bit) != 0 ? m_look.GetTextColors().changed : 0);
     }
@@ -1066,7 +1142,7 @@ bool RegistersPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
     tip.placement = DxuiTip::Placement::AtPointer;
     tip.anchor    = cell;
-    tip.text      = FlagsDialog::Describe (*p);
+    tip.text      = FlagsDialog::Describe (*p, m_processor);
     return true;
 }
 
@@ -1106,7 +1182,7 @@ bool RegistersPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & 
         items.push_back ({ L"Go to PC", [this] { m_paneNavigator.GoToCode (std::nullopt); } });
     }
 
-    if (!DebuggerViewState::IsReadOnlyRegister (name))
+    if (!DebuggerViewState::IsReadOnlyRegister (name) && m_processor == DebugProcessor::M6502)
     {
         m_memory.AddShowInItems (TextEncoding::NarrowToWide (name), name, items);
     }
@@ -1206,7 +1282,7 @@ std::wstring RegistersPane::GetUndoText (bool redo) const
 
 void RegistersPane::Undo (bool redo)
 {
-    std::optional<DebuggerAction>  action = redo ? m_history.TryRedo (m_latest.GetMode()) : m_history.TryUndo (m_latest.GetMode());
+    std::optional<DebuggerAction>  action = redo ? m_history.TryRedo (m_latest.GetMode(), m_processor) : m_history.TryUndo (m_latest.GetMode(), m_processor);
 
 
 
@@ -1280,7 +1356,10 @@ void StackPane::Configure()
             return;
         }
 
-        m_memory.GetActive()->GetModel().GoTo (m_stack[m_stack.size() - 1 - (size_t) row].address);
+        if (GetEntry (row)->memory.has_value())
+        {
+            m_memory.GetActive()->GetModel().GoTo (*GetEntry (row)->memory);
+        }
     });
 
     m_list->SetColumns ({ { L"Stack", 0, false, DxuiTextHAlign::Left },
@@ -1306,13 +1385,14 @@ void StackPane::Apply (const DebuggerViewSnapshot & snapshot)
 
     ValueEditPane::Apply (snapshot);
 
-    m_stack = snapshot.stack;
+    m_stack     = snapshot.stack;
+    m_processor = snapshot.processor;
 
     for (auto it = snapshot.stack.rbegin(); it != snapshot.stack.rend(); ++it)
     {
-        DxuiListView::Cell  value = { std::format (L"{:02X}", it->value) };
+        DxuiListView::Cell  value = { it->isWord ? std::format (L"{:04X}", it->value) : std::format (L"{:02X}", it->value) };
 
-        if (changes.IsChanged (std::format ("S:{:04X}", it->address)))
+        if (changes.IsChanged (LatestSnapshot::GetStackKey (snapshot.processor, it->address)))
         {
             value.argb = m_look.GetTextColors().changed;
             value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
@@ -1338,7 +1418,47 @@ void StackPane::Apply (const DebuggerViewSnapshot & snapshot)
 
 std::optional<Byte> StackPane::GetEditValue (int row) const
 {
-    return (row < (int) m_stack.size()) ? std::optional<Byte> (m_stack[m_stack.size() - 1 - (size_t) row].value) : std::nullopt;
+    const DebuggerViewSnapshot::StackLine  * entry = GetEntry (row);
+
+
+
+    return (entry != nullptr && !entry->isWord) ? std::optional<Byte> ((Byte) entry->value) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StackPane::GetEditWord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> StackPane::GetEditWord (int row) const
+{
+    const DebuggerViewSnapshot::StackLine  * entry = GetEntry (row);
+
+
+
+    return (entry != nullptr && entry->isWord) ? std::optional<Word> (entry->value) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StackPane::GetEntry
+//
+//  The rows run backwards through the entries.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DebuggerViewSnapshot::StackLine * StackPane::GetEntry (int row) const
+{
+    return (row >= 0 && row < (int) m_stack.size()) ? &m_stack[m_stack.size() - 1 - (size_t) row] : nullptr;
 }
 
 
@@ -1355,21 +1475,42 @@ std::optional<Byte> StackPane::GetEditValue (int row) const
 
 void StackPane::CommitEdit (int row, Byte typed)
 {
-    Word  at    = 0;
-    Byte  value = 0;
+    const DebuggerViewSnapshot::StackLine  * entry = GetEntry (row);
 
 
 
-    if (row < 0 || row >= (int) m_stack.size())
+    if (entry == nullptr)
     {
         return;
     }
 
-    at    = m_stack[m_stack.size() - 1 - (size_t) row].address;
-    value = m_stack[m_stack.size() - 1 - (size_t) row].value;
+    m_history.Record (entry->address, (Byte) entry->value, typed, m_pc, m_cycles);
+    m_paneCommands.RunAction (MemoryActions::GetEnterByte (entry->address, typed, m_latest.GetMode()));
+}
 
-    m_history.Record (at, value, typed, m_pc, m_cycles);
-    m_paneCommands.RunAction (MemoryActions::GetEnterByte (at, typed, m_latest.GetMode()));
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StackPane::CommitWord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StackPane::CommitWord (int row, Word typed)
+{
+    const DebuggerViewSnapshot::StackLine  * entry = GetEntry (row);
+
+
+
+    if (entry == nullptr)
+    {
+        return;
+    }
+
+    m_history.RecordWord (entry->address, entry->value, typed, m_pc, m_cycles);
+    m_paneCommands.RunAction (MemoryActions::GetEnterZ80Word (entry->address, typed, m_latest.GetMode()));
 }
 
 
@@ -1404,7 +1545,8 @@ void StackPane::PushByte()
 //
 //  StackPane::AddMenuItems
 //
-//  PUSH, POP and PPOP write the machine, so only while it is stopped.
+//  PUSH, POP and PPOP write the machine, so only while it is stopped. They
+//  are the 6502's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1417,9 +1559,13 @@ bool StackPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & item
 
     if (row >= 0 && row < (int) m_stack.size())
     {
-        Word  at = m_stack[m_stack.size() - 1 - (size_t) row].address;
+        const DebuggerViewSnapshot::StackLine  & entry = *GetEntry (row);
 
-        m_memory.AddShowInItems (std::format (L"${:04X}", at), std::format ("{:04X}", at), items);
+        if (entry.memory.has_value())
+        {
+            m_memory.AddShowInItems (std::format (L"${:04X}", entry.address), std::format ("{:04X}", *entry.memory), items);
+        }
+
         items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
 
         if (m_isPaused)
@@ -1428,7 +1574,7 @@ bool StackPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & item
         }
     }
 
-    if (m_isPaused)
+    if (m_isPaused && m_processor == DebugProcessor::M6502)
     {
         items.push_back ({ L"Push byte...", [this] { PushByte(); } });
         items.push_back ({ L"Pop byte",     [this] { m_paneCommands.RunAction (MemoryActions::GetPopByte (m_latest.GetMode())); } });

@@ -36,14 +36,23 @@
 void AutoWatchBuilder::UpdateLastStop (DebugSession & session, DebuggerViewSnapshot & snapshot) const
 {
     const Cpu6502Registers      & now     = session.GetTarget().GetRegisters();
-    Word                          length  = InstructionLookup::GetInstructionLength (session, now.pc);
-    InstructionTouches::Result    current = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now, now.pc, length);
+    Word                          length  = 0;
+    InstructionTouches::Result    current;
     bool                          isStep  = false;
     Word                          from    = 0;
     DisassemblyData               transfer;
     DisassemblyData               atPc;
 
 
+
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        UpdateLastZ80Stop (session, snapshot);
+        return;
+    }
+
+    length  = InstructionLookup::GetInstructionLength (session, now.pc);
+    current = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now, now.pc, length);
 
     if (!m_lastStop.isValid || !IsSameRegisters (m_lastStop.at, now))
     {
@@ -74,6 +83,32 @@ void AutoWatchBuilder::UpdateLastStop (DebugSession & session, DebuggerViewSnaps
     {
         snapshot.pcTarget        = atPc.lines.front().instruction.target;
         snapshot.isPcTargetTaken = !current.isKnown || current.after.pc == *snapshot.pcTarget;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::UpdateLastZ80Stop
+//
+//  The 6502's next stop isn't a step from the last one it had.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::UpdateLastZ80Stop (DebugSession & session, DebuggerViewSnapshot & snapshot) const
+{
+    std::optional<DisassemblyLine>  atPc = InstructionLookup::GetInstructionAt (session, snapshot.pc);
+
+
+
+    m_lastStop.isValid = false;
+
+    if (atPc.has_value() && atPc->instruction.hasTarget)
+    {
+        snapshot.pcTarget = atPc->instruction.target;
     }
 }
 
