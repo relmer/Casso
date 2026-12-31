@@ -289,6 +289,9 @@
     <ClCompile Include="Ui\Debugger\PascalLabelChoices.cpp" />
     <ClCompile Include="Ui\Debugger\PascalLabelDialog.cpp" />
     <ClCompile Include="Ui\Debugger\PascalNoticeInfobar.cpp" />
+    <ClCompile Include="Ui\Debugger\PascalSample.cpp" />
+    <ClCompile Include="Ui\Debugger\PascalSampleCode.cpp" />
+    <ClCompile Include="Ui\Debugger\PascalSampleMemory.cpp" />
     <ClCompile Include="Ui\Debugger\PascalSourcePlaces.cpp" />
     <ClCompile Include="Ui\Debugger\WatchEdits.cpp" />
     <ClCompile Include="Ui\Debugger\StopChanges.cpp" />
@@ -541,6 +544,7 @@
     <ClCompile Include="Debugger\Pascal\PascalTargetMemory.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalReplyText.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalTips.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalViewBuilder.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalWatchContext.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalWatchRows.cpp" />
     <ClCompile Include="Debugger\Basic\BasicStopMonitor.cpp" />
@@ -2582,6 +2586,9 @@
     <ClInclude Include="Ui\Debugger\PascalLabelChoices.h" />
     <ClInclude Include="Ui\Debugger\PascalLabelDialog.h" />
     <ClInclude Include="Ui\Debugger\PascalNoticeInfobar.h" />
+    <ClInclude Include="Ui\Debugger\PascalSample.h" />
+    <ClInclude Include="Ui\Debugger\PascalSampleCode.h" />
+    <ClInclude Include="Ui\Debugger\PascalSampleMemory.h" />
     <ClInclude Include="Ui\Debugger\PascalSourcePlaces.h" />
     <ClInclude Include="Ui\Debugger\WatchEdits.h" />
     <ClInclude Include="Ui\Debugger\StopChanges.h" />
@@ -2844,6 +2851,7 @@
     <ClInclude Include="Debugger\Pascal\PascalReplyText.h" />
     <ClInclude Include="Debugger\Pascal\PascalTips.h" />
     <ClInclude Include="Debugger\Pascal\PascalView.h" />
+    <ClInclude Include="Debugger\Pascal\PascalViewBuilder.h" />
     <ClInclude Include="Debugger\Pascal\PascalWatchContext.h" />
     <ClInclude Include="Debugger\Pascal\PascalWatchRows.h" />
     <ClInclude Include="Debugger\Basic\BasicStopMonitor.h" />

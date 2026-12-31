@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/CWatchRow.h"
+#include "Debugger/Pascal/PascalWatchContext.h"
 
 class DebugSession;
 class PascalTips;
@@ -38,4 +39,7 @@ public:
     static std::vector<CWatchRow>  Evaluate     (DebugSession & session, const std::string & text, size_t frame);
 
     static std::shared_ptr<const PascalTips>  GetTips (DebugSession & session, size_t frame);
+
+    //  The same for a view, and the memory its variables are in.
+    static std::shared_ptr<const PascalTips>  MakeTips (const PascalView & view, const PascalSourceList & sources, size_t frame, const PascalWatchContext::Peek & peek);
 };

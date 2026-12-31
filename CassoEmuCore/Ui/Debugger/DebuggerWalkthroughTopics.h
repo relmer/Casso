@@ -22,6 +22,7 @@ enum class DebuggerTopic
     GoingBack,
     SourceDebugging,
     CDebugging,
+    PascalDebugging,
     BasicProgram,
     HeatMap,
     Logs,
@@ -51,13 +52,14 @@ enum class DebuggerDemo
 
 
 //  The sample a step's cards are about where the machine has no program of
-//  its kind: a profile, or a stopped program in BASIC, C, or assembly.
+//  its kind: a profile, or a stopped program in BASIC, C, Pascal, or assembly.
 enum class DebuggerSample
 {
     None,
     Profile,
     Basic,
     C,
+    Pascal,
     Assembly,
 };
 
@@ -87,6 +89,9 @@ enum class DebuggerArea
     BasicVariables,
     SoftRegisters,      // the Imaginary registers pane
     SoftStack,
+    PCode,
+    PascalRegisters,
+    PascalStack,
     Memory,
     Stack,
     CallStack,

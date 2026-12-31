@@ -134,6 +134,9 @@ public:
     //  it. False with no interpreter.
     bool                           Update        (bool isSearching);
 
+    //  Uses an interpreter that isn't in memory, for a p-machine that Casso made.
+    void                           SetInterpreter (const PascalInterpreterInfo & info);
+
     //  After a reset, or for another machine.
     void                           Clear         ();
 

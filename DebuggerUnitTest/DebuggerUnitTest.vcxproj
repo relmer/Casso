@@ -557,6 +557,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalUserLabelsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalValueTextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalVariablePaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalWalkthroughTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalWatchContextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalWriterTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeDialectTests.cpp" />

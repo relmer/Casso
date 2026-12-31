@@ -5,6 +5,7 @@
 #include "ApplesoftTokenizer.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/Pascal/PascalViewBuilder.h"
 #include "Debugger/RoutineProfile.h"
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
@@ -263,6 +264,7 @@ bool WalkthroughSamples::IsNeeded (const DebuggerViewSnapshot & machine, Debugge
         case DebuggerSample::Profile:  return true;
         case DebuggerSample::Basic:    return !machine.basic.has_value() || !machine.basic->hasProgram || !machine.basic->hasValues || !machine.basic->line.has_value();
         case DebuggerSample::C:        return machine.cInfo == nullptr || machine.cFrames.empty();
+        case DebuggerSample::Pascal:   return machine.pascalView == nullptr || !PascalViewBuilder::HasProgram (*machine.pascalView);
         case DebuggerSample::Assembly: return !machine.source.has_value() || machine.source->files.empty() || machine.source->IsPascalFile (machine.source->files.front().id);
         case DebuggerSample::None:     break;
     }
@@ -298,6 +300,7 @@ WalkthroughSamples::Snapshot WalkthroughSamples::Apply (const Snapshot & machine
         case DebuggerSample::Profile:  AddProfile  (*snapshot); break;
         case DebuggerSample::Basic:    AddBasic    (*snapshot); break;
         case DebuggerSample::C:        AddC        (*snapshot); break;
+        case DebuggerSample::Pascal:   AddPascal   (*snapshot); break;
         case DebuggerSample::Assembly: AddAssembly (*snapshot); break;
         case DebuggerSample::None:                              break;
     }
@@ -891,6 +894,26 @@ void WalkthroughSamples::AddC (DebuggerViewSnapshot & snapshot)
 
     snapshot.softRegisters.clear();
     SoftRegisterRows::AddRows (bytes, snapshot.softRegisters);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WalkthroughSamples::AddPascal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WalkthroughSamples::AddPascal (DebuggerViewSnapshot & snapshot)
+{
+    if (m_pascal == nullptr)
+    {
+        m_pascal = std::make_shared<const PascalSample>();
+    }
+
+    m_pascal->AddTo (snapshot);
 }
 
 

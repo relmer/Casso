@@ -159,3 +159,55 @@ std::optional<std::string> PascalSourcePlaces::FindProcedure (const DebuggerView
 
     return std::nullopt;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSourcePlaces::SetSources
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSourcePlaces::SetSources (const std::shared_ptr<const PascalSourceList> & sources, DebuggerViewSnapshot::SourceState & ioState)
+{
+    auto  text  = std::make_shared<std::map<int, std::string>>();
+    auto  lines = std::make_shared<std::set<std::pair<int, int>>>();
+
+
+
+    for (const std::shared_ptr<const PascalSource> & each : *sources)
+    {
+        int  id = DebuggerViewSnapshot::SourceState::kFirstPascalFileId + each->id;
+
+        (*text)[id] = each->text;
+        each->AddBreakableLines (id, *lines);
+    }
+
+    ioState.pascalSources = sources;
+    ioState.pascalText    = text;
+    ioState.pascalLines   = lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSourcePlaces::AddFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSourcePlaces::AddFiles (const PascalSourceList & sources, DebuggerViewSnapshot::SourceState & ioState)
+{
+    for (const std::shared_ptr<const PascalSource> & each : sources)
+    {
+        DebugSourceFile  file;
+
+        file.id   = DebuggerViewSnapshot::SourceState::kFirstPascalFileId + each->id;
+        file.name = each->file;
+        ioState.files.push_back (file);
+    }
+}

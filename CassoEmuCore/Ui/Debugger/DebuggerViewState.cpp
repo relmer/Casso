@@ -4,6 +4,7 @@
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
 
 #include "Debugger/Basic/ApplesoftProgram.h"
@@ -974,20 +975,13 @@ void DebuggerViewState::AddPascalSource (DebugSession & session, DebuggerViewSna
 
     if (sources != m_pascalSources)
     {
-        auto  text  = std::make_shared<std::map<int, std::string>>();
-        auto  lines = std::make_shared<std::set<std::pair<int, int>>>();
+        DebuggerViewSnapshot::SourceState  state;
 
-        for (const std::shared_ptr<const PascalSource> & each : *sources)
-        {
-            int  id = DebuggerViewSnapshot::SourceState::kFirstPascalFileId + each->id;
-
-            (*text)[id] = each->text;
-            each->AddBreakableLines (id, *lines);
-        }
+        PascalSourcePlaces::SetSources (sources, state);
 
         m_pascalSources = sources;
-        m_pascalText    = text;
-        m_pascalLines   = lines;
+        m_pascalText    = state.pascalText;
+        m_pascalLines   = state.pascalLines;
     }
 
     if (!snapshot.source.has_value())
@@ -1001,14 +995,7 @@ void DebuggerViewState::AddPascalSource (DebugSession & session, DebuggerViewSna
     snapshot.source->pascalLines   = m_pascalLines;
     snapshot.source->pascalSources = m_pascalSources;
 
-    for (const std::shared_ptr<const PascalSource> & each : *sources)
-    {
-        DebugSourceFile  file;
-
-        file.id   = DebuggerViewSnapshot::SourceState::kFirstPascalFileId + each->id;
-        file.name = each->file;
-        snapshot.source->files.push_back (file);
-    }
+    PascalSourcePlaces::AddFiles (*sources, *snapshot.source);
 
     if (snapshot.source->line == 0 && view != nullptr && snapshot.pascalFrame < view->frames.size())
     {

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Pascal/PascalViewBuilder.h"
 #include "Ui/Debugger/DebuggerCommands.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
@@ -1527,7 +1528,8 @@ std::shared_ptr<const DxuiIconImage> DebuggerWindow::GetWalkthroughIcon()
 //  The first snapshot, after the window is drawn, opens the general
 //  walkthrough (FR-431). A machine behind live has gone back in time, and a
 //  loaded debug file with source files brings in debugging assembly, or
-//  debugging C when the file has C debug info (FR-433). A topic waiting for
+//  debugging C when the file has C debug info (FR-433). A stop in an Apple
+//  Pascal program brings in debugging Pascal. A topic waiting for
 //  a dialog opens once it closes.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1554,7 +1556,12 @@ void DebuggerWindow::NoteWalkthroughSnapshot()
         m_walkthroughs->NoteReached (DebuggerTopic::GoingBack);
     }
 
-    if (snapshot->source.has_value() && !snapshot->source->files.empty())
+    if (snapshot->isPaused && snapshot->pascalView != nullptr && PascalViewBuilder::HasProgram (*snapshot->pascalView))
+    {
+        m_walkthroughs->NoteReached (DebuggerTopic::PascalDebugging);
+    }
+
+    if (snapshot->source.has_value() && !snapshot->source->files.empty() && !snapshot->source->IsPascalFile (snapshot->source->files.front().id))
     {
         m_walkthroughs->NoteReached (snapshot->cInfo != nullptr ? DebuggerTopic::CDebugging : DebuggerTopic::SourceDebugging);
     }

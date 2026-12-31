@@ -9,6 +9,7 @@
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/Pascal/PascalLabeler.h"
 #include "Debugger/Pascal/PascalSegmentTable.h"
+#include "Debugger/Pascal/PascalViewBuilder.h"
 #include "Debugger/Reply.h"
 #include "PCodeDisassembler.h"
 
@@ -173,56 +174,7 @@ bool PascalDebugger::TakeUnrecognized()
 
 std::string PascalDebugger::GetSegmentName (int number, const std::string & hash) const
 {
-    const PascalCodeImage    * file    = m_files.FindSegment (number, hash);
-    const PascalCodeSegment  * segment = (file != nullptr) ? file->FindSegment (number) : nullptr;
-
-
-
-    if (segment != nullptr && !segment->name.empty())
-    {
-        return segment->name;
-    }
-
-    for (const std::shared_ptr<const PascalSource> & source : *m_sources.GetAll())
-    {
-        auto  found = source->segments.find (hash);
-
-
-
-        if (found != source->segments.end())
-        {
-            return found->second;
-        }
-    }
-
-    return std::format ("segment {}", number);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PascalDebugger::FindIdentifier
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string PascalDebugger::FindIdentifier (const PascalPosition & position) const
-{
-    for (const std::shared_ptr<const PascalSource> & source : *m_sources.GetAll())
-    {
-        std::string  identifier = source->FindProcedure (position);
-
-
-
-        if (!identifier.empty())
-        {
-            return identifier;
-        }
-    }
-
-    return std::string();
+    return PascalViewBuilder::GetSegmentName (m_files, *m_sources.GetAll(), number, hash);
 }
 
 
@@ -237,11 +189,7 @@ std::string PascalDebugger::FindIdentifier (const PascalPosition & position) con
 
 std::string PascalDebugger::GetProcedureName (const PascalPosition & position) const
 {
-    std::string  identifier = FindIdentifier (position);
-
-
-
-    return !identifier.empty() ? identifier : std::format ("procedure {}", position.procedure);
+    return PascalViewBuilder::GetProcedureName (*m_sources.GetAll(), position);
 }
 
 
@@ -256,7 +204,7 @@ std::string PascalDebugger::GetProcedureName (const PascalPosition & position) c
 
 std::string PascalDebugger::GetProfileName (const PascalPosition & position) const
 {
-    std::string  identifier = FindIdentifier (position);
+    std::string  identifier = PascalViewBuilder::FindProcedure (*m_sources.GetAll(), position);
 
 
 
@@ -857,122 +805,6 @@ bool PascalDebugger::RemoveLabel (const std::string & codeHash, const UserLabel 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalDebugger::FillLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void PascalDebugger::FillLine (const PascalPosition & position, std::string & outFile, int & outLine) const
-{
-    const PascalLineRange  * range  = nullptr;
-    const PascalSource     * source = PascalSources::Find (*m_sources.GetAll(), position, &range);
-
-
-
-    if (source != nullptr)
-    {
-        outFile = source->file;
-        outLine = range->line;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PascalDebugger::FillSegments
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void PascalDebugger::FillSegments (PascalView & ioView)
-{
-    std::vector<PascalLoadedSegment>  loaded;
-
-
-
-    PascalSegmentTable::Read (GetMachine(), loaded);
-
-    for (PascalLoadedSegment & segment : loaded)
-    {
-        const PascalCodeImage  * file = m_files.FindSegment (segment.code.number, segment.code.hash);
-        PascalSegmentView        view;
-
-
-
-        view.number = segment.code.number;
-        view.name   = GetSegmentName (view.number, segment.code.hash);
-        view.file   = (file != nullptr) ? file->GetId().volume + ":" + file->GetId().file : std::string();
-        view.first  = segment.first;
-        view.last   = segment.last;
-        view.code   = std::make_shared<const PascalCodeSegment> (std::move (segment.code));
-
-        ioView.segments.push_back (std::move (view));
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PascalDebugger::FillFrames
-//
-//  The instruction a procedure is at is the one that has the byte at its IPC,
-//  or before it for a caller, whose IPC is after the call.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void PascalDebugger::FillFrames (PascalView & ioView)
-{
-    std::vector<PascalFrame>  frames;
-
-
-
-    PascalFrameWalker::Walk (GetMachine(), frames);
-
-    //  An assembly procedure has no frame, and IPC is after the call of it.
-    if (!frames.empty() && GetMonitor().IsInAssembly())
-    {
-        frames.front().isCaller = true;
-    }
-
-    for (const PascalFrame & frame : frames)
-    {
-        const PascalSegmentView  * segment = ioView.FindSegment (frame.location.segment);
-        PascalFrameView            view;
-
-
-
-        view.frame              = frame;
-        view.position.segment   = frame.location.segment;
-        view.position.procedure = frame.location.procedure;
-        view.position.offset    = frame.location.offset;
-        view.segmentName        = std::format ("segment {}", frame.location.segment);
-
-        if (segment != nullptr && segment->last == frame.seg)
-        {
-            view.position.segmentHash = segment->code->hash;
-            view.segmentName          = segment->name;
-            view.position.offset      = segment->code->GetInstructionAt (frame.location.procedure, frame.location.offset - (frame.isCaller ? 1 : 0));
-        }
-
-        AddSource (view.position, ioView.frames.empty());
-        view.procedureName = GetProcedureName (view.position);
-        FillLine (view.position, view.file, view.line);
-        PascalWatchContext::GetWords (GetMachine(), frame, view.words);
-        m_running.insert (view.position.segmentHash);
-        ioView.frames.push_back (std::move (view));
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  PascalDebugger::FillData
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1034,15 +866,16 @@ std::shared_ptr<const PascalView> PascalDebugger::MakeView()
         return nullptr;
     }
 
-    view              = std::make_shared<PascalView>();
-    view->interpreter = GetMachine().GetInterpreter();
-    view->isAtFetch   = GetMachine().IsAtFetch();
+    view = PascalViewBuilder::Make (GetMachine(), m_files, GetMonitor().IsInAssembly());
 
-    GetMachine().TryGetRegisters (view->registers);
-    GetMachine().GetStack        (view->stack);
-    FillSegments (*view);
-    FillFrames   (*view);
-    FillData     (*view);
+    for (const PascalFrameView & frame : view->frames)
+    {
+        AddSource (frame.position, &frame == &view->frames.front());
+        m_running.insert (frame.position.segmentHash);
+    }
+
+    PascalViewBuilder::SetNames (m_files, *m_sources.GetAll(), *view);
+    FillData (*view);
 
     return view;
 }
@@ -1089,7 +922,7 @@ std::optional<PascalStopReport> PascalDebugger::MakeReport()
     AddSource (report.position, true);
     report.segmentName   = GetSegmentName   (location.segment, report.position.segmentHash);
     report.procedureName = GetProcedureName (report.position);
-    FillLine (report.position, report.file, report.line);
+    PascalViewBuilder::FillLine (*m_sources.GetAll(), report.position, report.file, report.line);
 
     return report;
 }

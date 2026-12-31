@@ -128,9 +128,6 @@ public:
     const std::optional<BackStep>    & GetBackStep     () const                       { return m_backStep; }
 
 private:
-    std::string                          FindIdentifier  (const PascalPosition & position) const;
-    void                                 FillFrames      (PascalView & ioView);
-    void                                 FillSegments    (PascalView & ioView);
     void                                 FillData        (PascalView & ioView);
     void                                 UpdateDisks     ();
     void                                 OnSegmentLoaded ();
@@ -140,7 +137,6 @@ private:
     void                                 UpdateLabels    (const std::string & codeHash);
     static bool                          TryPlaceChange  (const PascalSource & source, int scope, std::span<const std::string> identifiers, PascalBreakSpec & ioSpec);
     bool                                 TryPlaceWaiting (PascalBreakSpec & ioSpec) const;
-    void                                 FillLine        (const PascalPosition & position, std::string & outFile, int & outLine) const;
 
     IDebugTarget             & m_target;
     BreakpointTable          & m_table;

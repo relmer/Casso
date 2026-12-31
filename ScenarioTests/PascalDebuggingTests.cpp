@@ -3,6 +3,7 @@
 #include "Debugger/AppleWinText.h"
 #include "Debugger/Pascal/PascalReplyText.h"
 #include "PascalListingGuestRig.h"
+#include "Ui/Debugger/PascalSampleCode.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -736,5 +737,23 @@ public:
         }
 
         Logger::WriteMessage (std::format ("the panes' view: {:.0f} us\n", view).c_str());
+    }
+
+    //  The walkthrough's sample is the fixture's program.
+    TEST_METHOD (TheWalkthroughsProgramIsTheFixture)
+    {
+        PascalCodeImage            image   = PascalGuestRig::ReadCode (s_kPascalSystems[4], "tour");
+        std::vector<Byte>          listing = PascalGuestRig::ReadFixture (s_kPascalSystems[4], "tour", ".listing.txt");
+        std::span<const Byte>      sample  = PascalSampleCode::GetSegment();
+        std::string                text    (listing.begin(), listing.end());
+        const PascalCodeSegment  * segment = image.FindSegment (1);
+
+
+
+        std::erase (text, '\r');
+
+        Assert::IsNotNull (segment);
+        Assert::IsTrue    (segment->bytes == std::vector<Byte> (sample.begin(), sample.end()));
+        Assert::AreEqual  (text, PascalSampleCode::GetListing());
     }
 };

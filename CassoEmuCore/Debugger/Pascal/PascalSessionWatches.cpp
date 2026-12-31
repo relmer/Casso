@@ -141,17 +141,13 @@ std::vector<CWatchRow> PascalSessionWatches::Evaluate (DebugSession & session, c
 //
 //  PascalSessionWatches::GetTips
 //
-//  The selected procedure and those it is declared in, and then each other active
-//  procedure, in the call nearest to the selected one.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::shared_ptr<const PascalTips> PascalSessionWatches::GetTips (DebugSession & session, size_t frame)
 {
     std::shared_ptr<const PascalView>        view    = session.GetPascalView();
     std::shared_ptr<const PascalSourceList>  sources = session.GetPascalSources();
-    std::shared_ptr<PascalTips>              tips    = std::make_shared<PascalTips>();
-    std::vector<size_t>                      order;
+    const IDebugTarget                     & target  = session.GetTarget();
 
 
 
@@ -160,7 +156,30 @@ std::shared_ptr<const PascalTips> PascalSessionWatches::GetTips (DebugSession & 
         return nullptr;
     }
 
-    for (size_t i = 0; i < view->frames.size(); i++)
+    return MakeTips (*view, *sources, frame, [&target] (Word address, Byte & outValue) { return target.TryPeek (address, outValue); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSessionWatches::MakeTips
+//
+//  The selected procedure and those it is declared in, and then each other active
+//  procedure, in the call nearest to the selected one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalTips> PascalSessionWatches::MakeTips (const PascalView & view, const PascalSourceList & sources, size_t frame, const PascalWatchContext::Peek & peek)
+{
+    std::shared_ptr<PascalTips>  tips = std::make_shared<PascalTips>();
+    std::vector<size_t>          order;
+
+
+
+    for (size_t i = 0; i < view.frames.size(); i++)
     {
         order.push_back (i);
     }
@@ -169,13 +188,13 @@ std::shared_ptr<const PascalTips> PascalSessionWatches::GetTips (DebugSession & 
 
     for (size_t i : order)
     {
-        PascalWatchContext  context (*view, i, *sources, session.GetTarget());
+        PascalWatchContext  context (view, i, sources, peek);
         PascalWatchRows     rows (context);
-        auto                source = std::ranges::find_if (*sources, [&context] (const std::shared_ptr<const PascalSource> & each) { return each.get() == context.GetSource(); });
+        auto                source = std::ranges::find_if (sources, [&context] (const std::shared_ptr<const PascalSource> & each) { return each.get() == context.GetSource(); });
 
 
 
-        if (source == sources->end() || tips->HasScope ((*source)->id, context.GetScope()))
+        if (source == sources.end() || tips->HasScope ((*source)->id, context.GetScope()))
         {
             continue;
         }

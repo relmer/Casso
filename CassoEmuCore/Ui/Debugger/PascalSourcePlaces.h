@@ -41,6 +41,10 @@ public:
     //  The identifier a document has for the procedure of an instruction.
     static std::optional<std::string>     FindProcedure (const DebuggerViewSnapshot & snapshot, const PascalPosition & position);
 
+    //  A source state's texts and lines of the documents, and its list of files.
+    static void  SetSources (const std::shared_ptr<const std::vector<std::shared_ptr<const PascalSource>>> & sources, DebuggerViewSnapshot::SourceState & ioState);
+    static void  AddFiles   (const std::vector<std::shared_ptr<const PascalSource>> & sources, DebuggerViewSnapshot::SourceState & ioState);
+
 private:
     static const PascalSource  * FindSource (const DebuggerViewSnapshot & snapshot, int file);
 };

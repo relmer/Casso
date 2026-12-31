@@ -123,8 +123,11 @@ and `segmentHash`.
 
 ## Walkthrough
 
-A "Pascal" tour in Help > Walkthroughs. It opens by itself the first time the
+"Debugging Pascal" in Help > Walkthroughs. It opens by itself the first time the
 machine stops in a Pascal program, and its cards are about that program. Opened
 from the menu with no Pascal program stopped, its cards are about a sample that
-Casso includes as source, listing, and code file. The sample is put in the
-panes and does not run, so no Apple Pascal disk is needed.
+Casso includes as a listing and compiled p-code. The sample is put in the
+panes and does not run, so no Apple Pascal disk is needed. The cards are
+"Debugging Apple Pascal", "Stepping in Pascal", "Procedures and functions",
+"Locals", "P-code", "Pascal registers", and "Pascal stack". Their text is in
+`DebuggerWalkthroughTopics.cpp`, marked as not approved.

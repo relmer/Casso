@@ -228,9 +228,9 @@ written and mark it unapproved where it is added. T126 gets the approval.
 
 **Independent test**: run the tour from start to finish, on a stopped program and from Help > Walkthroughs with none, and check each card's anchor and text.
 
-- [ ] T113 [US10] Add a Pascal topic and its areas (source view, call stack, Locals, P-code pane, Pascal registers pane, Pascal stack pane) with card text, marked unapproved, to `CassoEmuCore/Ui/Debugger/DebuggerWalkthroughTopics.h/.cpp`, opened the first time the machine stops in a Pascal program and from Help > Walkthroughs (FR-083)
-- [ ] T114 [US10] Add a Pascal sample to `DebuggerSample` and `CassoEmuCore/Ui/Debugger/WalkthroughSamples.h/.cpp`: `tour.code` and its listing embedded as data, laid over a copy of the snapshot with a p-machine state Casso builds (registers, a loaded segment, a call stack, and variables), stopped at a line. It has no interpreter code and changes nothing in the machine (FR-083a)
-- [ ] T115 [US10] Unit tests in `UnitTest/DebuggerTests/Pascal/PascalWalkthroughTests.cpp`: the topic's steps and areas; `WalkthroughSamples::IsNeeded` true with no Pascal program stopped and false with one; with the sample's snapshot, the source view, call stack, Locals, and P-code pane have their rows through `PascalMachine` with a built row
+- [x] T113 [US10] Add a Pascal topic and its areas (source view, call stack, Locals, P-code pane, Pascal registers pane, Pascal stack pane) with card text, marked unapproved, to `CassoEmuCore/Ui/Debugger/DebuggerWalkthroughTopics.h/.cpp`, opened the first time the machine stops in a Pascal program and from Help > Walkthroughs (FR-083)
+- [x] T114 [US10] Add a Pascal sample to `DebuggerSample` and `CassoEmuCore/Ui/Debugger/WalkthroughSamples.h/.cpp`: `tour.code` and its listing embedded as data, laid over a copy of the snapshot with a p-machine state Casso builds (registers, a loaded segment, a call stack, and variables), stopped at a line. It has no interpreter code and changes nothing in the machine (FR-083a)
+- [x] T115 [US10] Unit tests in `UnitTest/DebuggerTests/Pascal/PascalWalkthroughTests.cpp`: the topic's steps and areas; `WalkthroughSamples::IsNeeded` true with no Pascal program stopped and false with one; with the sample's snapshot, the source view, call stack, Locals, and P-code pane have their rows through `PascalMachine` with a built row
 
 ## Phase 14: Polish and cross-cutting
 

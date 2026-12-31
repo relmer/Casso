@@ -193,7 +193,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
     { DebuggerArea::LogsMenu,         s_kpszLogsTitle,     s_kpszLogsBody,     DebuggerDemo::OpenMenu,    DebuggerTopic::Logs },
 
     { DebuggerArea::HelpMenu, L"More walkthroughs",
-      L"Help > Walkthroughs lists a walkthrough for each big feature: going back in time, debugging assembly, C, and BASIC, the heat "
+      L"Help > Walkthroughs lists a walkthrough for each big feature: going back in time, debugging assembly, C, Pascal, and BASIC, the heat "
       L"map, logs and device panels, and the profiler.\n\n"
       L"Each also opens by itself the first time you use its feature.",
       DebuggerDemo::OpenMenu },
@@ -268,6 +268,42 @@ static const DebuggerWalkthroughTopics::Step  s_kCSteps[] =
     { DebuggerArea::SoftRegisters, L"Imaginary registers",
       L"Shows llvm-mos's \"imaginary registers\", which use the zero page as registers: RC0 to RC31, and RS0 to RS15 over "
       L"each pair of them. RS0 is the soft stack pointer." },
+};
+
+//  Not approved yet: the text of every Pascal step.
+static const DebuggerWalkthroughTopics::Step  s_kPascalSteps[] =
+{
+    { DebuggerArea::Source, L"Debugging Apple Pascal",
+      L"Shows the Pascal program, with the line that runs next highlighted. With the compiler's listing, it's the source as it was "
+      L"written. Without one, Casso makes the Pascal from the program's p-code.\n\n"
+      L"A listing on a disk in a drive is found automatically. Drop any other listing on the debugger to use it. Press F9 on a line, "
+      L"or double-click it, to stop there." },
+
+    { DebuggerArea::StepBy, L"Stepping in Pascal",
+      L"Click in the source to step by line of Pascal, in the P-code pane to step by p-code instruction, or in the disassembly to "
+      L"step through Apple's interpreter. The \"Step by\" item on the status bar switches between them too." },
+
+    { DebuggerArea::CallStack, L"Procedures and functions",
+      L"The procedures and functions in progress, newest first, with the line each one is at. Double-click one to see its line, and "
+      L"its variables in Locals." },
+
+    { DebuggerArea::Locals, L"Locals",
+      L"Shows the procedure's parameters and variables. Open a record, an array, a set, or a pointer to see what's in it, and "
+      L"double-click a value to change it.\n\n"
+      L"To follow a variable or a Pascal expression in any procedure, add it to Watches." },
+
+    { DebuggerArea::PCode, L"P-code",
+      L"Apple's compiler turns Pascal into p-code, which its interpreter runs. This pane lists the procedure's p-code, with the "
+      L"instruction that runs next highlighted. Press F9 on an instruction to stop there.\n\n"
+      L"View > \"P-code\" opens it." },
+
+    { DebuggerArea::PascalRegisters, L"Pascal registers",
+      L"Shows the p-machine's registers. IPC is the address of the next p-code instruction, and MP and BASE are where the "
+      L"procedure's and the program's variables are. Double-click a value to change it." },
+
+    { DebuggerArea::PascalStack, L"Pascal stack",
+      L"Shows the values the line has computed so far and not used yet, newest first. Most p-code instructions take their operands "
+      L"from here and put their result back." },
 };
 
 static const DebuggerWalkthroughTopics::Step  s_kHeatMapSteps[] =
@@ -351,6 +387,7 @@ static const DebuggerWalkthroughTopics::Topic  s_kTopics[] =
     { DebuggerTopic::GoingBack,       "goingBack",  L"Going back in time",           s_kGoingBackSteps },
     { DebuggerTopic::SourceDebugging, "source",     L"Debugging assembly",           s_kSourceSteps    },
     { DebuggerTopic::CDebugging,      "c",          L"Debugging C",                  s_kCSteps         },
+    { DebuggerTopic::PascalDebugging, "pascal",     L"Debugging Pascal",             s_kPascalSteps    },
     { DebuggerTopic::BasicProgram,    "basic",      L"Debugging BASIC",              s_kBasicSteps     },
     { DebuggerTopic::HeatMap,         "heatMap",    L"The heat map",                 s_kHeatMapSteps   },
     { DebuggerTopic::Logs,            "logs",       L"Logs and device panels",       s_kLogsSteps      },
@@ -512,6 +549,9 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::BasicVariables:  pane = DebuggerLayout::kBasicVariables;      break;
         case DebuggerArea::SoftRegisters:   pane = DebuggerLayout::kSoftRegisters;       break;
         case DebuggerArea::SoftStack:       pane = DebuggerLayout::kSoftStack;           break;
+        case DebuggerArea::PCode:           pane = DebuggerLayout::kPCode;               break;
+        case DebuggerArea::PascalRegisters: pane = DebuggerLayout::kPascalRegisters;     break;
+        case DebuggerArea::PascalStack:     pane = DebuggerLayout::kPascalStack;         break;
         case DebuggerArea::Trace:           pane = DebuggerLayout::kTrace;               break;
         case DebuggerArea::Memory:          pane = DebuggerLayout::GetMemoryPaneId (1);  break;
         case DebuggerArea::Stack:           pane = DebuggerLayout::kStack;               break;
@@ -552,7 +592,7 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
 //
 //  DebuggerWalkthroughTopics::GetSample
 //
-//  The BASIC and C topics have one sample for all of their steps, so their
+//  The BASIC, C, and Pascal topics have one sample for all of their steps, so their
 //  panes don't change between cards. The assembly topic's opens after its
 //  first card, which is about loading a program.
 //
@@ -573,6 +613,7 @@ DebuggerSample DebuggerWalkthroughTopics::GetSample (DebuggerTopic topic, Debugg
     {
         case DebuggerTopic::BasicProgram:    return DebuggerSample::Basic;
         case DebuggerTopic::CDebugging:      return DebuggerSample::C;
+        case DebuggerTopic::PascalDebugging: return DebuggerSample::Pascal;
         case DebuggerTopic::SourceDebugging: return (area == DebuggerArea::FileMenu) ? DebuggerSample::None : DebuggerSample::Assembly;
         default:                             break;
     }

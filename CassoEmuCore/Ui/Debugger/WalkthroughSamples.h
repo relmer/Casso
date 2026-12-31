@@ -4,6 +4,7 @@
 
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Ui/Debugger/DebuggerWalkthroughTopics.h"
+#include "Ui/Debugger/PascalSample.h"
 
 
 
@@ -46,6 +47,7 @@ private:
     void  AddProfile  (DebuggerViewSnapshot & snapshot);
     void  AddBasic    (DebuggerViewSnapshot & snapshot);
     void  AddC        (DebuggerViewSnapshot & snapshot);
+    void  AddPascal   (DebuggerViewSnapshot & snapshot);
     void  AddAssembly (DebuggerViewSnapshot & snapshot);
 
     static SourceState  MakeSource    (const char * name, const std::string & text, const char * stoppedAt, const char * breakpointAt);
@@ -64,4 +66,5 @@ private:
     std::optional<SourceState>                        m_cSource;
     std::optional<SourceState>                        m_assemblySource;
     std::shared_ptr<const CDebugInfo>                 m_cInfo;
+    std::shared_ptr<const PascalSample>               m_pascal;
 };
