@@ -9,6 +9,7 @@
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/WatchTable.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -154,6 +155,11 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
         return {};
     }
 
+    if (snapshot.autoWatches[(size_t) *autoIndex].processor == DebugProcessor::Z80)
+    {
+        return GetZ80AutoEdit (snapshot, snapshot.autoWatches[(size_t) *autoIndex], text, mode);
+    }
+
     key = snapshot.autoWatches[(size_t) *autoIndex].key;
 
     if (key.starts_with ("R:"))
@@ -190,6 +196,71 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     }
 
     return {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchEdits::GetZ80AutoEdit
+//
+//  An automatic watch of the Z80's: a register, a flag as F with that one bit
+//  changed, or the byte at an address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DebuggerAction> WatchEdits::GetZ80AutoEdit (const DebuggerViewSnapshot & snapshot, const DebuggerViewSnapshot::AutoWatchLine & line, const std::string & text, CommandMode mode)
+{
+    static constexpr size_t      kKindChars = 2;
+    std::string                  name       = line.key.substr (kKindChars + DebugProcessorText::GetPrefix (line.processor).size());
+    std::vector<DebuggerAction>  actions;
+    Word                         value      = 0;
+    Byte                         bit        = 0;
+
+
+
+    if (line.key.starts_with ("R:"))
+    {
+        actions.push_back (MemoryActions::GetSetRegister (name, text, mode, line.processor));
+    }
+    else if (line.key.starts_with ("M:") && TryParseHexWord (name, value))
+    {
+        actions.push_back (MemoryActions::GetEnterByte (value, text, mode));
+        actions.back().processor  = line.processor;
+        actions.back().isOneValue = true;
+    }
+    else if (line.key.starts_with ("F:") && (text == "0" || text == "1") && Z80RegisterNames::TryGetFlag (name[0], bit) && TryGetZ80Flags (snapshot, value))
+    {
+        actions.push_back (MemoryActions::GetSetRegister ("F", (Word) ((text == "1") ? (value | bit) : (value & ~bit)), mode, line.processor));
+    }
+
+    return actions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchEdits::TryGetZ80Flags
+//
+//  F is the low byte of AF in the registers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchEdits::TryGetZ80Flags (const DebuggerViewSnapshot & snapshot, Word & value)
+{
+    static constexpr Word  kFlags = 0x00FF;
+    auto                   at     = std::ranges::find (snapshot.registers, "AF", &DebuggerViewSnapshot::RegisterRow::name);
+    bool                   isRead = at != snapshot.registers.end() && TryParseHexWord (at->value, value);
+
+
+
+    value &= kFlags;
+    return isRead;
 }
 
 
@@ -373,6 +444,13 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
     //  An automatic watch's edit and its undo are the same command with the
     //  old value in it -- a flag's, the whole status register as it was.
     const DebuggerViewSnapshot::AutoWatchLine & line = before.autoWatches[(size_t) *autoIndex];
+
+    if (line.processor == DebugProcessor::Z80)
+    {
+        undo.actions = GetZ80AutoEdit (before, line, line.value, mode);
+
+        return (undo.actions.empty() || !TryParseHexWord (line.value, value)) ? std::nullopt : std::optional<WatchUndo> (undo);
+    }
 
     if (line.key.starts_with ("F:"))
     {

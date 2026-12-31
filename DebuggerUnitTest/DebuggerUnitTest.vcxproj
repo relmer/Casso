@@ -304,6 +304,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80ReverseTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80TraceTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80CallStackTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80EffectTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Z80ConsoleTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryHandlersTests.cpp" />

@@ -83,5 +83,8 @@ public:
     static std::string  GetUpper     (const std::string & text);
 
 private:
-    static bool  TryParseHexWord (const std::string & text, Word & value);
+    static bool                         TryParseHexWord (const std::string & text, Word & value);
+    static bool                         TryGetZ80Flags  (const DebuggerViewSnapshot & snapshot, Word & value);
+    static std::vector<DebuggerAction>  GetZ80AutoEdit  (const DebuggerViewSnapshot & snapshot, const DebuggerViewSnapshot::AutoWatchLine & line,
+                                                         const std::string & text, CommandMode mode);
 };

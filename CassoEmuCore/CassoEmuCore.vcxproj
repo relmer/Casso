@@ -383,6 +383,8 @@
     <ClCompile Include="Ui\Debugger\DebuggerWindowTimeline.cpp" />
     <ClCompile Include="Ui\Debugger\InstructionEffect.cpp" />
     <ClCompile Include="Ui\Debugger\InstructionTouches.cpp" />
+    <ClCompile Include="Ui\Debugger\Z80CodeAnnotations.cpp" />
+    <ClCompile Include="Ui\Debugger\Z80InstructionTouches.cpp" />
     <ClCompile Include="Ui\Debugger\BranchArrow.cpp" />
     <ClCompile Include="Ui\Debugger\BranchArrowPicture.cpp" />
     <ClCompile Include="Ui\Debugger\CommandCompletion.cpp" />
@@ -2558,6 +2560,8 @@
     <ClInclude Include="Ui\Debugger\SavedActionText.h" />
     <ClInclude Include="Ui\Debugger\InstructionEffect.h" />
     <ClInclude Include="Ui\Debugger\InstructionTouches.h" />
+    <ClInclude Include="Ui\Debugger\Z80CodeAnnotations.h" />
+    <ClInclude Include="Ui\Debugger\Z80InstructionTouches.h" />
     <ClInclude Include="Ui\Debugger\BranchArrow.h" />
     <ClInclude Include="Ui\Debugger\BranchArrowPicture.h" />
     <ClInclude Include="Ui\Debugger\CodeMargins.h" />

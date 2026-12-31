@@ -207,6 +207,11 @@ struct DebuggerViewSnapshot
 
         //  Only the instruction that ran before this stop touched it.
         bool         isPrevious = false;
+
+        //  The processor whose instruction it is, whose prefix is in the key, and
+        //  the 6502's address of a byte at a Z80 address, where it has one.
+        DebugProcessor       processor = DebugProcessor::M6502;
+        std::optional<Word>  memory;
     };
 
     //  A C stop's Auto row: an expression the source line reads or writes, or

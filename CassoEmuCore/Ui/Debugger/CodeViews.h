@@ -180,6 +180,7 @@ private:
     static void                                                                TakeImage               (DebugSession & session, DebugMemoryImage & image);
     static bool                                                                IsRom                   (DebugSession & session, Word address);
     static std::optional<Word>                                                 FindMemory              (DebugSession & session, Word address);
+    static void                                                                AnnotateZ80             (DebugSession & session, const DisassemblyLine & line, DebuggerViewSnapshot::CodeLine & row);
     static uint64_t                                                            GetFindKey              (const DisassemblyLineList::Line & line, const DebugMemoryImage & image);
     static bool                                                                MakeFindLine            (DebugSession & session, const DisassemblyLineList::Line & each, DebuggerViewSnapshot::CodeLine & row);
 

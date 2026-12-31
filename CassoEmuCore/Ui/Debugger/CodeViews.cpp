@@ -4,6 +4,7 @@
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/Z80CodeAnnotations.h"
 
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
@@ -231,7 +232,11 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
         //  ONE RUN ANSWERS BOTH COLUMNS. What the instruction reads is
         //  the left annotation and what it leaves is the right one, and
         //  both come from the same trip through the core.
-        if (snapshot.isPaused && !isZ80 && line.dataOrigin == DataOrigin::None)
+        if (snapshot.isPaused && isZ80 && line.dataOrigin == DataOrigin::None)
+        {
+            AnnotateZ80 (session, line, row);
+        }
+        else if (snapshot.isPaused && line.dataOrigin == DataOrigin::None)
         {
             const Cpu6502Registers    & now     = session.GetTarget().GetRegisters();
             InstructionTouches::Result  touches = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(),
@@ -287,6 +292,41 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
 
 
     return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::AnnotateZ80
+//
+//  What a line of Z80 code reads, and on the PC's line, what it changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViews::AnnotateZ80 (DebugSession & session, const DisassemblyLine & line, DebuggerViewSnapshot::CodeLine & row)
+{
+    const Z80Registers             now     = session.GetTarget().GetZ80Registers();
+    Z80InstructionTouches::Result  touches = Z80InstructionTouches::Find (session.GetContext (DebugProcessor::Z80), now, row.address);
+
+
+
+    row.annotationParts = Z80CodeAnnotations::GetAnnotationParts (session, line, now, touches);
+    row.annotation      = CodeAnnotations::ComposeAnnotation (row.annotationParts, true, false);
+
+    if (!row.isCurrent)
+    {
+        return;
+    }
+
+    row.effect = Z80CodeAnnotations::GetEffect (session, now, touches, (Word) (row.address + line.instruction.bytes.size()));
+
+    if (row.target.has_value() && touches.isKnown)
+    {
+        row.isTargetTaken = touches.after.pc == *row.target;
+    }
 }
 
 

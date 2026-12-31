@@ -279,7 +279,7 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 #### Operand tips and instruction effects
 
 - `ShadowZ80` runs one instruction on a copy of the Z80's registers with the machine's Z80 core, over the Z80's memory image, and collects the writes, the reads, and the port accesses without changing the machine, as `ShadowCpu` does for the 6502.
-- `InstructionEffect` gets a Z80 `Format`: the registers and flags that changed, the memory written, a push with its value and return address, and the new `PC` for a jump, a call, or a return. A repeating block instruction has the effect of one repetition.
+- `Z80CodeAnnotations::GetEffect` writes the effect: the registers and flags that changed, the memory written, a push with its value and return address, and the new `PC` for a jump, a call, or a return. A repeating block instruction has the effect of one repetition.
 - An operand tip for a memory operand, `(HL)`, `(BC)`, `(DE)`, `(IX+d)`, `(IY+d)`, `(nn)`, or `(SP)`, has the address, its symbol, and the byte or word there. A tip for a jump or a call has the target and its symbol. A tip for `IN` or `OUT` has the port number only, because a read would change the device.
 
 #### Heat map

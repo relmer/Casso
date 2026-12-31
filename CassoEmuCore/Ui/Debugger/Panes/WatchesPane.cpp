@@ -1141,7 +1141,7 @@ std::wstring WatchesPane::GetAutoType (const std::string & key, const std::strin
 {
     return key.starts_with ("R:")                    ? L"Register"
          : key.starts_with ("F:")                    ? L"Flag"
-         : !label.empty() && !label.starts_with ('$') ? L"Symbol"
+         : !label.empty() && !label.starts_with ('$') && !label.starts_with (DebugProcessorText::GetPrefix (DebugProcessor::Z80) + "$") ? L"Symbol"
          :                                             L"Memory";
 }
 
@@ -2000,9 +2000,14 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
     else if (what.kind == RowKind::Automatic && what.index < (int) snapshot->autoWatches.size() &&
              snapshot->autoWatches[(size_t) what.index].key.starts_with ("M:"))
     {
-        std::string  hex = snapshot->autoWatches[(size_t) what.index].key.substr (2);
+        const DebuggerViewSnapshot::AutoWatchLine  & line = snapshot->autoWatches[(size_t) what.index];
+        std::string                                  hex  = line.memory.has_value() ? std::format ("{:04X}", *line.memory) : line.key.substr (2);
 
-        m_memory.AddShowInItems (L"$" + TextEncoding::NarrowToWide (hex), hex, items);
+        //  Memory that only the Z80 has is not in a memory pane.
+        if (line.memory.has_value() || line.processor == DebugProcessor::M6502)
+        {
+            m_memory.AddShowInItems (L"$" + TextEncoding::NarrowToWide (hex), hex, items);
+        }
     }
 
     if (what.kind != RowKind::Heading)

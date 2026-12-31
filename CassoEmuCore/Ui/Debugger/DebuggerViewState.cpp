@@ -225,9 +225,13 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     BuildWatches (session, snapshot);
     BuildSymbols (session, snapshot);
 
-    if (isPaused && !isZ80)
+    if (isPaused)
     {
         m_autoWatches.BuildAutoWatches (session, snapshot);
+    }
+
+    if (isPaused && !isZ80)
+    {
         if (session.GetTarget().GetCycleCount() != m_cFrameCycle)
         {
             m_cFrame      = 0;

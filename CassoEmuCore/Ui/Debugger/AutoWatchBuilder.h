@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Ui/Debugger/InstructionTouches.h"
+#include "Ui/Debugger/Z80InstructionTouches.h"
 
 class DebugSession;
 
@@ -77,6 +78,9 @@ private:
     static void  AddAutoWatches  (DebugSession & session, const InstructionTouches::Result & touches,
                                   const Cpu6502Registers & now, bool isPrevious,
                                   std::vector<DebuggerViewSnapshot::AutoWatchLine> & lines);
+    static void  AddZ80AutoWatches (DebugSession & session, const Z80InstructionTouches::Result & touches, const Z80Registers & now,
+                                    bool isPrevious, std::vector<DebuggerViewSnapshot::AutoWatchLine> & lines);
+    static void  AddUnlisted       (DebuggerViewSnapshot::AutoWatchLine && line, std::vector<DebuggerViewSnapshot::AutoWatchLine> & lines);
 
     //  The instruction at the last stop and where it would leave the
     //  machine. At the next stop, if the registers are exactly that, it IS
@@ -96,6 +100,21 @@ private:
     };
 
     mutable LastStop  m_lastStop;
+
+    //  The same for the Z80. `target` is where the instruction at the stop
+    //  branches or calls, and `branchedFrom` is the address of the one that ran
+    //  before the stop, when it branched there.
+    struct LastZ80Stop
+    {
+        Z80Registers                                  at;
+        Z80InstructionTouches::Result                 here;
+        std::optional<Z80InstructionTouches::Result>  previous;
+        std::optional<Word>                           target;
+        std::optional<Word>                           branchedFrom;
+        bool                                          isValid = false;
+    };
+
+    mutable LastZ80Stop  m_lastZ80Stop;
 
     //  The innermost C frame at the last stop, recognized by its PC, and the
     //  line of the stop before it in the same function, or 0. `assigned` is

@@ -1297,11 +1297,18 @@ bool DebugSession::TryPeekIo (Word address, Byte & value) const
 //
 //  DebugSession::TryPeekIo (processor)
 //
+//  On a SoftCard or a Z-RAM the Z80 accesses the 6502's switches, at its
+//  addresses for them.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugSession::TryPeekIo (DebugProcessor processor, Word address, Byte & value) const
 {
-    return processor == DebugProcessor::M6502 && m_target.TryPeekIo (address, value);
+    Word  apple = address;
+
+
+
+    return (processor == DebugProcessor::M6502 || m_target.TryGet6502Address (address, apple)) && m_target.TryPeekIo (apple, value);
 }
 
 
