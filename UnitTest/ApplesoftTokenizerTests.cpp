@@ -490,6 +490,7 @@ public:
         Assert::IsTrue (error.hasLineNumber);
         Assert::AreEqual ((uint32_t) 64000, error.lineNumber);
         Assert::AreEqual (std::string ("64000 END"), error.sourceLine);
+        Assert::AreEqual (std::string ("is too high. The highest line number in Applesoft BASIC is 63999"), error.reason);
     }
 
 
@@ -502,6 +503,7 @@ public:
 
         Assert::AreEqual ((uint32_t) 20, error.lineNumber);
         Assert::AreEqual (std::string ("20"), error.sourceLine);
+        Assert::AreEqual (std::string ("has no statement. Applesoft BASIC would delete that line"), error.reason);
     }
 
 

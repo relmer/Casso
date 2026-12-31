@@ -129,6 +129,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Casso Explorer, File system of a SOS volume in a folder's list and in a collection's results (was ProDOS) | SOS | approved 2026-12-30 |
 | `BASICLOAD` and `BASICCLEAR` error on a machine with Integer BASIC (the text of the other BASIC commands) | no Applesoft BASIC: Applesoft BASIC is not in memory. The $D000 bank has other code. | approved 2026-12-30 |
 | `BASICLOAD` errors for a Business BASIC listing | Line 64000 is too high. The highest line number in Business BASIC is 63999. Line 10 has no statement. Business BASIC would delete that line. Line 10 is too long for a Business BASIC line once tokenized. | approved 2026-12-30 |
+| The same errors for an Applesoft BASIC or Integer BASIC listing, in the debugger, Casso Explorer, and `CassoCli basic` | Line 64000 is too high. The highest line number in Applesoft BASIC is 63999. Line 10 has no statement. Applesoft BASIC would delete that line. (Integer BASIC: 32767) | approved 2026-12-30 |
 | `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing is too large for Business BASIC's program memory. | approved 2026-12-30 |
 | BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | approved 2026-12-30 |
 | Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: Business BASIC is not in memory. | approved 2026-12-30 |

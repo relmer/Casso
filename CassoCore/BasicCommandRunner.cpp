@@ -106,7 +106,7 @@ std::string BasicCommandRunner::DescribeLine (const char * leadIn, const Appleso
     }
 
     message += error.reason;
-    message += "\n";
+    message += ".\n";
 
     if (!error.sourceLine.empty())
     {
