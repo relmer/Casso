@@ -171,11 +171,18 @@ def encode_byte (pixels, row, col_byte):
         even_x_name, odd_x_name = "VIOLET", "GREEN"
 
     # Step 3: place bits. Renderer rules (matches Casso's
-    # AppleHiResMode::Render and real Apple HW NTSC artifacting):
+    # AppleHiResMode::Render and real Apple HW NTSC artifacting), over the
+    # 560 half-dots, where a lit pixel x covers 2x+s and 2x+s+1 and s is
+    # bit 7 of its byte:
     #   - Pixel OFF                -> BLACK
     #   - Isolated ON, even abs x  -> phase A color (violet or blue)
     #   - Isolated ON, odd  abs x  -> phase B color (green or orange)
-    #   - ON with an ON neighbour  -> WHITE
+    #   - 4+ lit half-dots in a row -> WHITE
+    # Two lit pixels of one palette are adjacent and cover four half-dots,
+    # so the WHITE rule applies. Across a byte seam into a different
+    # palette they instead overlap by a half-dot or are separated by a gap,
+    # and the result is a color. This encoder treats every adjacent pair as
+    # white, which is accurate except at such a seam.
     # CRITICAL: the parity that matters is the ABSOLUTE pixel x, not
     # the bit index within the byte. For odd byte indices the two
     # parities flip, so a "violet" target at bit 0 of byte_idx=1

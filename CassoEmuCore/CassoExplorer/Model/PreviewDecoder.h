@@ -194,6 +194,10 @@ struct PreviewContent
     //  from Applesoft's.
     bool                       integerBasic = false;
 
+    //  Set for an Apple /// Business BASIC listing, which has no bytes to find
+    //  its lines' addresses in and no caret escapes.
+    bool                       businessBasic = false;
+
     //  Set for a text preview of an assembler's source, drawn with its line
     //  numbers.
     bool                       source = false;
@@ -326,10 +330,11 @@ public:
                                   MemoryBus          & bus,
                                   PreviewContent     & outContent,
                                   PicturePreview::Monitor  monitor,
-                                  uint32_t                 customArgb);
+                                  uint32_t                 customArgb,
+                                  bool                     drawPictures = true);
 
     //  A decoded file as a preview.
-    static void  FromDecoded (const DecodedFile & decoded, PreviewContent & outContent);
+    static void  FromDecoded (DecodedFile decoded, PreviewContent & outContent);
 
     //  A disk image's catalog, for an image selected in the file list.
     static void  RenderCatalog (const VolumeListing & listing, VolumeKind kind, PreviewContent & outContent);

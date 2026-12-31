@@ -4,6 +4,7 @@
 
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/Z80RegisterText.h"
 
 
 
@@ -92,7 +93,7 @@ void MonitorFormatter::FormatMemory (const MemoryData & data, Lines & lines)
 {
     for (const MemoryRow & row : data.rows)
     {
-        std::string  text = std::format ("{:04X}-", row.address);
+        std::string  text = std::format ("{}{:04X}-", DebugProcessorText::GetPrefix (data.processor, '/'), row.address);
 
 
 
@@ -145,7 +146,7 @@ void MonitorFormatter::FormatDisassembly (const DisassemblyData & data, Lines & 
 
         bytes.resize (std::max (bytes.size(), kBytesColumn), ' ');
 
-        text = std::format ("{}{:04X}-   {}{}   {}", data.GetAddressPrefix ('/'),
+        text = std::format ("{}{}{:04X}-   {}{}   {}", DebugProcessorText::GetPrefix (data.processor, '/'), data.GetAddressPrefix ('/'),
                             line.instruction.address, bytes, line.instruction.mnemonic, line.GetShownOperand());
 
         while (!text.empty() && text.back() == ' ')
@@ -175,7 +176,7 @@ void MonitorFormatter::FormatCompare (const CompareData & data, Lines & lines)
 {
     for (const CompareDifference & difference : data.differences)
     {
-        lines.push_back (std::format ("{:04X}-{:02X} ({:02X})",
+        lines.push_back (std::format ("{}{:04X}-{:02X} ({:02X})", DebugProcessorText::GetPrefix (data.processor, '/'),
                                       difference.address, difference.value, difference.otherValue));
     }
 }
@@ -200,7 +201,7 @@ void MonitorFormatter::FormatSearchHits (const SearchHitsData & data, Lines & li
 
 
 
-        lines.push_back (std::format ("{}{:04X}", AppleWinFormatter::GetBankPrefix (region, '/'), data.addresses[i]));
+        lines.push_back (std::format ("{}{:04X}", AppleWinFormatter::GetBankPrefix (region, '/', data.processor), data.addresses[i]));
     }
 }
 
@@ -248,6 +249,16 @@ std::string MonitorFormatter::FormatRegisters (const Cpu6502Registers & register
 
 void MonitorFormatter::FormatRegisterData (const RegistersData & data, Lines & lines)
 {
+    if (data.z80.has_value())
+    {
+        for (const std::string & line : Z80RegisterText::GetLines (*data.z80, data.only))
+        {
+            lines.push_back (line);
+        }
+
+        return;
+    }
+
     if (!SoftRegisterText::IsRegisterName (data.only))
     {
         lines.push_back (FormatRegisters (data.registers, data.machine));

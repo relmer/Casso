@@ -473,6 +473,8 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
 
 
 
+    m_activity.Record (op, first, count, result, (uint64_t) count * kBlock);
+
     if (!m_sinks.IsAny())
     {
         return;

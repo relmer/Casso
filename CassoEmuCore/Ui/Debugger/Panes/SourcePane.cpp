@@ -212,6 +212,11 @@ void SourcePane::Apply (const DebuggerViewSnapshot & snapshot)
 
     for (const DebuggerViewSnapshot::WatchLine & bookmark : snapshot.bookmarks)
     {
+        if (bookmark.processor == DebugProcessor::Z80)
+        {
+            continue;
+        }
+
         m_bookmarkAddresses.insert (bookmark.address);
     }
 

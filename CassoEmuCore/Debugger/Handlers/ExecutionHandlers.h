@@ -61,6 +61,10 @@ public:
     //  Whether PROFILE ON is in force.
     bool  IsProfiling () const override { return m_profile.IsOn(); }
 
+    //  Whether anything here counts, traces or types at every instruction of a
+    //  run.
+    bool  IsInstructionNeeded () const override { return m_profile.IsOn() || m_trace.isOn || m_stopwatch.IsArmed() || !m_keys.empty(); }
+
     //  The trace lines not yet written to the file; for a test.
     size_t  GetPendingTraceBytes () const { return m_trace.lines.size(); }
 

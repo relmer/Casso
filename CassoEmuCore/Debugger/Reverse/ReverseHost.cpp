@@ -474,6 +474,10 @@ void ReverseHost::GetRecentTrace (
         record.sp     = step.sp;
         record.p      = step.p;
 
+        record.processor = step.processor;
+        record.op3       = step.op3;
+        record.z80       = step.z80;
+
         outEntries.push_back (record);
     }
 }

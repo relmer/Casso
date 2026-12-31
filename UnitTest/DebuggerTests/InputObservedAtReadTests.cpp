@@ -301,6 +301,8 @@ private:
     using MachineAction = std::function<void (MachineHost &)>;
 
 
+    //  A paddle's InputRecord is added at the trigger, which starts its timer.
+    //
     //  Both machines are set up alike, read once at the baseline, and only
     //  the live one then sees the write. Its records are applied to the other
     //  just before the first read, and every read must match.
@@ -321,6 +323,7 @@ private:
         Byte                 liveFirst  = 0;
         Byte                 liveSecond = 0;
         size_t               i          = 0;
+        uint64_t             firstCycle = kind == InputKind::Paddle ? s_kObservedFirstCycle - s_kObservedPaddleSpan : s_kObservedFirstCycle;
         std::wstring         where      = std::format (L"{} ${:04X}: ", std::wstring (machineId, machineId + strlen (machineId)), address);
 
 
@@ -347,7 +350,7 @@ private:
         record = &journal.GetRecord (0);
 
         Assert::IsTrue             (record->kind == kind,                   (where + L"kind").c_str());
-        Assert::AreEqual<uint64_t> (s_kObservedFirstCycle, record->cycle,   (where + L"stamped with the first read's cycle").c_str());
+        Assert::AreEqual<uint64_t> (firstCycle,            record->cycle,   (where + L"stamped with the first access's cycle").c_str());
         Assert::AreEqual<Byte>     (value,                 record->value,   (where + L"value").c_str());
         Assert::AreEqual<uint16_t> (detail,                record->detail,  (where + L"detail").c_str());
         Assert::AreEqual<uint64_t> (data,                  record->data,    (where + L"data").c_str());

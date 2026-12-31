@@ -9,6 +9,7 @@
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/FocusRing.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/CassoExplorerCommands.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
@@ -69,6 +70,11 @@ void ExplorerInput::SetFocusPane (ExplorerPane pane)
         pane = ExplorerPane::List;
     }
 
+    if (IsToolbarPane (pane) && !IsToolbarPane (m_focus))
+    {
+        m_focusBeforeBar = m_focus;
+    }
+
     m_focus = pane;
 
     m_context.treePane.HandleFocusChanged     (pane == ExplorerPane::Tree);
@@ -84,6 +90,23 @@ void ExplorerInput::SetFocusPane (ExplorerPane pane)
     m_context.preview.HandleFocusChanged  (pane);
 
     m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerInput::IsToolbarPane
+//
+//  The navigation toolbar and the command bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerInput::IsToolbarPane (ExplorerPane pane)
+{
+    return pane == ExplorerPane::Toolbar || pane == ExplorerPane::CommandBar;
 }
 
 
@@ -148,7 +171,7 @@ void ExplorerInput::SetFocusStop (const FocusStop & stop)
                                                                                              : ExplorerPane::PreviewToolbar);
             break;
 
-        case FocusStop::Kind::Address: m_context.addressBar.ShowFocusCue(); SetFocusPane (ExplorerPane::Address); break;
+        case FocusStop::Kind::Address: SetFocusPane (ExplorerPane::Address); break;
         case FocusStop::Kind::Tabs:    SetFocusPane (ExplorerPane::Tabs);    break;
         case FocusStop::Kind::List:    SetFocusPane (ExplorerPane::List);    break;
         case FocusStop::Kind::Preview: SetFocusPane (ExplorerPane::Preview); break;
@@ -583,8 +606,28 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
         }
     }
 
+    //  The release of a right-click is offered only to the control with the
+    //  press. When that control has no use for it, the window opens the menu
+    //  of the control under the pointer.
+    if (ev.IsRightRelease() && m_pressed != nullptr)
+    {
+        IDxuiControl  * pressed = m_pressed;
+
+        m_pressed = nullptr;
+        m_context.window.Invalidate();
+
+        return m_context.window.OfferMouse (*pressed, ev);
+    }
+
     if (RouteToPressed (ev) || RouteToCapture (ev))
     {
+        return true;
+    }
+
+    //  The wheel zooms the open popup wherever the pointer is.
+    if (ev.kind == DxuiMouseEventKind::Wheel && !ev.wheelHorizontal && m_context.screenPopup.IsOpen())
+    {
+        m_context.screenPopup.ZoomBy (ev.wheelDelta);
         return true;
     }
 
@@ -756,6 +799,63 @@ LPCWSTR ExplorerInput::GetCursorForPoint (POINT clientPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerInput::TryToolbarMenuKey
+//
+//  Keys go to an open drop-down on any of the toolbars before the focused
+//  pane, since a click on a toolbar button doesn't move the focus. The
+//  window's shortcuts, Tab and the Alt keys are passed over.
+//
+//  Characters are dropped while a menu is open. So is the one a Space sends
+//  after it closes the menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerInput::TryToolbarMenuKey (const DxuiKeyEvent & ev)
+{
+    DxuiToolbar  * open    = nullptr;
+    bool           isTaken = false;
+
+
+
+    for (DxuiToolbar * bar : { &m_context.toolbars.GetCommandBar(), &m_context.toolbars.GetNavToolbar(), &m_context.preview.GetToolbar() })
+    {
+        open = (open == nullptr && bar->OwnsKeyboard()) ? bar : open;
+    }
+
+    if (ev.kind == DxuiKeyEventKind::Char)
+    {
+        isTaken          = open != nullptr || (m_dropsMenuSpace && ev.vk == L' ');
+        m_dropsMenuSpace = false;
+
+        return isTaken;
+    }
+
+    if (ev.kind != DxuiKeyEventKind::Down)
+    {
+        return false;
+    }
+
+    m_dropsMenuSpace = false;
+
+    if (open == nullptr || ev.alt || ev.vk == VK_TAB || CassoExplorerCommands::TranslateKey (ev.vk, ev.ctrl, ev.alt, ev.shift) != 0)
+    {
+        return false;
+    }
+
+    m_dropsMenuSpace = ev.vk == VK_SPACE;
+    isTaken          = open->HandleKey (ev.vk);
+
+    m_context.window.Invalidate();
+
+    return isTaken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerInput::HandleKey
 //
 //  Command keys first, then the menu bar's mnemonics and its open dropdown,
@@ -793,6 +893,15 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    //  Esc on a toolbar button with no menu open returns the keyboard to
+    //  where it was before the toolbar.
+    if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE && IsToolbarPane (m_focus)
+        && !m_context.toolbars.GetCommandBar().OwnsKeyboard() && !m_context.toolbars.GetNavToolbar().OwnsKeyboard())
+    {
+        SetFocusPane (m_focusBeforeBar);
+        return true;
+    }
+
     //  A rename in place has every key.
     if (m_context.rename.IsRenaming())
     {
@@ -800,7 +909,19 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    if (TryToolbarMenuKey (ev))
+    {
+        return true;
+    }
+
     if (TryListBarKey (ev))
+    {
+        return true;
+    }
+
+    //  Space on a disk image opens its screen at 100%, and the open popup has
+    //  the keys that close it.
+    if (m_context.screenPopup.HandleKey (ev))
     {
         return true;
     }
@@ -926,6 +1047,33 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return handled;
     }
 
+    //  F10 moves the keyboard to the command bar's first button, +New, as
+    //  File Explorer does.
+    if (ev.vk == VK_F10 && !ev.shift && !ev.ctrl && !ev.alt)
+    {
+        for (int entry = 0; entry < m_context.toolbars.GetCommandBar().GetEntryCount(); entry++)
+        {
+            if (m_context.commandManager.IsCommandBarEntryAvailable (entry))
+            {
+                SetFocusStop (FocusStop { FocusStop::Kind::CommandBarEntry, entry });
+                break;
+            }
+        }
+
+        return true;
+    }
+
+    //  The Menu key and Shift+F10 open the tab strip's, the address bar's and
+    //  the preview's menus. The list's and the tree's are below. A text box, a
+    //  hex preview and a text preview have theirs from Dxui, before this.
+    if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift && !ev.ctrl && !ev.alt))
+        && ((m_focus == ExplorerPane::Tabs    && m_context.tabManager.ShowKeyboardMenu())
+         || (m_focus == ExplorerPane::Address && m_context.addressBar.ShowKeyboardMenu())
+         || (m_focus == ExplorerPane::Preview && m_context.preview.ShowKeyboardMenu())))
+    {
+        return true;
+    }
+
     if (m_focus == ExplorerPane::List && m_context.listPane.HandleShortcutKey (ev))
     {
         return true;
@@ -944,8 +1092,10 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    //  The CassoLink empty state's buttons are stops inside the list pane.
-    if (ev.vk == VK_TAB && !ev.ctrl && m_focus == ExplorerPane::List && m_context.listPane.GetLinkEmptyState().HandleTabKey (ev))
+    //  The buttons of the CassoLink empty state and of the Drive Test page are
+    //  stops inside the list pane.
+    if (ev.vk == VK_TAB && !ev.ctrl && m_focus == ExplorerPane::List
+        && (m_context.listPane.GetLinkEmptyState().HandleTabKey (ev) || m_context.listPane.GetDriveTestPage().HandleTabKey (ev)))
     {
         return true;
     }
@@ -972,6 +1122,7 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         else if (next.kind == FocusStop::Kind::List)
         {
             m_context.listPane.GetLinkEmptyState().HandleFocusEntered (!ev.shift);
+            m_context.listPane.GetDriveTestPage().HandleFocusEntered  (!ev.shift);
         }
 
         return true;
@@ -1087,4 +1238,22 @@ IDxuiControl * ExplorerInput::GetFocusedControl() const
         case ExplorerPane::Preview: return m_context.preview.GetFocusedControl();
         default:            return nullptr;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerInput::GetKeyboardControl
+//
+//  The control whose menu the Menu key and Shift+F10 open: the focused
+//  pane's, or the address bar while its path is being edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * ExplorerInput::GetKeyboardControl() const
+{
+    return (m_focus == ExplorerPane::Address) ? m_context.addressBar.GetControl() : GetFocusedControl();
 }

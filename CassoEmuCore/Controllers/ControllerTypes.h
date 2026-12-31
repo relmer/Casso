@@ -355,5 +355,9 @@ struct GamePortContribution
     std::optional<JoyportJacks>                  jacks;
     std::bitset<JoyportJacks::kJackCount>        keyJacks;
 
+    // The keyboard's Shift key, which is not PB2: a //e reads Shift at $C063
+    // with the opposite polarity, and a ][ or ][+ has no Shift line there.
+    bool                                         isShiftDown = false;
+
     bool operator== (const GamePortContribution &) const = default;
 };

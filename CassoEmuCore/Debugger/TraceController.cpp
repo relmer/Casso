@@ -122,6 +122,36 @@ void TraceController::Restart()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceController::OnHistoryMoved
+//
+//  The ring is emptied without a new allocation, since a drag of the timeline
+//  moves the machine many times a second.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::OnHistoryMoved()
+{
+    EmuCpu                  * cpu = m_host.GetCpu();
+    std::vector<TraceSpan>    ring;
+
+
+
+    if (!m_isOn || cpu == nullptr || TryGetRingSpans (ring))
+    {
+        return;
+    }
+
+    cpu->GetCpu6502()->GetTrace().Restart();
+
+    m_ringFrom = m_host.GetRunner().GetPosition();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceController::Clear
 //
 //  After a machine switch the entries belonged to the old CPU, which went
@@ -917,19 +947,28 @@ TraceRecord TraceController::MakeRecord (const CpuTrace::Entry & entry)
     record.opcode        = entry.opcode;
     record.op1           = entry.op1;
     record.op2           = entry.op2;
-    record.a             = entry.a;
-    record.x             = entry.x;
-    record.y             = entry.y;
-    record.sp            = entry.sp;
-    record.p             = entry.p;
-    record.interrupt     = GetInterrupt (entry.intr);
-    record.dispatch      = GetInterrupt (entry.dispatch);
-    record.hasAccess     = entry.hasAccess;
-    record.accessIsWrite = entry.accessIsWrite;
-    record.accessData    = entry.accessData;
-    record.accessAddress = entry.accessAddress;
-    record.pcSpace       = MakeSpace (entry.pcSpace, entry.pcBank, entry.pc, entry.pcResolved);
-    record.accessSpace   = MakeSpace (entry.accessSpace, entry.accessBank, entry.accessAddress, entry.accessResolved);
+    record.processor     = entry.processor;
+
+    if (entry.processor == DebugProcessor::Z80)
+    {
+        record.op3 = entry.op3;
+        record.z80 = entry.z80;
+        return record;
+    }
+
+    record.a             = entry.m6502.a;
+    record.x             = entry.m6502.x;
+    record.y             = entry.m6502.y;
+    record.sp            = entry.m6502.sp;
+    record.p             = entry.m6502.p;
+    record.interrupt     = GetInterrupt (entry.m6502.intr);
+    record.dispatch      = GetInterrupt (entry.m6502.dispatch);
+    record.hasAccess     = entry.m6502.hasAccess;
+    record.accessIsWrite = entry.m6502.accessIsWrite;
+    record.accessData    = entry.m6502.accessData;
+    record.accessAddress = entry.m6502.accessAddress;
+    record.pcSpace       = MakeSpace (entry.m6502.pcSpace, entry.m6502.pcBank, entry.pc, entry.m6502.pcResolved);
+    record.accessSpace   = MakeSpace (entry.m6502.accessSpace, entry.m6502.accessBank, entry.m6502.accessAddress, entry.m6502.accessResolved);
 
     return record;
 }

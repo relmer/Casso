@@ -12,9 +12,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<TraceColumns> TraceColumnsDialog::Run (HWND owner, const IDxuiTheme * theme, const std::wstring & prompt, const TraceColumns & columns)
+std::optional<TraceColumns> TraceColumnsDialog::Run (HWND owner, const IDxuiTheme * theme, const std::wstring & prompt, const TraceColumns & columns, bool hasZ80)
 {
-    ChooseDetailsModel  model = MakeModel (columns);
+    ChooseDetailsModel  model = MakeModel (columns, hasZ80);
     bool                isOk  = ChooseDetailsDialog::Run (owner, theme, model, { L"Choose columns", prompt });
 
 
@@ -32,19 +32,22 @@ std::optional<TraceColumns> TraceColumnsDialog::Run (HWND owner, const IDxuiThem
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ChooseDetailsModel TraceColumnsDialog::MakeModel (const TraceColumns & columns)
+ChooseDetailsModel TraceColumnsDialog::MakeModel (const TraceColumns & columns, bool hasZ80)
 {
     ChooseDetailsModel                       model;
     std::vector<ChooseDetailsModel::Column>  entries;
+    std::vector<size_t>                      order   = columns.GetOrder();
 
 
 
-    for (size_t c = 0; c < TraceColumns::kCount; c++)
+    //  The columns that are only for a machine with a Z80 are the last ones.
+    for (size_t c = 0; c < (hasZ80 ? TraceColumns::kCount : (size_t) TraceColumn::Cpu); c++)
     {
         entries.push_back ({ TraceColumns::GetTitle ((TraceColumn) c), true, columns.IsShown ((TraceColumn) c), false });
     }
 
-    model.Build (entries, columns.GetOrder(), {}, {});
+    std::erase_if (order, [&entries] (size_t column) { return column >= entries.size(); });
+    model.Build (entries, order, {}, {});
     return model;
 }
 
@@ -64,15 +67,30 @@ ChooseDetailsModel TraceColumnsDialog::MakeModel (const TraceColumns & columns)
 TraceColumns TraceColumnsDialog::GetColumns (const ChooseDetailsModel & model)
 {
     ChooseDetailsModel::Result  result = model.GetResult();
+    std::vector<size_t>         order  (result.order.begin(), result.order.end());
     TraceColumns                columns;
 
 
 
-    (void) columns.SetOrder (std::vector<size_t> (result.order.begin(), result.order.end()));
+    for (size_t column : columns.GetOrder())
+    {
+        if (!std::ranges::contains (order, column))
+        {
+            order.push_back (column);
+        }
+    }
+
+    (void) columns.SetOrder (order);
+
+    //  The list didn't have the ones for a Z80.
+    if (result.chosen.size() < TraceColumns::kCount)
+    {
+        columns.TakeZ80Places (TraceColumns());
+    }
 
     for (bool isShown : { true, false })
     {
-        for (size_t c = 0; c < TraceColumns::kCount; c++)
+        for (size_t c = 0; c < result.chosen.size(); c++)
         {
             if (result.chosen[c] == isShown)
             {

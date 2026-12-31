@@ -178,6 +178,11 @@ ThumbnailStore::Fields ThumbnailStore::GetRecordFields (const ThumbnailRecord & 
     fields.emplace_back ("title",   JsonValue (record.title));
     fields.emplace_back ("version", JsonValue ((double) record.version));
 
+    if (record.isSavedGame)
+    {
+        fields.emplace_back ("savedGame", JsonValue (true));
+    }
+
     return fields;
 }
 
@@ -217,6 +222,7 @@ HRESULT ThumbnailStore::ParseRecord (std::span<const Byte> bytes, ThumbnailRecor
     root.HasString ("reason",  outRecord.reason);
     root.HasString ("title",   outRecord.title);
     root.HasBool   ("userSet", outIsUserSet);
+    root.HasBool   ("savedGame", outRecord.isSavedGame);
 
     if (root.HasNumber ("version", version))
     {
@@ -322,11 +328,46 @@ bool ThumbnailStore::IsHashName (const std::wstring & file)
 
 bool ThumbnailStore::IsCurrent (const ThumbnailRecord & record, bool isUserSet)
 {
-    bool  isOutdated = record.version < ThumbnailRecord::kVersion || record.reason == BootProbe::kpszNoApple3;
+    bool  isSameResult = record.version == ThumbnailRecord::kVersionNoZ80s && record.reason != BootProbe::kpszNoZ80Before;
+    bool  isApple3     = record.reason == BootProbe::kpszNoApple3;
 
 
 
-    return isUserSet || !isOutdated;
+    return isUserSet || (!isApple3 && (isSameResult || record.version >= ThumbnailRecord::kVersion));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThumbnailStore::IsNoBootCode
+//
+//  Only BootProbe's constants are used here. A call to BootProbe would link
+//  the emulated machine into every program that copies a thumbnail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThumbnailStore::IsNoBootCode (std::string_view reason)
+{
+    return reason == BootProbe::kpszNoBootCode   || reason == BootProbe::kpszNoBootSector
+        || reason == BootProbe::kpszNoBootLoader || reason == BootProbe::kpszCpmDataDisk;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThumbnailStore::IsUnwanted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThumbnailStore::IsUnwanted (const ThumbnailRecord & record, bool isUserSet, std::span<const Byte> png)
+{
+    return !isUserSet && !png.empty() && !record.isSavedGame && IsNoBootCode (record.reason);
 }
 
 
@@ -396,7 +437,8 @@ HRESULT ThumbnailStore::RefreshStreams (const std::filesystem::path & image, std
         isValid = SUCCEEDED (hrParse)
                   && streamIsUser == isUserSet
                   && streamClears >= GetClears()
-                  && IsCurrent (streamRecord, streamIsUser);
+                  && IsCurrent (streamRecord, streamIsUser)
+                  && !IsUnwanted (streamRecord, streamIsUser, stream);
     }
 
     if (!isValid && (!isSame || FAILED (hrFields) || std::string (fields.begin(), fields.end()) != wanted))
@@ -483,6 +525,10 @@ Error:
 //  thumbnail, a current record with a verdict is returned, and the image's
 //  streams have the record and no picture.
 //
+//  Streams with an unwanted picture are left alone once this cache has the
+//  image's record. An earlier Casso with the folder open writes its picture to
+//  them again, and the two would overwrite each other's streams without end.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<Byte> & outPng, ThumbnailRecord & outRecord, bool & outIsUserSet)
@@ -497,6 +543,8 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
     bool               streamIsUser = false;
     int                streamClears = 0;
     bool               isTaken      = false;
+    bool               isUnwanted   = false;
+    std::string        machine;
 
 
 
@@ -527,7 +575,8 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
         isTaken  = isTaken && (!stream.empty() || (SUCCEEDED (hrStream) && !streamIsUser && !streamRecord.verdict.empty()));
 
         //  A booted thumbnail from an older boot check is booted again.
-        isTaken  = isTaken && IsCurrent (streamRecord, streamIsUser);
+        isUnwanted = IsUnwanted (streamRecord, streamIsUser, stream);
+        isTaken    = isTaken && IsCurrent (streamRecord, streamIsUser) && !isUnwanted;
     }
 
     if (isTaken)
@@ -553,12 +602,17 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
 
     //  A thumbnail or record from an older boot check isn't returned, so the
     //  image is booted again. A record with no thumbnail needs a verdict.
-    if (!IsCurrent (outRecord, outIsUserSet) || (outPng.empty() && outRecord.verdict.empty()))
+    if (!IsCurrent (outRecord, outIsUserSet) || IsUnwanted (outRecord, outIsUserSet, outPng) || (outPng.empty() && outRecord.verdict.empty()))
     {
+        machine = outRecord.machine.empty() ? streamRecord.machine : outRecord.machine;
+
         outPng.clear();
-        outRecord = ThumbnailRecord();
+        outRecord         = ThumbnailRecord();
+        outRecord.machine = machine;
         BAIL_OUT_IF (true, S_OK);
     }
+
+    BAIL_OUT_IF (outPng.empty() && isUnwanted, S_OK);
 
     hr = RefreshStreams (image, outPng, outRecord, outIsUserSet);
     CHR (hr);

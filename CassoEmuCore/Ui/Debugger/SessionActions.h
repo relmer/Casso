@@ -22,10 +22,11 @@ public:
     static DebuggerAction  GetPanel         (const std::string & id, bool open, CommandMode mode);
     static DebuggerAction  GetTraceToggle   (bool isOn, CommandMode mode);
     static DebuggerAction  GetSetMode       (CommandMode target, CommandMode mode);
+    static DebuggerAction  GetSetProcessor  (DebugProcessor target, CommandMode mode);
     static DebuggerAction  GetCallStackMode (const std::string & mechanism, CommandMode mode);
     static DebuggerAction  GetSaveHistory   (const std::string & path, CommandMode mode);
     static DebuggerAction  GetHistoryMark   (HistoryMark mark, uint64_t cycle, CommandMode mode);
-    static DebuggerAction  GetFindWriter    (Word address, CommandMode mode);
+    static DebuggerAction  GetFindWriter    (Word address, CommandMode mode, DebugProcessor processor = DebugProcessor::M6502);
     static DebuggerAction  GetProfile       (const std::string & words, CommandMode mode);
 
     //  VIDEOLOG or SOUNDLOG with its words: CLEAR, or SAVE and a path.

@@ -22,6 +22,8 @@
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple3/Apple3DiskController.h"
 #include "Machines/Apple3/Apple3System.h"
@@ -214,11 +216,18 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     if (isHard && outReport.verdict != BootVerdict::Booted && IsBlockZeroEmpty (image))
     {
         outReport.verdict = BootVerdict::NotBootable;
-        outReport.reason  = "This hard disk has no boot loader in its first block.";
+        outReport.reason  = kpszNoBootLoader;
     }
     else if (isHard && trace.driveStarted < 0)
     {
         outReport.reason = "The screen never changed after the hard disk was attached.";
+    }
+
+    //  A program that crashes at the same address as an empty boot sector.
+    if (outReport.reason == kpszNoBootSector && !IsBootSectorEmpty (image, path))
+    {
+        outReport.verdict = BootVerdict::DidNotBoot;
+        outReport.reason  = s_kpszAtMonitor;
     }
 
     //  A real 6502 stops at a JAM until a reset, so the disk didn't boot.
@@ -311,6 +320,29 @@ bool BootProbe::IsBlockZeroEmpty (const std::vector<Byte> & image)
 
 
     return std::all_of (image.begin(), image.begin() + (ptrdiff_t) bytes, [] (Byte each) { return each == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsBootSectorEmpty
+//
+//  The disk's ROM loads the boot sector at $800 and jumps to $801.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsBootSectorEmpty (const std::vector<Byte> & image, const std::string & path)
+{
+    std::vector<Byte>   sectors;
+    SectorDecodeReport  decoded;
+    HRESULT             hr      = VolumeImage::Load (image, path, sectors, decoded);
+
+
+
+    return FAILED (hr) || sectors.size() <= s_kBootEntry || sectors[s_kBootEntry] == 0;
 }
 
 
@@ -864,7 +896,12 @@ bool BootProbe::JudgeMessage (const Trace & trace, BootVerdict & outVerdict, std
         last = row.empty() ? last : row;
     }
 
-    if (HasRow (trace.rows, "UNABLE TO LOAD PRODOS") || HasRow (trace.rows, "not a startup disk") || HasRow (trace.rows, "NOT A STARTUP DISK"))
+    if (trace.hasZ80 && trace.isTextMode && IsCpmPrompt (last))
+    {
+        outVerdict = BootVerdict::Booted;
+        outReason  = "CP/M booted to the A> prompt.";
+    }
+    else if (HasRow (trace.rows, "UNABLE TO LOAD PRODOS") || HasRow (trace.rows, "not a startup disk") || HasRow (trace.rows, "NOT A STARTUP DISK"))
     {
         //  The boot block of a disk with no PRODOS file prints the first; a
         //  later formatter's prints "This is a data disk, not a startup disk."
@@ -898,7 +935,7 @@ bool BootProbe::JudgeMessage (const Trace & trace, BootVerdict & outVerdict, std
         //  boot code it can load, a blank or a data disk, and the //c Plus
         //  ROM prints the last.
         outVerdict = BootVerdict::NotBootable;
-        outReason  = "The disk has no boot code on it.";
+        outReason  = kpszNoBootCode;
     }
     else if (HasRow (trace.rows, "REQUIRES APPLE IIGS"))
     {
@@ -907,10 +944,11 @@ bool BootProbe::JudgeMessage (const Trace & trace, BootVerdict & outVerdict, std
         outVerdict = BootVerdict::NotTested;
         outReason  = kpszNoIIgs;
     }
-    else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
+    else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80") || HasRow (trace.rows, "CAN'T FIND STUPID CARD")))
     {
-        //  A CP/M disk's loader looks for its Z-80 card and stops at the
-        //  monitor without one. Casso doesn't emulate the card.
+        //  A CP/M disk's loader looks for its Z80 card and stops at the
+        //  monitor without one. The last message is Microsoft's. BootCheck
+        //  runs the disk again on machines that have a card.
         outVerdict = BootVerdict::NotTested;
         outReason  = kpszNoZ80;
     }
@@ -919,12 +957,12 @@ bool BootProbe::JudgeMessage (const Trace & trace, BootVerdict & outVerdict, std
         //  A first sector of zeros is a BRK at $801, so the monitor prints
         //  the registers at $803: a blank or data disk with no boot code.
         outVerdict = BootVerdict::NotBootable;
-        outReason  = "The disk has no boot code in its first sector.";
+        outReason  = kpszNoBootSector;
     }
     else if (trace.isTextMode && last.starts_with ("*"))
     {
         outVerdict = BootVerdict::DidNotBoot;
-        outReason  = "The machine stopped at the monitor prompt, usually indicating an error or crash.";
+        outReason  = s_kpszAtMonitor;
     }
     else if (trace.isTextMode && HasMonitorError (trace.rows))
     {
@@ -1291,6 +1329,7 @@ void BootProbe::ReadScreen (MachineHost & host, const std::vector<uint32_t> & fr
         ReadTextRows (host, ioTrace.rows);
 
         ioTrace.hasDos     = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
+        ioTrace.hasZ80     = host.GetRefs().coprocessor != nullptr || host.GetRefs().parallelProcessor != nullptr;
         ioTrace.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
     }
 
@@ -1407,6 +1446,27 @@ uint64_t BootProbe::HashFrame (const std::vector<uint32_t> & frame)
 bool BootProbe::HasMonitorError (const std::vector<std::string> & rows)
 {
     return std::any_of (rows.begin(), rows.end(), [] (const std::string & row) { return row == "ERR" || row.starts_with ("ERR "); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsCpmPrompt
+//
+//  A row with CP/M's prompt for drive A, and at most the cursor after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsCpmPrompt (const std::string & row)
+{
+    constexpr std::string_view  kPrompt = "A>";
+
+
+
+    return row.starts_with (kPrompt) && row.size() <= kPrompt.size() + 1;
 }
 
 

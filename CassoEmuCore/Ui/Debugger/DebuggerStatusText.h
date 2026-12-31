@@ -51,6 +51,11 @@ public:
     //  decimal and then in hex as VIDEOINFO gives it, or empty with no beam.
     static std::wstring  GetBeamText     (const std::optional<DebuggerViewSnapshot::BeamState> & beam, bool isPaused);
 
+    //  The current processor, "Z80", empty on a machine with no Z80. The tip
+    //  adds the processor that runs next, where that is the other one.
+    static std::wstring  GetProcessorText (const DebuggerViewSnapshot & snapshot);
+    static std::wstring  GetProcessorTip  (const DebuggerViewSnapshot & snapshot);
+
     //  How far the history section fills: the fraction of the budget history
     //  holds, or -1 for no fill while not recording or once the oldest
     //  history is being dropped.
@@ -78,9 +83,9 @@ public:
     static std::wstring  GetReplayText   (const ReplayProgress & progress, const std::string & runNotice);
     static std::wstring  GetReplayText   (const ReplayProgress & progress, const std::string & runNotice, const std::wstring & stopText);
 
-    //  Why the machine stopped, as "Stopped: Breakpoint #1 at $228F", for a
-    //  stop the user didn't ask for one instruction at a time; empty after a
-    //  step, a run to a line, or a budget.
+    //  Why the machine stopped, as "Stopped: Breakpoint #1 at $228F" or
+    //  "Paused at $0300", for a stop the user didn't ask for one instruction
+    //  at a time; empty after a step, a run to a line, or a budget.
     static std::wstring  GetStopText     (StopReason reason, const std::string & describe);
 
     //  Emulated time for a cycle count: seconds to a tenth under a minute,

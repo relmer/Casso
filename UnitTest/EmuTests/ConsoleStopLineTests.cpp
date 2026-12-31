@@ -197,7 +197,7 @@ namespace ConsoleStopLineTests
 
 
             (void) shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
-            std::erase_if (lines, [] (const std::string & line) { return !line.starts_with ("Stopped: "); });
+            std::erase_if (lines, [] (const std::string & line) { return !line.starts_with ("Stopped: ") && !line.starts_with ("Paused "); });
             return lines;
         }
 
@@ -293,7 +293,7 @@ namespace ConsoleStopLineTests
             rig.Pause();
             rig.RunPasses (kFewPasses);
 
-            AssertOneLine (rig, std::format ("Stopped: Pause at ${:04X}", rig.shell->GetMachine().GetCpu()->GetPC()));
+            AssertOneLine (rig, std::format ("Paused at ${:04X}", rig.shell->GetMachine().GetCpu()->GetPC()));
         }
 
 

@@ -14,6 +14,7 @@ static constexpr std::pair<HeatMapOptions::Bank, const char *>  s_kBankWords[] =
     { HeatMapOptions::Bank::LanguageCard,    "lc"    },
     { HeatMapOptions::Bank::AuxLanguageCard, "auxlc" },
     { HeatMapOptions::Bank::Rom,             "rom"   },
+    { HeatMapOptions::Bank::Z80,             "z80"   },
 };
 
 
@@ -194,8 +195,9 @@ HeatSpace HeatMapOptions::GetSpace (Bank bank)
 //
 //  HeatMapOptions::IsShown
 //
-//  A language card view shows the top 16 KB of its RAM's space alone, and
-//  a numbered bank the $2000-$9FFF it covers.
+//  A language card view has the top 16 KB of its RAM's space alone, ROM's
+//  view has the addresses that have ROM, and a numbered bank's view has the
+//  $2000-$9FFF it covers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -209,6 +211,11 @@ bool HeatMapOptions::IsShown (Bank bank, Word address)
     if (TryGetBankNumber (bank, number))
     {
         return address >= HeatBankMap::kBankFirst && address <= HeatBankMap::kBankLast;
+    }
+
+    if (bank == Bank::Rom)
+    {
+        return address >= HeatBankMap::kRomFirst;
     }
 
     return !isCardView || address >= kLanguageCardFirst;
@@ -249,16 +256,21 @@ bool HeatMapOptions::TryGetBankNumber (
 //
 //  HeatMapOptions::GetLocation
 //
-//  A numbered bank's address is where HeatBankMap packs it; any other
-//  bank's is the address in its space.
+//  HeatBankMap packs the Z80's addresses and a numbered bank's. Any other
+//  bank's address is the address in its space.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HeatLocation HeatMapOptions::GetLocation (Bank bank, Word address)
+HeatLocation HeatMapOptions::GetLocation (Bank bank, Word address, bool isPremiumZ80)
 {
     Byte  number = 0;
 
 
+
+    if (bank == Bank::Z80)
+    {
+        return HeatBankMap::GetZ80Location (address, isPremiumZ80);
+    }
 
     if (TryGetBankNumber (bank, number))
     {
@@ -321,7 +333,7 @@ bool HeatMapOptions::TryGetShownAddress (
 
 bool HeatMapOptions::HasCpuAddress (Bank bank, Word address)
 {
-    return IsShown (bank, address) && (bank != Bank::Rom || address >= HeatBankMap::kRomFirst);
+    return IsShown (bank, address);
 }
 
 
@@ -381,6 +393,11 @@ bool HeatMapOptions::IsAvailable (
         return bankMap.HasBank (number);
     }
 
+    if (bank == Bank::Z80)
+    {
+        return bankMap.HasZ80();
+    }
+
     if (!isBanked && bank != Bank::Cpu)
     {
         return false;
@@ -422,6 +439,7 @@ std::wstring HeatMapOptions::GetBankLabel (Bank bank)
     case Bank::LanguageCard:    return L"Language card";
     case Bank::AuxLanguageCard: return L"Aux language card";
     case Bank::Rom:             return L"ROM";
+    case Bank::Z80:             return L"Z80";
     default:                    return L"CPU";
     }
 }
@@ -460,6 +478,11 @@ std::wstring HeatMapOptions::DescribeLocation (
     if (TryGetBankNumber (bank, number))
     {
         return std::format (L"Bank {} ${:04X}", number, address);
+    }
+
+    if (bank == Bank::Z80)
+    {
+        return std::format (L"Z80:${:04X}", address);
     }
 
     if (space == HeatSpace::Cpu)

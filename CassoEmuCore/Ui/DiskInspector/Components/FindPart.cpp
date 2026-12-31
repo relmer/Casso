@@ -183,6 +183,36 @@ void FindPart::OnPress()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FindPart::GetFocusedInput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * FindPart::GetFocusedInput() const
+{
+    return (m_session.isFindOpen && m_findBar->IsInputFocused()) ? m_findBar->GetInput() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindPart::TryGetContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FindPart::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) const
+{
+    return IsBarAt (request.pointPx) && DxuiMouseRouter::TryGetContextMenuIn (*m_findBar, request, outItems, outAt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FindPart::OnBarMouse
 //
 //  The bar has every event while it is open, so its controls' hover and presses

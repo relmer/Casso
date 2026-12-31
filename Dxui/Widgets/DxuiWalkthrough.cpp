@@ -647,14 +647,18 @@ DxuiWalkthroughButton DxuiWalkthrough::HitTest (POINT pointPx) const
 //
 //  While the walkthrough is open, mouse events go to its buttons and to no
 //  other control. A busy walkthrough takes them and does nothing with them.
-//  The pointer leaving the window is a move outside every button, which
-//  ends their hover.
+//  A release of the mouse's back button steps back, and one of its forward
+//  button steps on. On the last step the forward button does nothing, because
+//  Done closes the walkthrough. The pointer leaving the window is a move
+//  outside every button, which ends their hover.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWalkthrough::OnMouse (const DxuiMouseEvent & ev)
 {
     bool            isHandled = m_isOpen;
+    bool            isSide    = ev.button == DxuiMouseButton::Back || ev.button == DxuiMouseButton::Forward;
+    bool            isRelease = ev.kind == DxuiMouseEventKind::Up;
     DxuiMouseEvent  buttonEv  = ev;
 
 
@@ -666,7 +670,15 @@ bool DxuiWalkthrough::OnMouse (const DxuiMouseEvent & ev)
         buttonEv.positionDip = { DxuiPointerPath::kNowherePx, DxuiPointerPath::kNowherePx };
     }
 
-    if (isHandled && !m_isBusy)
+    if (isHandled && !m_isBusy && isSide && isRelease && ev.button == DxuiMouseButton::Back)
+    {
+        Back();
+    }
+    else if (isHandled && !m_isBusy && isSide && isRelease && !IsLastStep())
+    {
+        Next();
+    }
+    else if (isHandled && !m_isBusy && !isSide)
     {
         for (DxuiButton * button : { &m_close, &m_back, &m_next })
         {

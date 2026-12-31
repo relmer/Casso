@@ -35,7 +35,7 @@ downloads	Casso Full Send/DOS 3.2.1 Master (13-sector).woz	847cf94a675f6dd0		boo
 downloads	Casso Full Send/Karateka (cracked).woz	4b112b903f0dd5ea		booted	Crack screen
 downloads	Casso Full Send/Ultima IV - Disk A - Boot.woz	f46d74bb04c4aac0		booted	Title screen
 downloads	Casso Full Send/Wizardry I - Disk A - Boot.woz	d0042e8b1fa5455a		booted	Title screen
-downloads	Casso Full Send/Wordstar (CP-M).woz	70056f1f09d7a092		not-tested	CP/M disk; needs a Z-80 card; blank screen. Unconfirmed
+downloads	Casso Full Send/Wordstar (CP-M).woz	70056f1f09d7a092		booted	CP/M at its A> prompt, with a Premium SoftCard
 downloads	Casso Full Send/Apple Pascal 1.3 APPLE1.dsk	3f2e252c96950d2d		booted	Pascal welcome screen
 downloads	Casso Full Send/0015 Archon D2 attempt 1.woz	4acf1e5c6720e53b		did-not-boot	Bad capture; ERR on screen
 downloads	Casso Full Send/0020 Microsoft'S Apple-Ii Adventure (module 20, no reads saved, track missing two sectors, disk errors in game).woz	ede68ef8535be1cd		booted	Game runs and reports disk errors
@@ -74,7 +74,7 @@ downloads	Casso Full Send/0030.woz	de0bbe87ec1e1b42		booted	Spy vs Spy crack scr
 downloads	Casso Full Send/0001.dsk	b65e256dd7c7f44a		booted	CassoLink reports no serial card
 downloads	Casso Full Send/0003 HELLO.dsk	656fd1bfa5a98f32		booted	DOS prompt after HELLO
 downloads	Casso Full Send/Data disk (CP-AM).dsk	5d880d694536ce04		did-not-boot	Blank screen. Unconfirmed
-downloads	Casso Full Send/CP-AM 5.1 System Master release 1.0.dsk	52366afad5e0ea34		not-tested	CP/M loader reports no Z-80 card
+downloads	Casso Full Send/CP-AM 5.1 System Master release 1.0.dsk	52366afad5e0ea34		booted	CP/M at its A> prompt, with a SoftCard
 downloads	Casso Full Send/0012.dsk	caca91990b148e20		booted	DOS 3.3 System Master
 downloads	Casso Full Send/Wizardry Full Send/0006.woz	6b182f528f71f701		did-not-boot	Blank screen. Unconfirmed
 downloads	Casso Full Send/Wizardry Full Send/ArcticFox.dsk	b7d7ea01419a397a		booted	Title screen
@@ -86,7 +86,7 @@ downloads	Casso/TestDisks/ultima3-player-owner.woz	6b5cfe46e6021d6b		not-bootabl
 downloads	Casso/TestDisks/witness-b.woz	6c9514627ad92476		booted	Game text
 downloads	Casso/Rocky's Boots (captured on master, disk written by master).woz	a829861acde66867		did-not-boot	Blank screen. Unconfirmed
 downloads	Casso/t1421/Archon rebuilt from 0016.woz	919ca0c10a969721		booted	Title board
-downloads	Casso/t1421/CP-AM 5.1 System Master release 1.0.woz	642cf3de59e260b6		not-tested	CP/M loader reports no Z-80 card
+downloads	Casso/t1421/CP-AM 5.1 System Master release 1.0.woz	642cf3de59e260b6		booted	CP/AM at its A> prompt, with a SoftCard
 downloads	Casso/TestDisks/apple-pascal-1.3.dsk	3f2e252c96950d2d		booted	Pascal welcome screen
 downloads	Casso/TestDisks/gutenberg-jr.dsk	677849544d665679		booted	Title screen
 downloads	Casso/walk7d/broken.po	433d3bd4745fc62d		not-bootable	Damaged boot block; ends at the monitor at $0803

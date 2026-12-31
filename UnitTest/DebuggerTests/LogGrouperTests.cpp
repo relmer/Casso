@@ -386,6 +386,26 @@ namespace LogGrouperTests
         }
 
 
+        //  The AY's two port registers make no sound, and an update of only
+        //  those had an empty Event.
+        TEST_METHOD (AnUpdateOfTheAysPortsHasAnEvent)
+        {
+            DxuiListView           list;
+            IoLogPane              pane (&list, [] (const DebugLogRequest &) {}, false);
+            std::vector<IoLogRow>  rows;
+
+
+
+            rows.push_back (MakeIo (1, { .cycle = 50, .kind = IoEventKind::AyWrite, .slot = 4, .reg = 14, .value = 0x00 }));
+            rows.push_back (MakeIo (2, { .cycle = 90, .kind = IoEventKind::AyWrite, .slot = 4, .reg = 15, .value = 0xFF }));
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Port A $00, port B $FF"), GetColumn (pane, IoLogPane::kEvent)[1]);
+        }
+
+
         TEST_METHOD (AnInterruptIsOneRowFromItsRequestToItsEnd)
         {
             DxuiListView   list;
@@ -787,10 +807,29 @@ namespace LogGrouperTests
                 MakeFloppy (4, Floppy35Op::DataRead,    18, 1, 3) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Seek"),                                    GetColumn (pane, DiskLogPane::kEvent)[1]);
-            Assert::AreEqual (std::wstring (L"Track 18, side 1"),                        GetColumn (pane, DiskLogPane::kLocation)[1]);
-            Assert::AreEqual (std::wstring (L"passed over 2 blocks, the last one block 441"),    GetColumn (pane, DiskLogPane::kDetail)[1]);
-            Assert::AreEqual (std::wstring (L"Block 442"),                               GetColumn (pane, DiskLogPane::kLocation)[2]);
+            Assert::AreEqual (std::wstring (L"Seek"),                  GetColumn (pane, DiskLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Track 18, side 1"),      GetColumn (pane, DiskLogPane::kLocation)[1]);
+            Assert::AreEqual (std::wstring (L"passed blocks 440-441"), GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual (std::wstring (L"Block 442"),             GetColumn (pane, DiskLogPane::kLocation)[2]);
+        }
+
+
+        //  Interleaved sectors, so the blocks aren't one after another.
+        TEST_METHOD (AFloppysSeekOverBlocksOutOfOrderShowsTheLastOne)
+        {
+            DxuiListView  list;
+            DiskLogPane   pane (&list, [] (const DebugLogRequest &) {});
+
+
+
+            Show (pane, std::vector<DiskLogRow> {
+                MakeFloppy (1, Floppy35Op::Step,        18, 1, 0),
+                MakeFloppy (2, Floppy35Op::AddressMark, 18, 1, 1),
+                MakeFloppy (3, Floppy35Op::AddressMark, 18, 1, 7),
+                MakeFloppy (4, Floppy35Op::AddressMark, 18, 1, 2),
+                MakeFloppy (5, Floppy35Op::DataRead,    18, 1, 8) });
+
+            Assert::AreEqual (std::wstring (L"passed 3 blocks, the last was block 441"), GetColumn (pane, DiskLogPane::kDetail)[1]);
         }
 
 

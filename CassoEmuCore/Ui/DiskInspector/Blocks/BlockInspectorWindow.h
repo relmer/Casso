@@ -125,6 +125,8 @@ public:
     void    SetZoom      (double zoom) override;
 
 protected:
+    IDxuiControl *  GetKeyboardControl () const override;
+
     void               OnCreate      () override;
     void               OnWindowClose () override;
     DxuiMessageResult  OnAppMessage  (UINT msg, WPARAM wParam, LPARAM lParam) override;

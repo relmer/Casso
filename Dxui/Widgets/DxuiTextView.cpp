@@ -13,6 +13,7 @@
 #include "Render/IDxuiPainter.h"
 #include "Core/DxuiIconImage.h"
 #include "Core/DxuiEvents.h"
+#include "Widgets/DxuiPopupMenu.h"
 
 
 
@@ -1742,6 +1743,29 @@ const DxuiTextPicture * DxuiTextView::GetRowPicture (int row) const
 
 
     return (row >= 0 && row < (int) rows.size()) ? rows[(size_t) row].picture.get() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::TryGetContextMenu  (IDxuiControl override)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    if (!m_contextMenu || (!request.isKeyboard && !PtInRect (&m_boundsDip, request.pointPx)))
+    {
+        return false;
+    }
+
+    outItems = m_contextMenu();
+    outAt    = request.isKeyboard ? POINT { GetTextAreaLeftPx(), m_boundsDip.top } : request.pointPx;
+
+    return !outItems.empty();
 }
 
 

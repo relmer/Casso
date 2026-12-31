@@ -57,6 +57,11 @@ bool DxuiTextViewInput::OnMouse (const DxuiMouseEvent & ev)
         break;
 
     case DxuiMouseEventKind::Up:
+        if (ev.button == DxuiMouseButton::Right)
+        {
+            break;
+        }
+
         if (m_pictures.IsPanning())
         {
             m_pictures.EndPan();
@@ -124,8 +129,8 @@ bool DxuiTextViewInput::OnWheel (const DxuiMouseEvent & ev)
 //
 //  DxuiTextViewInput::OnPress
 //
-//  A right press opens the context menu; a left press on a scroll bar
-//  goes to the bar. A triple-click selects everything, as in a browser's
+//  A right press is taken in a view with a context menu, which the window
+//  opens on the release; a left press on a scroll bar goes to the bar. A triple-click selects everything, as in a browser's
 //  text; a double-click selects the word, and dragging on from it takes
 //  whole words until the button comes up.
 //
@@ -142,14 +147,15 @@ bool DxuiTextViewInput::OnPress (const DxuiMouseEvent & ev)
     int              linkRow  = -1;
     int              linkSpan = -1;
     bool             isOnLink = false;
+    RECT             bounds   = {};
     Position         pos;
 
 
 
     if (ev.button == DxuiMouseButton::Right)
     {
-        m_host.ShowInputMenu (point);
-        return true;
+        bounds = m_host.GetInputBounds();
+        return m_host.HasInputMenu() && PtInRect (&bounds, point) != FALSE;
     }
 
     if (ev.button == DxuiMouseButton::Left && bar == &m_vertBar)

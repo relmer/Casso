@@ -52,12 +52,6 @@ private:
     static const RecentDisk         * FindRecentDisk   (const std::vector<RecentDisk> & disks, const std::string & path);
     void                              MergeRecentDisks (const GlobalUserPrefs & prefs, GlobalUserPrefs & ioMerged) const;
 
-    //  Placements changed only between Start and Stop, removed from the ones
-    //  the user of this Casso changed.
-    static void                      RemoveTouched   (const std::map<std::string, GlobalUserPrefs::WindowBounds> & current,
-                                                      const std::map<std::string, GlobalUserPrefs::WindowBounds> & merged,
-                                                      std::vector<std::string>                                   & ioTouched);
-
     //  On the heap, since a UserConfigStore is often on the stack.
     std::unique_ptr<GlobalUserPrefs>  m_before;
     std::unique_ptr<GlobalUserPrefs>  m_atStop;

@@ -30,6 +30,37 @@ int WatchItem::SplitWidth (const std::string & text, std::string & base)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchItem::SplitProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugProcessor> WatchItem::SplitProcessor (const std::string & text, std::string & base)
+{
+    static constexpr std::pair<std::string_view, DebugProcessor>  kPrefixes[] = { { "Z80:", DebugProcessor::Z80 }, { "M6502:", DebugProcessor::M6502 } };
+    size_t                                                        first       = std::min (text.size(), text.find_first_not_of (" \t"));
+
+
+
+    base = text;
+
+    for (const auto & [prefix, processor] : kPrefixes)
+    {
+        if (_strnicmp (text.c_str() + first, prefix.data(), prefix.size()) == 0)
+        {
+            base = text.substr (first + prefix.size());
+            return processor;
+        }
+    }
+
+    return std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchTable::Add
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -61,15 +92,16 @@ bool WatchTable::TryChangeId (int from, int to)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int WatchTable::Add (const DebugAddress & address)
+int WatchTable::Add (const DebugAddress & address, DebugProcessor processor)
 {
     WatchItem  item;
 
 
 
-    item.id      = m_nextId++;
-    item.address = address.GetAddress();
-    item.space   = address;
+    item.id        = m_nextId++;
+    item.address   = address.GetAddress();
+    item.space     = address;
+    item.processor = processor;
     m_items.push_back (item);
     return item.id;
 }

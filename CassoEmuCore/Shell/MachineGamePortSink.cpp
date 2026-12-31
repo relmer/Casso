@@ -103,6 +103,7 @@ bool MachineGamePortSink::TryApply (const GamePortState & target, const GamePort
     {
         WritePaddles (targets, target, lastApplied);
         WriteButtons (targets, target, lastApplied);
+        WriteShift   (targets, target, lastApplied);
         WriteJacks   (targets, target, lastApplied);
     }
     else if (isAvailable)
@@ -180,6 +181,9 @@ void MachineGamePortSink::JudgeBehindLive (
 //  buttons in their place, and with nothing in its rear sockets the paddles
 //  too.
 //
+//  On the //e, a read of $C063 is a read of the Shift key, so the Shift key
+//  replaces PB2 in the comparison. A controller's PB2 is ignored there.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineGamePortSink::MaskUnread (
@@ -192,7 +196,8 @@ void MachineGamePortSink::MaskUnread (
     bool              hasPaddles    = targets.gamePort != nullptr || targets.iieSwitches != nullptr || targets.apple3 != nullptr;
     bool              hasButtons    = targets.gamePort != nullptr || targets.iieKeyboard != nullptr || targets.apple3 != nullptr;
     bool              isJoyportOn   = targets.joyport  != nullptr && targets.joyport->IsAttached();
-    bool              isMouseOnPb2  = targets.gamePort == nullptr && targets.iieKeyboard != nullptr && targets.iieKeyboard->HasMouseOnShiftLine();
+    bool              isIieKeyboard = targets.gamePort == nullptr && targets.iieKeyboard != nullptr;
+    bool              isMouseOnPb2  = isIieKeyboard && targets.iieKeyboard->HasMouseOnShiftLine();
     bool              arePaddlesOut = isJoyportOn && !targets.joyport->ArePaddlesConnected();
 
 
@@ -214,9 +219,9 @@ void MachineGamePortSink::MaskUnread (
     {
         state.buttons.reset();
     }
-    else if (isMouseOnPb2)
+    else if (isIieKeyboard)
     {
-        state.buttons.reset (kShiftButton);
+        state.buttons.set (kShiftButton, state.isShiftDown && !isMouseOnPb2);
     }
 
     if (!isJoyportOn)
@@ -287,10 +292,10 @@ void MachineGamePortSink::WritePaddles (
 //
 //  WriteButtons
 //
-//  On the //e the three buttons are the keyboard's Open-Apple, Solid-Apple
-//  and Shift lines, the same wires the game port's PB0-PB2 share. The //c
-//  wires its mouse button to the Shift line, so PB2 has nothing to drive
-//  there and is not written.
+//  On the //e, PB0 and PB1 are the keyboard's Open-Apple and Solid-Apple
+//  lines. PB2 is not written on a //e or //c. The //e's PB2 is the Shift line,
+//  which already reads 1 at rest, and a button connects it to the same +5V, so
+//  a press changes nothing. The //c's PB2 is the mouse button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -301,7 +306,6 @@ void MachineGamePortSink::WriteButtons (
 {
     constexpr int  kOpenAppleButton  = 0;
     constexpr int  kSolidAppleButton = 1;
-    constexpr int  kShiftButton      = 2;
 
 
 
@@ -347,10 +351,34 @@ void MachineGamePortSink::WriteButtons (
         {
             targets.iieKeyboard->SetClosedApple (isPressed);
         }
-        else if (index == kShiftButton && !targets.iieKeyboard->HasMouseOnShiftLine())
-        {
-            targets.iieKeyboard->SetShift (isPressed);
-        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteShift
+//
+//  The //e alone has the Shift line at $C063. The //c has its mouse button
+//  there, and the ][ and ][+ have no keyboard line on the game port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineGamePortSink::WriteShift (
+    const GamePortTargets  & targets,
+    const GamePortState    & target,
+    const GamePortState    * lastApplied)
+{
+    bool  isChanged = lastApplied == nullptr || lastApplied->isShiftDown != target.isShiftDown;
+
+
+
+    if (isChanged && targets.iieKeyboard != nullptr && !targets.iieKeyboard->HasMouseOnShiftLine())
+    {
+        targets.iieKeyboard->SetShift (target.isShiftDown);
     }
 }
 

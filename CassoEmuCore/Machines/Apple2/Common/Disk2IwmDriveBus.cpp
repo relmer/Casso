@@ -46,16 +46,24 @@ Disk2IwmDriveBus::Disk2IwmDriveBus (Disk2Lines & lines, Disk2Drive & drive, cons
 
 uint32_t Disk2IwmDriveBus::GetCellNs() const
 {
-    uint64_t  hz        = m_port.GetClockHz();
-    uint64_t  cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
-    uint64_t  remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
-    bool      isLagging = m_isDriveLagOn && !m_port.GetIwm().IsWriting();
+    uint64_t                 hz        = m_port.GetClockHz();
+    uint64_t                 cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
+    uint64_t                 remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
+    bool                     isReading = !m_port.GetIwm().IsWriting();
+    bool                     isLagging = m_isDriveLagOn && isReading;
+    const DriveFaultModel  & faults    = m_drive.GetFaults();
 
 
 
     if (m_carry + remainder >= hz)
     {
         cellNs++;
+    }
+
+    //  A drive turning at the wrong speed reads cells of another length.
+    if (isReading && faults.HasSpeedOffset())
+    {
+        return faults.GetCellNs (static_cast<uint32_t> (cellNs));
     }
 
     if (isLagging)
@@ -147,6 +155,11 @@ Byte Disk2IwmDriveBus::ReadCell (uint64_t cellEndNs)
     UNREFERENCED_PARAMETER (cellEndNs);
 
     EndCell();
+
+    if (m_drive.IsDetached())
+    {
+        return 0;
+    }
 
     return m_drive.GetEngine().StepCell (false, 0);
 }

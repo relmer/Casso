@@ -37,7 +37,8 @@ struct NotesRunStyle
 //  PlacedNotesRun
 //
 //  One word (or a bullet mark) at its position in the notes body, in
-//  pixels relative to the body's top-left corner.
+//  pixels relative to the body's top-left corner. `line` is the index of its
+//  line in the lines it was flowed from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -50,6 +51,7 @@ struct PlacedNotesRun
     float          height = 0.0f;
     NotesRunStyle  style;
     std::string    linkUrl;
+    size_t         line   = 0;
 };
 
 

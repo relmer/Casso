@@ -117,7 +117,7 @@ void CallStackPane::ActivateRow (int row)
     }
     else
     {
-        m_showCode (DebugAddress::MakeInSpace (chosen->space, chosen->address));
+        m_showCode (DebugAddress::MakeInSpace (chosen->space, chosen->address), chosen->processor);
     }
 }
 
@@ -348,6 +348,76 @@ bool CallStackPane::IsSameText (const std::vector<Row> & a, const std::vector<Ro
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CallStackPane::GetFrameRow
+//
+//  Where the other processor passed control to the pane's, the call site has
+//  the other one's word before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CallStackPane::Row CallStackPane::GetFrameRow (const CallStackFrame & frame, DebugProcessor processor)
+{
+    Row           made;
+    bool          isOther = frame.processor != processor;
+    std::wstring  other   = isOther ? TextEncoding::NarrowToWide (DebugProcessorText::GetWord (frame.processor)) + L" " : std::wstring();
+    std::wstring  site    = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed());
+    std::wstring  target  = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.targetSpace, frame.target).FormatListed());
+
+
+
+    made.site           = other + site;
+    made.routine        = TextEncoding::NarrowToWide (CallStack::GetKindName (frame)) + L" " + target;
+    made.foundBy        = (frame.provenance == CallProvenance::Recorded) ? L"found during execution" : L"found by stack walk";
+    made.isDim          = !frame.isVerified || frame.site != CallSiteState::Present;
+    made.address        = frame.callSite;
+    made.space          = frame.siteSpace;
+    made.processor      = frame.processor;
+    made.returnMemory   = frame.returnMemory;
+    made.routineSymbol  = frame.symbol;
+
+    if (frame.processor == DebugProcessor::M6502 && frame.kind != CallFrameKind::Switch)
+    {
+        made.routineAddress = frame.target;
+    }
+
+    if (!frame.siteSymbol.empty())
+    {
+        made.site += L" " + TextEncoding::NarrowToWide (frame.siteSymbol);
+    }
+
+    if (!frame.symbol.empty())
+    {
+        made.routine += L" " + TextEncoding::NarrowToWide (frame.symbol);
+    }
+
+    if (!frame.isVerified)
+    {
+        made.foundBy += L", unverified";
+    }
+
+    if (frame.site == CallSiteState::SwitchedOut)
+    {
+        made.foundBy += L", switched out";
+        made.tip      = L"The memory that made this call is switched out, as $C800 firmware is when another card's ROM is selected. "
+                        L"The disassembly at the call site shows the bytes mapped there now. The frame returns here only if that "
+                        L"memory is switched back in first.";
+    }
+    else if (frame.site == CallSiteState::Overwritten)
+    {
+        made.foundBy += L", call written over";
+        made.tip      = std::format (L"The {} to ${:04X} at the call site has been written over since the call, so the frame is "
+                                     L"probably stale. Its return address is on the stack.", TextEncoding::NarrowToWide (CallStack::GetKindName (frame)), frame.target);
+    }
+
+    return made;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CallStackPane::GetRows
 //
 //  A break is a separator row: the instruction's address in the first column
@@ -366,50 +436,6 @@ std::vector<CallStackPane::Row> CallStackPane::GetRows (const CallStackData & da
     Row                              row;
     std::optional<CallStackBreak>    above;
     bool                             isMidRun = false;
-    auto                             frameRow = [] (const CallStackFrame & frame)
-    {
-        Row           made;
-        std::wstring  site   = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed());
-        std::wstring  target = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.targetSpace, frame.target).FormatListed());
-
-
-
-        made.site           = frame.siteSymbol.empty() ? site : site + L" " + TextEncoding::NarrowToWide (frame.siteSymbol);
-        made.routine        = TextEncoding::NarrowToWide (CallStack::GetKindName (frame.kind)) + L" " + target;
-        made.foundBy        = (frame.provenance == CallProvenance::Recorded) ? L"found during execution" : L"found by stack walk";
-        made.isDim          = !frame.isVerified || frame.site != CallSiteState::Present;
-        made.address        = frame.callSite;
-        made.space          = frame.siteSpace;
-        made.routineAddress = frame.target;
-        made.stackLevel     = frame.stackLevel;
-        made.routineSymbol  = frame.symbol;
-
-        if (!frame.symbol.empty())
-        {
-            made.routine += L" " + TextEncoding::NarrowToWide (frame.symbol);
-        }
-
-        if (!frame.isVerified)
-        {
-            made.foundBy += L", unverified";
-        }
-
-        if (frame.site == CallSiteState::SwitchedOut)
-        {
-            made.foundBy += L", switched out";
-            made.tip      = L"The memory that made this call is switched out, as $C800 firmware is when another card's ROM is selected. "
-                            L"The disassembly at the call site shows the bytes mapped there now. The frame returns here only if that "
-                            L"memory is switched back in first.";
-        }
-        else if (frame.site == CallSiteState::Overwritten)
-        {
-            made.foundBy += L", call written over";
-            made.tip      = std::format (L"The JSR to ${:04X} at the call site has been written over since the call, so the frame is "
-                                         L"probably stale. Its return address is on the stack.", frame.target);
-        }
-
-        return made;
-    };
 
 
 
@@ -427,6 +453,7 @@ std::vector<CallStackPane::Row> CallStackPane::GetRows (const CallStackData & da
             row.routine[0] = (wchar_t) towupper (row.routine[0]);
             row.isBreak = true;
             row.address = each.chainBreak->pc;
+            row.processor = each.chainBreak->processor;
 
             //  A record that began mid-run, where the debugger attached or a
             //  move through history landed, is the one a rebuild replaces.
@@ -462,7 +489,7 @@ std::vector<CallStackPane::Row> CallStackPane::GetRows (const CallStackData & da
         }
         else if (each.frame.has_value())
         {
-            row     = frameRow (*each.frame);
+            row     = GetFrameRow (*each.frame, data.processor);
             row.tip = each.frame->isVerified ? row.tip
                     : row.tip.empty()        ? GetUnverifiedTip (above)
                     :                          GetUnverifiedTip (above) + L"\n\n" + row.tip;
@@ -472,7 +499,7 @@ std::vector<CallStackPane::Row> CallStackPane::GetRows (const CallStackData & da
 
     if (data.lastReturn.has_value())
     {
-        row          = frameRow (*data.lastReturn);
+        row          = GetFrameRow (*data.lastReturn, data.processor);
         row.foundBy  = TextEncoding::NarrowToWide (data.lastReturn->note);
         row.isDim    = true;
         row.isReturn = true;

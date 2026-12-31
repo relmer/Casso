@@ -96,6 +96,9 @@ public:
 
     void  Rebuild    ();
 
+    // Updates the Memory line after a change to the auxiliary card or the Z-RAM.
+    void  ShowMemoryTotal ();
+
     // The running machine's cards where they differ from the ones in
     // settings, for a machine running on the cards from its saved history: a
     // warning infobar, and a row with the running card and an info tip for
@@ -123,6 +126,9 @@ public:
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
+    DxuiComboBox                    & GetZRamDropdown       ()       { return m_zramDropdown; }
+    DxuiComboBox                    & GetZRamSizeDropdown   ()       { return m_zramSizeDropdown; }
+    const std::wstring              & GetMemoryTotalText    () const;
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     const DxuiCheckbox              & GetInterlaceCheckbox  () const { return m_interlace; }
     DxuiComboBox                    & GetEmulationDropdown  ()       { return m_emulationDropdown; }
@@ -199,6 +205,8 @@ private:
     int                            PlaceBankedRows     (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     void                           RebuildInterlace    (SettingsPanelState & state);
     void                           RebuildMemory       (SettingsPanelState & state);
+    void                           RebuildZRam         (SettingsPanelState & state);
+    void                           RebuildZRamSizes    (SettingsPanelState & state);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
     int                            LayoutRunningCards  (int x, int y, int right);
@@ -275,4 +283,13 @@ private:
     DxuiLabel                                                m_memoryLabel;
     DxuiComboBox                                             m_memoryDropdown;
     bool                                                     m_showMemory = false;
+
+    // The //c's Z-RAM board, and its size while a board is selected.
+    DxuiLabel                                                m_zramLabel;
+    DxuiComboBox                                             m_zramDropdown;
+    bool                                                     m_showZRam     = false;
+    DxuiLabel                                                m_zramSizeLabel;
+    DxuiComboBox                                             m_zramSizeDropdown;
+    bool                                                     m_showZRamSize = false;
+
 };

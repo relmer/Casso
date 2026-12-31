@@ -742,6 +742,39 @@ data. Checking in the reduced set mitigates this, the bytes are now in git
 history and upstream drift shows up as a reviewable diff, but pinning
 `BASE_URL` to a commit SHA is still worth doing.
 
+## The Z80 tests
+
+The Z80 has the same two kinds of test as the 6502.
+
+**Vectors.** `HarteZ80Vectors` runs the
+[SingleStepTests/z80](https://github.com/SingleStepTests/z80) set. Each vector
+is one instruction with every register (including WZ and Q), the memory, the
+port values, and the T-states. Every opcode of every prefix group is in the
+set, with 10 vectors each in `UnitTest/HarteVectors/z80/z80.bin`, which is
+embedded in `UnitTest.dll`. After a change under `CassoCore/Z80`, run the full
+set, 1,000 vectors each:
+
+```powershell
+.\scripts\RunHarteTests.ps1 -Cpu z80
+```
+
+The set is one file rather than one per opcode, since a prefixed opcode has no
+single-byte name. `scripts/GenerateZ80Vectors.py` writes both files, and
+`--reduced-out` regenerates the embedded one.
+
+**Exercisers.** ZEXDOC and ZEXALL run long series of instructions and compare a
+CRC of the results with one from a real Z80, so they catch errors in how
+instructions affect each other. ZEXDOC masks the two undocumented flag bits,
+and ZEXALL checks them.
+
+```powershell
+.\scripts\RunZ80Exercisers.ps1
+```
+
+The script downloads the two CP/M programs, runs `Z80ExerciserTests` in
+Release, and deletes them. They are GPL, so they are never committed. In any
+other scenario run the two tests log that they didn't run, and pass.
+
 ## Suite performance
 
 Debug is roughly 5× slower than Release, and the ratio is uniform across every

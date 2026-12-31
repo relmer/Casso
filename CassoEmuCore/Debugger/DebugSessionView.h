@@ -106,10 +106,13 @@ struct DebugSessionView
     WatchTable                                  bookmarks;
     DataBlockTable                              dataBlocks;
     std::shared_ptr<const SymbolTable>          symbols;
+    std::shared_ptr<const SymbolTable>          symbolsZ80;
     std::shared_ptr<const DebugSessionFiles>    files;
     uint64_t                                    filesRevision      = 0;
     std::shared_ptr<const ProgramChecks>        programChecks;
+    std::shared_ptr<const ProgramChecks>        programChecksZ80;
     CommandMode                                 mode               = CommandMode::AppleWin;
+    DebugProcessor                              processor          = DebugProcessor::M6502;
     std::optional<Word>                         assemblyAddress;
     bool                                        isStepBySource     = false;
     CallStackMechanism                          callMechanism      = CallStackMechanism::Hybrid;

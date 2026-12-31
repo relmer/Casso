@@ -97,4 +97,5 @@ private:
     static void  PokeWord       (IDebugTarget & target, Word address, Word value);
 
     ListingCursor  m_list;
+    Word           m_nextZ80List = 0;
 };

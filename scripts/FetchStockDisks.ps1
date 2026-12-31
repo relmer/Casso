@@ -289,6 +289,25 @@ $assets = @(
        Sha1      = '8BBF47DCE65AB672928AC16FE31E883AFCF36F8A'
        Desc      = 'Apple Pascal 1.3, APPLE1: boot disk' },
 
+    #  CP/M for each Z80 card, the same images the emulator downloads.
+    @{ RepoName  = 'cpm-2.23-softcard.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/cpm/os/CPM2.23%2860k%29.dsk'
+       Size      = 143360
+       Sha1      = '7F5CBD552AFA407AB8B49DA973AF53EE1DB179A1'
+       Desc      = 'CP/M 2.23 for the Microsoft SoftCard' },
+
+    @{ RepoName  = 'cpam-5.1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/cpm/os/CPAM51A.dsk'
+       Size      = 143360
+       Sha1      = 'D97D9935B59511784D3310E2E5135F73C9B0DC19'
+       Desc      = 'CP/AM 5.1 for the Applied Engineering Z-RAM' },
+
     #  SOS 1.1 for the Apple ///, for the SOS scenario cases. System Utilities
     #  is the disk the emulator downloads for SOS; System Demo has directory
     #  blocks of 12 entries.

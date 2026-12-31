@@ -150,6 +150,12 @@ struct DxuiListViewTypes
         //  a muted range over one wins.
         std::vector<std::tuple<int, int, uint32_t>>  colorRanges;
 
+        //  Half-open character ranges drawn bold. Sorted, non-overlapping,
+        //  left-aligned columns only. Each run is placed by the regular
+        //  weight's widths, so use a fixed-width face, whose bold characters
+        //  are as wide.
+        std::vector<std::pair<int, int>>  boldRanges;
+
         //  Half-open character ranges with a fill behind them, the row's
         //  height tall: first, end and color, which may be partly
         //  transparent. Sorted, non-overlapping, left-aligned columns only.

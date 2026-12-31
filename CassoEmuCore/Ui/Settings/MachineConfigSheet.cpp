@@ -399,7 +399,7 @@ HRESULT MachineConfigSheet::OpenModeless (
             m_controllersState.Load (snapshot.devices,
                                      service->GetModelSettings(),
                                      service->GetCalibrations(),
-                                     !m_emuShell->MachineHasCaseSwitches(),
+                                     m_emuShell->GetMachine().GetRefs().gamePort != nullptr,
                                      snapshot.activeProfiles,
                                      snapshot.slots[0].holder);
 
@@ -502,7 +502,7 @@ HRESULT MachineConfigSheet::OpenModeless (
     m_printingPage->SetOnOpen ([this] (const PrinterConnection & connection) { OpenPrinterConnector (connection); });
 
     m_slotsPage->SetOnAnimate    ([this] () { UpdateTickInterval(); });
-    m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); });
+    m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); m_hardwarePage->ShowMemoryTotal(); });
     m_slotsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
     m_slotsPage->SetOnCardChosen ([this] (const std::string & device) { m_pendingCardDevice = device; });
 
@@ -556,10 +556,10 @@ HRESULT MachineConfigSheet::OpenModeless (
     // Rebuild time) needs real bounds to flow into, else it collapses to the
     // top-left. ShowModelessDialog re-shows harmlessly below.
     //
-    // The Slots page is filled first and the sheet fit again while hidden,
-    // since its list of cards sets the sheet's width: fit before it is
-    // filled, the sheet would open narrow and widen once shown.
-    m_slotsPage->Rebuild();
+    // The pages are filled first and the sheet fit again while hidden, since
+    // the cards and the machine's options set the sheet's size. With the fit
+    // first, the sheet would change size right after it opens.
+    RebuildMachinePages();
     m_fit.FitToContent();
     SettingsWindowSetup::PlaceBeside (GetHwnd(), besideHwnd, GetCaptionHeightPx());
 

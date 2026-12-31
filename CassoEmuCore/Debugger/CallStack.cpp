@@ -2,6 +2,7 @@
 
 #include "Debugger/CallStack.h"
 
+#include "Debugger/Z80CallStackRecorder.h"
 #include "Disassembler.h"
 
 
@@ -678,7 +679,7 @@ void CallStackRecorder::GetCallerLinks (std::vector<CallerLink> & outLinks) cons
 
         link.cycle       = frame.cycle;
         link.callSite    = frame.callSite;
-        link.stackLevel  = frame.stackLevel;
+        link.stackLevel  = (Byte) frame.stackLevel;
         link.opcode      = (frame.kind == CallFrameKind::Call) ? s_kJsr : s_kBrk;
         link.isInterrupt = frame.kind == CallFrameKind::Irq || frame.kind == CallFrameKind::Nmi;
 
@@ -1527,8 +1528,7 @@ CallStackData CallStack::Build (
     const std::set<Word>      * routineEntries)
 {
     CallStackData  data;
-    bool           isWalkBelow = false;
-    Byte           walkFrom    = sp;
+    Byte           walkFrom = sp;
 
 
 
@@ -1544,22 +1544,17 @@ CallStackData CallStack::Build (
         return data;
     }
 
-    AddRecorded (record, data);
+    AddRecorded (record.frames, record.breaks, data);
+    data.lastReturn = record.lastReturn;
 
-    isWalkBelow = mechanism == CallStackMechanism::Hybrid &&
-                  std::any_of (record.breaks.begin(), record.breaks.end(), [] (const CallStackRecorder::Break & each)
-                  {
-                      return each.depth == 0 && CallStackRecorder::IsMidRunBottom (each.info.kind);
-                  });
-
-    if (!isWalkBelow)
+    if (!IsWalkedBelow (mechanism, record.breaks))
     {
         return data;
     }
 
     if (!record.frames.empty())
     {
-        walkFrom = record.frames.front().stackLevel;
+        walkFrom = (Byte) record.frames.front().stackLevel;
     }
 
     for (CallStackFrame frame : StackWalker::Walk (walkFrom, peek, routineEntries))
@@ -1577,19 +1572,88 @@ CallStackData CallStack::Build (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CallStack::AddRecorded
+//  CallStack::IsWalkedBelow
 //
-//  Innermost first: at each depth the breaks above it, newest first, then
-//  the frame. Every frame after the first break is unverified.
+//  Hybrid walks the stack below the recorded frames where the record began while
+//  the program was running.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CallStack::AddRecorded (const CallRecord & record, CallStackData & data)
+bool CallStack::IsWalkedBelow (CallStackMechanism mechanism, const std::vector<CallStackRecorder::Break> & breaks)
 {
-    const std::vector<CallStackFrame>            & frames  = record.frames;
-    const std::vector<CallStackRecorder::Break>  & breaks  = record.breaks;
-    bool                                           isBelow = false;
-    CallStackFrame                                 frame;
+    return mechanism == CallStackMechanism::Hybrid &&
+           std::any_of (breaks.begin(), breaks.end(), [] (const CallStackRecorder::Break & each)
+           {
+               return each.depth == 0 && CallStackRecorder::IsMidRunBottom (each.info.kind);
+           });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStack::BuildZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CallStackData CallStack::BuildZ80 (
+    CallStackMechanism     mechanism,
+    const Z80CallRecord  & record,
+    Word                   sp,
+    const CallStackPeek  & peek)
+{
+    CallStackData  data;
+    bool           isWalk = mechanism == CallStackMechanism::Walk || (mechanism == CallStackMechanism::Hybrid && !record.isActive);
+    Word           from   = record.frames.empty() || isWalk ? sp : record.frames.front().stackLevel;
+
+
+
+    data.processor = DebugProcessor::Z80;
+    data.mechanism = mechanism;
+
+    if (!isWalk)
+    {
+        AddRecorded (record.frames, record.breaks, data);
+        data.lastReturn = record.lastReturn;
+
+        if (!IsWalkedBelow (mechanism, record.breaks))
+        {
+            return data;
+        }
+    }
+
+    for (CallStackFrame & frame : Z80StackWalker::Walk (from, peek))
+    {
+        frame.isVerified = isWalk;
+        data.rows.push_back ({ std::move (frame), std::nullopt });
+    }
+
+    return data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStack::AddRecorded
+//
+//  Innermost first: at each depth the breaks above it, newest first, then
+//  the frame. Every frame after the first break is unverified. A Z80 program's
+//  change to another stack is not such a break.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStack::AddRecorded (
+    const std::vector<CallStackFrame>            & frames,
+    const std::vector<CallStackRecorder::Break>  & breaks,
+    CallStackData                                & data)
+{
+    bool            isBelow = false;
+    CallStackFrame  frame;
 
 
 
@@ -1599,8 +1663,12 @@ void CallStack::AddRecorded (const CallRecord & record, CallStackData & data)
         {
             if (it->depth == depth)
             {
+                bool  isStackChange = it->info.processor == DebugProcessor::Z80 && it->info.kind == CallBreakKind::Txs;
+
+
+
                 data.rows.push_back ({ std::nullopt, it->info });
-                isBelow = true;
+                isBelow = isBelow || !isStackChange;
             }
         }
 
@@ -1613,8 +1681,6 @@ void CallStack::AddRecorded (const CallRecord & record, CallStackData & data)
         frame.isVerified = !isBelow;
         data.rows.push_back ({ frame, std::nullopt });
     }
-
-    data.lastReturn = record.lastReturn;
 }
 
 
@@ -1647,15 +1713,36 @@ const char * CallStack::GetMechanismName (CallStackMechanism mechanism)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const char * CallStack::GetKindName (CallFrameKind kind)
+const char * CallStack::GetKindName (const CallStackFrame & frame)
 {
-    switch (kind)
+    bool  isZ80 = frame.processor == DebugProcessor::Z80;
+
+
+
+    switch (frame.kind)
     {
-    case CallFrameKind::Brk: return "BRK";
-    case CallFrameKind::Irq: return "IRQ";
-    case CallFrameKind::Nmi: return "NMI";
-    default:                 return "JSR";
+    case CallFrameKind::Brk:    return "BRK";
+    case CallFrameKind::Irq:    return isZ80 ? "INT" : "IRQ";
+    case CallFrameKind::Nmi:    return "NMI";
+    case CallFrameKind::Rst:    return "RST";
+    case CallFrameKind::Switch: return "switch";
+    default:                    return isZ80 ? "CALL" : "JSR";
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStack::GetTargetProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor CallStack::GetTargetProcessor (const CallStackFrame & frame)
+{
+    return (frame.kind == CallFrameKind::Switch) ? DebugProcessorText::GetOther (frame.processor) : frame.processor;
 }
 
 
@@ -1703,6 +1790,11 @@ std::string CallStack::DescribeBreak (const CallStackBreak & chainBreak)
 
 
 
+    if (chainBreak.processor == DebugProcessor::Z80)
+    {
+        return DescribeZ80Break (chainBreak);
+    }
+
     switch (chainBreak.kind)
     {
     case CallBreakKind::Txs:               return std::format ("{} at ${:04X}", (chainBreak.opcode == s_kTas || chainBreak.opcode == s_kLas) ? mnemonic : "TXS", pc);
@@ -1717,6 +1809,69 @@ std::string CallStack::DescribeBreak (const CallStackBreak & chainBreak)
     case CallBreakKind::DiskBoot:          return std::format ("disk boot at ${:04X}", pc);
     default:                               return std::format ("debugger opened at ${:04X}, and no calls before it were recorded", pc);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStack::DescribeZ80Break
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CallStack::DescribeZ80Break (const CallStackBreak & chainBreak)
+{
+    const char  * mnemonic = GetZ80Mnemonic (chainBreak.opcode);
+    Word          pc       = chainBreak.pc;
+
+
+
+    switch (chainBreak.kind)
+    {
+    case CallBreakKind::Txs:               return std::format ("LD SP at Z80:${:04X} changed to another stack", pc);
+    case CallBreakKind::PulledReturn:      return std::format ("{} at Z80:${:04X} pulled a return address", mnemonic, pc);
+    case CallBreakKind::ReturnMismatch:    return std::format ("{} at Z80:${:04X} returned to an address its call did not push", mnemonic, pc);
+    case CallBreakKind::Reset:             return std::format ("reset at Z80:${:04X}", pc);
+    case CallBreakKind::PowerOn:           return std::format ("power-on at Z80:${:04X}, cycle 0", pc);
+    case CallBreakKind::HistoryBegan:      return std::format ("Calls before history starts at Z80:${:04X} are not available.", pc);
+    case CallBreakKind::TrackingRestarted: return std::format ("Calls before Z80:${:04X} are not available.", pc);
+    default:                               return std::format ("debugger opened at Z80:${:04X}, and no calls before it were recorded", pc);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStack::GetZ80Mnemonic
+//
+//  The instructions that can break the Z80's chain, by the opcode after any prefix.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * CallStack::GetZ80Mnemonic (Byte opcode)
+{
+    static constexpr Byte  kIncSp = 0x33;
+    static constexpr Byte  kReti  = 0x4D;
+    static constexpr Byte  kEdEnd = 0x80;
+
+
+
+    if (opcode == kIncSp)
+    {
+        return "INC SP";
+    }
+
+    if (opcode < kEdEnd)
+    {
+        return (opcode == kReti) ? "RETI" : "RETN";
+    }
+
+    return ((opcode & 0xCF) == 0xC1) ? "POP" : "RET";
 }
 
 

@@ -34,6 +34,7 @@ class DebugStopMonitor
 public:
     DebugStopMonitor (IDebugTarget             & target,
                       IDebugExpressionContext  & context,
+                      IDebugExpressionContext  & z80Context,
                       BreakpointTable          & breakpoints,
                       WatchpointTable          & watchpoints,
                       DiskBreakpointMonitor    & diskMonitor,
@@ -42,6 +43,13 @@ public:
     bool   ShouldStopBefore         (Word pc);
     bool   ShouldStopAtRunStart     (Word pc);
     bool   ShouldStopAfterInterrupt (Word pc);
+
+    //  The same for an instruction of the Z80 on a card: its breakpoints, the
+    //  beam breaks, and the before-mode watchpoints.
+    bool   ShouldStopBeforeZ80      (Word pc);
+    bool   ShouldStopAtZ80RunStart  (Word pc);
+    void   OnZ80Instruction         (Word pc);
+
     bool   HasPendingStop           () const;
     void   NoteCpuOwnReads          (Word pc);
     void   GetCpuOwnReads           (Word pc, Word & length, std::optional<Word> & storeTarget) const;
@@ -97,7 +105,7 @@ private:
 
     std::optional<WatchHit>  GetUnwrittenHit          () const;
     static bool              IsUnstable               (const Microcode & entry);
-    bool                     TryMatchBeforeWatchpoint (Word pc);
+    bool                     TryMatchBeforeWatchpoint (Word pc, DebugProcessor processor = DebugProcessor::M6502);
     void                     AttachHit                (StopEvent & event);
     void                     AttachDiskReport         (StopEvent & event);
     void                     AttachDiskCallReport     (StopEvent & event);
@@ -107,6 +115,7 @@ private:
 
     IDebugTarget                & m_target;
     IDebugExpressionContext     & m_context;
+    IDebugExpressionContext     & m_z80Context;
     BreakpointTable             & m_breakpoints;
     WatchpointTable             & m_watchpoints;
     DiskBreakpointMonitor       & m_diskMonitor;

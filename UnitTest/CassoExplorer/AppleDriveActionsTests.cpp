@@ -349,7 +349,7 @@ public:
         Assert::AreEqual (std::wstring (L"Full Send: checking the disk in drive 2"), CassoLinkConnectionText::DescribeJobs ({ job }));
 
         job->fullSendWaiting = true;
-        Assert::AreEqual (std::wstring (L"Full Send: waiting for a disk on the Apple"), CassoLinkConnectionText::DescribeJobs ({ job }));
+        Assert::AreEqual (std::wstring (L"Full Send: waiting for a disk on the computer"), CassoLinkConnectionText::DescribeJobs ({ job }));
     }
 
     TEST_METHOD (DescribeJobs_ForASiderReport_HasTheStep)

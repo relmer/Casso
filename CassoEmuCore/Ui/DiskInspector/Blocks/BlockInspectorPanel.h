@@ -212,9 +212,6 @@ public:
     //  The hex view and the fields, with their rows while comparing.
     const BlockHexPane  & GetHexPane () const { return m_hexPane; }
 
-    //  A hex view's menu: A's, or B's while comparing.
-    void  BuildHexMenu (bool isB, std::vector<DxuiPopupMenuItem> & items);
-
     void     Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void     Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
@@ -232,6 +229,11 @@ private:
     void            InitHexEvents    ();
     void            InitTabs         ();
     void            InitHexMenu      (HWND hwnd);
+
+    //  The rows this panel adds to a hex view's menu: A's, or B's while
+    //  comparing.
+    void            AddHexMenuItems  (bool isB, std::vector<DxuiPopupMenuItem> & items);
+
     bool            OnType           (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch, bool isB);
     void            OpenByte         (uint64_t offset, bool isB);
     void            CopyBlockAcross  (bool isIntoB);

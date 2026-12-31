@@ -97,7 +97,8 @@ public:
     };
 
     // The page opens. `hasPb2` is false on a machine whose $C063 is not a
-    // pushbutton, the //c, where the PB2 target is unavailable.
+    // pushbutton, where the PB2 target is unavailable: the //e has the Shift
+    // key there and the //c the mouse button.
     // `activeProfiles` is every controller's active profile by unit token,
     // empty for Default. `selection` is the machine's selected controller,
     // which the page opens on; with none, or one not attached, it opens on the

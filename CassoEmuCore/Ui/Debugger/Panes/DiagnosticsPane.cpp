@@ -168,8 +168,7 @@ std::optional<ColorLegend::Pane> DiagnosticsPane::GetColorKey() const
 void DiagnosticsPane::Configure()
 {
     m_list->SetColumns ({ { m_title,  0, false, DxuiTextHAlign::Left },
-                          { L"Value", 0, false, DxuiTextHAlign::Left },
-                          { L"Bits",  0, false, DxuiTextHAlign::Left } });
+                          { L"Value", 0, false, DxuiTextHAlign::Left } });
 }
 
 
@@ -192,7 +191,8 @@ bool DiagnosticsPane::Apply (const DiagnosticsSnapshot & snapshot)
 
 
 
-    m_list->SetRows (MakeRows (snapshot));
+    m_groups = snapshot.groups;
+    m_list->SetRows (MakeRows (snapshot, m_closed, &m_rowGroups));
 
     if (const DiagnosticsMemoryMap * map = std::get_if<DiagnosticsMemoryMap> (&snapshot.visual))
     {
@@ -249,35 +249,106 @@ bool DiagnosticsPane::Apply (const DiagnosticsSnapshot & snapshot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiagnosticsPane::MakeRows
-//
-//  A group's title is alone on its row; its rows are indented under it,
-//  each with its tip over its label and its value.
+//  DiagnosticsPane::ToggleGroup
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::vector<DxuiListView::Cell>> DiagnosticsPane::MakeRows (const DiagnosticsSnapshot & snapshot)
+bool DiagnosticsPane::ToggleGroup (int row)
 {
-    std::vector<std::vector<DxuiListView::Cell>>  rows;
+    DiagnosticsSnapshot  snapshot;
+    std::string          key;
 
 
 
-    for (const DiagnosticsGroup & group : snapshot.groups)
+    if (row < 0 || row >= (int) m_rowGroups.size() || m_rowGroups[(size_t) row].empty())
     {
-        rows.push_back ({ { TextEncoding::NarrowToWide (group.title) }, { L"" }, { L"" } });
+        return false;
+    }
+
+    key = m_rowGroups[(size_t) row];
+
+    if (m_closed.erase (key) == 0)
+    {
+        m_closed.insert (key);
+    }
+
+    snapshot.groups = m_groups;
+    m_list->SetRows (MakeRows (snapshot, m_closed, &m_rowGroups));
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticsPane::MakeRows
+//
+//  A group's title is alone on its row, and its rows and the groups in it are
+//  under it, each row with its tip over its label and its value. A key is the
+//  titles down to the group's, so two cards' drives open and close apart.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::vector<DxuiListView::Cell>> DiagnosticsPane::MakeRows (const DiagnosticsSnapshot & snapshot, const std::set<std::string> & closed, std::vector<std::string> * outGroups)
+{
+    using Twisty = DxuiListView::Cell::Twisty;
+
+    std::vector<std::vector<DxuiListView::Cell>>  rows;
+    std::vector<std::string>                      groups;
+    std::string                                   parent;
+
+
+
+    for (size_t i = 0; i < snapshot.groups.size(); i++)
+    {
+        const DiagnosticsGroup  & group    = snapshot.groups[i];
+        std::string               key      = (group.level == 0) ? group.title : parent + "\n" + group.title;
+        bool                      isClosed = closed.contains (key);
+        bool                      hasParts = i + 1 < snapshot.groups.size() && snapshot.groups[i + 1].level > group.level;
+
+
+
+        if (group.level == 0)
+        {
+            parent = key;
+        }
+        else if (closed.contains (parent))
+        {
+            continue;
+        }
+
+        rows.push_back   ({ { TextEncoding::NarrowToWide (group.title) }, { L"" } });
+        groups.push_back (key);
+
+        rows.back()[0].isStrong  = true;
+        rows.back()[0].spansRow  = true;
+        rows.back()[0].treeDepth = group.level;
+        rows.back()[0].twisty    = (group.rows.empty() && !hasParts) ? Twisty::None : (isClosed ? Twisty::Collapsed : Twisty::Expanded);
+
+        if (isClosed)
+        {
+            continue;
+        }
 
         for (const DiagnosticsRow & row : group.rows)
         {
-            rows.push_back ({ { L"  " + TextEncoding::NarrowToWide (row.label) },
-                              MakeValueCell (row),
-                              MakeBitsCell (row) });
+            rows.push_back   ({ { TextEncoding::NarrowToWide (row.label) }, MakeValueCell (row) });
+            groups.push_back (std::string());
 
-            rows.back()[0].tip = TextEncoding::NarrowToWide (row.tip);
-            rows.back()[1].tip = rows.back()[0].tip;
+            rows.back()[0].treeDepth = group.level + 1;
+            rows.back()[0].tip       = TextEncoding::NarrowToWide (row.tip);
+            rows.back()[1].tip       = rows.back()[0].tip;
 
             //  A switch's name is as bright or as dim as its value.
             rows.back()[0].dim = rows.back()[1].dim;
         }
+    }
+
+    if (outGroups != nullptr)
+    {
+        *outGroups = std::move (groups);
     }
 
     return rows;
@@ -291,69 +362,49 @@ std::vector<std::vector<DxuiListView::Cell>> DiagnosticsPane::MakeRows (const Di
 //
 //  DiagnosticsPane::MakeValueCell
 //
-//  A switch that is on reads as ON in the list's full-strength text, and one
-//  that is off as off in its muted text, so the set switches are easy to find; the
-//  row's name takes the same strength.
+//  A set bit is in bold capitals and a clear one in dimmed lowercase, as a
+//  switch is ON or off. The face is fixed-width, so no name moves when a bit
+//  changes. The gap is wider when a name is more than one word.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiListView::Cell DiagnosticsPane::MakeValueCell (const DiagnosticsRow & row)
 {
-    DxuiListView::Cell  cell;
-    bool                isOn = row.value == "on";
+    constexpr const wchar_t  * kValueGap = L"  ";
+    const wchar_t            * bitGap    = row.HasPhraseBits() ? L"  " : L" ";
+    DxuiListView::Cell         cell;
+    bool                       isOn      = row.value == "on";
 
 
 
-    if (!row.isSwitch)
+    cell.face = DxuiTheme::kMonoFace;
+
+    if (row.isSwitch)
     {
-        cell.text = TextEncoding::NarrowToWide (row.value);
+        cell.text   = isOn ? L"ON" : L"off";
+        cell.dim    = !isOn;
+        cell.weight = isOn ? DxuiFontWeight::Bold : DxuiFontWeight::Normal;
+
         return cell;
     }
 
-    cell.text = isOn ? L"ON" : L"off";
-    cell.dim  = !isOn;
+    cell.text = TextEncoding::NarrowToWide (row.value);
 
-    return cell;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiagnosticsPane::MakeBitsCell
-//
-//  The state of each bit is its name's color, so the decode reads at a glance
-//  and no name moves when a bit changes. The gap is wider when a name is more
-//  than one word.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DxuiListView::Cell DiagnosticsPane::MakeBitsCell (const DiagnosticsRow & row)
-{
-    const wchar_t       * gap = row.HasPhraseBits() ? L"    " : L" ";
-    DxuiListView::Cell    cell;
-
-
-
-    for (const DiagnosticsBit & bit : row.bits)
+    for (size_t i = 0; i < row.bits.size(); i++)
     {
-        std::wstring  name  = TextEncoding::NarrowToWide (bit.name);
+        std::wstring  name  = TextEncoding::NarrowToWide (row.bits[i].name);
+        bool          isSet = row.bits[i].set;
         int           first = 0;
 
-        if (!cell.text.empty())
-        {
-            cell.text += gap;
-        }
 
+
+        std::ranges::transform (name, name.begin(), [isSet] (wchar_t ch) { return (wchar_t) (isSet ? towupper (ch) : towlower (ch)); });
+
+        cell.text += (i == 0) ? kValueGap : bitGap;
         first      = (int) cell.text.size();
         cell.text += name;
 
-        if (!bit.set)
-        {
-            cell.dimRanges.emplace_back (first, (int) cell.text.size());
-        }
+        (isSet ? cell.boldRanges : cell.dimRanges).emplace_back (first, (int) cell.text.size());
     }
 
     return cell;

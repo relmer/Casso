@@ -48,14 +48,37 @@ public:
     }
 
 
-    TEST_METHOD (TheLeastArenaFitsTheNewestGroupAtTheWorstCase)
+    //  In the least arena, a short group has room for more keyframes. With a
+    //  longer one, the arena is larger, so that the group can end in it.
+    TEST_METHOD (TheLeastArenaHasRoomForTheNewestGroupToEnd)
     {
         KeyframeSettings  settings;
+        size_t            bound    = KeyframeLayout::GetPackedBound (kStateBytes);
+        size_t            least    = KeyframeLayout::GetLeastArena  (settings, kStateBytes, 0);
+        size_t            large    = KeyframeLayout::GetLeastArena  (settings, kStateBytes, least);
 
 
 
-        Assert::AreEqual ((size_t) (settings.wholeEvery + KeyframeLayout::kInFlight + 2) * KeyframeLayout::GetPackedBound (kStateBytes),
-                          KeyframeLayout::GetLeastArena (settings, kStateBytes));
+        Assert::IsTrue  (KeyframeLayout::HasGroupRoom (least, 6 * bound,     kStateBytes));
+        Assert::IsFalse (KeyframeLayout::HasGroupRoom (least, 6 * bound + 1, kStateBytes));
+        Assert::IsTrue  (KeyframeLayout::HasGroupRoom (large, least,         kStateBytes));
+        Assert::IsFalse (KeyframeLayout::HasGroupRoom (large, least + 1,     kStateBytes));
+    }
+
+
+    //  A 3 MB memory card's state in the default budget.
+    TEST_METHOD (AStateOfSeveralMegabytesFitsTheDefaultBudget)
+    {
+        constexpr size_t  kLargeState = 3500 * 1024;
+        KeyframeSettings  settings;
+        size_t            slots       = 0;
+        size_t            bytes       = 0;
+
+
+
+        KeyframeLayout::ComputeLayout (settings, kLargeState, 0, 0, KeyframeArena::GetEntryBytes(), slots, bytes);
+
+        Assert::IsTrue (bytes <= settings.budgetBytes);
     }
 
 
@@ -69,9 +92,9 @@ public:
 
         settings.budgetBytes = 1;
 
-        KeyframeLayout::ComputeLayout (settings, kStateBytes, 0, KeyframeArena::GetEntryBytes(), slots, bytes);
+        KeyframeLayout::ComputeLayout (settings, kStateBytes, 0, 0, KeyframeArena::GetEntryBytes(), slots, bytes);
 
-        Assert::AreEqual (KeyframeLayout::GetLeastArena (settings, kStateBytes), bytes);
+        Assert::AreEqual (KeyframeLayout::GetLeastArena (settings, kStateBytes, 0), bytes);
         Assert::AreEqual (2 * KeyframeLayout::GetGroupSlots (settings), slots, L"room for the newest group in half the table");
     }
 

@@ -88,6 +88,17 @@ struct DebuggerViewSnapshot
         std::string          memoryOperand;
         std::string          shownOperand;
 
+        //  Whether the instruction is the Z80's.
+        bool                 isZ80         = false;
+
+        //  A Z80 line's address in its operand and the symbol there, and the
+        //  6502 addresses of the line and of the operand's address, where the
+        //  6502 has one.
+        std::optional<Word>  z80Operand;
+        std::string          z80OperandSymbol;
+        std::optional<Word>  memory;
+        std::optional<Word>  operandMemory;
+
         //  The outermost source line that produced this address, where a
         //  debug file is loaded and one did.
         int          sourceFileId  = -1;
@@ -111,10 +122,12 @@ struct DebuggerViewSnapshot
         std::string   commandSpace;
     };
 
+    //  A Z80 register pair, IX, IY, SP, and either processor's PC is a word.
     struct RegisterRow
     {
         std::string  name;
         std::string  value;
+        bool         isWord = false;
 
         //  A machine register's bits, one line each, for its tip; empty for
         //  the CPU's registers.
@@ -152,10 +165,14 @@ struct DebuggerViewSnapshot
         std::shared_ptr<const DebugMemoryImage>  image;
     };
 
+    //  A byte of the 6502's stack, or a word of the Z80's. `memory` is its
+    //  address in a memory pane, none for a Premium SoftCard IIe's memory.
     struct StackLine
     {
-        Word  address = 0;
-        Byte  value   = 0;
+        Word                 address = 0;
+        Word                 value   = 0;
+        bool                 isWord  = false;
+        std::optional<Word>  memory;
     };
 
     struct BreakpointLine
@@ -195,6 +212,11 @@ struct DebuggerViewSnapshot
 
         //  The Apple /// space the address is in.
         DebugAddress            space;
+
+        //  The processor the address and the expression are for, and the
+        //  address in a memory pane, none for a Premium SoftCard IIe's memory.
+        DebugProcessor       processor = DebugProcessor::M6502;
+        std::optional<Word>  memory;
     };
 
     //  One thing the instruction at the PC, or the one just executed, reads or
@@ -210,6 +232,11 @@ struct DebuggerViewSnapshot
 
         //  Only the instruction that ran before this stop touched it.
         bool         isPrevious = false;
+
+        //  The processor whose instruction it is, whose prefix is in the key, and
+        //  the 6502's address of a byte at a Z80 address, where it has one.
+        DebugProcessor       processor = DebugProcessor::M6502;
+        std::optional<Word>  memory;
     };
 
     //  A C stop's Auto row: an expression the source line reads or writes, or
@@ -337,6 +364,18 @@ struct DebuggerViewSnapshot
     //  Whether the machine was stopped when this was built. The command bar
     //  gates on it: stepping a running machine is not a command it can take.
     bool                         isPaused      = false;
+    //  The session's current processor, whose addresses a definition with no
+    //  prefix has.
+    DebugProcessor               processor     = DebugProcessor::M6502;
+    bool                         hasZ80        = false;
+    std::string                  name6502      = "6502";    // or "65C02"
+    //  The processor whose instruction is next.
+    DebugProcessor               nextProcessor = DebugProcessor::M6502;
+    //  Each processor's PC, in DebugProcessor's order; the Z80's is 0 without one.
+    std::array<Word, 2>          processorPcs  = {};
+
+    std::string  GetProcessorName (DebugProcessor each) const { return (each == DebugProcessor::Z80) ? std::string ("Z80") : name6502; }
+
     //  Whether the line assembler takes the command box's lines, which read no
     //  command, so that Return on an empty box ends it rather than acting as a key.
     bool                         isAssembling  = false;
@@ -475,17 +514,19 @@ struct DebuggerViewSnapshot
     struct SymbolTableRow
     {
         std::string               name;
-        size_t                    count   = 0;
-        bool                      enabled = true;
-        SymbolTableId             id      = SymbolTableId::Main;
+        size_t                    count     = 0;
+        bool                      enabled   = true;
+        SymbolTableId             id        = SymbolTableId::Main;
         std::vector<std::string>  origins;   // the files the table was loaded from, by file name
+        DebugProcessor            processor = DebugProcessor::M6502;
     };
 
     struct SymbolFileRow
     {
-        SymbolTableId  table = SymbolTableId::Main;
-        std::wstring   path;
-        ProjectLevel   level = ProjectLevel::Machine;
+        SymbolTableId   table     = SymbolTableId::Main;
+        std::wstring    path;
+        ProjectLevel    level     = ProjectLevel::Machine;
+        DebugProcessor  processor = DebugProcessor::M6502;
 
         bool operator== (const SymbolFileRow &) const = default;
     };
@@ -500,6 +541,11 @@ struct DebuggerViewSnapshot
     };
 
     std::shared_ptr<const SymbolsState>   symbols;
+
+    //  The Z80's, for its addresses. Null on a machine without one.
+    std::shared_ptr<const SymbolsState>   symbolsZ80;
+
+    const std::shared_ptr<const SymbolsState>  & GetSymbols (DebugProcessor each) const { return (each == DebugProcessor::Z80) ? symbolsZ80 : symbols; }
 
     //  The file each symbol table was loaded from, and its debug project level.
     std::vector<SymbolFileRow>            symbolFiles;
@@ -608,6 +654,7 @@ struct DebuggerViewSnapshot
         HeatMapOptions::Bank                    bank         = HeatMapOptions::Bank::Cpu;
         std::vector<HeatMapOptions::Bank>       banks;
         bool                                    hasAux       = false;
+        bool                                    isPremiumZ80 = false;
         std::shared_ptr<const HeatAccessHover>  hover;
 
         //  A new number each time the map is read, so the window knows a
@@ -647,9 +694,16 @@ struct DebuggerViewSnapshot
 
     std::shared_ptr<const HeatColumnLevels>  heatColumns;
 
+    //  The same at the Z80's addresses, while the Z80 is the current processor;
+    //  and the levels for the disassembly's lines.
+    std::shared_ptr<const HeatColumnLevels>  heatColumnsZ80;
+
+    const HeatColumnLevels  * GetCodeHeat () const { return (processor == DebugProcessor::Z80 ? heatColumnsZ80 : heatColumns).get(); }
+
     //  The symbols the heat map's ranges are read against. The same copy is
     //  shared from snapshot to snapshot until the symbols change.
     std::shared_ptr<const HeatMapSymbols> heatMapSymbols;
+    std::shared_ptr<const HeatMapSymbols> heatMapSymbolsZ80;
 
     //  The pane CODE, DATA or CONSOLE last asked to bring forward. The
     //  window acts on it once, when the serial changes.

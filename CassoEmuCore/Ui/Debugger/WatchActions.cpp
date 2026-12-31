@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/WatchActions.h"
+#include "Debugger/WatchTable.h"
 
 
 
@@ -139,7 +140,7 @@ DebuggerAction WatchActions::GetEnableZeroPagePointer (int slot, bool enable, Co
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction WatchActions::GetAddBookmark (Word address, CommandMode mode)
+DebuggerAction WatchActions::GetAddBookmark (Word address, CommandMode mode, DebugProcessor processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::AddBookmark, std::format ("BMA {:04X}", address), mode);
 
@@ -147,6 +148,8 @@ DebuggerAction WatchActions::GetAddBookmark (Word address, CommandMode mode)
 
     action.command.a1    = address;
     action.command.hasA1 = true;
+    action.processor     = processor;
+
     return action;
 }
 
@@ -202,16 +205,19 @@ DebuggerAction WatchActions::GetAddWatch (Word address, CommandMode mode)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction WatchActions::GetAddWatch (const std::string & expression, CommandMode mode, std::optional<ProjectLevel> level)
+DebuggerAction WatchActions::GetAddWatch (const std::string & expression, CommandMode mode, std::optional<ProjectLevel> level, std::optional<DebugProcessor> processor)
 {
-    DebuggerAction  action = DebuggerActions::Make (DebugVerb::AddWatch, "W EXPR " + expression, mode);
+    std::string                    text;
+    std::optional<DebugProcessor>  prefix = WatchItem::SplitProcessor (expression, text);
+    DebuggerAction                 action = DebuggerActions::Make (DebugVerb::AddWatch, "W EXPR " + text, mode);
 
 
 
     action.command.hasA1        = true;
     action.command.isTypedWatch = true;
     action.command.level        = level;
-    action.operand              = expression;
+    action.operand              = text;
+    action.processor            = prefix.has_value() ? prefix : processor;
     return action;
 }
 
@@ -228,9 +234,9 @@ DebuggerAction WatchActions::GetAddWatch (const std::string & expression, Comman
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction WatchActions::GetAddWatchAt (int id, const std::string & expression, CommandMode mode, std::optional<ProjectLevel> level)
+DebuggerAction WatchActions::GetAddWatchAt (int id, const std::string & expression, CommandMode mode, std::optional<ProjectLevel> level, std::optional<DebugProcessor> processor)
 {
-    DebuggerAction  action = GetAddWatch (expression, mode, level);
+    DebuggerAction  action = GetAddWatch (expression, mode, level, processor);
 
 
 

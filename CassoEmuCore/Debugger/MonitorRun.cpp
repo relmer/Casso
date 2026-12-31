@@ -6,6 +6,7 @@
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugStopMonitor.h"
 #include "Debugger/IDebugTarget.h"
+#include "Debugger/Handlers/DataDirectiveHandlers.h"
 
 
 
@@ -88,7 +89,7 @@ void MonitorRun::Undo (IDebugTarget & target, DebugStopMonitor & stops, const Pu
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DisassemblyData MonitorRun::GetStepLine (IDebugTarget & target)
+DisassemblyData MonitorRun::GetStepLine (IDebugTarget & target, DebugProcessor processor)
 {
     Disassembler     disassembler (target.GetInstructionSet());
     DisassemblyData  data;
@@ -98,6 +99,12 @@ DisassemblyData MonitorRun::GetStepLine (IDebugTarget & target)
     HRESULT          hr                                    = S_OK;
 
 
+
+    if (processor == DebugProcessor::Z80)
+    {
+        DataDirectiveHandlers::DisassembleZ80 (target, nullptr, target.GetZ80Registers().pc, std::nullopt, 1, data);
+        return data;
+    }
 
     for (size_t i = 0; i < std::size (bytes); ++i)
     {

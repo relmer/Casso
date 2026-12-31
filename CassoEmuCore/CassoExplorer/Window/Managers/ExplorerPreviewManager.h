@@ -104,6 +104,7 @@ public:
     bool                              IsArchiveLocation      () const;
     int                               GetPreviewStopIndex    (int commandId) const;
     bool                              IsShown                () const      { return m_shown; }
+    const std::wstring              & GetMessageText         () const      { return m_message->GetText(); }
     const RECT                      & GetRect                () const      { return m_rect; }
     const RECT                      & GetContentRect         () const      { return m_content; }
     DxuiToolbar                     & GetToolbar             () const      { return *m_toolbar; }
@@ -136,6 +137,7 @@ public:
     bool  CanZoom                () const;
 
     bool                            HandleMessageMouse    (const DxuiMouseEvent & ev);
+    bool                            ShowKeyboardMenu      ();
     bool                            HandleShortcutKey     (const DxuiKeyEvent & ev);
     bool                            HandleTabKey          (const DxuiKeyEvent & ev) { return m_hex.HandleTabKey (ev); }
     void                            HandleFocusEntered    (bool forward)            { m_hex.HandleFocusEntered (forward); }
@@ -175,7 +177,11 @@ private:
     bool                            m_hasBarViews   = false;   // whether they have View as
     bool                            m_isStepping    = false;   // set during a step's selection, so the step set stays
     std::vector<std::wstring>       m_stepSet       = {};   // the keys of the files a step goes through; empty for every file
+    bool                            m_menuArmed     = false;   // a right press on the message, whose menu opens on the release
     std::wstring                    m_autoKey;   // the file automatic preview last checked
+
+    //  File Explorer's text in the pane when no file is selected.
+    static constexpr const wchar_t *  s_kpszNoFileText = L"Select a file to preview.";
     std::wstring                    m_autoAddress;
 
     int           GetStepTarget     (bool forward) const;
@@ -183,7 +189,9 @@ private:
     std::wstring  GetAutoKey        () const;
     bool          UpdateAutoPreview ();
     bool          UpdateShown       ();
+    bool          HasSelectedFile   () const;
     void          FillContent       ();
+    void          ShowMessageMenu   (int x, int y);
 
     std::vector<DxuiTextView::Row>  BuildNoteRows (const PreviewContent & preview) const;
 };

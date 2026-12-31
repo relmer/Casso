@@ -6,6 +6,7 @@
 #include "Ui/Debugger/ProjectLevelText.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/Source/SourcePathList.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -363,6 +364,39 @@ std::wstring BreakpointDialog::GetTitle (Type type, std::optional<int> id)
     }
 
     return std::format (L"New {} breakpoint: {}", heading, rows[(size_t) row].label);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDialog::HasProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointDialog::HasProcessor (Type type)
+{
+    return type == Type::Execute || type == Type::Condition || type == Type::Read || type == Type::Write || type == Type::ReadWrite || type == Type::Value || type == Type::Opcode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDialog::GetProcessor
+//
+//  A type for either processor is for the one chosen. Any other type, and any
+//  on a machine with no Z80, is for the one it was for.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor BreakpointDialog::GetProcessor (const ProcessorList & processors, Type type, DebugProcessor original, DebugProcessor chosen)
+{
+    return HasProcessorList (processors, type) ? chosen : original;
 }
 
 
@@ -809,7 +843,7 @@ BreakpointDialog::Fields BreakpointDialog::GetFields (const BreakpointInfo & inf
     switch (fields.type)
     {
     case Type::Value:    fields.value = std::format ("{:02X}", info.value.value_or (0)); break;
-    case Type::Opcode:   fields.value = std::format ("{:02X}", info.opcode);             break;
+    case Type::Opcode:   fields.value = Z80Opcode { info.opcodePrefix, info.opcode }.Format(); break;
     case Type::Condition: fields.condition = info.condition;                             break;
     case Type::Disk:     fields = GetDiskFields (info, fields);                          break;
     case Type::BasicLine:
@@ -1016,7 +1050,7 @@ void BreakpointDialog::ShowFieldsForType()
 
 
 
-    m_conditionTip.SetText (GetConditionTip (type));
+    m_conditionTip.SetText (GetConditionTip (type, GetEditedProcessor()));
     m_logTip.SetText       (GetLogTip (type));
     m_mode.SetVisible      (shown.mode);
     m_event.SetVisible     (shown.event);
@@ -1029,6 +1063,7 @@ void BreakpointDialog::ShowFieldsForType()
     m_logGo.SetVisible     (shown.log);
     m_accessRead.SetVisible  (shown.access);
     m_level.SetVisible       (!m_levelChoices.empty());
+    m_processor.SetVisible   (HasProcessorList (m_processors, type));
     ShowDiskFields (type == Type::Disk);
 
     //  A new breakpoint's address is the PC only while its type is Execute.
@@ -1083,7 +1118,7 @@ void BreakpointDialog::ShowFieldsForType()
 
     case Type::Opcode:
         m_valueLabel.SetText   (L"Opcode");
-        m_value.SetPlaceholder (L"A hex byte or mnemonic: 60 or RTS");
+        m_value.SetPlaceholder ((GetEditedProcessor() == DebugProcessor::Z80) ? L"A hex opcode or mnemonic: ED B0 or LDIR" : L"A hex byte or mnemonic: 60 or RTS");
         break;
 
     case Type::Beam:
@@ -1107,6 +1142,50 @@ void BreakpointDialog::ShowFieldsForType()
 
     //  The rows close up over the hidden fields, and the dialog fits them.
     Resize();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDialog::GetEditedProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor BreakpointDialog::GetEditedProcessor() const
+{
+    return GetProcessor (m_processors, GetSelectedType(), m_info.processor, (DebugProcessor) (std::max) (m_processor.GetSelectedIndex(), 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDialog::OnProcessorChosen
+//
+//  A reason under the fields was for the other processor, so the fields are
+//  checked again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BreakpointDialog::OnProcessorChosen()
+{
+    std::wstring  pc = std::format (L"{:04X}", m_processors.pcs[(size_t) GetEditedProcessor()]);
+
+
+
+    if (m_newAddress.has_value())
+    {
+        m_address.SetText (GetAddressAfter (m_address.GetText(), *m_newAddress, pc));
+        m_newAddress = pc;
+    }
+
+    ShowFieldsForType();
+    m_isCheckDue = true;
 }
 
 
@@ -1347,12 +1426,13 @@ void BreakpointDialog::OnCreate()
 
     m_type = fields.type;
 
-    for (DxuiLabel * label : { &m_accessLabel, &m_eventLabel, &m_driveLabel, &m_fileLabel, &m_modeLabel, &m_addressLabel, &m_valueLabel, &m_conditionLabel, &m_logLabel, &m_levelLabel })
+    for (DxuiLabel * label : { &m_processorLabel, &m_accessLabel, &m_eventLabel, &m_driveLabel, &m_fileLabel, &m_modeLabel, &m_addressLabel, &m_valueLabel, &m_conditionLabel, &m_logLabel, &m_levelLabel })
     {
         label->SetTextRole  (DxuiTextRole::Body);
         label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
     }
 
+    m_processorLabel.SetText (L"Processor");
     m_accessLabel.SetText    (L"Access");
     m_eventLabel.SetText     (L"Disk event");
     m_driveLabel.SetText     (L"Drive");
@@ -1370,6 +1450,11 @@ void BreakpointDialog::OnCreate()
     m_accessWrite.SetLabel   (L"Write");
     m_accessRead.SetChecked  (fields.type != Type::Write);
     m_accessWrite.SetChecked (fields.type != Type::Read);
+
+    m_processor.SetItems     (m_processors.names);
+    m_processor.SetSelected  ((int) m_info.processor);
+    m_processor.SetSelect    ([this] (int) { OnProcessorChosen(); });
+    m_processor.SetPopupHost (GetPopupHost());
 
     m_mode.SetItems     ({ L"After the access", L"Before the access" });
     m_mode.SetSelected  ((int) fields.mode);
@@ -1466,13 +1551,14 @@ void BreakpointDialog::OnCreate()
         tip->SetPopupHost (GetPopupHost());
     }
 
-    m_conditionTip.SetText (GetConditionTip (fields.type));
+    m_conditionTip.SetText (GetConditionTip (fields.type, m_info.processor));
     m_eventTip.SetText     (GetDiskEventTip());
     m_logTip.SetText       (GetLogTip (fields.type));
     m_levelTip.SetText     (s_kpszKeepTip);
 
     m_body = CreateDialogContent<BreakpointDialogPanel>();
     m_body->SetTextMeasure (GetTextRenderer(), m_theme);
+    m_body->Add (m_processorLabel,           m_processor);
     m_body->Add (m_eventLabel,               m_event, &m_eventTip);
     m_body->Add (m_driveLabel,               m_drive);
     m_body->Add (m_diskChoiceLabel,          m_diskChoice, &m_choiceTip);
@@ -1530,7 +1616,7 @@ void BreakpointDialog::OnCreate()
 void BreakpointDialog::Confirm()
 {
     BreakpointDefinition  definition = MakeEditedDefinition();
-    std::string           reason     = m_validator ? m_validator (definition) : std::string();
+    std::string           reason     = m_validator ? m_validator (definition, GetEditedProcessor()) : std::string();
     int                   choice     = m_level.GetSelectedIndex();
     LevelChoice           level      = (choice >= 0 && choice < (int) m_levelChoices.size()) ? m_levelChoices[(size_t) choice] : std::nullopt;
 
@@ -1544,7 +1630,7 @@ void BreakpointDialog::Confirm()
         return;
     }
 
-    m_result = Result { definition, SourcePathList::WideToUtf8 (m_log.GetText()), m_logGo.IsChecked(), level };
+    m_result = Result { definition, SourcePathList::WideToUtf8 (m_log.GetText()), m_logGo.IsChecked(), level, GetEditedProcessor() };
     EndDialog (IDOK);
 }
 
@@ -1612,7 +1698,7 @@ BreakpointDialog::Fields BreakpointDialog::GetEditedFields() const
 void BreakpointDialog::CheckFields()
 {
     Fields        edited = GetEditedFields();
-    std::wstring  reason = (m_validator && IsCheckedOnFocusLoss (edited)) ? SourcePathList::Utf8ToWide (m_validator (ToDefinition (edited))) : std::wstring();
+    std::wstring  reason = (m_validator && IsCheckedOnFocusLoss (edited)) ? SourcePathList::Utf8ToWide (m_validator (ToDefinition (edited), GetEditedProcessor())) : std::wstring();
 
 
 
@@ -1634,12 +1720,14 @@ void BreakpointDialog::CheckFields()
 //  The items a condition can read for the type, each kind under its general
 //  term, with examples that use them. Every condition reads the registers,
 //  the flags and memory; a memory breakpoint adds its access, and a disk or
-//  a condition breakpoint the disk's values.
+//  a condition breakpoint the disk's values. The registers and flags are those
+//  of the breakpoint's processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BreakpointDialog::GetConditionTip (Type type)
+std::wstring BreakpointDialog::GetConditionTip (Type type, DebugProcessor processor)
 {
+    bool          isZ80    = processor == DebugProcessor::Z80;
     bool          isMemory = type == Type::Read || type == Type::Write || type == Type::ReadWrite || type == Type::Value;
     bool          isDisk   = type == Type::Disk || type == Type::Condition;
     std::wstring  tip;
@@ -1647,8 +1735,10 @@ std::wstring BreakpointDialog::GetConditionTip (Type type)
 
 
     tip  = std::format (L"{} breakpoint can set conditions using these items:\n", GetTypeArticle (type));
-    tip += L"The registers: A, X, Y, S, P, and PC\n";
-    tip += L"The flags: P.C, P.Z, P.I, P.D, P.B, P.V, and P.N, each 0 or 1\n";
+    tip += isZ80 ? L"The registers: A, F, B, C, D, E, H, L, AF, BC, DE, HL, IX, IY, SP, PC, I, and R\n"
+                 : L"The registers: A, X, Y, S, P, and PC\n";
+    tip += isZ80 ? L"The flags: F.S, F.Z, F.H, F.P, F.N, and F.C, each 0 or 1\n"
+                 : L"The flags: P.C, P.Z, P.I, P.D, P.B, P.V, and P.N, each 0 or 1\n";
     tip += L"Memory: *addr for the byte at addr, and symbols by name\n";
 
     if (isMemory)
@@ -1664,8 +1754,10 @@ std::wstring BreakpointDialog::GetConditionTip (Type type)
     tip += L"All numbers are in hex, with or without a $ prefix. For decimal, prefix with 0n, for example 0n123.\n";
     tip += L"\n";
     tip += L"Examples:\n";
-    tip += L"P.C && A >= 80: C set and A at least $80\n";
-    tip += L"*FB == 0 && X != 0: the byte at $FB zero, X not";
+    tip += isZ80 ? L"F.C && A >= 80: C set and A at least $80\n"
+                 : L"P.C && A >= 80: C set and A at least $80\n";
+    tip += isZ80 ? L"*FB == 0 && HL != 0: the byte at $FB is 0 and HL isn't"
+                 : L"*FB == 0 && X != 0: the byte at $FB is 0 and X isn't";
 
     if (isMemory)
     {
@@ -1843,7 +1935,8 @@ std::wstring BreakpointDialog::GetLogTip (Type type)
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type, Validator validator,
-                                                                    std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels)
+                                                                    std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels,
+                                                                    ProcessorList processors)
 {
     HRESULT                            hr     = S_OK;
     std::unique_ptr<BreakpointDialog>  dialog = std::make_unique<BreakpointDialog>();
@@ -1860,6 +1953,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
     dialog->m_validator      = std::move (validator);
     dialog->m_sourceFiles    = std::move (sourceFiles);
     dialog->m_sourcePlace    = std::move (sourcePlace);
+    dialog->m_processors     = std::move (processors);
     dialog->m_levelChoices   = GetLevelChoices (levels, type.value_or (GetType (info)), info.id < 0);
 
     params.title                    = GetTitle (dialog->m_sourcePlace.has_value() ? Type::SourceLine : type.value_or (GetType (info)), (info.id < 0) ? std::nullopt : std::optional<int> (info.id));
@@ -1897,18 +1991,19 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator,
-                                                                  std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels)
+                                                                  std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels, DebugProcessor processor, ProcessorList processors)
 {
     BreakpointInfo  info;
 
 
 
-    info.id      = -1;
-    info.kind    = BreakpointKind::Address;
-    info.address = pc;
-    info.last    = pc;
+    info.id        = -1;
+    info.kind      = BreakpointKind::Address;
+    info.address   = pc;
+    info.last      = pc;
+    info.processor = processor;
 
-    return RunModal (owner, theme, info, std::move (diskSlots), diskDriveCount, type, std::move (validator), std::move (sourceFiles), std::nullopt, std::move (levels));
+    return RunModal (owner, theme, info, std::move (diskSlots), diskDriveCount, type, std::move (validator), std::move (sourceFiles), std::nullopt, std::move (levels), std::move (processors));
 }
 
 

@@ -259,8 +259,9 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
         return;
     }
 
-    m_isDue     = m_isDue || m_rows != &rows || m_before != before;
-    isNewRows   = m_rowCount != rows.size();
+    //  Rows a replay passes are like new ones, built at the graph's pace.
+    m_isDue     = m_isDue || m_rows != &rows || before < m_builtBefore;
+    isNewRows   = m_rowCount != rows.size() || before != m_builtBefore;
     m_rows      = &rows;
     m_before    = before;
     m_selected  = selected;
@@ -295,6 +296,7 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     }
 
     m_rowCount    = rows.size();
+    m_builtBefore = before;
     m_selectedKey = selectedKey;
     m_newestKey   = newestKey;
 

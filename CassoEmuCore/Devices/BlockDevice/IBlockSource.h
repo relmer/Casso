@@ -39,6 +39,9 @@ public:
     virtual bool     HasPendingWrites  () const = 0;
     virtual bool     HasChangedOnHost  () = 0;
 
+    //  The image's format in words, for the debugger's panel.
+    virtual const char *  GetFormat  () const = 0;
+
     //  Whether every block was read into memory before any change to the file,
     //  so GetAttachedBlocks returns the blocks from before that change.
     virtual bool     IsWhole           () const = 0;

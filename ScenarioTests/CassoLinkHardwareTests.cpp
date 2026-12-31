@@ -1034,9 +1034,12 @@ public:
             return;
         }
 
+        //  A protected disk's track 0 needn't be standard sectors, so the WOZ
+        //  is mounted with no check that its boot sector decodes.
         if (fromWoz)
         {
-            GuestSession::MountWoz (machine, woz, sectors);
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "boot.woz", DiskFormat::Woz, woz));
+            machine.PowerCycle();
         }
         else
         {

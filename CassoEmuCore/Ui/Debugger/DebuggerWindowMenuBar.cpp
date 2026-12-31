@@ -101,7 +101,9 @@ std::shared_ptr<DxuiCommand> DebuggerWindow::MakeKeyedMenuCommand (int id, const
 
     command->id          = id;
     command->label       = label;
-    command->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((id == DebuggerCommands::kShowNext) ? (int) DebuggerKeySchemes::Action::ShowNextStatement : id);
+    command->accelerator = DebuggerKeySchemes::GetMap (m_keyScheme).GetChordText ((id == DebuggerCommands::kShowNext)  ? (int) DebuggerKeySchemes::Action::ShowNextStatement
+                                                                                : (id == DebuggerCommands::kProcessor) ? (int) DebuggerKeySchemes::Action::SwitchProcessor
+                                                                                                                       : id);
     command->dispatch    = [this, id] { RunCommandBarEntry (id); };
     command->isEnabled   = [this, id] { return IsCommandBarEntryEnabled (id); };
 
@@ -312,6 +314,14 @@ void DebuggerWindow::SetWindowMenus()
     add (debug, row);
     add (debug, DebuggerMenuCommand::Make (L"Step filters", [this] { ShowPane (DebuggerLayout::kStepFilters); }));
 
+    if (m_latest.Get() != nullptr && m_latest.Get()->hasZ80)
+    {
+        std::string  other = m_latest.Get()->GetProcessorName (DebugProcessorText::GetOther (m_latest.Get()->processor));
+
+        debug.push_back (DxuiPopupMenuItem::ForSeparator());
+        add (debug, MakeKeyedMenuCommand (DebuggerCommands::kProcessor, L"Switch to " + TextEncoding::NarrowToWide (other)));
+    }
+
     //  Machine: the machine's own restarts. The main window's Restart under
     //  debugger is not here: with the debugger open, it is Power cycle.
     row              = emulator (L"Reset", IDM_MACHINE_RESET);
@@ -442,11 +452,11 @@ void DebuggerWindow::AddUnloadSymbolsRow (std::vector<DxuiPopupMenuItem> & file)
 
     for (const DebuggerViewSnapshot::SymbolTableRow & table : GetLoadedSymbolTables())
     {
-        bool  isDebugFile = !debugFile.empty() && std::filesystem::path (TextEncoding::NarrowToWide (table.origins.back())).filename().wstring() == debugFile;
+        bool  isDebugFile = !debugFile.empty() && table.processor == DebugProcessor::M6502 && std::filesystem::path (TextEncoding::NarrowToWide (table.origins.back())).filename().wstring() == debugFile;
 
-        row = DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (table.origins.back()), [this, name = table.name, isDebugFile]
+        row = DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (table.origins.back()), [this, name = table.name, processor = table.processor, isDebugFile]
         {
-            RunAction (isDebugFile ? SymbolActions::GetUnloadDebugFile (GetMode()) : SymbolActions::GetClearSymbols (SymbolTable::ToUpper (name), GetMode()));
+            RunAction (isDebugFile ? SymbolActions::GetUnloadDebugFile (GetMode()) : SymbolActions::GetClearSymbols (SymbolTable::ToUpper (name), GetMode(), processor));
         });
 
         m_menuCommands.push_back (row);
@@ -474,7 +484,7 @@ void DebuggerWindow::AddUnloadSymbolsRow (std::vector<DxuiPopupMenuItem> & file)
 //
 //  DebuggerWindow::GetLoadedSymbolTables
 //
-//  The user symbol tables loaded from a file. A load replaces its table, so
+//  Both processors' user symbol tables loaded from a file. A load replaces its table, so
 //  each has one file, its last origin.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -485,16 +495,19 @@ std::vector<DebuggerViewSnapshot::SymbolTableRow> DebuggerWindow::GetLoadedSymbo
 
 
 
-    if (m_latest.Get() == nullptr || m_latest.Get()->symbols == nullptr)
+    for (DebugProcessor processor : { DebugProcessor::M6502, DebugProcessor::Z80 })
     {
-        return loaded;
-    }
-
-    for (const DebuggerViewSnapshot::SymbolTableRow & table : m_latest.Get()->symbols->tables)
-    {
-        if (SymbolsPane::IsUserTable (table.id) && !table.origins.empty())
+        if (m_latest.Get() == nullptr || m_latest.Get()->GetSymbols (processor) == nullptr)
         {
-            loaded.push_back (table);
+            continue;
+        }
+
+        for (const DebuggerViewSnapshot::SymbolTableRow & table : m_latest.Get()->GetSymbols (processor)->tables)
+        {
+            if (SymbolsPane::IsUserTable (table.id) && !table.origins.empty())
+            {
+                loaded.push_back (table);
+            }
         }
     }
 
@@ -1004,20 +1017,20 @@ DxuiMessageResult DebuggerWindow::OnWindowKeyUp (WPARAM vk, LPARAM lParam)
 //
 //  DebuggerWindow::ResetPaneLayout
 //
-//  Puts every pane back where the window first had it, reopening the ones
-//  closed from their close buttons, returns the columns to fitting their
-//  text, and saves that.
+//  Puts every pane back where the window first had it, opens and closes the
+//  panes to match, returns the columns to fitting their text, and saves that.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::ResetPaneLayout()
 {
-    DxuiPaneLayout  layout = DebuggerLayout::MakeDefault();
+    DxuiPaneLayout  layout  = DebuggerLayout::MakeDefault (GetOrientation());
+    std::wstring    focused = GetPaneOfFocus();
 
 
 
     layout.PlaceOnMonitors (GetMonitors());
-    m_closedPanes.clear();
+    ResetOpenPanes();
     m_dockSite->SetPaneLayout (layout);
     m_floating->MarkSyncNeeded();
     m_dockSite->Relayout();
@@ -1047,8 +1060,66 @@ void DebuggerWindow::ResetPaneLayout()
     m_timelineHost.ResetDock (DebuggerLayout::GetTimelineDock   (L""));
     LayoutWidgets();
 
+    //  The focus doesn't stay on a pane the reset closed.
+    if (DebuggerLayout::StartsClosed (focused))
+    {
+        FocusPane (DebuggerLayout::kCode);
+    }
+
     SetWindowMenus();
     Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ResetOpenPanes
+//
+//  Opens the panes a new window has open, and closes the ones that start
+//  closed. The machine closes a device panel or an extra memory or disassembly
+//  view, so its pane goes at the next snapshot. A log or the heat map's ranges
+//  are only hidden, and their settings are not changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ResetOpenPanes()
+{
+    DebuggerAction  close;
+    std::string     panel;
+
+
+
+    m_closedPanes.clear();
+    m_basicOpened.clear();
+
+    for (const std::unique_ptr<IDebuggerPane> & each : m_panes)
+    {
+        const std::wstring  & pane = each->GetId();
+
+        if (!DebuggerLayout::StartsClosed (pane) || !IsPaneShown (pane))
+        {
+            continue;
+        }
+
+        if (each->IsFixed())
+        {
+            m_closedPanes.insert (pane);
+        }
+        else if (DebuggerLayout::TryGetDiagnosticsId (pane, panel))
+        {
+            //  The user did not type this, so it has no console line.
+            close       = SessionActions::GetPanel (panel, false, GetMode());
+            close.quiet = true;
+            RunAction (close);
+        }
+        else
+        {
+            (void) each->RequestClose();
+        }
+    }
 }
 
 
@@ -1257,9 +1328,9 @@ std::optional<TraceSaveDialog::Fields> DebuggerWindow::RunTraceSaveDialog (const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<TraceColumns> DebuggerWindow::RunTraceColumnsDialog (const TraceColumns & initial)
+std::optional<TraceColumns> DebuggerWindow::RunTraceColumnsDialog (const TraceColumns & initial, bool hasZ80)
 {
-    return TraceColumnsDialog::Run (GetRoutingHwnd(), m_look.GetTheme(), L"Select the columns to display in the Trace pane.", initial);
+    return TraceColumnsDialog::Run (GetRoutingHwnd(), m_look.GetTheme(), L"Select the columns to display in the Trace pane.", initial, hasZ80);
 }
 
 

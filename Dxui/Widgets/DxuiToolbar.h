@@ -197,12 +197,26 @@ public:
         //  at the glyph size.
         bool  fillsButton = false;
 
+        //  Drawn in place of `vectorIcon` while the command is checked, for a
+        //  button whose icon is different in each of two states. Constant
+        //  data; not owned.
+        const DxuiVectorIcon  * checkedVectorIcon = nullptr;
+
         //  An unlabeled entry's face drawn as lines of text, split at '\n',
         //  in `faceFont`, as large as the button allows less a thin margin.
         //  For a button whose icon is text, such as code or hex digits. The
         //  strings are constant data; not owned.
         const wchar_t  * faceText = nullptr;
         const wchar_t  * faceFont = nullptr;
+
+        //  On a vertical strip, the command's label is the entry's face, in
+        //  place of `faceText`. For a short label with no icon, which a strip
+        //  one button wide has no room for otherwise.
+        bool  isLabelFace = false;
+
+        //  On the strip only while it is horizontal, and in the See more menu
+        //  at no time, as a label ahead of the entry after it.
+        bool  horizontalOnly = false;
 
         //  Sits at the strip's trailing end rather than after the entry
         //  before it, like Explorer's Details button. Trailing entries come
@@ -478,9 +492,6 @@ public:
     //  when there is no room.
     RECT  GetFreeRect      () const                      { return m_freeRect; }
 
-    //  As the menu bar's: the open picker's submenu delay needs a heartbeat.
-    bool  WantsTick () const { return m_dropdown.WantsTick(); }
-
     //  Marks an entry new, or clears it. Returns whether it changed.
     bool  SetSparkles (int commandId, bool sparkles);
 
@@ -500,7 +511,6 @@ public:
     //  press anywhere else.
     void  SetFlatStyle (bool flat) { m_flat = flat; m_dropdown.SetGrabsCapture (!flat); m_dropdown.SetCompactRows (flat); }
     void  CloseMenu    ()          { m_dropdown.Hide(); }
-    void  TickMenus    (int64_t nowMs) { m_dropdown.Tick (nowMs); }
 
     void  Layout           (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void  Paint            (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -514,6 +524,14 @@ public:
     bool             OnToolbarLButtonUp   (int x, int y);
     const wchar_t *  GetTooltipAt         (int x, int y, RECT & anchor) const;
     bool             HitTest              (int x, int y) const;
+
+    //  Call these before acting on a press, a drag or the wheel: the open
+    //  flyout is drawn over the host's content. A press in progress on the
+    //  hosted control counts wherever the pointer is. OnToolbarWheel forwards
+    //  to the hosted control and returns true anywhere between the entry and
+    //  the panel.
+    bool             IsPointOnFlyout      (int x, int y) const;
+    bool             OnToolbarWheel       (int x, int y, float notches);
 
     //  Keyboard access. The host's focus ring hands the strip a focused entry
     //  index (-1 for none) and every keydown while the strip owns the
@@ -671,12 +689,15 @@ private:
     //  text, or one its decoration draws. Layout reserves the icon's room
     //  from this, so an icon that did not count would be painted over its
     //  label.
-    static bool  HasGlyph (const Slot & slot)
+    bool  HasGlyph (const Slot & slot) const
     {
-        return static_cast<bool> (slot.entry.getVectorIcon) || slot.entry.vectorIcon != nullptr || slot.entry.faceText != nullptr ||
+        return static_cast<bool> (slot.entry.getVectorIcon) || slot.entry.vectorIcon != nullptr || GetFaceText (slot) != nullptr ||
                static_cast<bool> (slot.entry.decoration) ||
                (slot.entry.command != nullptr && slot.entry.command->glyph != nullptr && slot.entry.command->glyph[0] != 0);
     }
+
+    bool             IsLeftOff   (const Slot & slot) const { return m_vertical && slot.entry.horizontalOnly; }
+    const wchar_t *  GetFaceText (const Slot & slot) const { return (m_vertical && slot.entry.isLabelFace && slot.entry.command != nullptr) ? slot.entry.command->label.c_str() : slot.entry.faceText; }
 
     //  Whether the plan draws the entry's label: an entry without a glyph is
     //  always labeled, an icon-only one never.
@@ -688,6 +709,8 @@ private:
     //  How much of the label's ink the chevron takes: File Explorer draws its
     //  chevron #B7B7B7 beside a #FFFFFF label, which is this share.
     static constexpr uint32_t  kChevronAlphaPercent = 72;
+
+    static constexpr int  kFocusRingGapDp = 2;   // from an entry to its focus ring
 
     //  How far a group separator stops short of the bar's top and bottom.
     static constexpr float  kSeparatorTopDip    = 8.0f;

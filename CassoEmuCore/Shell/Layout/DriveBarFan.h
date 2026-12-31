@@ -32,6 +32,18 @@
 class DriveBarFan
 {
 public:
+    //  A place on the bar for the keyboard focus: a class's drive, or the
+    //  arrow in the box of a closed class with more drives.
+    struct Stop
+    {
+        int   driveClass = -1;
+        int   entry      = -1;
+        bool  isArrow    = false;
+
+        bool  IsValid () const { return driveClass >= 0; }
+        bool  operator== (const Stop & other) const = default;
+    };
+
     //  The drives the plan puts on the drive bar, one list per stack (hard
     //  disks, then floppies), each from the bottom of its stack up. The
     //  floppies are between the hard disks and a docked recorder, so they sit
@@ -110,6 +122,18 @@ public:
     bool  UpdateHover (POINT pt);
     void  Close       ();
 
+    //  Opens a class's fan for the keyboard, or closes the one the keyboard
+    //  opened for -1. The fan remains open when the pointer moves, until the
+    //  pointer opens another. Returns true when the open fan changed.
+    bool  SetKeyboardClass (int classIndex);
+    int   GetKeyboardClass () const { return m_keyboardClass; }
+
+    //  Whether the drive or the arrow at a stop is on the bar now.
+    bool  IsStopShown (const Stop & stop) const;
+
+    //  Each class's number of drives.
+    std::vector<int>  GetEntryCounts () const;
+
     //  The visible drive under the pointer.
     bool  HitTest (POINT pt, int & outClass, int & outEntry) const;
 
@@ -117,14 +141,15 @@ private:
     static std::vector<DeskDrive>  GetClassOnBar (const std::vector<DeskDrivePlacement> & plan, DeskDriveClass driveClass);
 
     std::vector<std::vector<DeskDrive>>  m_classes;
-    int                                  m_originX     = 0;
-    int                                  m_rowTop      = 0;
-    SIZE                                 m_slot        = {};
-    int                                  m_gapX        = 0;
-    int                                  m_gapY        = 0;
-    int                                  m_pad         = 0;
-    int                                  m_arrow       = 0;
-    int                                  m_openClass   = -1;
-    float                                m_fanProgress = 1.0f;
-    bool                                 m_expandAll   = false;
+    int                                  m_originX       = 0;
+    int                                  m_rowTop        = 0;
+    SIZE                                 m_slot          = {};
+    int                                  m_gapX          = 0;
+    int                                  m_gapY          = 0;
+    int                                  m_pad           = 0;
+    int                                  m_arrow         = 0;
+    int                                  m_openClass     = -1;
+    int                                  m_keyboardClass = -1;
+    float                                m_fanProgress   = 1.0f;
+    bool                                 m_expandAll     = false;
 };

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/DebugProcessor.h"
+
 struct DebuggerViewSnapshot;
 
 
@@ -18,7 +20,7 @@ class GoToAddressText
 {
 public:
     static bool                 TryParseGoTo      (const std::wstring & text, const DebuggerViewSnapshot * snapshot, Word & outAddress);
-    static std::optional<Word>  FindSymbol        (const std::string & name, const DebuggerViewSnapshot * snapshot);
+    static std::optional<Word>  FindSymbol        (const std::string & name, const DebuggerViewSnapshot * snapshot, DebugProcessor processor);
 
     //  The same after an optional memory space on a machine with banks, such
     //  as BANK2:3000. The space is its word, empty for the current view. The

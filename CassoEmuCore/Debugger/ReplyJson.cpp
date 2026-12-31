@@ -7,6 +7,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/RegisterChangeSpecText.h"
 #include "Core/JsonValue.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -108,6 +109,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
     members.emplace_back ("reason", MakeString (GetStopReasonName (stop.reason)));
     members.emplace_back ("pc",     MakeNumber (stop.pc));
 
+    if (stop.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
+
     if (causeId.has_value())
     {
         members.emplace_back ("causeId", MakeNumber (*causeId));
@@ -151,6 +157,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         watch.emplace_back ("access",   MakeString (GetAccessName (stop.watch->access)));
         watch.emplace_back ("accessPc", MakeNumber (stop.watch->accessPc));
         watch.emplace_back ("mode",     MakeString (GetWatchModeName (stop.watch->mode)));
+
+        if (stop.watch->processor == DebugProcessor::Z80)
+        {
+            watch.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+        }
 
         if (stop.watch->isUnwritten)
         {
@@ -570,6 +581,69 @@ JsonValue ReplyJson::MakeRegisters (const Cpu6502Registers & r)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::AddProcessor
+//
+//  A reply's data with cpu after its kind, for the Z80. A reply for the 6502 has
+//  no such key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::AddProcessor (JsonValue data, DebugProcessor processor)
+{
+    Members  members;
+
+
+
+    if (processor == DebugProcessor::M6502)
+    {
+        return data;
+    }
+
+    members = data.GetObjectEntries();
+    members.insert (members.begin() + 1, { "cpu", MakeString (kpszZ80Cpu) });
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakeZ80Registers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeZ80Registers (const Z80Registers & r)
+{
+    return JsonValue (Members { { "kind",  MakeString ("registers") },
+                                { "cpu",   MakeString (kpszZ80Cpu) },
+                                { "af",    MakeNumber (r.af) },
+                                { "bc",    MakeNumber (r.bc) },
+                                { "de",    MakeNumber (r.de) },
+                                { "hl",    MakeNumber (r.hl) },
+                                { "af'",   MakeNumber (r.afAlt) },
+                                { "bc'",   MakeNumber (r.bcAlt) },
+                                { "de'",   MakeNumber (r.deAlt) },
+                                { "hl'",   MakeNumber (r.hlAlt) },
+                                { "ix",    MakeNumber (r.ix) },
+                                { "iy",    MakeNumber (r.iy) },
+                                { "sp",    MakeNumber (r.sp) },
+                                { "pc",    MakeNumber (r.pc) },
+                                { "i",     MakeNumber (r.i) },
+                                { "r",     MakeNumber (r.r) },
+                                { "im",    MakeNumber (r.interruptMode) },
+                                { "iff1",  JsonValue (r.iff1) },
+                                { "iff2",  JsonValue (r.iff2) },
+                                { "flags", MakeString (Z80RegisterNames::FormatFlags ((Byte) r.af)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::AddSoftRegisters
 //
 //  rc has each RC register by its name, and rs each RS register, the word
@@ -652,6 +726,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
 
 
+        if (v->z80.has_value())
+        {
+            return MakeZ80Registers (*v->z80);
+        }
+
         members = MakeRegisters (v->registers).GetObjectEntries();
 
         for (int i = 0; i < 8; ++i)
@@ -686,10 +765,10 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         return JsonValue (std::move (members));
     }
 
-    if (auto * v = std::get_if<MemoryData>         (&data)) { return MakeMemory      (*v); }
-    if (auto * v = std::get_if<DisassemblyData>    (&data)) { return MakeDisassembly (*v); }
+    if (auto * v = std::get_if<MemoryData>         (&data)) { return AddProcessor (MakeMemory      (*v), v->processor); }
+    if (auto * v = std::get_if<DisassemblyData>    (&data)) { return AddProcessor (MakeDisassembly (*v), v->processor); }
     if (auto * v = std::get_if<WatchListData>      (&data)) { return MakeWatchList   (*v); }
-    if (auto * v = std::get_if<StackData>          (&data)) { return MakeStack       (*v); }
+    if (auto * v = std::get_if<StackData>          (&data)) { return AddProcessor (MakeStack       (*v), v->processor); }
     if (auto * v = std::get_if<SoftSwitchData>     (&data)) { return MakeSoftSwitches(*v); }
     if (auto * v = std::get_if<SymbolData>         (&data)) { return MakeSymbols     (*v); }
 
@@ -749,9 +828,9 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
             regions.push_back (MakeString (GetRegionName (region)));
         }
 
-        return JsonValue (Members { { "kind",      MakeString ("searchHits") },
-                                    { "addresses", JsonValue (std::move (addresses)) },
-                                    { "regions",   JsonValue (std::move (regions)) } });
+        return AddProcessor (JsonValue (Members { { "kind",      MakeString ("searchHits") },
+                                                  { "addresses", JsonValue (std::move (addresses)) },
+                                                  { "regions",   JsonValue (std::move (regions)) } }), v->processor);
     }
 
     if (auto * v = std::get_if<CyclesData> (&data))
@@ -762,6 +841,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
     if (auto * v = std::get_if<ModeData> (&data))
     {
         return JsonValue (Members { { "kind", MakeString ("mode") }, { "mode", MakeString (GetModeName (v->mode)) } });
+    }
+
+    if (auto * v = std::get_if<ProcessorData> (&data))
+    {
+        return JsonValue (Members { { "kind", MakeString ("cpu") }, { "cpu", MakeString (v->name) } });
     }
 
     if (auto * v = std::get_if<FileIoData> (&data))
@@ -794,7 +878,7 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         return JsonValue (std::move (members));
     }
 
-    if (auto * v = std::get_if<CompareData>       (&data)) { return MakeCompare    (*v); }
+    if (auto * v = std::get_if<CompareData>       (&data)) { return AddProcessor (MakeCompare (*v), v->processor); }
     if (auto * v = std::get_if<DataBlockListData> (&data)) { return MakeDataBlocks (*v); }
     if (auto * v = std::get_if<StepFilterData>    (&data)) { return MakeStepFilter (*v); }
     if (auto * v = std::get_if<CallStackData>     (&data)) { return MakeCallStack  (*v); }
@@ -1045,6 +1129,7 @@ JsonValue ReplyJson::MakePanel (const PanelData & data)
 JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
 {
     std::vector<JsonValue>  rows;
+    Members                 members;
 
 
 
@@ -1052,10 +1137,19 @@ JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
     {
         if (row.chainBreak.has_value())
         {
-            rows.push_back (JsonValue (Members { { "break",  MakeString (CallStack::GetBreakKindName (row.chainBreak->kind)) },
-                                                 { "pc",     MakeNumber (row.chainBreak->pc) },
-                                                 { "opcode", MakeNumber (row.chainBreak->opcode) },
-                                                 { "text",   MakeString (CallStack::DescribeBreak (*row.chainBreak)) } }));
+            Members  members = { { "break",  MakeString (CallStack::GetBreakKindName (row.chainBreak->kind)) },
+                                 { "pc",     MakeNumber (row.chainBreak->pc) },
+                                 { "opcode", MakeNumber (row.chainBreak->opcode) },
+                                 { "text",   MakeString (CallStack::DescribeBreak (*row.chainBreak)) } };
+
+
+
+            if (row.chainBreak->processor == DebugProcessor::Z80)
+            {
+                members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+            }
+
+            rows.push_back (JsonValue (std::move (members)));
         }
         else if (row.frame.has_value())
         {
@@ -1063,10 +1157,17 @@ JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
         }
     }
 
-    return JsonValue (Members { { "kind",       MakeString ("callStack") },
-                                { "mechanism",  MakeString (CallStack::GetMechanismName (data.mechanism)) },
-                                { "rows",       JsonValue (std::move (rows)) },
-                                { "lastReturn", data.lastReturn.has_value() ? MakeCallFrame (*data.lastReturn) : JsonValue (nullptr) } });
+    members = { { "kind",       MakeString ("callStack") },
+                { "mechanism",  MakeString (CallStack::GetMechanismName (data.mechanism)) },
+                { "rows",       JsonValue (std::move (rows)) },
+                { "lastReturn", data.lastReturn.has_value() ? MakeCallFrame (*data.lastReturn) : JsonValue (nullptr) } };
+
+    if (data.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 
@@ -1077,18 +1178,31 @@ JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
 //
 //  ReplyJson::MakeCallFrame
 //
+//  The type "switch" is one processor passing control to the other: the call site
+//  is the first one's, and the target the other's.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeCallFrame (const CallStackFrame & frame)
 {
-    return JsonValue (Members { { "callSite",   MakeNumber (frame.callSite) },
-                                { "target",     MakeNumber (frame.target) },
-                                { "type",       MakeString (CallStack::GetKindName (frame.kind)) },
-                                { "provenance", MakeString (frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed") },
-                                { "stackLevel", MakeNumber (frame.stackLevel) },
-                                { "verified",   JsonValue (frame.isVerified) },
-                                { "symbol",     frame.symbol.empty() ? JsonValue (nullptr) : MakeString (frame.symbol) },
-                                { "note",       frame.note.empty() ? JsonValue (nullptr) : MakeString (frame.note) } });
+    bool     isSwitch = frame.kind == CallFrameKind::Switch;
+    Members  members  = { { "callSite",   MakeNumber (frame.callSite) },
+                          { "target",     MakeNumber (frame.target) },
+                          { "type",       MakeString (CallStack::GetKindName (frame)) },
+                          { "provenance", MakeString (frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed") },
+                          { "stackLevel", isSwitch ? JsonValue (nullptr) : MakeNumber (frame.stackLevel) },
+                          { "verified",   JsonValue (frame.isVerified) },
+                          { "symbol",     frame.symbol.empty() ? JsonValue (nullptr) : MakeString (frame.symbol) },
+                          { "note",       frame.note.empty() ? JsonValue (nullptr) : MakeString (frame.note) } };
+
+
+
+    if (frame.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 
@@ -1240,7 +1354,8 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
 //
 //  An entry with no memory access has a null access. interrupt is "irq" or
 //  "nmi" on the first instruction of an interrupt handler, else null. An
-//  interrupt's entry has no bytes, and "IRQ" or "NMI" as its instruction.
+//  interrupt's entry has no bytes, and "IRQ" or "NMI" as its instruction. A Z80
+//  instruction's entry has cpu, and the Z80's registers in place of the 6502's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1274,6 +1389,27 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
     {
         return JsonValue (Members { { "available",  JsonValue (false) },
                                     { "rebuilding", JsonValue (record.isRebuilding) } });
+    }
+
+    if (record.processor == DebugProcessor::Z80)
+    {
+        bytes.push_back (MakeNumber (record.op3));
+
+        return JsonValue (Members { { "cpu",         MakeString (kpszZ80Cpu) },
+                                    { "cycles",      MakeNumber ((int64_t) record.cycles) },
+                                    { "pc",          MakeNumber ((int64_t) record.pc) },
+                                    { "bytes",       JsonValue (std::move (bytes)) },
+                                    { "instruction", MakeString (record.instruction) },
+                                    { "symbol",      record.symbol.empty() ? JsonValue (nullptr) : MakeString (record.symbol) },
+                                    { "af",          MakeNumber (record.z80.af) },
+                                    { "bc",          MakeNumber (record.z80.bc) },
+                                    { "de",          MakeNumber (record.z80.de) },
+                                    { "hl",          MakeNumber (record.z80.hl) },
+                                    { "sp",          MakeNumber (record.z80.sp) },
+                                    { "ix",          MakeNumber (record.z80.ix) },
+                                    { "iy",          MakeNumber (record.z80.iy) },
+                                    { "interrupt",   JsonValue (nullptr) },
+                                    { "access",      JsonValue (nullptr) } });
     }
 
     return JsonValue (Members { { "cycles",      MakeNumber ((int64_t) record.cycles) },
@@ -1504,6 +1640,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
     members.emplace_back ("id",   MakeNumber (breakpoint.id));
     members.emplace_back ("kind", MakeString (GetBreakpointKindName (breakpoint.kind)));
 
+    if (breakpoint.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
+
     if (hasRange)
     {
         members.emplace_back ("address", MakeNumber (breakpoint.address));
@@ -1527,6 +1668,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
     if (breakpoint.kind == BreakpointKind::Opcode)
     {
         members.emplace_back ("opcode", MakeNumber (breakpoint.opcode));
+    }
+
+    if (breakpoint.opcodePrefix != 0)
+    {
+        members.emplace_back ("prefix", MakeNumber (breakpoint.opcodePrefix));
     }
 
     if (breakpoint.value.has_value())
@@ -1607,6 +1753,11 @@ JsonValue ReplyJson::MakeWatchList (const WatchListData & data)
                              { "value",   entry.value.has_value() ? MakeNumber (*entry.value) : JsonValue (nullptr) } };
 
 
+
+        if (entry.processor == DebugProcessor::Z80)
+        {
+            members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+        }
 
         //  A BASIC watch has its variable and the value as PRINT writes it.
         if (!entry.basicName.empty())

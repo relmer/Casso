@@ -6,6 +6,12 @@
 
 
 
+static constexpr unsigned char  kLastAscii = 0x7F;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  TextEncoding::GetConsoleCodePage
@@ -217,6 +223,9 @@ std::string TextEncoding::WideToNarrow (const std::wstring & text, unsigned code
 //
 //  TextEncoding::NarrowToWide (code page)
 //
+//  ASCII is the same in every code page Casso reads, so it is widened without
+//  a call to Windows. A search converts millions of such lines.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring TextEncoding::NarrowToWide (const std::string & text, unsigned codePage)
@@ -229,6 +238,14 @@ std::wstring TextEncoding::NarrowToWide (const std::string & text, unsigned code
     if (text.empty())
     {
         return std::wstring();
+    }
+
+    if (std::all_of (text.begin(), text.end(), [] (char c) { return (unsigned char) c <= kLastAscii; }))
+    {
+        wide.resize (text.size());
+        std::copy (text.begin(), text.end(), wide.begin());
+
+        return wide;
     }
 
     count = MultiByteToWideChar (codePage, 0, text.c_str(), (int) text.size(),

@@ -50,7 +50,7 @@ std::optional<DebuggerAction> DebuggerKeyActions::GetForKey (
     case Action::RunToCursor:
         if (selected != nullptr && selected->isMapped)
         {
-            taken = RunActions::GetRunToCursor (selected->address);
+            taken = RunActions::GetRunToCursor (*selected, snapshot->processor);
         }
 
         break;

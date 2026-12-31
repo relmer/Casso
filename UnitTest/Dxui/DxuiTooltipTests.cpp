@@ -70,6 +70,47 @@ public:
         Assert::AreEqual (204u, windowTip.GetDpi());
     }
 
+    TEST_METHOD (ChooseWrapWidth_ATipThatFits_KeepsTheMaximum)
+    {
+        Assert::AreEqual (340.0f, DxuiTooltip::ChooseWrapWidth ({ 120.0f, 300.0f }, 340.0f));
+    }
+
+
+
+
+
+    TEST_METHOD (ChooseWrapWidth_ALineALittleTooLong_IsNotWrapped)
+    {
+        float  width = DxuiTooltip::ChooseWrapWidth ({ 390.0f, 280.0f }, 340.0f);
+
+        Assert::IsTrue (width > 390.0f && width < 395.0f);
+    }
+
+
+
+
+
+    TEST_METHOD (ChooseWrapWidth_ALongLine_IsWrappedIntoEvenLines)
+    {
+        //  Three lines of about 233 each, and not 340, 340, and 20.
+        float  width = DxuiTooltip::ChooseWrapWidth ({ 700.0f }, 340.0f);
+
+        Assert::AreEqual (700.0f / 3.0f * DxuiTooltip::kBalanceSlack, width, 0.01f);
+    }
+
+
+
+
+
+    TEST_METHOD (ChooseWrapWidth_AShortLineBesideALongOne_IsNotWrapped)
+    {
+        Assert::AreEqual (330.0f, DxuiTooltip::ChooseWrapWidth ({ 720.0f, 330.0f }, 340.0f));
+    }
+
+
+
+
+
     TEST_METHOD (Request_HiddenUntilDwellElapses)
     {
         DxuiTooltip  t;

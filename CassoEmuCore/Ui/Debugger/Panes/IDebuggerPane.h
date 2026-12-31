@@ -171,6 +171,10 @@ public:
     //  View menu.
     virtual std::wstring                 GetTabTitle    () const { return GetTitle(); }
 
+    //  Whether the pane is for the session's current processor alone, which
+    //  is then in its tab's title on a machine with a Z80.
+    virtual bool                         IsForOneProcessor () const { return false; }
+
     //  The text a find widget searches in the pane, and the frame the widget
     //  is drawn in; null for a pane with no find widget.
     virtual IDxuiFindTarget            * GetFindView    () const { return nullptr; }

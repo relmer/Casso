@@ -22,7 +22,8 @@ struct InputRecord;
 //  time instead, so a replay reads exactly what the live run read.
 //
 //  A machine can have several clocks. The detail of a journal record is the id
-//  of the clock that read it: kNoSlotClock, or the slot of a clock card.
+//  of the clock that read it: kNoSlotClock, the slot of a clock card, or
+//  kZRamClock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,6 +33,7 @@ public:
     using TimeSource = std::function<HostTime ()>;
 
     static constexpr uint16_t  kNoSlotClock = 0;
+    static constexpr uint16_t  kZRamClock   = 8;      // after the slots, 1 to 7
 
     HostTimeInput (TimeSource timeSource, uint16_t clockId);
 

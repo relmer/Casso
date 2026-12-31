@@ -21,6 +21,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerManifestSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerOpen.h"
 #include "CassoExplorer/Window/Managers/ExplorerPickerMode.h"
+#include "Seams/IMessageBoxes.h"
 #include "CassoExplorer/Window/Managers/ExplorerCassoTarget.h"
 #include "CassoExplorer/Window/Managers/ExplorerProperties.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
@@ -28,6 +29,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerMenus.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerThemes.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
@@ -64,6 +66,7 @@
 struct ExplorerServices
 {
     std::unique_ptr<IHostDialogs>     dialogs;
+    std::unique_ptr<IMessageBoxes>    messageBoxes;
     std::unique_ptr<IShellIcons>      shellIcons;
     std::unique_ptr<IInfoTips>        infoTips;
     std::unique_ptr<IShellItemVerbs>  shellVerbs;
@@ -149,4 +152,5 @@ struct ExplorerWindowParts
     ExplorerPickerBar                       pickerBar        { context };
     ExplorerPickerSearch                    pickerSearch     { context };
     ExplorerWalkthroughs                    walkthroughs     { context };
+    ExplorerScreenPopup                     screenPopup      { context };
 };

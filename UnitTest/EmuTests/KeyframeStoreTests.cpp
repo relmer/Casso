@@ -89,6 +89,62 @@ public:
     }
 
 
+    //  States that don't pack, in a budget with room for a few of them: groups
+    //  end early, the arena stays within the budget, and every keyframe left
+    //  restores, also after the budget is smaller.
+    TEST_METHOD (StatesThatDoNotPackStayWithinTheBudget)
+    {
+        constexpr size_t   kCount        = 80;
+        constexpr size_t   kSideBytes    = 3000;
+        constexpr size_t   kBudget       = 1536 * 1024;
+        constexpr size_t   kSmallBudget  = 768 * 1024;
+        KeyframeStore      store;
+        KeyframeSettings   settings;
+        std::vector<Byte>  side (kSideBytes, 0x5A);
+        std::vector<Byte>  restored;
+        HRESULT            hr            = S_OK;
+        size_t             first         = 0;
+
+
+
+        settings.intervalCycles = s_kInterval;
+        settings.budgetBytes    = kBudget;
+        store.Configure (settings);
+
+        for (size_t i = 0; i < kCount; i++)
+        {
+            if (i == kCount / 2)
+            {
+                hr = store.ChangeBudget (kSmallBudget);
+                AssertSucceeded (hr, L"ChangeBudget");
+            }
+
+            hr = store.Add (i, i * s_kInterval, i, MakeNoisyState (i), side);
+            AssertSucceeded (hr, std::format (L"Add {}", i).c_str());
+
+            if (i == kCount / 2 - 1)
+            {
+                Assert::IsTrue (store.GetArena().GetArenaBytes() <= kBudget);
+            }
+        }
+
+        hr = store.WaitForPending();
+        AssertSucceeded (hr, L"WaitForPending");
+
+        Assert::IsTrue (store.GetArena().GetArenaBytes() < kBudget, L"the arena is smaller with the small budget");
+        Assert::IsTrue (store.GetArena().GetCount() > 1);
+
+        first = kCount - store.GetArena().GetCount();
+
+        for (size_t i = 0; i < store.GetArena().GetCount(); i++)
+        {
+            hr = store.Restore (i, restored);
+            AssertSucceeded (hr, L"Restore");
+            Assert::IsTrue  (restored == MakeNoisyState (first + i));
+        }
+    }
+
+
     //  When Submit fails, the job runs in SubmitJob, so it is not in flight
     //  with nothing to run it, and the store takes keyframes and restores
     //  them.

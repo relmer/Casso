@@ -3,6 +3,7 @@
 #include "Pch.h"
 #include "Core/ObserverSlots.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/PaddleTimers.h"
 
 class Apple2eMmu;
 class IMmu;                 // MmuSwitch below names its setters
@@ -127,19 +128,21 @@ public:
     static constexpr Byte s_knPaddleCenter = 127;
 
     // IMachineState: the base bank's section nested inside this one, then
-    // 80COL, DHIRES, ALTCHARSET, the paddle one-shot's trigger cycle and the
-    // staged paddle positions. The host-sink dedupe is not machine state. A
+    // 80COL, DHIRES, ALTCHARSET, the paddle timers and the staged paddle
+    // positions. The host-sink dedupe is not machine state. A
     // load re-resolves the MMU's PAGE2 and HIRES routed pages.
     HRESULT SaveState (StateWriter & writer) const override;
     HRESULT LoadState (StateReader & reader) override;
 
-    uint64_t GetPaddleTriggerCycle () const          { return m_paddleTriggerCycle; }
-    Byte     GetPaddle             (int axis) const;
+    const PaddleTimers & GetPaddleTimers () const          { return m_paddleTimers; }
+    Byte                 GetPaddle       (int axis) const;
 
-    //  Version 2 adds the paddles' read edges (ReadEdges).
-    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('S', 'S', 'W', 'E');
-    static constexpr uint16_t  kStateVersion      = 2;
-    static constexpr uint16_t  kReadEdgesVersion  = 2;
+    //  Version 2 adds the paddles' read edges (ReadEdges). Version 3 has a
+    //  timer for each paddle in place of one trigger cycle.
+    static constexpr uint32_t  kStateTag             = IMachineState::MakeTag ('S', 'S', 'W', 'E');
+    static constexpr uint16_t  kStateVersion         = 3;
+    static constexpr uint16_t  kReadEdgesVersion     = 2;
+    static constexpr uint16_t  kPaddleTimersVersion  = 3;
 
 protected:
     std::string  GetModeName () const override;
@@ -149,24 +152,19 @@ protected:
     const char  * GetDisplayBanks (bool isText) const override;
 
 private:
-    static constexpr int      s_knPaddleAxisCount   = 4;
+    static constexpr int      s_knPaddleAxisCount   = PaddleTimers::s_knAxisCount;
     static constexpr Word     s_kwPaddle0Address    = 0xC064;
     static constexpr Word     s_kwPaddleTimerStrobe = 0xC070;
 
-    // PREAD's poll loop advances its counter once per ~11 CPU cycles, so an
-    // axis holds bit 7 for position*11 cycles to yield a returned count equal
-    // to the position. The //e game-port resistor-capacitor full-scale read
-    // (~2.82 ms) lands at 255*11 cycles.
-    static constexpr uint64_t s_knPaddleCyclesPerUnit = 11;
-
     // Bit 7 of a paddle read whose one-shot is still timing: what an input
     // with no potentiometer connected reads forever.
-    static constexpr Byte     s_knPaddleTiming        = 0x80;
+    static constexpr Byte     s_knPaddleTiming      = 0x80;
 
     Byte ReadStatusRegister (Word address);
     Byte GetStatusBit       (Word address);
     Byte PeekPaddle         (Word address) const;
     Byte ReadPaddle         (Word address);
+    void StrobePaddleTimers ();
     void ObservePaddle      (int axis, Byte position);
     void SyncObservedInputs ();
     void EmitHostPaddle     (int axis, Byte value);
@@ -187,7 +185,7 @@ private:
     HeldInputWatch                  * m_heldInputWatch                             = nullptr;
     Byte                              m_observedPaddle[s_knPaddleAxisCount]        = {};
     class CassettePort              * m_cassettePort                               = nullptr;
-    uint64_t                          m_paddleTriggerCycle                         = 0;
+    PaddleTimers                      m_paddleTimers;
     bool                              m_80colMode                                  = false;
     bool                              m_doubleHiRes                                = false;
     bool                              m_altCharSet                                 = false;

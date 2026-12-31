@@ -780,11 +780,13 @@ HRESULT ScratchCallReplayer::BeginRecord (const CallStackRebuildPart & part)
         CBREx (seed.isActive, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         m_recorder.SetRecord (seed);
+        m_z80Calls.SetRecord (seed.z80);
         m_recordFrom = part.seedFrom;
     }
     else
     {
         m_recorder.Begin (pc, PeekByte (pc), (part.startCycle == 0) ? CallBreakKind::PowerOn : CallBreakKind::HistoryBegan);
+        m_z80Calls.Begin (*machine, (part.startCycle == 0) ? CallBreakKind::PowerOn : CallBreakKind::HistoryBegan);
         m_recordFrom = part.startPosition;
     }
 
@@ -908,7 +910,7 @@ void ScratchCallReplayer::TakeCopyIfDue (const CallStackRebuildJob & job)
     }
 
     SettleRecorder();
-    CallRecordCopies::Pack (m_recorder.GetRecord(), m_packed);
+    CallRecordCopies::Pack (GetRecord(), m_packed);
 
     if (m_packed != m_lastPacked)
     {
@@ -948,7 +950,7 @@ void ScratchCallReplayer::Finish (
     outResult.cycle         = machine->GetCpu()->GetHistoryCycles();
     outResult.registers     = registers;
     outResult.journalCursor = m_scratch.GetReplayer()->GetJournalCursor();
-    outResult.record        = m_recorder.GetRecord();
+    outResult.record        = GetRecord();
     outResult.recordFrom    = m_recordFrom;
     outResult.copies        = std::move (m_madeCopies);
 
@@ -1004,6 +1006,7 @@ void ScratchCallReplayer::AttachRecorder()
 
     machine->GetRunner().SetOpcodeWatch (m_opcodes.data(), this);
     machine->GetMemoryBus().SetWatchedPage (kStackPage, true);
+    m_z80Calls.Attach (*machine);
 
     replayer->SetResetCallback ([this] (bool isPowerCycle) { OnReplayedReset (isPowerCycle); });
 }
@@ -1033,6 +1036,7 @@ void ScratchCallReplayer::DetachRecorder()
     }
 
     machine->GetRunner().SetOpcodeWatch (nullptr, nullptr);
+    m_z80Calls.Detach();
     machine->GetMemoryBus().SetWatchedPage (kStackPage, false);
 
     replayer->SetResetCallback (nullptr);
@@ -1055,6 +1059,27 @@ void ScratchCallReplayer::SettleRecorder()
 
 
     m_recorder.Settle (registers.pc, registers.sp);
+    m_z80Calls.Settle (*m_scratch.GetMachine());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScratchCallReplayer::GetRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CallRecord ScratchCallReplayer::GetRecord() const
+{
+    CallRecord  record = m_recorder.GetRecord();
+
+
+
+    record.z80 = m_z80Calls.GetRecord();
+    return record;
 }
 
 
@@ -1078,6 +1103,7 @@ void ScratchCallReplayer::OnReplayedReset (bool isPowerCycle)
 
 
     m_recorder.OnReset (pc, PeekByte (pc), isPowerCycle);
+    m_z80Calls.OnReset (*m_scratch.GetMachine(), isPowerCycle);
 }
 
 

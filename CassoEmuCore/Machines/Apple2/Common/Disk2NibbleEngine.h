@@ -7,6 +7,9 @@
 #include "Devices/Disk/FluxTrack.h"
 
 
+class DriveFaultModel;
+
+
 
 
 
@@ -41,6 +44,8 @@
 //  clock. A real drive and the CPU have separate clocks, so they drift
 //  against each other; the lag models that drift. Writes always use the
 //  nominal cell. The engine's default lag is 0, nominal speed.
+//  A negative lag of -N cells runs a bit track faster instead: every Nth
+//  cell read is one clock short.
 //
 //  A flux track is played by time instead. Each transition reaches the
 //  sequencer on the clock where its recorded time falls, so cells written
@@ -93,6 +98,8 @@ public:
     void  SetShiftLoadMode (bool q6);
     void  SetCurrentTrack  (int track);
     void  SetReadLagCells  (int cells);
+    void  SetSplitTrack    (int track)                { m_splitTrack = track; }
+    void  SetFaults        (DriveFaultModel * faults) { m_faults = faults; }
     void  Reset            ();
 
     //  Blocks the read pulses, for a drive whose circuit gates them: the
@@ -301,6 +308,7 @@ private:
     uint8_t  StepFluxPulse      ();
     void     RecordFluxWriteBit (uint8_t bit);
     void     PrepareWrite       ();
+    void     SwapSplitTrack     ();
     void     NoteWrittenCell    ();
     void     TrimNeighbors      ();
     void     EndTrim            ();
@@ -334,6 +342,10 @@ protected:
     DiskImage *  m_disk          = nullptr;
     int          m_currentTrack  = 0;
     int          m_lastStep      = 0;        // 1 after a step up, -1 after a step down
+
+    // A test's second track under a head halfway between two, read on
+    // alternate revolutions; -1 for none (DriveFaultModel::GetReadTracks).
+    int          m_splitTrack    = -1;
     bool         m_motorOn       = false;
     bool         m_writeMode     = false;
     bool         m_shiftLoadMode = false;
@@ -365,6 +377,9 @@ protected:
     // m_lagCellCount is the count of cells read since the last extra clock.
     int          m_readLagCells  = 0;
     int          m_lagCellCount  = 0;
+
+    // Bit faults for tests of a drive test suite; null for none.
+    DriveFaultModel  * m_faults  = nullptr;
 
     // The MC3470 read amplifier's window of the last 4 bit cells, and the
     // generator state for the fake bits read when all 4 are empty.

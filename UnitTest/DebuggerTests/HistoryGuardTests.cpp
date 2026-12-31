@@ -50,13 +50,19 @@ public:
         target.memory[0x0310] = 0x11;
 
         reply = session.ExecuteLine ("MEB 310 A5", CommandMode::AppleWin);
+        session.FormatReply (reply);
 
-        Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, L"held back");
-        Assert::AreEqual (std::string ("history kept"), reply.error.label);
+        Assert::IsTrue   (reply.text.empty(), L"no reply beside the question");
         Assert::AreEqual<size_t> (1, asked.size(), L"the guard was asked once");
         Assert::AreEqual<int> (0x0310, asked[0].a1, L"with the command it came from");
         Assert::IsTrue   (asked[0].values == std::vector<Byte> { 0xA5 });
         Assert::AreEqual<int> (0x11, target.memory[0x0310], L"the byte is unchanged");
+
+        session.SetScriptOwner (1);
+        reply = session.ExecuteLine ("MEB 310 A5", CommandMode::AppleWin);
+
+        Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, L"not made for a client");
+        Assert::AreEqual (std::string ("answer needed"), reply.error.label);
     }
 
 

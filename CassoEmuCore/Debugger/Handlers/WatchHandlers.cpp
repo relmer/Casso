@@ -14,6 +14,7 @@
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -107,13 +108,16 @@ std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kin
 std::string WatchHandlers::MakeDefinition (WatchListKind kind, const WatchItem & item)
 {
     static constexpr const char * kAdd[] = { "WA", "ZP", "BMA" };
+    std::string                   line;
 
 
 
-    return (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
+    line = (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
          : !item.basicName.empty()           ? std::format ("{} BASIC {}", kAdd[(int) kind], item.basicName)
          : !item.expression.empty()          ? std::format ("{} EXPR {}",  kAdd[(int) kind], item.expression)
          :                                     std::format ("{} {}{}",    kAdd[(int) kind], item.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (item.address));
+
+    return DebugProcessorText::GetPrefix (item.processor) + line;
 }
 
 
@@ -124,11 +128,14 @@ std::string WatchHandlers::MakeDefinition (WatchListKind kind, const WatchItem &
 //
 //  WatchHandlers::MakeList
 //
+//  Each entry is read for its processor, whichever one is current.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kind, bool isReadingBasic)
 {
-    WatchListData  data;
+    WatchListData                  data;
+    std::optional<DebugProcessor>  outer;
 
 
 
@@ -142,12 +149,15 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
 
         entry.id         = item.id;
         entry.address    = item.address;
+        entry.processor  = item.processor;
         entry.enabled    = item.enabled;
         entry.basicName  = item.basicName;
         entry.expression = item.expression;
         entry.level      = item.level.value_or (ProjectLevel::Machine);
         entry.isRegister = item.kind == WatchItem::Kind::Register;
         entry.space      = item.space;
+
+        outer = session.SetLineProcessor (item.processor);
 
         if (!item.basicName.empty())
         {
@@ -162,6 +172,7 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
             entry.value = PeekWord (session, DebugAddress::MakeInSpace (item.space, item.address), kind);
         }
 
+        session.SetLineProcessor (outer);
         data.entries.push_back (entry);
     }
 
@@ -216,7 +227,7 @@ void WatchHandlers::Add (DebugSession & session, const DebugCommand & command, W
     {
         WatchItem  item;
 
-        if (!TryResolveTyped (session, command.text, item, error))
+        if (!TryResolveWatch (session, command.text, item, error))
         {
             reply.SetError (CommandStatus::Error, "invalid arguments", error);
             return;
@@ -239,7 +250,7 @@ void WatchHandlers::Add (DebugSession & session, const DebugCommand & command, W
     }
     else if (kind != WatchListKind::ZeroPage)
     {
-        id = table.Add (session.MakeCommandAddress (address));
+        id = table.Add (session.MakeCommandAddress (address), session.GetProcessor());
     }
     else if (TryGetFreeSlot (table, slot))
     {
@@ -280,6 +291,42 @@ void WatchHandlers::Add (DebugSession & session, const DebugCommand & command, W
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchHandlers::TryResolveWatch
+//
+//  A typed watch is for the processor its prefix specifies, or for the current
+//  one. A BASIC or a C watch is always the 6502's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchHandlers::TryResolveWatch (DebugSession & session, const std::string & text, WatchItem & item, std::string & error)
+{
+    std::string                    typed;
+    DebugProcessor                 processor  = WatchItem::SplitProcessor (text, typed).value_or (session.GetProcessor());
+    std::optional<DebugProcessor>  outer;
+    bool                           isResolved = false;
+
+
+
+    if (processor == DebugProcessor::Z80 && !session.GetTarget().HasZ80())
+    {
+        error = "This machine doesn't have a Z80 card.";
+        return false;
+    }
+
+    outer      = session.SetLineProcessor (processor);
+    isResolved = TryResolveTyped (session, typed, item, error);
+    session.SetLineProcessor (outer);
+
+    item.processor = (item.kind == WatchItem::Kind::Basic || item.kind == WatchItem::Kind::C) ? DebugProcessor::M6502 : processor;
+    return isResolved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchHandlers::TryResolveTyped
 //
 //  The kind of watch the typed text is, resolved here once: a BASIC
@@ -295,17 +342,20 @@ void WatchHandlers::Add (DebugSession & session, const DebugCommand & command, W
 
 bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string & text, WatchItem & item, std::string & error)
 {
-    static constexpr const char *  kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
+    static constexpr std::string_view  kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
     std::string                    trimmed      = text;
     std::string                    upper;
     std::string                    name;
     std::string                    suffix;
+    std::string                    reg;
     int                            width        = 0;
     Expression                     parsed;
     SymbolInfo                     symbol;
     Word                           address      = 0;
     HRESULT                        hr           = S_OK;
     bool                           isName       = false;
+    bool                           isZ80        = session.GetProcessor() == DebugProcessor::Z80;
+    bool                           isRegister   = false;
 
 
 
@@ -314,7 +364,7 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
 
     //  Text with a C variable in it comes before everything else, since a
     //  member called b or w is not a width.
-    if (CSessionWatches::IsCExpression (session, trimmed))
+    if (!isZ80 && CSessionWatches::IsCExpression (session, trimmed))
     {
         item.kind       = WatchItem::Kind::C;
         item.expression = trimmed;
@@ -347,7 +397,10 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
         return true;
     }
 
-    if (std::ranges::any_of (kRegisters, [&upper] (const char * reg) { return upper == reg || upper == std::string ("@") + reg; }))
+    reg        = upper.starts_with ("@") ? upper.substr (1) : upper;
+    isRegister = isZ80 ? Z80RegisterNames::GetMost (reg) != 0 : std::ranges::find (kRegisters, reg) != std::end (kRegisters);
+
+    if (isRegister)
     {
         if (width != 0)
         {
@@ -356,7 +409,7 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
         }
 
         item.kind       = WatchItem::Kind::Register;
-        item.expression = upper.starts_with ("@") ? upper.substr (1) : upper;
+        item.expression = reg;
         return true;
     }
 
@@ -418,6 +471,7 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
     std::string  error;
     std::string  base;
     int          width   = WatchItem::SplitWidth (item.expression, base);
+    bool         isWord  = false;
     std::string  suffix  = item.expression.substr (base.size());
     SymbolInfo   symbol;
     HRESULT      hr      = S_OK;
@@ -489,7 +543,8 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
     case WatchItem::Kind::Register:
         if (session.TryGetRegister (item.expression, reg))
         {
-            entry.valueText       = (item.expression == "PC") ? std::format ("{:04X}", reg) : std::format ("{:02X}", reg & 0xFF);
+            isWord                = (item.processor == DebugProcessor::Z80) ? Z80RegisterNames::GetMost (item.expression) > 0xFF : item.expression == "PC";
+            entry.valueText       = isWord ? std::format ("{:04X}", reg) : std::format ("{:02X}", reg & 0xFF);
             entry.isValueEditable = true;
         }
 
@@ -614,7 +669,7 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
         return true;
     }
 
-    if (session.TryResolveSymbol (name, address))
+    if (session.GetProcessor() == DebugProcessor::Z80 || session.TryResolveSymbol (name, address))
     {
         return false;
     }
@@ -710,7 +765,7 @@ void WatchHandlers::Clear (DebugSession & session, const DebugCommand & command,
         return;
     }
 
-    reply.data = MessageData { { item.basicName.empty() ? std::format ("Removed {} {} ({:04X})", GetNoun (kind), id, item.address)
+    reply.data = MessageData { { item.basicName.empty() ? std::format ("Removed {} {} ({}{:04X})", GetNoun (kind), id, DebugProcessorText::GetPrefix (item.processor), item.address)
                                                         : std::format ("Removed {} {} ({})", GetNoun (kind), id, item.basicName) } };
 }
 
@@ -772,14 +827,15 @@ void WatchHandlers::Enable (DebugSession & session, const DebugCommand & command
 //
 //  WatchHandlers::GoTo
 //
-//  BMG # lists 20 lines of code at the bookmark.
+//  BMG # lists the code at the bookmark, for its processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WatchHandlers::GoTo (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    WatchItem        item;
-    DisassemblyData  data;
+    WatchItem                      item;
+    DisassemblyData                data;
+    std::optional<DebugProcessor>  outer;
 
 
 
@@ -789,7 +845,9 @@ void WatchHandlers::GoTo (DebugSession & session, const DebugCommand & command, 
         return;
     }
 
-    DataDirectiveHandlers::Disassemble (session, item.address, std::nullopt, kListLines, data);
+    outer = session.SetLineProcessor (item.processor);
+    DataDirectiveHandlers::DisassembleCurrent (session, item.address, std::nullopt, kListLines, data);
+    session.SetLineProcessor (outer);
     reply.data = data;
 }
 

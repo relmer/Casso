@@ -88,6 +88,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "BRKUNSTABLE", H::Breakpoints,        "BRKUNSTABLE [ON|OFF]",                           "Stop before an opcode whose result varies between 6502 chips"                            },
 
     { "CALLS",       H::RegistersAndFlags,  "CALLS [MODE [RECORDED|WALK|HYBRID]]",            "Show the call stack, or choose how it is found"                                          },
+    { "CPU",         H::RegistersAndFlags,  "CPU [6502|Z80]",                                 "Show or choose the processor the commands are for, on a machine with a Z80 card"         },
     { "CL",          H::RegistersAndFlags,  "CL flag",                                        "Clear a flag: C, Z, I, D, B, R, V or N"                                                  },
     { "CLB",         H::RegistersAndFlags,  "CLB",                                            "Clear the break flag"                                                                    },
     { "CLC",         H::RegistersAndFlags,  "CLC",                                            "Clear the carry flag"                                                                    },

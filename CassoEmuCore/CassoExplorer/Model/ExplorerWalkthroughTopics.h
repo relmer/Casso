@@ -25,6 +25,7 @@ enum class ExplorerTopic
     CassoLink,
     FullSend,
     StorageCards,
+    DriveTest,
     Count,
 };
 
@@ -36,6 +37,7 @@ enum class ExplorerArea
     Search,
     CassoNode,
     CassoLinkNode,
+    DriveTestNode,
     LinkDrives,
     NavigationPane,
     PreviewPane,

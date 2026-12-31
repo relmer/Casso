@@ -173,13 +173,23 @@ void MonitorHandlers::List (DebugSession & session, const DebugCommand & command
 {
     DisassemblyData  data;
     DisassemblyData  one;
-    Word             address = m_list.Begin (session, command, data);
-    Word             last    = m_list.GetLast();
+    Word             address = 0;
+    Word             last    = 0;
     Word             next    = 0;
     bool             isEnded = false;
     int              i       = 0;
 
 
+
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        m_nextZ80List = DataDirectiveHandlers::DisassembleZ80 (session.GetTarget(), &session.GetSymbols (DebugProcessor::Z80), command.hasA1 ? command.a1 : m_nextZ80List, std::nullopt, kListLines, data);
+        reply.data    = std::move (data);
+        return;
+    }
+
+    address = m_list.Begin (session, command, data);
+    last    = m_list.GetLast();
 
     for (i = 0; i < kListLines && !isEnded; i++)
     {

@@ -134,6 +134,7 @@ bool Disk2CardSequencer::TryPeek (int offset, Byte & value)
 
     //  A motor turned on from rest starts the spin-up, which reads $80.
     isSpinningUp = m_motorSpinupRemaining > 0 || (offset == 0x9 && !m_lines.IsMotorOn());
+    isSpinningUp = isSpinningUp || peeked->IsDetached();
     latch        = isSpinningUp ? 0 : m_peek.Peek (peeked->GetEngine(), drive, m_clock.GetLastSync(), delta);
     value        = GetLatchByte (isSpinningUp, latch);
 
@@ -472,7 +473,7 @@ Byte Disk2CardSequencer::HandleReadDispatch()
                              m_clock.GetNow());
     }
 
-    result = GetLatchByte (m_motorSpinupRemaining > 0, nibble);
+    result = GetLatchByte (m_motorSpinupRemaining > 0 || drive.IsDetached(), nibble);
 
     return result;
 }
@@ -559,7 +560,7 @@ void Disk2CardSequencer::UpdateEngineSelection()
 
     other.GetEngine().SetMotorOn (false);
     GetActive().GetEngine().SetMotorOn (m_lines.IsMotorOn());
-    GetActive().GetEngine().SetCurrentTrack (GetActive().GetQuarterTrack());
+    GetActive().UpdateEngineTrack();
     GetActive().GetEngine().SetShiftLoadMode (m_lines.IsQ6());
     UpdateEngineWriteMode();
 }

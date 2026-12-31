@@ -52,6 +52,34 @@ std::wstring DriveLabel::GetTitle (const DeskDrive & drive, bool numbered)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveLabel::AddAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveLabel::AddAddress (const std::wstring & title, const DeskDrive & drive)
+{
+    std::wstring  address = std::format (L", slot {} drive {}", GetSlot (drive), drive.drive + 1);
+
+
+
+    if (drive.model == DeskDriveModel::HardDisk20SC || drive.model == DeskDriveModel::Sider)
+    {
+        address = std::format (L", slot {}", GetSlot (drive));
+    }
+    else if (drive.drive >= 2)
+    {
+        address = std::format (L", unit {}", drive.drive + 1);
+    }
+
+    return title + address;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveLabel::GetSlot
 //
 //  The slot the guest sees the drive in. A //c's or //c Plus's own drives

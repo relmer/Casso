@@ -29,7 +29,6 @@ public:
     InspectorMenus (InspectorSession & session, IInspectorComponentHost & host, const InspectorCommands & commands);
 
     void  Create () override;
-    void  Tick   (int64_t nowMs) override            { m_bar.Tick (nowMs); }
     bool  OnKey  (const DxuiKeyEvent & ev) override  { return m_bar.OnKey (ev); }
 
     void  Layout      (const RECT & area, const DxuiDpiScaler & scaler);

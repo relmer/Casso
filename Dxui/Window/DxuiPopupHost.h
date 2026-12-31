@@ -150,6 +150,10 @@ public:
         // false: the popup then only sees events when the cursor is
         // directly over it, and the owner drives dismiss/switch.
         bool                            grabsCapture       = true;
+
+        // A left press on the card drags the popup, and onClickInside isn't
+        // called for it.
+        bool                            isDraggable        = false;
         SIZE                            sizeDip            = { 160, 120 };
 
         // The card's size in the popup's pixels, used as given in place of
@@ -163,6 +167,14 @@ public:
         // the blink it was supposed to replace.
         int                             revealMs           = 0;
         bool                            revealFade         = false;
+
+        // The popup opens by growing out of a rect on the screen, such as a
+        // thumbnail of its content, for this many ms; 0 opens it at full
+        // size. growPartPx is the part of the card, in card pixels, that
+        // covers the rect as it starts.
+        int                             growMs             = 0;
+        RECT                            growFromScreenPx   = {};
+        RECT                            growPartPx         = {};
         std::unique_ptr<DxuiPanel>      content;
 
         // Background of the card. With a shadow margin the host draws it as
@@ -189,6 +201,11 @@ public:
         // units (positive away from the user). A popup with more content
         // than it shows scrolls by it.
         std::function<void (int wheelDelta)>                       onWheel;
+
+        // Called on a timer of the popup's window for as long as the popup
+        // is open, whether or not its owner has a frame loop. A menu
+        // advances its open animation and its submenu delays here.
+        std::function<void ()>                                     onTick;
 
         // Fired when a click OUTSIDE the popup dismisses it, after the
         // dismissal, in SCREEN pixels.
@@ -256,6 +273,16 @@ public:
     //  again would blink. The popup must be open.
     //
     HRESULT  Update    (const RECT & anchorRectScreen, SIZE sizeDip);
+
+    //
+    //  A drag of an open isDraggable popup, in screen pixels: the popup
+    //  moves with the pointer until the button is released. WndProc calls
+    //  these from the mouse messages.
+    //
+    void     BeginDrag  (POINT screenPx);
+    void     DragTo     (POINT screenPx);
+    void     EndDrag    ()       { m_isDragging = false; }
+    bool     IsDragging () const { return m_isDragging; }
 
     //
     //  Hide the popup HWND, release its content panel, and resolve
@@ -479,6 +506,24 @@ public:
     //
     static bool  IsReleaseToSwallow      (UINT msg, bool isOpen, bool isButtonDown);
 
+    //
+    //  The path of a popup that grows out of a rect: the window around its
+    //  first and last places, and the content's offset in it and scale at
+    //  the start. The offset at the end is `rest`, at full size. `partPx` is
+    //  in the content's pixels.
+    //
+    struct GrowPath
+    {
+        RECT   window = {};
+        POINT  rest   = {};
+        float  startX = 0.0f;
+        float  startY = 0.0f;
+        float  scaleX = 1.0f;
+        float  scaleY = 1.0f;
+    };
+
+    static GrowPath  ComputeGrowPath     (const RECT & contentScreenPx, const RECT & partPx, const RECT & fromScreenPx);
+
 private:
     //  The open animation's frames, on a timer of the popup's window, so the
     //  reveal finishes whether or not the owner's frame loop runs.
@@ -510,6 +555,8 @@ private:
     void         SetCompositionSize        (int widthPx, int heightPx);
     void         ApplyAcrylic              ();
     HRESULT      PaintAcrylicShadow        ();
+    void         StartGrow                 ();
+    void         SetContentOffset          (POINT offsetPx);
     static void  EnsureDispatcherQueue     ();
     void         DestroyHwndAndComposition ();
 
@@ -575,6 +622,11 @@ private:
     ShowParams                          m_params;
     bool                                m_open               = false;
     bool                                m_swallowRelease     = false;   // a press that closed the menu; its release ends here
+    bool                                m_isDragging         = false;
+    POINT                               m_dragPointPx        = {};      // the pointer at the drag's last move, in screen pixels
+    bool                                m_isGrown            = false;   // the window is larger than its content, as it grew out of a rect
+    POINT                               m_contentOffsetPx    = {};      // the content in the window's client area, when it is larger
+    WPARAM                              m_growSerial         = 0;       // the current grow, so a late message from an earlier one is ignored
     int                                 m_resultCode         = 0;
     RECT                                m_placedRectScreenPx = {};
     bool                                m_revealing          = false;

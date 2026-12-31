@@ -49,6 +49,7 @@ public:
     void                       ToggleCrt            ();
     bool                       IsAnimating          () const;
     void                       TogglePlayback       ();
+    bool                       ShowKeyboardMenu     ();
 
     //  The PNG save picker's client GUID, so its history is separate.
     static constexpr GUID  s_kSavePictureGuid = { 0xb7f3266b, 0x19b9, 0x45f0, { 0xa5, 0xd0, 0x58, 0x1a, 0x63, 0xf2, 0xda, 0xf7 } };
@@ -76,4 +77,5 @@ private:
     bool                   m_paused        = false;
     bool                   m_pressed       = false;   // the left button went down on an animation
     POINT                  m_pressAt       = {};
+    bool                   m_menuArmed     = false;   // a right press, whose menu opens on the release
 };

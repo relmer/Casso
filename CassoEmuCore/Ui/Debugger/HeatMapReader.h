@@ -1,10 +1,10 @@
 #pragma once
 
+#include "Debugger/AccessHeatMap.h"
 #include "Debugger/HeatMapOptions.h"
 #include "Debugger/HeatTypes.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 
-class AccessHeatMap;
 class DebugSession;
 class HeatMapSymbols;
 class IDebugTarget;
@@ -71,13 +71,25 @@ public:
 
     //  The heat map ranges' copy of the symbols, taken again only when they
     //  have changed since the last.
-    std::shared_ptr<const HeatMapSymbols>  GetHeatMapSymbols (const SymbolTable & symbols) const;
+    std::shared_ptr<const HeatMapSymbols>  GetHeatMapSymbols (const DebugSession & session, DebugProcessor processor) const;
 
 private:
+    //  A processor's symbols as last copied, and the revision of the table they
+    //  were copied from.
+    struct ReadSymbols
+    {
+        std::shared_ptr<const HeatMapSymbols>  symbols;
+        uint64_t                               revision = 0;
+    };
+
     void  ReadHeatMap (DebugSession & session, const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state) const;
 
-    std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  ReadHeatColumns     (const AccessHeatMap & map) const;
-    static HeatAccessInfo                                          GetHeatAccess       (DebugSession & session, HeatSpace space, bool isWrite, Word address);
+    std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  ReadHeatColumns     (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80) const;
+    static uint64_t                                                GetMostTotal        (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80);
+    void                                                           ReadLevels          (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80, HeatKind kind, std::vector<Byte> & levels) const;
+    static void                                                    ReadMarks           (const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state);
+    static void                                                    ReadZ80Marks        (const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state);
+    static HeatAccessInfo                                          GetHeatAccess       (DebugSession & session, const HeatLocation & location, bool isWrite);
     static std::vector<Byte>                                       GetInstructionMarks (const AccessHeatMap & map, HeatSpace space, const std::vector<Byte> & opcodes);
     static void                                                    ReadHeatValues      (IDebugTarget & target, const AccessHeatMap & map, HeatMapOptions::Bank bank, std::vector<int16_t> & values, std::vector<uint16_t> & regions);
     static void                                                    FindHeatMarks       (IDebugTarget & target, const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state);
@@ -90,8 +102,8 @@ private:
     bool                                           m_isHeatMapShown         = false;
     bool                                           m_isHeatColumnsShown     = false;
     HeatMapOptions                                 m_heatMapOptions;
-    mutable std::shared_ptr<const HeatMapSymbols>  m_heatMapSymbols;
-    mutable uint64_t                               m_heatMapSymbolsRevision = 0;
+    mutable ReadSymbols                            m_heatMapSymbols;
+    mutable ReadSymbols                            m_heatMapSymbolsZ80;
     std::optional<Word>                            m_heatMapHover;
 
     //  Every opcode's form, and the instruction set they were made for. The
@@ -105,6 +117,7 @@ private:
     //  again whatever the time.
     mutable std::shared_ptr<const DebuggerViewSnapshot::HeatMapState>     m_heatRead;
     mutable std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> m_heatColumnsRead;
+    mutable std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> m_heatColumnsReadZ80;
     mutable uint64_t                                                      m_heatReadAt     = 0;
     mutable uint64_t                                                      m_heatSerial     = 0;
     mutable bool                                                          m_isHeatReadDue  = true;

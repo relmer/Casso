@@ -3,6 +3,7 @@
 #include "DisassemblyOptions.h"
 #include "SourceSyntax.h"
 #include "Core/TextEncoding.h"
+#include "Z80/Z80Disassembler.h"
 
 
 
@@ -584,6 +585,11 @@ bool DisassemblyOptions::CanTakeBreakpoint (const DebuggerViewSnapshot::CodeLine
     std::string  mnemonic = line.instruction.substr (0, line.instruction.find (' '));
 
 
+
+    if (line.isZ80)
+    {
+        return !mnemonic.empty() && mnemonic != Z80Disassembler::kUndefinedMnemonic && line.dataOrigin == DataOrigin::None;
+    }
 
     return !mnemonic.empty() && SourceSyntax::IsMnemonic (TextEncoding::NarrowToWide (mnemonic));
 }

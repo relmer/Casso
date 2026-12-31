@@ -383,7 +383,7 @@ void KeyframeStore::ComputeLayout (
     size_t  & outSlotCount,
     size_t  & outArenaBytes) const
 {
-    KeyframeLayout::ComputeLayout (m_settings, stateBytes, m_arena.GetGroupLength(), KeyframeArena::GetEntryBytes(), outSlotCount, outArenaBytes);
+    KeyframeLayout::ComputeLayout (m_settings, stateBytes, m_arena.GetGroupLength(), m_arena.GetGroupBytes(), KeyframeArena::GetEntryBytes(), outSlotCount, outArenaBytes);
 }
 
 
@@ -422,6 +422,7 @@ HRESULT KeyframeStore::TryGrowTable (bool & outGrew)
                                       m_arena.GetPlacedCount(),
                                       m_arena.GetStoredBytes(),
                                       wholeBytes,
+                                      m_arena.GetGroupBytes(),
                                       m_arena.GetCapacity(),
                                       KeyframeArena::GetEntryBytes(),
                                       slotCount,
@@ -522,6 +523,7 @@ HRESULT KeyframeStore::SubmitJob (
                                                              m_arena.GetGroupDiffs(),
                                                              m_arena.GetGroupDrift(),
                                                              m_arena.GetGroupWhole());
+    bool          hasRoom     = KeyframeLayout::HasGroupRoom (m_arena.GetArenaBytes(), m_arena.GetGroupBytes(), job.state.size());
     bool          isDropped   = false;
     bool          isGrown     = false;
     KeyframeInfo  info;
@@ -551,7 +553,7 @@ HRESULT KeyframeStore::SubmitJob (
     info.wallTime     = m_wallClock();
     info.stateBytes   = job.state.size();
     info.sideBytes    = job.side.size();
-    info.isWhole      = isEmpty || !isSameSize || isGroupFull || m_isGroupEnding;
+    info.isWhole      = isEmpty || !isSameSize || isGroupFull || !hasRoom || m_isGroupEnding;
     m_isGroupEnding   = false;
 
     (void) m_arena.List (info);

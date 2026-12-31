@@ -670,13 +670,6 @@ HRESULT DiskInspectorWindow::RenderFrame()
     m_tooltip.Tick     (nowMs);
     m_zoomNote.Tick    (static_cast<int64_t> (GetTickCount64()));
 
-    //  The window's own context menu opens with an animation each frame
-    //  advances, as the main window's does.
-    if (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        GetPopupHost()->GetContextMenu().Tick (static_cast<int64_t> (GetTickCount64()));
-    }
-
     m_session.views.tracks->Tick   (static_cast<int64_t> (GetTickCount64()));
     m_session.views.issues->Tick (static_cast<int64_t> (GetTickCount64()));
 
@@ -706,8 +699,7 @@ HRESULT DiskInspectorWindow::RenderFrame()
                || m_session.model.IsFlying()
                || antStep != m_antStep
                || dashStep != m_dashStep
-               || pulseStep != m_pulseStep
-               || (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick());
+               || pulseStep != m_pulseStep;
 
     //  The shimmer moves only during a sweep, plus one frame to clear it.
     //  Where the band is drawn in its own pass, a sweep's frame is the
@@ -794,6 +786,11 @@ void DiskInspectorWindow::OnCreate()
     m_session.views.image->SetColumns   (InspectorTables::GetImageColumns());
     m_session.views.tracks->SetOnSelect   ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
     m_session.views.tracks->SetOnSort     ([this] (int column) { m_tables->SortTracksBy (column); });
+
+    m_session.views.tracks->SetOnContextMenu  ([this]() { return m_selection->GetMenuRows (KeyTarget::Tracks); });
+    m_session.views.nibbles->SetOnContextMenu ([this]() { return m_selection->GetMenuRows (KeyTarget::Nibbles); });
+    m_session.views.sectors->SetOnContextMenu ([this]() { return m_selection->GetMenuRows (KeyTarget::SectorData); });
+
     m_session.views.issues->SetOnSelect ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
     m_session.views.issues->SetOnRepair ([this] (const std::set<std::wstring> & chosen) { OpenRepair (chosen); });
     m_session.views.image->SetGrouped   (true);
@@ -1397,6 +1394,7 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     bool   isCovered   = m_notes->IsCovered (p) && ev.kind != DxuiMouseEventKind::Leave;
     bool   isHandled   = isCovered;
     bool   isComponent = false;
+    bool   isMenuPress = false;
 
 
 
@@ -1426,8 +1424,9 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     if (!isCovered && ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && m_session.context.hasDisk &&
         (m_session.keyTarget == KeyTarget::SectorData || m_session.keyTarget == KeyTarget::Nibbles || m_session.keyTarget == KeyTarget::Tracks))
     {
-        m_selection->ShowContextMenu (p);
-        isHandled = true;
+        //  The view with the menu selects what is under the pointer, and the
+        //  window opens the menu on the release.
+        isMenuPress = true;
     }
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && PtInRect (&m_splitterPx, p))
@@ -1470,7 +1469,7 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
         SetCapture (GetHwnd());
     }
 
-    isHandled = isHandled || isComponent;
+    isHandled = isHandled || isComponent || isMenuPress;
 
     //  While comparing, a selection dragged in either strip is linked to the
     //  other strip as the pointer moves, not at the next frame.
@@ -1499,6 +1498,77 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::IsPointClipped
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskInspectorWindow::IsPointClipped (POINT clientPx) const
+{
+    return m_findPart != nullptr && m_findPart->IsBarAt (clientPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::TryGetContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskInspectorWindow::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    return !request.isKeyboard && m_findPart != nullptr && m_findPart->TryGetContextMenu (request, outItems, outAt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::GetKeyboardControl
+//
+//  The find bar's pattern box, or the view with the keys, for its menu.
+//  None under the walkthrough, which has every key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * DiskInspectorWindow::GetKeyboardControl() const
+{
+    IDxuiControl  * control = nullptr;
+
+
+
+    if (m_walkthrough.IsOpen())
+    {
+        return nullptr;
+    }
+
+    control = m_findPart->GetFocusedInput();
+    control = (control != nullptr) ? control : DxuiWindow::GetKeyboardControl();
+
+    if (control == nullptr)
+    {
+        switch (m_session.keyTarget)
+        {
+            case KeyTarget::SectorData: control = m_session.views.sectors; break;
+            case KeyTarget::Nibbles:    control = m_session.views.nibbles; break;
+            case KeyTarget::Tracks:     control = m_session.views.tracks;  break;
+            default:                                                       break;
+        }
+    }
+
+    return control;
 }
 
 

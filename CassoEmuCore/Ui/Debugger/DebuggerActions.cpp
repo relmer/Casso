@@ -4,6 +4,8 @@
 #include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/DebuggerCommandLines.h"
 
+#include "Debugger/IDebugTarget.h"
+
 
 
 
@@ -32,6 +34,12 @@ DebuggerAction DebuggerActions::Make (DebugVerb verb, const std::string & appleW
 
     action.command.verb       = verb;
     action.command.sourceName = name;
+
+    if (Is6502AddressVerb (verb))
+    {
+        action.processor = DebugProcessor::M6502;
+    }
+
     return action;
 }
 
@@ -70,4 +78,78 @@ DebuggerAction DebuggerActions::InSpace (DebuggerAction action, const std::strin
     }
 
     return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerActions::Is6502AddressVerb
+//
+//  The commands the panes run with 6502 addresses unless an action specifies
+//  the Z80. The memory panes and the source documents have no others, whichever
+//  processor is current.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerActions::Is6502AddressVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::EnterBytes:
+    case DebugVerb::EnterWords:
+    case DebugVerb::PatchBytes:
+    case DebugVerb::FillMemory:
+    case DebugVerb::MoveMemory:
+    case DebugVerb::CompareMemory:
+    case DebugVerb::SearchMemory:
+    case DebugVerb::LoadBinary:
+    case DebugVerb::SaveBinary:
+    case DebugVerb::ReadFile:
+    case DebugVerb::WriteFile:
+    case DebugVerb::DefineBytes:
+    case DebugVerb::DefineWords:
+    case DebugVerb::DefineAddress:
+    case DebugVerb::DefineText:
+    case DebugVerb::DefineFloat:
+    case DebugVerb::RemoveData:
+    case DebugVerb::AddBookmark:
+    case DebugVerb::AddStepFilter:
+    case DebugVerb::RemoveStepFilter:
+    case DebugVerb::Stopwatch:
+    case DebugVerb::CallSubroutine:
+    case DebugVerb::PushStack:
+    case DebugVerb::PopStack:
+    case DebugVerb::PopStackWord:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerActions::GetPrefixedEcho
+//
+//  The prefix goes after Monitor mode's `/`. Monitor and GSSquared separate it
+//  from the command with a slash, and the other modes with a colon.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebuggerActions::GetPrefixedEcho (const std::string & echo, DebugProcessor processor, CommandMode mode)
+{
+    bool         isSlash = mode == CommandMode::Monitor || mode == CommandMode::GSSquared;
+    std::string  word    = (processor == DebugProcessor::Z80) ? DebugMemorySpace::kpszZ80 : DebugMemorySpace::kpszM6502;
+    size_t       start   = echo.starts_with ("/") ? 1 : 0;
+
+
+
+    return echo.substr (0, start) + word + (isSlash ? '/' : ':') + echo.substr (start);
 }

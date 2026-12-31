@@ -134,6 +134,18 @@ struct SettingsUiPrefs
     // none. Saved as the machine document's top-level "memoryExpansionKB".
     int                memoryExpansionKB      = 0;
 
+    // //c only: the Z-RAM board, by ZRam::Model's number with 0 for none, and
+    // its size. Saved as the machine document's top-level "zramModel" and
+    // "zramKB".
+    int                zramModel              = 0;
+    int                zramKB                 = 0;
+
+    // //e family only: the card in the auxiliary slot, empty for Apple's
+    // extended 80-column card, and a RamWorks's size, 0 for any other card.
+    // Saved as the machine document's top-level "auxCard" and "auxMemoryKB".
+    std::string        auxCard;
+    int                auxMemoryKB            = 0;
+
     // Saved as the machine document's top-level "accelerator".
     bool                      accelerator      = true;
 
@@ -259,6 +271,9 @@ struct SettingsMachineInfo
     uint32_t                             clockSpeed    = 0;
     uint32_t                             cpuClockSpeed = 0;   // the CPU's clock when an accelerator runs it faster than the machine; 0 when it doesn't
     std::string                          ramSummary;    // "128K RAM" total, ROM excluded
+    int                                  ramKB         = 0;   // the same total
+    std::string                          mainRamSummary;   // "64K RAM", the total without auxiliary memory
+    int                                  mainRamKB     = 0;
     std::vector<SettingsMemoryRegion>    memoryRegions;
     size_t                               devices       = 0;
     // True for machines whose second drive is an optional add-on rather than
@@ -425,6 +440,20 @@ public:
     // restart.
     void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
+    // The Applied Engineering Z-RAM, which only a //c has the sockets for. A
+    // board uses the memory expansion's space, so selecting one sets the
+    // expansion to none. memoryKB is changed to a size the board was sold in.
+    void       SetZRam                  (int model, int memoryKB);
+    bool       IsZRamAvailable          () const { return m_machineName == "Apple2c"; }
+    // The //e's auxiliary slot: a card's device type, or empty for Apple's
+    // extended 80-column card. A RamWorks starts at its default size. A change
+    // takes effect after a restart.
+    void       SetAuxCard               (const std::string & device);
+    void       SetAuxMemoryKB           (int memoryKB);
+    // "128K RAM", "640K RAM" with a Z-RAM, or "64K RAM + 3 MB RamWorks card in the auxiliary slot
+    // (3,136K total)". The first 64K of a RamWorks is the auxiliary memory.
+    std::wstring  GetRamSummary         () const;
+    bool       IsAuxSlotAvailable       () const { return m_machineName == "Apple2e" || m_machineName == "Apple2eEnhanced"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
 

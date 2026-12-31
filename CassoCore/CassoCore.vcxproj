@@ -81,6 +81,7 @@
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
       <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -95,6 +96,7 @@
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
       <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -107,6 +109,7 @@
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
       <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -121,6 +124,7 @@
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
       <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -296,6 +300,16 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Utils.cpp" />
+    <ClCompile Include="Z80\CpuZ80.cpp" />
+    <ClCompile Include="Z80\CpuZ80Cb.cpp" />
+    <ClCompile Include="Z80\CpuZ80Ed.cpp" />
+    <ClCompile Include="Z80\CpuZ80Main.cpp" />
+    <ClCompile Include="Z80\Z80Alu.cpp" />
+    <ClCompile Include="Z80\Z80Disassembler.cpp" />
+    <ClCompile Include="Z80\Z80InstructionSemantics.cpp" />
+    <ClCompile Include="Z80\Z80RegisterNames.cpp" />
+    <ClCompile Include="Z80\Z80Opcode.cpp" />
+    <ClCompile Include="Z80\Z80TraceRegisters.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="As65ExitStatus.h" />
@@ -320,6 +334,18 @@
     <ClInclude Include="Cpu6502.h" />
     <ClInclude Include="ICpu.h" />
     <ClInclude Include="I6502DebugInfo.h" />
+    <ClInclude Include="IZ80AccessSink.h" />
+    <ClInclude Include="IZ80Bus.h" />
+    <ClInclude Include="IZ80DebugInfo.h" />
+    <ClInclude Include="Z80\CpuZ80.h" />
+    <ClInclude Include="Z80\Z80Alu.h" />
+    <ClInclude Include="Z80\Z80Disassembler.h" />
+    <ClInclude Include="Z80\Z80InstructionSemantics.h" />
+    <ClInclude Include="Z80\Z80RegisterNames.h" />
+    <ClInclude Include="Z80\Z80Registers.h" />
+    <ClInclude Include="Z80\Z80Opcode.h" />
+    <ClInclude Include="Z80\Z80TraceRegisters.h" />
+    <ClInclude Include="Z80\Z80State.h" />
     <ClInclude Include="CpuOperations.h" />
     <ClInclude Include="CpuStatus.h" />
     <ClInclude Include="ExpressionEvaluator.h" />
@@ -459,6 +485,7 @@
     <ClInclude Include="Debugger\DebugCommand.h" />
     <ClInclude Include="Debugger\ProjectLevel.h" />
     <ClInclude Include="Debugger\BreakpointDefinition.h" />
+    <ClInclude Include="Debugger\DebugProcessor.h" />
     <ClInclude Include="Debugger\DiskBreakSpec.h" />
     <ClInclude Include="Debugger\DiskBreakSpecText.h" />
     <ClInclude Include="Debugger\RegisterChangeSpec.h" />

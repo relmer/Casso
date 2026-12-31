@@ -282,7 +282,7 @@ void WatchesPane::RecordAdded (const DebuggerViewSnapshot & snapshot)
         }
 
         undo.actions = { WatchActions::GetClearWatch (watch.id, m_latest.GetMode()) };
-        m_history.Record (std::move (undo), { WatchActions::GetAddWatchAt (watch.id, m_addedText, m_latest.GetMode(), watch.level) }, std::format (L"add watch {}", watch.id));
+        m_history.Record (std::move (undo), { WatchActions::GetAddWatchAt (watch.id, m_addedText, m_latest.GetMode(), watch.level, watch.processor) }, std::format (L"add watch {}", watch.id));
         m_addedText.clear();
         return;
     }
@@ -390,9 +390,10 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
     for (const DebuggerViewSnapshot::WatchLine & watch : snapshot.watches)
     {
         DxuiListView::Cell  id    = MakeIdCell (std::to_wstring (watch.id));
+        std::wstring        cpu   = TextEncoding::NarrowToWide (DebugProcessorText::GetPrefix (watch.processor));
         DxuiListView::Cell  name  = !watch.basicName.empty()  ? BasicWatches::MakeNameCell (watch.basicName, otherLabels)
-                                  : !watch.expression.empty() ? DxuiListView::Cell { TextEncoding::NarrowToWide (watch.expression) }
-                                  :                             DxuiListView::Cell { std::format (L"${:04X}", watch.address) };
+                                  : !watch.expression.empty() ? DxuiListView::Cell { cpu + TextEncoding::NarrowToWide (watch.expression) }
+                                  :                             DxuiListView::Cell { std::format (L"{}${:04X}", cpu, watch.address) };
         DxuiListView::Cell  value = { TextEncoding::NarrowToWide (watch.value) };
         DxuiListView::Cell  bank;
 
@@ -455,8 +456,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)), MakeTypeCell (ProjectLevelText::GetColumnText (watch.level)), bank },
                           { std::wstring(),
                             !watch.basicName.empty()  ? TextEncoding::NarrowToWide (watch.basicName)
-                            : !watch.expression.empty() ? TextEncoding::NarrowToWide (watch.expression)
-                            :                             std::format (L"{:04X}", watch.address),
+                            :                           TextEncoding::NarrowToWide (WatchEdits::GetTypedText (watch)),
                             TextEncoding::NarrowToWide (watch.value) },
                           false, { true, false, !watch.basicName.empty() || !watch.isValueEditable || (!watch.error.empty() && watch.cRows.empty()), true, true, true } });
         m_rows.push_back ({ RowKind::Manual, watch.id });
@@ -1609,7 +1609,7 @@ void WatchesPane::RemoveRows (const std::vector<Row> & rows)
     {
         if (std::ranges::binary_search (ids, watch.id))
         {
-            undo.actions.push_back (WatchActions::GetAddWatchAt (watch.id, GetRestoreText (watch), m_latest.GetMode(), watch.level));
+            undo.actions.push_back (WatchActions::GetAddWatchAt (watch.id, WatchEdits::GetTypedText (watch), m_latest.GetMode(), watch.level, DebugProcessor::M6502));
         }
     }
 
@@ -1835,7 +1835,7 @@ void WatchesPane::RemoveWatch (int id)
     {
         if (watch.id == id)
         {
-            undo.actions = { WatchActions::GetAddWatchAt (id, GetRestoreText (watch), m_latest.GetMode(), watch.level) };
+            undo.actions = { WatchActions::GetAddWatchAt (id, WatchEdits::GetTypedText (watch), m_latest.GetMode(), watch.level, DebugProcessor::M6502) };
             m_history.Record (std::move (undo), { clear }, std::format (L"remove watch {}", id));
             break;
         }
@@ -1875,23 +1875,6 @@ void WatchesPane::RemovePointer (int slot)
     }
 
     m_paneCommands.RunAction (clear);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WatchesPane::GetRestoreText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string WatchesPane::GetRestoreText (const DebuggerViewSnapshot::WatchLine & watch)
-{
-    return !watch.expression.empty() ? watch.expression
-         : watch.basicName.empty()   ? std::format ("{:04X}", watch.address)
-         :                             "BASIC " + watch.basicName;
 }
 
 
@@ -2011,7 +1994,12 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         {
             const DebuggerViewSnapshot::WatchLine  watch = *found;
 
-            m_memory.AddShowInItems (std::format (L"${:04X}", watch.address), std::format ("{:04X}", watch.address), items);
+            //  A Z80 address has an item for the Apple's address of the byte.
+            if (watch.memory.has_value())
+            {
+                m_memory.AddShowInItems (std::format (L"${:04X}", *watch.memory), std::format ("{:04X}", *watch.memory), items);
+            }
+
             items.push_back ({ L"Remove", [this, id = watch.id] { RemoveFromMenu ({ RowKind::Manual, id }); } });
             AddKeepForItems (what, items);
         }
@@ -2024,9 +2012,14 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
     else if (what.kind == RowKind::Automatic && what.index < (int) snapshot->autoWatches.size() &&
              snapshot->autoWatches[(size_t) what.index].key.starts_with ("M:"))
     {
-        std::string  hex = snapshot->autoWatches[(size_t) what.index].key.substr (2);
+        const DebuggerViewSnapshot::AutoWatchLine  & line = snapshot->autoWatches[(size_t) what.index];
+        std::string                                  hex  = line.memory.has_value() ? std::format ("{:04X}", *line.memory) : line.key.substr (2);
 
-        m_memory.AddShowInItems (((hex.find (DebugAddress::kColon) == std::string::npos) ? L"$" : L"") + TextEncoding::NarrowToWide (hex), hex, items);
+        //  Memory that only the Z80 has is not in a memory pane.
+        if (line.memory.has_value() || line.processor == DebugProcessor::M6502)
+        {
+            m_memory.AddShowInItems (((hex.find (DebugAddress::kColon) == std::string::npos) ? L"$" : L"") + TextEncoding::NarrowToWide (hex), hex, items);
+        }
     }
 
     if (what.kind != RowKind::Heading)

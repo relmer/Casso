@@ -33,6 +33,9 @@ class DxuiHwndSource;
 //  inserted and ejected from the drives themselves, not here. A change of
 //  card or drive takes a machine reset to apply.
 //
+//  On a //e the last row is the auxiliary slot, a separate connector with a
+//  choice of two cards.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class SlotsPage : public DxuiPropertyPage
@@ -42,6 +45,7 @@ public:
 
     static constexpr int     kFirstSlot = 0;     // the Language Card's
     static constexpr int     kLastSlot  = 7;
+    static constexpr int     kAuxSlot   = 8;     // the row for a //e's auxiliary slot, which has no number
     static constexpr size_t  kMaxPorts  = 8;
 
     // Called with a card's device once the card is put in a slot.
@@ -140,12 +144,19 @@ private:
     static std::wstring  GetPortLabel           (bool isScsi, size_t port);
     static std::wstring  GetCardName            (const HardwareEntry & entry);
     static int           FindInstalled          (const std::vector<HardwareEntry> & entries, int slot);
+    static void          BuildAuxChoices        (const std::string & device, std::vector<SlotCardChoice> & outChoices, int & outIndex);
+    bool                 HasAuxSlot             () const;
+    int                  GetLastRow             () const;
+    void                 UpdateRowQuiet         ();
+    void                 RemoveRunningChange    ();
     int                  GetSelectedEntry       () const;
     bool                 IsDiskIiSelected       () const;
     bool                 IsSerialSelected       () const;
     bool                 IsNetworkSelected      () const;
     bool                 IsParallelSelected     () const;
     bool                 IsMemorySelected       () const;
+    bool                 IsRamWorksSelected     () const;
+    LPCWSTR              GetAuxCardNote         () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);
@@ -163,7 +174,7 @@ private:
     int                  GetPanelMinWidthPx     ();
     int                  GetFirstShownSlot      () const;
     int                  GetLastShownSlot       () const;
-    bool                 IsSlotShown            (int slot) const { return slot >= GetFirstShownSlot() && slot <= GetLastShownSlot(); }
+    bool                 IsSlotShown            (int slot) const { return slot >= GetFirstShownSlot() && slot <= GetLastRow(); }
     int                  FindSlotOf             (const char * device) const;
     int                  MeasureCardsPx         (int widthPx);
 
@@ -175,9 +186,9 @@ private:
     DxuiDpiScaler                   m_scaler;
     SettingsRowPanel                m_rows;
 
-    static constexpr size_t  kSlotCount = kLastSlot - kFirstSlot + 1;
+    static constexpr size_t  kSlotCount = kAuxSlot - kFirstSlot + 1;
 
-    std::array<DxuiLabel,    kSlotCount>  m_rowLabels;      // "Slot n:"
+    std::array<DxuiLabel,    kSlotCount>  m_rowLabels;      // "Slot n:", or "Auxiliary:"
     std::array<DxuiComboBox, kSlotCount>  m_rowDropdowns;   // each slot's card
     std::array<DxuiInfoTip,  kSlotCount>  m_adviceTips;     // each slot's note icon, just past its card's name
     std::array<DxuiInfoTip,  kSlotCount>  m_runningTips;    // each slot's card in settings and its note, in place of its note icon

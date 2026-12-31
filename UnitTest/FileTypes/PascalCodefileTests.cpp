@@ -117,13 +117,36 @@ public:
 
         //  The listing is a document of the same lines, each instruction's
         //  offset and bytes muted, its mnemonic a keyword and its number a
-        //  number, and the segment's heading bold.
+        //  number, and the segment's heading bold. It is code, so it is drawn
+        //  in the fixed-width face of any other listing.
         Assert::IsTrue (file.kind == DecodedFile::Kind::Document);
+        Assert::IsTrue (file.disassembly);
         Assert::AreEqual (file.lines.size(), file.paragraphs.size());
         Assert::IsTrue (file.paragraphs[3].runs[0].bold);
         Assert::IsTrue (file.paragraphs[8].runs[0].color == RunColor::Muted && file.paragraphs[8].runs[0].text == L"    0000  D7           ");
         Assert::IsTrue (file.paragraphs[8].runs[1].color == RunColor::Keyword && file.paragraphs[8].runs[1].text == L"NOP");
         Assert::IsTrue (file.paragraphs.back().runs.back().color == RunColor::Number && file.paragraphs.back().runs.back().text == L"0");
+    }
+
+
+    TEST_METHOD (Decode_PlainTextHasTheSameLinesAndNoStyles)
+    {
+        std::vector<Byte>  bytes = MakeCodefile (MakeLinefeedSegment(), kPCodeLowFirst);
+        DecodedFile        styled;
+        DecodedFile        plain;
+        DecodeOptions      options;
+        std::wstring       error;
+
+
+
+        options.plainText = true;
+
+        AssertSucceeded (PascalCodefile::Decode (bytes, FileFacts(), DecodeOptions(), styled, error));
+        AssertSucceeded (PascalCodefile::Decode (bytes, FileFacts(), options, plain, error));
+
+        Assert::IsTrue (plain.kind == DecodedFile::Kind::Lines);
+        Assert::IsTrue (plain.lines == styled.lines);
+        Assert::IsTrue (plain.paragraphs.empty());
     }
 
 

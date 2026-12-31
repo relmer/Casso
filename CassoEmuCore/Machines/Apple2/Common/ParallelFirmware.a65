@@ -19,7 +19,7 @@
 ;  pads the remainder of the page.
 ;
 ;    $Cn00      branch to OUTPUT  -- CSW per-character entry (PR#n output)
-;    $Cn03-$Cn0C  zeroed -- NOT the Pascal 1.1 firmware signature (see above)
+;    $Cn03-$Cn0C  the ID bytes of Apple's parallel card in $Cn05 and $Cn07
 ;    OUTPUT     per-character output routine
 ;
 ;  The same bytes run in any slot. Every jump within the page is a relative
@@ -45,10 +45,12 @@ RTSOP   = $60            ; the RTS opcode
         clc                      ; $Cn00: CSW per-character entry point
         bcc OUTPUT               ; always taken
 
-        ; $Cn03-$Cn0C: deliberately blank. In particular $Cn05 / $Cn07 / $Cn0B
-        ; are NOT $38 / $18 / $01, so the IIe sees no Pascal 1.1 firmware card
-        ; and PR#n takes the simple set-CSW-to-$Cn00 path (output only).
-        .byte $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
+        ; $Cn05 and $Cn07 are $48, the ID bytes of Apple's parallel card. CP/M
+        ; on a SoftCard sends LST: output only to a card that it can identify.
+        ; $Cn05 / $Cn07 / $Cn0B are not $38 / $18 / $01, the ID bytes of a
+        ; Pascal 1.1 firmware card, so PR#n on a IIe only sets CSW to $Cn00
+        ; (output only).
+        .byte $00, $00, $48, $00, $48, $00, $00, $00, $00, $00
 
 ; ----------------------------------------------------------------------------
 ;  OUTPUT -- per-character output (char in A). The COUT-handler contract:

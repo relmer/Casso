@@ -41,15 +41,22 @@ public:
     //  the keyframes in flight.
     static size_t  GetGroupSlots (const KeyframeSettings & settings);
 
-    //  The smallest arena that always fits the newest group at the packer's
-    //  worst case.
-    static size_t  GetLeastArena (const KeyframeSettings & settings, size_t stateBytes);
+    //  The smallest arena for a newest group of groupBytes: the group and the
+    //  room for the keyframes after it, and never less than a short group at
+    //  the packer's worst case.
+    static size_t  GetLeastArena (const KeyframeSettings & settings, size_t stateBytes, size_t groupBytes);
+
+    //  Whether the arena has room for another keyframe in the newest group,
+    //  and then for the whole snapshot that ends the group.
+    static bool  HasGroupRoom (size_t arenaBytes, size_t groupBytes, size_t stateBytes);
 
     //  The table's slots and the arena's bytes from the budget for a state
-    //  of stateBytes and a newest group of groupLength.
+    //  of stateBytes and a newest group of groupLength keyframes in
+    //  groupBytes.
     static void  ComputeLayout (const KeyframeSettings & settings,
                                 size_t                   stateBytes,
                                 size_t                   groupLength,
+                                size_t                   groupBytes,
                                 size_t                   entryBytes,
                                 size_t                 & outSlotCount,
                                 size_t                 & outArenaBytes);
@@ -60,6 +67,7 @@ public:
                                    size_t                   collected,
                                    size_t                   storedBytes,
                                    size_t                   wholeBytes,
+                                   size_t                   groupBytes,
                                    size_t                   slotCount,
                                    size_t                   entryBytes,
                                    size_t                 & outSlotCount,
@@ -75,6 +83,8 @@ public:
 
 private:
     static constexpr size_t  kMostWholes   = 8;      // a group's differences pack to at most this many of its whole snapshots
+    static constexpr size_t  kLeastGroup   = 6;      // the most keyframes at the packer's worst case that the least arena fits in a group
+    static constexpr size_t  kWrapRoom     = 2;      // the snapshots' room that is lost where the arena wraps
     static constexpr size_t  kPackSlack    = 4096;
     static constexpr size_t  kPackOverhead = 8;
     static constexpr size_t  kStateGrowth  = 16;

@@ -339,7 +339,7 @@ way.
 6. On the timeline across the top of the pane, rest the pointer on a bar for
    that frame's routines, turn the wheel to zoom, and drag across frames to
    profile only those frames. Double-click the frames you selected to zoom to
-   them. Alt+Left and Alt+Right step back and forward through the zooms.
+   them. Alt+Left and Alt+Right step back and forward through the zoom levels.
 7. Time one routine: right-click its first instruction in the disassembly and
    choose **Start stopwatch here**, then **Stop stopwatch here** on its `RTS`.
    Press F5, let the game run, then break and type `STOPWATCH` for the laps.
@@ -476,9 +476,10 @@ needed. To build them yourself, install the
 11. To see what a cc65 program has, type
     `SYM LOAD "UnitTest\Fixtures\Debugger\Cc65C\bounce.dbg"`. An infobar and
     a console line show the notice that cc65 debug files have no types and no
-    reliable locations for local variables. Source lines, breakpoints, stepping,
-    and the names of functions and globals work. **Don't show again** on the infobar turns the infobar off;
-    the console line stays.
+    reliable locations for local variables, so C values aren't shown. You can
+    step and set breakpoints by source line, and use functions and globals by
+    name. **Don't show again** on the infobar turns the infobar off; the console
+    line stays.
 
 **What you should see:** the stop in step 3 has `bounces` above 2, and the
 console's stop line shows the condition. The stop in step 6 shows `p` open to `x`

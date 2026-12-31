@@ -2,7 +2,10 @@
 
 #include "Debugger/HeatBankMap.h"
 #include "Core/MemoryBus.h"
+#include "Machines/Apple2/Apple2e/Apple2eMmu.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple2/Common/Z80AddressMap.h"
 
 
 
@@ -18,10 +21,29 @@ void HeatBankMap::Clear()
 {
     m_bus        = nullptr;
     m_card       = nullptr;
+    m_mmu        = nullptr;
+    m_banks      = {};
     m_last       = 0;
     m_bankSpaces = 0;
+    m_hasZ80     = false;
 
     m_regions.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatBankMap::SetAuxBanks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatBankMap::SetAuxBanks (const Apple2eMmu * mmu)
+{
+    m_banks = (mmu != nullptr) ? mmu->GetAuxBankRam() : std::span<const Byte>();
+    m_mmu   = m_banks.empty()  ? nullptr              : mmu;
 }
 
 
@@ -189,7 +211,7 @@ bool HeatBankMap::HasSpace (HeatSpace space) const
 //  The byte the page tables point the access at, or, for a write the
 //  language card takes, the byte the card stores it in; then the buffer that
 //  byte is in. A byte in none of them, or no byte at all, from $C100 up is
-//  ROM.
+//  ROM, except where a memory board doesn't have the selected bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -214,13 +236,33 @@ bool HeatBankMap::TryResolve (
         return true;
     }
 
-    if (address < kRomFirst)
+    if (address < kRomFirst || (cell != nullptr && m_mmu != nullptr && m_mmu->IsNoCell (cell)))
     {
         return false;
     }
 
     outLocation = HeatLocation { HeatSpace::Rom, address };
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatBankMap::GetZ80Location
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatLocation HeatBankMap::GetZ80Location (Word address, bool isPremium)
+{
+    if (!isPremium)
+    {
+        return HeatLocation { HeatSpace::Cpu, Z80AddressMap::ToApple (address) };
+    }
+
+    return HeatLocation { PremiumSoftCard::IsUnderText (address) ? HeatSpace::Rom : HeatSpace::Aux, address };
 }
 
 
@@ -271,6 +313,8 @@ const Byte * HeatBankMap::GetCell (Word address, bool isWrite) const
 //
 //  HeatBankMap::TryPeek
 //
+//  The Aux space's bytes are those of the selected bank.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HeatBankMap::TryPeek (
@@ -278,6 +322,12 @@ bool HeatBankMap::TryPeek (
     Word        index,
     Byte      & value) const
 {
+    if (space == HeatSpace::Aux && m_mmu != nullptr && m_mmu->GetAuxBank() != 0)
+    {
+        value = m_mmu->IsAuxBankInstalled() ? m_mmu->GetSelectedAuxRam()[index] : Byte { 0 };
+        return m_mmu->IsAuxBankInstalled();
+    }
+
     for (const Region & region : m_regions)
     {
         if (region.space == space && index >= region.firstIndex && (size_t) (index - region.firstIndex) < region.size)
@@ -298,8 +348,8 @@ bool HeatBankMap::TryPeek (
 //
 //  HeatBankMap::TryFindRegion
 //
-//  The region the last lookup found is tried first: an instruction's bytes
-//  and most of its data share one.
+//  A memory board's banks are checked first, with one test. Then the region the
+//  last lookup found: an instruction's bytes and most of its data share one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -310,8 +360,15 @@ bool HeatBankMap::TryFindRegion (
     size_t          count  = m_regions.size();
     size_t          index  = 0;
     const Region  * region = nullptr;
+    size_t          offset = (size_t) ((uintptr_t) cell - (uintptr_t) m_banks.data());
 
 
+
+    if (offset < m_banks.size())
+    {
+        outLocation = HeatLocation { HeatSpace::Aux, (Word) offset };
+        return true;
+    }
 
     for (size_t tried = 0; tried < count; tried++)
     {

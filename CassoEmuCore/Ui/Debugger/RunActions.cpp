@@ -115,7 +115,7 @@ DebuggerAction RunActions::GetReverse (DebugVerb verb, CommandMode mode)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction RunActions::GetRunToCursor (Word address)
+DebuggerAction RunActions::GetRunToCursor (Word address, DebugProcessor processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::Go, DebuggerCommandLines::GetRunToCursorLine (address), DebuggerCommandLines::kRunToCursorMode);
 
@@ -124,6 +124,7 @@ DebuggerAction RunActions::GetRunToCursor (Word address)
     action.command.a1    = address;
     action.command.hasA1 = true;
     action.echoMode      = DebuggerCommandLines::kRunToCursorMode;
+    action.processor     = processor;
     return action;
 }
 

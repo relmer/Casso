@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
+#include "CassoExplorer/Window/Panes/DriveTestHomePage.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
 #include "Seams/IDiskPictures.h"
@@ -236,6 +237,12 @@ void ExplorerStatusBar::Fill()
     {
         count = DescribePickerCount (status.selection, m_context.browser.GetRows().size(), m_context.browser.GetScopedOutCount(), m_context.app.picker->IsForDrive(),
                                      m_context.browser.GetLocation() == Location::MakeRoot (TreeModel::kCassoRootId));
+    }
+
+    //  The Drive Test page has no items to count.
+    if (DriveTestHomePage::IsDriveTest (m_context.browser.GetLocation()))
+    {
+        count.clear();
     }
 
     m_status->SetText (kStatusCount,    count);

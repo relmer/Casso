@@ -88,12 +88,12 @@ ProjectLevel ProjectItemLevels::GetBreakpointLevel (DebugSession & session, cons
     {
         table = session.GetFiles().GetDebugFileTable();
     }
-    else if (!entry.symbol.empty() && session.GetSymbols().TryResolve (entry.symbol, address, found))
+    else if (!entry.symbol.empty() && session.GetSymbols (entry.processor).TryResolve (entry.symbol, address, found))
     {
         table = found;
     }
 
-    level = table.has_value() ? session.GetFiles().GetTableLevel (*table) : std::nullopt;
+    level = table.has_value() ? session.GetFiles (entry.processor).GetTableLevel (*table) : std::nullopt;
 
     if (level.has_value())
     {
@@ -102,7 +102,7 @@ ProjectLevel ProjectItemLevels::GetBreakpointLevel (DebugSession & session, cons
 
     region = session.GetTarget().GetRegion (entry.first);
 
-    if (entry.kind == BreakpointKind::Address && (region == MemoryRegion::Rom || region == MemoryRegion::SlotRom))
+    if (entry.kind == BreakpointKind::Address && entry.processor == DebugProcessor::M6502 && (region == MemoryRegion::Rom || region == MemoryRegion::SlotRom))
     {
         return ProjectLevel::Machine;
     }

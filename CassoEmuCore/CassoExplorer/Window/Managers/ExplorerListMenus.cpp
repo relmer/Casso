@@ -10,6 +10,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
 #include "CassoExplorer/Model/CollectionQuery.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "CassoExplorer/Window/Managers/ExplorerCollectionTools.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
@@ -520,7 +521,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
         }
 
         //  A linked machine's or drive's rows, as its node in the tree has.
-        if (location.kind == Location::Kind::AppleDrive || (location.kind == Location::Kind::Root && location.path.starts_with (TreeModel::kLinkRootTag)))
+        if (location.kind == Location::Kind::AppleDrive || (location.kind == Location::Kind::Root && (location.path.starts_with (TreeModel::kLinkRootTag) || location.path == TreeModel::kDriveTestId)))
         {
             size_t  before = items.size();
 
@@ -535,7 +536,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
 
     //  The open drive's whole disk, from the background of its list, as a
     //  disk with no catalog has no rows to right-click.
-    if (background && ((shown.kind == Location::Kind::Root && shown.path == TreeModel::kCassoLinkRootId) || (shown.kind == Location::Kind::AppleDrive && shown.innerPath.empty())))
+    if (background && ((shown.kind == Location::Kind::Root && (shown.path == TreeModel::kCassoLinkRootId || shown.path == TreeModel::kDriveTestId)) || (shown.kind == Location::Kind::AppleDrive && shown.innerPath.empty())))
     {
         m_context.cassoLinkManager.AddConnectionRows (items, true, shown);
         items.push_back (DxuiPopupMenuItem::ForSeparator());
@@ -984,6 +985,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
         m_context.menus.AddMenuEnd (items, [this, screen]()
         {
             std::vector<std::wstring>  paths;
+            FolderWatchPause           pause;
             HRESULT                    hr = S_OK;
 
             if (m_context.browser.GetLocation().kind == Location::Kind::RecycleBin)
@@ -994,6 +996,9 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
             }
             else if (m_context.browser.GetSelection().TryGetSelectedShellIds (paths))
             {
+                //  The menu has Delete.
+                pause.Start (paths);
+
                 hr = m_context.shellVerbs.ShowShellMenu (m_context.window.GetHwnd(), paths, screen, [this]() { m_context.verbs.RunVerb (CassoExplorerActions::Verb::Rename); });
             }
 

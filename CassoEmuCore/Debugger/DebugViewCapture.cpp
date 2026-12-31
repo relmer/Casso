@@ -58,6 +58,7 @@ void DebugViewCapture::Take (
     out.softSwitches.clear();
     target.GetSoftSwitches (out.softSwitches);
     target.TakeMemoryImage (out.memory);
+    out.z80 = TakeZ80 (target);
     target.TakeSpaceImages (out.spaces);
 
     out.currentView.clear();
@@ -80,6 +81,44 @@ void DebugViewCapture::Take (
     target.GetTraceWindow (out.traceFirst, traceCount, out.trace);
 
     out.callRecord = callRecord;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugViewCapture::TakeZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugViewCapture::Z80State> DebugViewCapture::TakeZ80 (const IDebugTarget & target)
+{
+    Z80State  z80;
+
+
+
+    if (!target.HasZ80())
+    {
+        return std::nullopt;
+    }
+
+    z80.registers   = target.GetZ80Registers();
+    z80.next        = target.GetNextProcessor();
+    z80.isExclusive = target.IsZ80Exclusive();
+
+    if (!z80.isExclusive)
+    {
+        z80.memory.resize (DebugMemoryImage::kBytes);
+
+        for (size_t address = 0; address < DebugMemoryImage::kBytes; address++)
+        {
+            target.TryPeekZ80 ((Word) address, z80.memory[address]);
+        }
+    }
+
+    return z80;
 }
 
 

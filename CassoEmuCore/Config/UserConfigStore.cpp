@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Config/PrefsMerge.h"
 #include "Config/UserConfigStore.h"
 #include "Core/MachineConfig.h"
 
@@ -1452,14 +1453,37 @@ HRESULT UserConfigStore::LoadAll (
     IFileSystem      & fs,
     LoadReport       & outReport)
 {
-    std::lock_guard<std::mutex>  guard      (m_lock);
-    HRESULT                      hr         = S_OK;
-    HRESULT                      hrPreserve = S_OK;
-    std::wstring                 path       = GetUserPrefsFilePath();
-    std::string                  text;
-    JsonValue                    root;
-    JsonParseError               err;
-    bool                         hasText    = false;
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    return LoadAllLocked (prefs, fs, outReport);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::LoadAllLocked
+//
+//  LoadAll's body, for a caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::LoadAllLocked (
+    GlobalUserPrefs  & prefs,
+    IFileSystem      & fs,
+    LoadReport       & outReport)
+{
+    HRESULT         hr         = S_OK;
+    HRESULT         hrPreserve = S_OK;
+    std::wstring    path       = GetUserPrefsFilePath();
+    std::string     text;
+    JsonValue       root;
+    JsonParseError  err;
+    bool            hasText    = false;
 
 
 
@@ -1468,6 +1492,7 @@ HRESULT UserConfigStore::LoadAll (
     m_prefs      = &prefs;
     m_prefsOwner = std::this_thread::get_id();
     m_machinePrefs.clear();
+    m_savedMachines.clear();
     m_hasReadFile = false;
     outReport = LoadReport {};
 
@@ -1544,6 +1569,19 @@ Error:
     // later load succeeds, because the alternative is writing the caller's
     // fallback defaults over settings that were only ever unreachable.
     m_loadUnresolved = FAILED (hr) && outReport.preservedPath.empty();
+
+    // After a failed load the caller resets its prefs to defaults. The machine
+    // deltas that did load are in no file once theirs was moved aside, so the
+    // next save writes all of them.
+    if (SUCCEEDED (hr))
+    {
+        m_savedGlobal = prefs.ToJson();
+    }
+    else
+    {
+        m_savedGlobal = GlobalUserPrefs {}.ToJson();
+        m_savedMachines.clear();
+    }
 
     if (m_isTemporary && !m_temporaryPrefs.IsStarted())
     {
@@ -1679,18 +1717,9 @@ HRESULT UserConfigStore::SaveAll (
     IFileSystem           & fs) const
 {
     std::lock_guard<std::mutex>  guard  (m_lock);
-    GlobalUserPrefs              stored;
     GlobalUserPrefs              merged = GetPrefsToWrite (prefs);
-    HRESULT                      hrRead = ReadGlobalPrefs (fs, stored);
 
 
-
-    if (SUCCEEDED (hrRead))
-    {
-        merged.CopyUpdateFieldsFrom (stored);
-    }
-
-    IGNORE_RETURN_VALUE (hrRead, S_OK);
 
     return SaveCombinedJson (&merged, fs, nullptr);
 }
@@ -1707,48 +1736,48 @@ HRESULT UserConfigStore::SaveAll (
 //  global section can write here. With no file yet, the load runs any legacy
 //  migration first, since the file written here would otherwise prevent it.
 //
+//  m_lock is locked before the file, as in every other save. In the opposite
+//  order, two threads could each wait for the other's lock.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT UserConfigStore::SaveUpdateFields (
     const GlobalUserPrefs & prefs,
     IFileSystem           & fs)
 {
-    HRESULT          hr      = S_OK;
-    GlobalUserPrefs  stored;
-    LoadReport       report;
-    bool             hasFile = fs.Exists (GetUserPrefsFilePath());
+    std::lock_guard<std::mutex>  guard (m_lock);
 
 
 
-    if (hasFile)
+    return fs.RunLocked (GetUserPrefsFilePath(), [&] ()
     {
-        hr = ReadGlobalPrefs (fs, stored);
-    }
-    else
-    {
-        hr = LoadAll (stored, fs, report);
-    }
+        HRESULT          hr      = S_OK;
+        GlobalUserPrefs  stored;
+        LoadReport       report;
+        bool             hasFile = fs.Exists (GetUserPrefsFilePath());
 
-    CHR (hr);
 
-    //  LoadAll locks m_lock, so the save locks it only after the load returns.
-    {
-        std::lock_guard<std::mutex>  guard (m_lock);
 
-        if (!hasFile)
+        if (hasFile)
         {
+            hr = ReadGlobalPrefs (fs, stored);
+        }
+        else
+        {
+            hr      = LoadAllLocked (stored, fs, report);
             m_prefs = nullptr;
         }
 
+        CHR (hr);
+
         stored.CopyUpdateFieldsFrom (GetPrefsToWrite (prefs));
 
-        hr = SaveCombinedJson (&stored, fs, nullptr);
-    }
+        hr = SaveCombinedJson (&stored, fs, nullptr, GlobalWrite::Whole);
+        CHR (hr);
 
-    CHR (hr);
-
-Error:
-    return hr;
+    Error:
+        return hr;
+    });
 }
 
 
@@ -2253,7 +2282,7 @@ Error:
 //
 //  UserConfigStore::GetCards
 //
-//  The languageCard, slots and ports keys of a machine config, those it has.
+//  The keys of a machine config that are for its cards, those it has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2267,7 +2296,7 @@ JsonValue UserConfigStore::GetCards (const JsonValue & root)
     {
         for (const auto & [key, value] : root.GetObjectEntries())
         {
-            if (key == kpszLanguageCardKey || key == MachineCards::kpszSlotsKey || key == MachineCards::kpszPortsKey)
+            if (MachineCards::IsCardKey (key))
             {
                 cards.emplace_back (key, value);
             }
@@ -2502,8 +2531,9 @@ const GlobalUserPrefs * UserConfigStore::GetPrefsForCaller() const
 //  omitting it -- silently deleting that machine's settings from disk. Reading
 //  first preserves what this process never touched.
 //
-//  In-memory entries win over on-disk ones, since they are the newer state by
-//  definition.
+//  An in-memory entry is not always the newer one, since another running Casso
+//  may have saved since this store read the file. So only the keys this store
+//  changed go over the ones on disk; see BuildGlobal and BuildMachine.
 //
 //  The global section is preserved the same way, and for the same reason. A
 //  null `prefs` means this store never ran LoadAll, so it holds no global
@@ -2543,7 +2573,8 @@ HRESULT UserConfigStore::BuildCombinedJson (
     const GlobalUserPrefs * prefs,
     IFileSystem           & fs,
     const std::string     * omitMachine,
-    JsonValue             & outRoot) const
+    GlobalWrite             write,
+    CombinedJson          & outDocument) const
 {
     std::vector<std::pair<std::string, JsonValue>>  root;
     std::vector<std::pair<std::string, JsonValue>>  machines;
@@ -2553,16 +2584,21 @@ HRESULT UserConfigStore::BuildCombinedJson (
     JsonParseError                                  err;
     const JsonValue                               * existingMachines = nullptr;
     const JsonValue                               * existingGlobal   = nullptr;
+    JsonValue                                       global;
     HRESULT                                         hr               = S_OK;
     bool                                            isObject         = false;
+    bool                                            hasFile          = fs.Exists (GetUserPrefsFilePath());
 
 
+
+    outDocument            = CombinedJson {};
+    outDocument.hasChanges = !hasFile;
 
     // Preserve any machines present in the on-disk file that we haven't
     // touched in this process. m_machinePrefs is populated lazily; if a
     // save fires before a given machine has been Load'd, that machine
     // would otherwise be wiped from disk on the next write.
-    if (fs.Exists (GetUserPrefsFilePath()))
+    if (hasFile)
     {
         hr = fs.ReadAllText (GetUserPrefsFilePath(), existingText);
         CHR (hr);
@@ -2582,6 +2618,7 @@ HRESULT UserConfigStore::BuildCombinedJson (
             {
                 if (omitMachine != nullptr && kv.first == *omitMachine)
                 {
+                    outDocument.hasChanges = true;
                     continue;
                 }
 
@@ -2593,10 +2630,27 @@ HRESULT UserConfigStore::BuildCombinedJson (
         }
     }
 
-    // In-memory entries override on-disk entries.
+    // The keys changed in memory override the ones on disk.
     for (const auto & kv : m_machinePrefs)
     {
-        merged[kv.first] = kv.second;
+        auto       onDisk    = merged.find (kv.first);
+        auto       saved     = m_savedMachines.find (kv.first);
+        bool       isChanged = !hasFile || saved == m_savedMachines.end() || !AreJsonEqual (saved->second, kv.second);
+        JsonValue  machine;
+
+
+        if (!isChanged)
+        {
+            continue;
+        }
+
+        machine = BuildMachine (kv.first, kv.second, onDisk != merged.end() ? &onDisk->second : nullptr);
+
+        if (onDisk == merged.end() || !AreJsonEqual (onDisk->second, machine))
+        {
+            merged[kv.first]       = machine;
+            outDocument.hasChanges = true;
+        }
     }
 
     machines.reserve (merged.size());
@@ -2607,34 +2661,8 @@ HRESULT UserConfigStore::BuildCombinedJson (
 
     if (prefs != nullptr)
     {
-        //  The document has two writers, and this one used to stamp its own
-        //  global section over the file whole. Placements it was never told
-        //  about -- another instance's, or this one's own from a previous run
-        //  -- came back from the file first.
-        GlobalUserPrefs  merged   = *prefs;
-        GlobalUserPrefs  onDisk;
-        HRESULT          hrGlobal = E_FAIL;
-
-
-
-        if (existingGlobal != nullptr)
-        {
-            hrGlobal = onDisk.FromJson (*existingGlobal);
-        }
-
-        prefs->NoteDebuggerChange();
-        merged.isDebuggerChanged = prefs->isDebuggerChanged;
-
-        if (SUCCEEDED (hrGlobal))
-        {
-            merged.MergeUntouched (onDisk);
-        }
-
-        WindowTrace::Log ("prefs.store", "prefs",
-                          "writing " + std::to_string (merged.window.debuggerPlacements.size()) +
-                          " debugger and " + std::to_string (merged.window.placements.size()) +
-                          " main placement(s)");
-        root.emplace_back (kpszGlobalKey, merged.ToJson());
+        BuildGlobal (*prefs, existingGlobal, write, outDocument, global);
+        root.emplace_back (kpszGlobalKey, global);
     }
     else if (existingGlobal != nullptr)
     {
@@ -2643,10 +2671,125 @@ HRESULT UserConfigStore::BuildCombinedJson (
 
     root.emplace_back (kpszMachinesKey, JsonValue (std::move (machines)));
 
-    outRoot = JsonValue (std::move (root));
+    outDocument.root = JsonValue (std::move (root));
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::BuildGlobal
+//
+//  The global section to write. The section on disk goes through
+//  GlobalUserPrefs before it is compared, so a key from an older build is
+//  converted rather than counted as a change.
+//
+//  A section on disk that isn't an object has nothing to preserve, and is
+//  replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::BuildGlobal (
+    const GlobalUserPrefs & prefs,
+    const JsonValue       * existing,
+    GlobalWrite             write,
+    CombinedJson          & outDocument,
+    JsonValue             & outGlobal) const
+{
+    GlobalUserPrefs  mine      = prefs;
+    GlobalUserPrefs  stored;
+    JsonValue        onDisk;
+    HRESULT          hrStored  = E_FAIL;
+    bool             isMerging = write == GlobalWrite::Changes;
+
+
+
+    if (existing != nullptr)
+    {
+        hrStored = stored.FromJson (*existing);
+    }
+
+    if (SUCCEEDED (hrStored) && isMerging)
+    {
+        mine.CopyUpdateFieldsFrom (stored);
+    }
+
+    WindowTrace::Log ("prefs.store", "prefs",
+                      "saving with " + std::to_string (mine.window.debuggerPlacements.size()) +
+                      " debugger and " + std::to_string (mine.window.placements.size()) +
+                      " main placement(s)");
+
+    outDocument.global = mine.ToJson();
+    outGlobal          = outDocument.global;
+
+    if (SUCCEEDED (hrStored))
+    {
+        onDisk = stored.ToJson();
+
+        if (isMerging && m_savedGlobal.GetType() == JsonType::Object)
+        {
+            outGlobal = PrefsMerge::ApplyChanges (m_savedGlobal, outDocument.global, onDisk);
+        }
+    }
+
+    // With nothing to change, the section goes back exactly as it was read.
+    if (SUCCEEDED (hrStored) && AreJsonEqual (outGlobal, onDisk))
+    {
+        outGlobal = *existing;
+    }
+    else
+    {
+        outDocument.hasChanges = true;
+    }
+
+    IGNORE_RETURN_VALUE (hrStored, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::BuildMachine
+//
+//  One machine's delta to write. Every delta has a version stamp, because Load
+//  migrates one without it as a file from before versioning. Another running
+//  Casso may have reset the machine, which removes the stamp with the rest, so
+//  it is added again here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue UserConfigStore::BuildMachine (
+    const std::string & machineName,
+    const JsonValue   & mine,
+    const JsonValue   * existing) const
+{
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+    const JsonValue                               * stamp  = FindObjectValue (mine, kpszVersionKey);
+    auto                                            saved  = m_savedMachines.find (machineName);
+    JsonValue                                       result = mine;
+
+
+
+    if (saved != m_savedMachines.end())
+    {
+        result = PrefsMerge::ApplyChanges (saved->second, mine, existing != nullptr ? *existing : JsonValue());
+    }
+
+    if (stamp != nullptr && FindObjectValue (result, kpszVersionKey) == nullptr)
+    {
+        entries = result.GetObjectEntries();
+        entries.emplace (entries.begin(), kpszVersionKey, *stamp);
+        result  = JsonValue (std::move (entries));
+    }
+
+    return result;
 }
 
 
@@ -2713,7 +2856,8 @@ HRESULT UserConfigStore::LoadCombinedJson (
         {
             if (kv.second.GetType() == JsonType::Object)
             {
-                m_machinePrefs[kv.first] = kv.second;
+                m_machinePrefs[kv.first]  = kv.second;
+                m_savedMachines[kv.first] = kv.second;
             }
         }
     }
@@ -2962,9 +3106,6 @@ HRESULT UserConfigStore::SaveWithGlobalPrefs (IFileSystem & fs, const std::strin
     if (loaded != nullptr && !m_isTemporary)
     {
         prefs = GetPrefsToWrite (*loaded);
-
-        prefs->NoteDebuggerChange();
-        loaded->isDebuggerChanged = prefs->isDebuggerChanged;
     }
 
     return SaveCombinedJson (prefs.has_value() ? &*prefs : nullptr, fs, omitMachine);
@@ -2978,18 +3119,19 @@ HRESULT UserConfigStore::SaveWithGlobalPrefs (IFileSystem & fs, const std::strin
 //
 //  UserConfigStore::SaveCombinedJson
 //
+//  The file is read and written back under a lock, so two Cassos saving at
+//  once can't lose each other's changes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT UserConfigStore::SaveCombinedJson (
     const GlobalUserPrefs * prefs,
     IFileSystem           & fs,
-    const std::string     * omitMachine) const
+    const std::string     * omitMachine,
+    GlobalWrite             write) const
 {
-    HRESULT              hr         = S_OK;
-    JsonWriter::Options  opts;
-    JsonValue            root;
-    std::string          text;
-    bool                 canAccount = !m_loadUnresolved;
+    HRESULT  hr         = S_OK;
+    bool     canAccount = !m_loadUnresolved;
 
 
 
@@ -3002,15 +3144,58 @@ HRESULT UserConfigStore::SaveCombinedJson (
     // those defaults over settings that were never actually lost.
     CBREx (canAccount, HRESULT_FROM_WIN32 (ERROR_FILE_CORRUPT));
 
-    hr = BuildCombinedJson (prefs, fs, omitMachine, root);
+    hr = fs.RunLocked (GetUserPrefsFilePath(), [&] () { return WriteCombinedJson (prefs, fs, omitMachine, write); });
     CHR (hr);
 
-    opts.fPretty = true;
-    hr = JsonWriter::Write (root, opts, text);
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::WriteCombinedJson
+//
+//  A failed write doesn't update what was last saved, so the next save writes
+//  the same changes again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::WriteCombinedJson (
+    const GlobalUserPrefs * prefs,
+    IFileSystem           & fs,
+    const std::string     * omitMachine,
+    GlobalWrite             write) const
+{
+    HRESULT              hr       = S_OK;
+    JsonWriter::Options  opts;
+    CombinedJson         document;
+    std::string          text;
+
+
+
+    hr = BuildCombinedJson (prefs, fs, omitMachine, write, document);
     CHR (hr);
 
-    hr = fs.WriteAllText (GetUserPrefsFilePath(), text);
-    CHR (hr);
+    if (document.hasChanges)
+    {
+        opts.fPretty = true;
+        hr = JsonWriter::Write (document.root, opts, text);
+        CHR (hr);
+
+        hr = fs.WriteAllText (GetUserPrefsFilePath(), text);
+        CHR (hr);
+    }
+
+    m_savedMachines = m_machinePrefs;
+
+    if (prefs != nullptr && write == GlobalWrite::Changes)
+    {
+        m_savedGlobal = document.global;
+    }
 
 Error:
     return hr;
@@ -3200,6 +3385,8 @@ HRESULT UserConfigStore::MigrateLegacyFiles (
 
     hr = fs.WriteAllText (GetUserPrefsFilePath(), combinedText);
     CHR (hr);
+
+    m_savedMachines = m_machinePrefs;
 
     // Only what actually came across is removed. A skipped file is the user's
     // sole copy of whatever is in it.

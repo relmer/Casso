@@ -70,6 +70,7 @@ public:
     static constexpr int  kDefaultBits    = 51024;    // a turn at 300 rpm
 
 private:
+    static void  PackBits  (std::span<const uint8_t> bits, std::span<Byte> outBytes);
     static void  PutNibble (std::vector<uint8_t> & ioBits, Byte nibble, int zeros);
     static void  PutSector (std::vector<uint8_t> & ioBits, const std::vector<Byte> & sectors, int track, int physical, Byte volume);
 };

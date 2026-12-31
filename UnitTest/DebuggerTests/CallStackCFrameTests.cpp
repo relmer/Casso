@@ -69,7 +69,7 @@ namespace DebuggerTests
             std::optional<Word>    shownCode;
             std::optional<size_t>  selected;
             std::pair<int, int>    shownLine = { -1, 0 };
-            CallStackPane          pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [&shownCode] (const DebugAddress & at) { shownCode = at.GetAddress(); }, [] (Word) {});
+            CallStackPane          pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [&shownCode] (const DebugAddress & at, DebugProcessor) { shownCode = at.GetAddress(); }, [] (Word) {});
 
             pane.SetCFrameActions ([&selected] (size_t frame) { selected = frame; },
                                    [&shownLine] (int file, int line) { shownLine = { file, line }; });
@@ -96,7 +96,7 @@ namespace DebuggerTests
         {
             DxuiListView   list;
             DxuiButton     button;
-            CallStackPane  pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (const DebugAddress &) {}, [] (Word) {});
+            CallStackPane  pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (const DebugAddress &, DebugProcessor) {}, [] (Word) {});
             std::wstring   fitted;
             std::wstring   first;
 

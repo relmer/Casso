@@ -107,17 +107,17 @@ namespace IoPeekTests
 
         TEST_METHOD (APeekChangesNothing)
         {
-            TestMachine  machine ("Apple2e", TestMachine::Slots::AsShipped);
-            MemoryBus  & bus     = machine.GetMemoryBus();
-            Byte         peeked  = 0;
-            uint64_t     trigger = 0;
+            TestMachine     machine ("Apple2e", TestMachine::Slots::AsShipped);
+            MemoryBus     & bus    = machine.GetMemoryBus();
+            Byte            peeked = 0;
+            PaddleTimers    timers;
 
 
 
             machine.PowerCycle();
             SetInputs (machine);
 
-            trigger = machine.GetRefs().iieSoftSwitches->GetPaddleTriggerCycle();
+            timers = machine.GetRefs().iieSoftSwitches->GetPaddleTimers();
 
             for (Word address = 0xC000; address <= 0xC0FF; address++)
             {
@@ -125,7 +125,7 @@ namespace IoPeekTests
             }
 
             Assert::IsFalse  (machine.GetRefs().keyboard->IsStrobeClear(), L"the strobe is set");
-            Assert::AreEqual (trigger, machine.GetRefs().iieSoftSwitches->GetPaddleTriggerCycle(), L"no paddle timer is armed");
+            Assert::IsTrue   (timers == machine.GetRefs().iieSoftSwitches->GetPaddleTimers(), L"no paddle timer is armed");
         }
 
 

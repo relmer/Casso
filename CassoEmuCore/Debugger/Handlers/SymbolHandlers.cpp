@@ -287,17 +287,18 @@ void SymbolHandlers::List (DebugSession & session, const DebugCommand & command,
 
 void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    IFileSystem               * files  = session.GetHostFiles().GetFileSystem();
-    SymbolTableId               table  = SymbolTableId::User;
-    std::string                 name;
-    std::string                 content;
-    std::string                 error;
-    int                         offset = 0;
-    DebugAddress                bank;
-    size_t                      loaded = 0;
-    HRESULT                     hr     = S_OK;
-    bool                        isElf  = false;
-    std::vector<std::string>    lines;
+    IFileSystem                    * files   = session.GetHostFiles().GetFileSystem();
+    SymbolTableId                    table   = SymbolTableId::User;
+    std::string                      name;
+    std::string                      content;
+    std::string                      error;
+    int                              offset  = 0;
+    DebugAddress                     bank;
+    size_t                           loaded  = 0;
+    HRESULT                          hr      = S_OK;
+    bool                             isElf   = false;
+    std::optional<DebugProcessor>    outer;
+    std::vector<std::string>         lines;
 
 
 
@@ -340,11 +341,15 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
         return;
     }
 
+    //  A file with source lines is a 6502 program's, whichever processor is
+    //  current.
     isElf = ElfImage::IsElf (std::span<const Byte> ((const Byte *) content.data(), content.size()));
 
     if (isElf)
     {
+        outer = session.SetLineProcessor (DebugProcessor::M6502);
         LoadElf (session, table, name, content, reply);
+        session.SetLineProcessor (outer);
         return;
     }
 
@@ -356,7 +361,9 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
 
     if (DebugFileReader::IsDebugFile (content))
     {
+        outer = session.SetLineProcessor (DebugProcessor::M6502);
         LoadDebugFile (session, table, name, content, offset, bank, false, reply);
+        session.SetLineProcessor (outer);
         return;
     }
 
@@ -364,7 +371,9 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     //  holding only a symbol table loads its symbols as before.
     if (SymbolFileReader::Detect (content) == SymbolFileFormat::MerlinListing && IsListingWithLines (content))
     {
+        outer = session.SetLineProcessor (DebugProcessor::M6502);
         LoadDebugFile (session, table, name, content, offset, bank, true, reply);
+        session.SetLineProcessor (outer);
         return;
     }
 
@@ -384,16 +393,16 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
 
     //  The table's symbols are replaced, and with them the debug file loaded
     //  into it: its lines and labels are a program no longer loaded.
-    if (session.GetFiles().GetDebugFileTable() == table)
+    if (session.GetFiles (session.GetProcessor()).GetDebugFileTable() == table)
     {
-        session.GetFiles().ClearDebugFile();
+        session.GetFiles (session.GetProcessor()).ClearDebugFile();
     }
 
     //  A table that is off by default, such as src, is turned on by a load, so
     //  its symbols resolve in commands.
     session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin (table, name.substr (name.find_last_of ("/\\") + 1));
-    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, DebugAddress(), session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
+    session.GetFiles (session.GetProcessor()).NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, DebugAddress(), session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
     session.SetLabelCheck (table);
 
     lines.push_back (std::format ("Loaded {} {} into {}{}.", loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
@@ -688,14 +697,16 @@ std::map<int, std::vector<std::string>> SymbolHandlers::ReadSources (DebugSessio
 void SymbolHandlers::AddRegisterNameNote (DebugSession & session, SymbolTableId table, std::vector<std::string> & lines)
 {
     static constexpr const char * s_kpszRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
-    std::vector<std::string>  found;
-    std::string               names;
-    std::string               ats;
-    Word                      address = 0;
+    static constexpr const char * s_kpszZ80[]       = { "A", "F", "B", "C", "D", "E", "H", "L", "AF", "BC", "DE", "HL", "IX", "IY", "SP", "PC", "I", "R", "IM", "IFF1", "IFF2" };
+    std::span<const char * const>  registers = session.GetProcessor() == DebugProcessor::Z80 ? std::span<const char * const> (s_kpszZ80) : std::span<const char * const> (s_kpszRegisters);
+    std::vector<std::string>       found;
+    std::string                    names;
+    std::string                    ats;
+    Word                           address   = 0;
 
 
 
-    for (const char * pszRegister : s_kpszRegisters)
+    for (const char * pszRegister : registers)
     {
         if (session.GetSymbols().TryResolveIn (table, pszRegister, address))
         {
@@ -885,12 +896,12 @@ void SymbolHandlers::Clear (DebugSession & session, const DebugCommand & command
 
     TryGetTable (command, table);
     session.GetSymbols().Clear (table);
-    session.GetFiles().ForgetSymbolLoads (table);
-    session.GetFiles().ForgetAddedSymbols (table);
+    session.GetFiles (session.GetProcessor()).ForgetSymbolLoads (table);
+    session.GetFiles (session.GetProcessor()).ForgetAddedSymbols (table);
 
-    if (session.GetFiles().GetDebugFileTable() == table)
+    if (session.GetFiles (session.GetProcessor()).GetDebugFileTable() == table)
     {
-        session.GetFiles().ClearDebugFile();
+        session.GetFiles (session.GetProcessor()).ClearDebugFile();
     }
 
     reply.data = MessageData { { std::format ("Cleared {}.", ReplyJson::GetSymbolTableName (table)) } };
@@ -938,7 +949,7 @@ void SymbolHandlers::Add (DebugSession & session, const DebugCommand & command, 
 
     TryGetTable (command, table);
     session.GetSymbols().Add (table, command.text, address);
-    session.GetFiles().NoteAddedSymbol (table, command.text, address, command.level.value_or (session.GetLevels().GetSymbolLevel()));
+    session.GetFiles (session.GetProcessor()).NoteAddedSymbol (table, command.text, address, command.level.value_or (session.GetLevels().GetSymbolLevel()));
     data.symbols.push_back ({ command.text, command.a1, table, false, 0, address });
     reply.data = data;
 }
@@ -968,7 +979,7 @@ void SymbolHandlers::Remove (DebugSession & session, const DebugCommand & comman
         return;
     }
 
-    session.GetFiles().ForgetAddedSymbol (table, command.text);
+    session.GetFiles (session.GetProcessor()).ForgetAddedSymbol (table, command.text);
     reply.data = MessageData { { std::format ("Removed {} from {}.", command.text, ReplyJson::GetSymbolTableName (table)) } };
 }
 

@@ -8,6 +8,8 @@
 #include "Debugger/EffectiveAddress.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "Disassembler.h"
+#include "Z80/Z80Disassembler.h"
+#include "Debugger/CpmSymbols.h"
 
 
 
@@ -134,6 +136,115 @@ Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DataDirectiveHandlers::DisassembleCurrent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DataDirectiveHandlers::DisassembleCurrent (
+    DebugSession         & session,
+    Word                   first,
+    std::optional<Word>    last,
+    int                    count,
+    DisassemblyData      & data,
+    std::optional<Word>    pc,
+    std::optional<Word>    start)
+{
+    bool  isZ80 = session.GetProcessor() == DebugProcessor::Z80;
+
+
+
+    return isZ80 ? DisassembleZ80 (session.GetTarget(), &session.GetSymbols (DebugProcessor::Z80), first, last, count, data, pc, start)
+                 : Disassemble    (session, first, last, count, data, pc, start);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataDirectiveHandlers::DisassembleZ80
+//
+//  An instruction that runs over pc, start, or a symbol is listed as its bytes
+//  before it. Without the symbols, no line has a label or an operand's name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DataDirectiveHandlers::DisassembleZ80 (
+    IDebugTarget         & target,
+    const SymbolTable    * symbols,
+    Word                   first,
+    std::optional<Word>    last,
+    int                    count,
+    DisassemblyData      & data,
+    std::optional<Word>    pc,
+    std::optional<Word>    start)
+{
+    static constexpr uint32_t  kLastAddress = 0xFFFF;
+    uint32_t                   address      = first;
+    bool                       isComplete   = false;
+    SymbolTableId              table        = SymbolTableId::Main;
+
+
+
+    data.processor = DebugProcessor::Z80;
+
+    while ((int) data.lines.size() < count && address <= last.value_or (kLastAddress))
+    {
+        std::array<Byte, Z80Disassembler::kMaxInstructionBytes>  bytes = {};
+        Z80Instruction                                           decoded;
+        DisassemblyLine                                          line;
+
+
+
+        for (size_t i = 0; i < bytes.size(); i++)
+        {
+            target.TryPeekZ80 ((Word) (address + i), bytes[i]);
+        }
+
+        //  Four bytes are enough for any instruction.
+        isComplete = Z80Disassembler::TryDecode ((Word) address, bytes, decoded);
+        IGNORE_RETURN_VALUE (isComplete, true);
+
+        for (uint32_t inside = 1; inside < decoded.line.bytes.size(); inside++)
+        {
+            bool  isLabel = symbols != nullptr && pc != address && IsZ80CodeLabel (*symbols, (Word) (address + inside));
+
+
+
+            if (pc == address + inside || start == address + inside || isLabel)
+            {
+                isComplete = Z80Disassembler::TryDecode ((Word) address, std::span (bytes).first (inside), decoded);
+                line.dataOrigin = DataOrigin::Marked;
+                break;
+            }
+        }
+
+        line.instruction = decoded.line;
+
+        if (symbols != nullptr)
+        {
+            symbols->TryFindName ((Word) address, line.label, table);
+        }
+
+        if (symbols != nullptr && line.dataOrigin == DataOrigin::None && line.instruction.hasOperandAddress)
+        {
+            symbols->TryFindName (line.instruction.operandAddress, line.operandSymbol, table);
+        }
+
+        address         += (uint32_t) line.instruction.bytes.size();
+        data.lines.push_back (std::move (line));
+    }
+
+    return (Word) address;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DataDirectiveHandlers::IsCodeLabel
 //
 //  Whether an address has a symbol that could label code: one in a table
@@ -155,6 +266,30 @@ bool DataDirectiveHandlers::IsCodeLabel (const DebugSession & session, Word addr
     }
 
     return !session.GetSymbols().TryFindSymbolIn (table, name, symbol) || !symbol.isConstant;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataDirectiveHandlers::IsZ80CodeLabel
+//
+//  A .SYM file lists the program's equates with its labels, and most equates
+//  are small numbers, so the only label of code below a program is the jump
+//  to CP/M at BDOS.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DataDirectiveHandlers::IsZ80CodeLabel (const SymbolTable & symbols, Word address)
+{
+    SymbolTableId  table = SymbolTableId::Main;
+    std::string    name;
+
+
+
+    return symbols.TryFindName (address, name, table) && (address >= CpmSymbols::kTpa || (address == CpmSymbols::kBdos && CpmSymbols::HasBios (symbols)));
 }
 
 
@@ -340,14 +475,26 @@ void DataDirectiveHandlers::ListBlocks (DebugSession & session, Reply & reply)
 
 void DataDirectiveHandlers::List (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    DisassemblyData  data;
-    Word             first = m_list.Begin (session, command, data);
-    Word             last  = command.hasA2 ? std::min (command.a2, m_list.GetLast()) : m_list.GetLast();
+    bool             isZ80 = session.GetProcessor() == DebugProcessor::Z80;
+    int              count = command.hasA2 ? kMaxLines : kDefaultLines;
+    Word             first = 0;
+    Word             last  = 0;
     Word             next  = 0;
+    DisassemblyData  data;
 
 
 
-    next = Disassemble (session, first, last, command.hasA2 ? kMaxLines : kDefaultLines, data);
+    if (isZ80)
+    {
+        first         = command.hasA1 ? command.a1 : m_nextZ80List;
+        m_nextZ80List = DisassembleCurrent (session, first, command.hasA2 ? std::optional<Word> (command.a2) : std::nullopt, count, data);
+        reply.data    = data;
+        return;
+    }
+
+    first = m_list.Begin (session, command, data);
+    last  = command.hasA2 ? std::min (command.a2, m_list.GetLast()) : m_list.GetLast();
+    next  = Disassemble (session, first, last, count, data);
     m_list.End (session, next);
 
     reply.data = data;

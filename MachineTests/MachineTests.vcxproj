@@ -278,6 +278,9 @@
     <ClCompile Include="..\UnitTest\EmuTests\ThreadAllocationCounter.cpp" />
     <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineHostLifecycleTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Z80CardTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\PremiumSoftCardTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ZRamTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNameLookup.cpp" />
@@ -290,6 +293,19 @@
     <ClCompile Include="..\UnitTest\EmuTests\NibbleImageBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\CrossFormatBootTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\TrackMeasuresProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskCheckGoAheadTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskRecoveryScanMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\ReadTestMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskConfirmationTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskDiagnosisMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveTestModuleTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\AlignmentMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DiskCheckMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveSpeedMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\DriveSuiteMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\QuarterScanMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\StepperMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\Diagnostics\TrackVerifyMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\BootProbeRunTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\ExplorerBootWorkerRunTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineBootTests.cpp" />
@@ -331,6 +347,8 @@
     <ClCompile Include="..\UnitTest\EmuTests\MachineStateFileTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineStateGoldenTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MemoryExpansionHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RamWorksGuestTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RamWorksHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ObserverSlotTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ProfileHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RecordingBufferTests.cpp" />
@@ -356,6 +374,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\ReverseSessionStopTestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseStepOutSeekTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseThunderClockTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Z80StateTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SecondDiskCardHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SharedCheckpointTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SliceInputSampleTests.cpp" />

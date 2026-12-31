@@ -64,6 +64,11 @@ public:
     HRESULT                    WriteImage      (const std::string & title, const FullSendImage & image, bool withRaw, std::string & outFile);
     HRESULT                    FindMovedImages (const RowMatch & matches, Renames & outRenames);
     const FullSendRow        * FindWithImage   (const RowMatch & matches);
+
+    //  Matches the rows of the disk with this fingerprint: each row that has
+    //  it, and the image a row that has it and no file is a duplicate of. Made
+    //  from the manifest as it is now, so a reload or a rename needs a new one.
+    RowMatch                   MakeDiskMatch   (const std::string & fingerprint) const;
     std::string                GetPath         (const std::string & file) const;
     static bool                IsRawCapture    (const std::string & image);
     static std::string         GetReadsName    (const std::string & image);
@@ -81,6 +86,8 @@ private:
     HRESULT             BuildImageFile         (const FullSendImage & image, bool withRaw, const std::string & extension, std::vector<Byte> & outBytes);
     HRESULT             WriteBeside            (const std::string & file, const FullSendImage & image, bool withRaw);
     HRESULT             HashUnlisted           ();
+    HRESULT             RefreshFingerprints    ();
+    bool                CanRefresh             (const FullSendRow & row);
     bool                HasImage               (const FullSendRow & row);
     std::string         FindFreeName           (const std::string & title, const std::string & extension);
     static std::string  FormatUnreadableBlocks (const std::vector<std::pair<int, int>> & unreadable);

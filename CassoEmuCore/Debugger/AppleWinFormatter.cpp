@@ -8,8 +8,11 @@
 #include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/Z80RegisterText.h"
 #include "Debugger/TraceInterruptMarks.h"
 #include "Utils.h"
+#include "Z80/Z80RegisterNames.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -31,7 +34,17 @@ static constexpr std::pair<size_t, size_t>  s_kTraceCells[TraceColumns::kCount] 
     { 4,  1 },   // Y
     { 5,  1 },   // SP
     { 8,  2 },   // flags
+    { 5,  2 },   // processor
+    { 7,  1 },   // AF
+    { 7,  1 },   // BC
+    { 7,  1 },   // DE
+    { 7,  1 },   // HL
+    { 7,  1 },   // IX
+    { 7,  1 },   // IY
 };
+
+//  The bytes' width on a machine with a Z80, whose instructions have up to four.
+static constexpr size_t  s_kZ80BytesWidth = 11;
 
 
 
@@ -104,7 +117,7 @@ std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
 
 std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 {
-    static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Pause", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
+    static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Paused", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
                                                  "BASIC step", "BASIC error", "Unstable opcode" };
     std::string                   text;
 
@@ -133,17 +146,20 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 
         if (hit.mode == WatchMode::Before)
         {
-            text = std::format ("Data breakpoint #{}: {} of ${:04X} by ${:04X}, before the access",
-                                hit.id, hit.access == WatchAccess::Read ? "read" : "write", hit.address, hit.accessPc);
+            text = std::format ("Data breakpoint #{}: {} of {}${:04X} by {}${:04X}, before the access",
+                                hit.id, hit.access == WatchAccess::Read ? "read" : "write",
+                                DebugProcessorText::GetPrefix (hit.space), hit.address, DebugProcessorText::GetPrefix (hit.processor), hit.accessPc);
         }
         else
         {
-            text = std::format ("Data breakpoint #{}: {} ${:02X} {} ${:04X} by ${:04X}",
+            text = std::format ("Data breakpoint #{}: {} ${:02X} {} {}${:04X} by {}${:04X}",
                                 hit.id,
                                 hit.access == WatchAccess::Read ? "Read" : "Write",
                                 hit.value,
                                 hit.access == WatchAccess::Read ? "from" : "to",
+                                DebugProcessorText::GetPrefix (hit.space),
                                 hit.address,
+                                DebugProcessorText::GetPrefix (hit.processor),
                                 hit.accessPc);
 
             if (hit.previous.has_value())
@@ -177,7 +193,7 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
         return text;
     }
 
-    text = std::format ("{} at ${:04X}", kReasons[(int) stop.reason], stop.pc);
+    text = std::format ("{} at {}${:04X}", kReasons[(int) stop.reason], DebugProcessorText::GetPrefix (stop.processor), stop.pc);
 
     if (stop.reason == StopReason::UnstableOpcode)
     {
@@ -186,7 +202,7 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 
     if (stop.breakpointId.has_value())
     {
-        text = std::format ("Breakpoint #{} at ${:04X}", *stop.breakpointId, stop.pc);
+        text = std::format ("Breakpoint #{} at {}${:04X}", *stop.breakpointId, DebugProcessorText::GetPrefix (stop.processor), stop.pc);
     }
 
     text += FormatCondition (stop);
@@ -357,16 +373,17 @@ std::string AppleWinFormatter::FormatFlags (Byte p)
 
 std::string AppleWinFormatter::FormatAddress (const BreakpointInfo & breakpoint)
 {
-    std::string  prefix = breakpoint.space.FormatPrefix (DebugAddress::kColon);
+    std::string  prefix = DebugProcessorText::GetPrefix (breakpoint.processor);
+    std::string  space  = breakpoint.space.FormatPrefix (DebugAddress::kColon);
     std::string  text   = (breakpoint.last > breakpoint.address)
-                        ? std::format ("{}${:04X}-{}${:04X}", prefix, breakpoint.address, prefix, breakpoint.last)
-                        : std::format ("{}${:04X}", prefix, breakpoint.address);
+                        ? std::format ("{}{}${:04X}-{}${:04X}", prefix, space, breakpoint.address, space, breakpoint.last)
+                        : std::format ("{}{}${:04X}", prefix, space, breakpoint.address);
 
 
 
     for (Word address : breakpoint.moreAddresses)
     {
-        text += std::format (", ${:04X}", address);
+        text += std::format (", {}${:04X}", cpu, address);
     }
 
     return text;
@@ -457,6 +474,7 @@ void AppleWinFormatter::FormatData (const ReplyData & data, char separator, Line
     }
     else if (auto * v = std::get_if<CyclesData>         (&data)) { lines.push_back (std::format ("Cycles: {}", v->count)); }
     else if (auto * v = std::get_if<ModeData>           (&data)) { lines.push_back ("Mode: " + CommandModeNames::GetUpperName (v->mode)); }
+    else if (auto * v = std::get_if<ProcessorData>      (&data)) { lines.push_back ("CPU: " + v->name); }
     else if (auto * v = std::get_if<VideoInfoData>      (&data)) { lines.push_back (std::format ("Scanline ${:X}, cycle ${:X}", v->scanline, v->cycleInLine)); }
     else if (auto * v = std::get_if<BranchRecordData>   (&data)) { lines.push_back (v->address.has_value() ? std::format ("Last branch at ${:04X}", *v->address) : std::string ("No branch recorded.")); }
 }
@@ -478,6 +496,16 @@ void AppleWinFormatter::FormatRegisters (const RegistersData & data, Lines & lin
                                                   r.a, r.x, r.y, r.p, r.sp, r.pc);
 
 
+
+    if (data.z80.has_value())
+    {
+        for (const std::string & line : Z80RegisterText::GetLines (*data.z80, data.only))
+        {
+            lines.push_back (line);
+        }
+
+        return;
+    }
 
     for (const DebugMachineRegister & reg : data.machine)
     {
@@ -521,7 +549,7 @@ void AppleWinFormatter::FormatMemory (const MemoryData & data, Lines & lines)
 
     for (const MemoryRow & row : data.rows)
     {
-        std::string  hex   = std::format ("{:04X}:", row.address);
+        std::string  hex   = std::format ("{}{:04X}:", DebugProcessorText::GetPrefix (data.processor), row.address);
         std::string  ascii;
 
 
@@ -553,8 +581,10 @@ void AppleWinFormatter::FormatMemory (const MemoryData & data, Lines & lines)
 
 void AppleWinFormatter::FormatDisassembly (const DisassemblyData & data, Lines & lines)
 {
-    static constexpr size_t  kBytesColumn = 9;
-    size_t                   labelWidth   = 0;
+    static constexpr size_t  kBytesColumn    = 9;
+    static constexpr size_t  kZ80BytesColumn = 12;
+    size_t                   bytesColumn     = (data.processor == DebugProcessor::Z80) ? kZ80BytesColumn : kBytesColumn;
+    size_t                   labelWidth      = 0;
 
 
 
@@ -576,14 +606,14 @@ void AppleWinFormatter::FormatDisassembly (const DisassemblyData & data, Lines &
             bytes += std::format ("{:02X} ", b);
         }
 
-        bytes.resize (std::max (bytes.size(), kBytesColumn), ' ');
+        bytes.resize (std::max (bytes.size(), bytesColumn), ' ');
 
         if (labelWidth > 0)
         {
             label = std::format ("{:<{}} ", line.label, labelWidth);
         }
 
-        text = std::format ("{}{:04X}: {}{}{:<4} {}", data.GetAddressPrefix (':'), line.instruction.address, bytes, label,
+        text = std::format ("{}{}{:04X}: {}{}{:<4} {}", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), line.instruction.address, bytes, label,
                             line.instruction.mnemonic, line.GetShownOperand());
 
         while (!text.empty() && text.back() == ' ')
@@ -705,9 +735,10 @@ void AppleWinFormatter::FormatWatchList (const WatchListData & data, char separa
 
     for (const WatchEntry & entry : data.entries)
     {
-        std::string  text = !entry.basicName.empty()  ? std::format ("#{} {}", entry.id, entry.basicName)
-                          : !entry.expression.empty() ? std::format ("#{} {}", entry.id, entry.expression)
-                          :                             std::format ("#{} {}${:04X}", entry.id, entry.space.FormatPrefix (separator), entry.address);
+        std::string  prefix = DebugProcessorText::GetPrefix (entry.processor, separator);
+        std::string  text   = !entry.basicName.empty()  ? std::format ("#{} {}", entry.id, entry.basicName)
+                            : !entry.expression.empty() ? std::format ("#{} {}{}", entry.id, prefix, entry.expression)
+                            :                             std::format ("#{} {}{}${:04X}", entry.id, prefix, entry.space.FormatPrefix (separator), entry.address);
 
 
 
@@ -751,13 +782,13 @@ void AppleWinFormatter::FormatWatchList (const WatchListData & data, char separa
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::GetBankPrefix (MemoryRegion region, char separator)
+std::string AppleWinFormatter::GetBankPrefix (MemoryRegion region, char separator, DebugProcessor processor)
 {
-    std::string  prefix;
+    std::string  prefix = DebugProcessorText::GetPrefix (processor, separator);
 
 
 
-    if (region == MemoryRegion::AuxRam)
+    if (prefix.empty() && region == MemoryRegion::AuxRam)
     {
         prefix = std::format ("AUX{}", separator);
     }
@@ -801,7 +832,7 @@ void AppleWinFormatter::FormatSearchHits (const SearchHitsData & data, Lines & l
 
 
 
-        text += std::format (" {}${:04X}", GetBankPrefix (region, ':'), data.addresses[i]);
+        text += std::format (" {}${:04X}", GetBankPrefix (region, ':', data.processor), data.addresses[i]);
     }
 
     lines.push_back (text);
@@ -819,6 +850,18 @@ void AppleWinFormatter::FormatSearchHits (const SearchHitsData & data, Lines & l
 
 void AppleWinFormatter::FormatStack (const StackData & data, Lines & lines)
 {
+    if (data.processor == DebugProcessor::Z80)
+    {
+        lines.push_back (std::format ("SP:{:04X}", data.sp));
+
+        for (const StackEntry & entry : data.entries)
+        {
+            lines.push_back (std::format ("{}{:04X}: {:04X}", DebugProcessorText::GetPrefix (data.processor), entry.address, entry.value));
+        }
+
+        return;
+    }
+
     lines.push_back (std::format ("S:{:02X}", data.sp));
 
     for (const StackEntry & entry : data.entries)
@@ -884,9 +927,10 @@ void AppleWinFormatter::FormatSymbols (const SymbolData & data, char separator, 
 
 void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
 {
-    std::string  text = data.isLoad
-                            ? std::format ("Loaded {} bytes at ${:04X}{}", data.transferred, data.address, data.echo)
-                            : std::format ("Saved {} bytes from ${:04X}{}", data.transferred, data.address, data.echo);
+    std::string  prefix = DebugProcessorText::GetPrefix (data.processor);
+    std::string  text   = data.isLoad
+                            ? std::format ("Loaded {} bytes at {}${:04X}{}", data.transferred, prefix, data.address, data.echo)
+                            : std::format ("Saved {} bytes from {}${:04X}{}", data.transferred, prefix, data.address, data.echo);
 
 
 
@@ -914,7 +958,7 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
 
     //  Only a save that read aux RAM lists its regions; an all-main save
     //  matches what a typed address reads.
-    if (std::ranges::any_of (data.regions, [] (const RegionSpan & span) { return span.region == MemoryRegion::AuxRam; }))
+    if (data.processor == DebugProcessor::M6502 && std::ranges::any_of (data.regions, [] (const RegionSpan & span) { return span.region == MemoryRegion::AuxRam; }))
     {
         for (const RegionSpan & span : data.regions)
         {
@@ -935,11 +979,15 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
 
 void AppleWinFormatter::FormatCompare (const CompareData & data, Lines & lines)
 {
+    std::string  prefix = DebugProcessorText::GetPrefix (data.processor);
+
+
+
     lines.push_back (std::format ("Compared {} byte{}, {} differ.", data.compared, data.compared == 1 ? "" : "s", data.differences.size()));
 
     for (const CompareDifference & difference : data.differences)
     {
-        lines.push_back (std::format ("{:04X}: {:02X}  {:04X}: {:02X}", difference.address, difference.value, difference.other, difference.otherValue));
+        lines.push_back (std::format ("{}{:04X}: {:02X}  {}{:04X}: {:02X}", prefix, difference.address, difference.value, prefix, difference.other, difference.otherValue));
     }
 }
 
@@ -1038,7 +1086,7 @@ void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 
     for (const TraceRecord & record : data.entries)
     {
-        lines.push_back (FormatTraceLine (record));
+        lines.push_back (FormatTraceLine (record, data.hasZ80));
     }
 }
 
@@ -1053,19 +1101,20 @@ void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 //  Cycle count, address, the opcode bytes, the address's symbol, the
 //  instruction, the registers before it, and the access: R or W, the
 //  address, the byte, and the address's symbol. An interrupt handler's first
-//  instruction is marked.
+//  instruction is marked. On a machine with a Z80 the processor is after the
+//  cycle count, and a Z80 instruction has the Z80's registers and no access.
 //
 //         5678901  0300  AD 00 C0  START    LDA $C000      A=00 X=00 Y=00 SP=FF nv-BdIzc  R C000=8D KBD
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
+std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record, bool hasZ80)
 {
     std::string  line;
 
 
 
-    AppendTraceLine (line, record, TraceColumns(), 0);
+    AppendTraceLine (line, record, TraceColumns::GetDefault (hasZ80), 0);
     return line;
 }
 
@@ -1081,13 +1130,14 @@ std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
 //  whichever is further, so the columns line up. The blanks are written only
 //  ahead of a cell with text, so a line never ends in blanks. The mark of an
 //  interrupt handler's first instruction is one more cell, after the ones
-//  chosen.
+//  chosen. Without the processor's column, a Z80 address has its prefix.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & record, const TraceColumns & columns, uint64_t firstCycle)
 {
-    size_t  next = out.size();
+    size_t  next   = out.size();
+    bool    hasCpu = columns.IsShown (TraceColumn::Cpu);
 
 
 
@@ -1099,7 +1149,8 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
 
     for (const TraceColumns::Place & place : columns.GetPlaces())
     {
-        const auto & [width, gap] = s_kTraceCells[(size_t) place.column];
+        const auto & [usual, gap] = s_kTraceCells[(size_t) place.column];
+        size_t         width        = (hasCpu && place.column == TraceColumn::Bytes) ? s_kZ80BytesWidth : usual;
         size_t         end          = out.size();
         size_t         start        = next;
 
@@ -1109,6 +1160,12 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
         }
 
         out.append (start - end, ' ');
+
+        if (!hasCpu && place.column == TraceColumn::Pc)
+        {
+            out += DebugProcessorText::GetPrefix (record.processor);
+        }
+
         AppendTraceCell (out, record, place.column, firstCycle);
 
         next = std::max (out.size(), start + width) + gap;
@@ -1139,9 +1196,10 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
 {
     static constexpr char     kHex[]      = "0123456789ABCDEF";
     static constexpr size_t   kCycleWidth = 12;
-    static constexpr Byte     kKept       = 3;
-    const Byte                bytes[]     = { record.opcode, record.op1, record.op2 };
-    Byte                      count       = (record.length == 0 || record.length > kKept) ? kKept : record.length;
+    bool                      isZ80       = record.processor == DebugProcessor::Z80;
+    const Byte                bytes[]     = { record.opcode, record.op1, record.op2, record.op3 };
+    Byte                      kept        = isZ80 ? (Byte) 4 : (Byte) 3;
+    Byte                      count       = (record.length == 0 || record.length > kept) ? kept : record.length;
     char                      digits[24]  = {};
     char                    * end         = nullptr;
 
@@ -1150,8 +1208,19 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
     auto  byte  = [&out] (Byte value)                             { out += kHex[value >> 4]; out += kHex[value & 0xF]; };
     auto  word  = [&byte] (Word value)                            { byte ((Byte) (value >> 8)); byte ((Byte) value); };
     auto  reg   = [&out, &byte] (const char * name, Byte value)   { out += name; byte (value); };
+    auto  pair  = [&out, &word] (const char * name, Word value)   { out += name; word (value); };
 
 
+
+    if (isZ80 && (column == TraceColumn::X || column == TraceColumn::Y || column == TraceColumn::Access))
+    {
+        return;
+    }
+
+    if (!isZ80 && column >= TraceColumn::Af)
+    {
+        return;
+    }
 
     switch (column)
     {
@@ -1188,6 +1257,20 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
         break;
 
     case TraceColumn::Registers:
+        if (isZ80)
+        {
+            pair ("AF=",  record.z80.af);
+            pair (" BC=", record.z80.bc);
+            pair (" DE=", record.z80.de);
+            pair (" HL=", record.z80.hl);
+            pair (" SP=", record.z80.sp);
+            pair (" IX=", record.z80.ix);
+            pair (" IY=", record.z80.iy);
+            out += ' ';
+            out += Z80RegisterNames::FormatFlags ((Byte) record.z80.af);
+            break;
+        }
+
         reg ("A=",   record.a);
         reg (" X=",  record.x);
         reg (" Y=",  record.y);
@@ -1223,11 +1306,30 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
 
         break;
 
-    case TraceColumn::A:     reg ("A=",  record.a);  break;
+    case TraceColumn::A:     reg ("A=",  isZ80 ? (Byte) (record.z80.af >> 8) : record.a); break;
     case TraceColumn::X:     reg ("X=",  record.x);  break;
     case TraceColumn::Y:     reg ("Y=",  record.y);  break;
-    case TraceColumn::Sp:    reg ("SP=", record.sp); break;
-    case TraceColumn::Flags: out += FormatFlags (record.p);       break;
+    case TraceColumn::Cpu:   out += record.processorName;         break;
+    case TraceColumn::Af:    pair ("AF=", record.z80.af);         break;
+    case TraceColumn::Bc:    pair ("BC=", record.z80.bc);         break;
+    case TraceColumn::De:    pair ("DE=", record.z80.de);         break;
+    case TraceColumn::Hl:    pair ("HL=", record.z80.hl);         break;
+    case TraceColumn::Ix:    pair ("IX=", record.z80.ix);         break;
+    case TraceColumn::Iy:    pair ("IY=", record.z80.iy);         break;
+
+    case TraceColumn::Sp:
+        if (isZ80)
+        {
+            pair ("SP=", record.z80.sp);
+            break;
+        }
+
+        reg ("SP=", record.sp);
+        break;
+
+    case TraceColumn::Flags:
+        out += isZ80 ? Z80RegisterNames::FormatFlags ((Byte) record.z80.af) : FormatFlags (record.p);
+        break;
     }
 }
 
@@ -1262,8 +1364,8 @@ std::string AppleWinFormatter::FormatTraceAccess (const TraceRecord & record)
 //
 //  AppleWinFormatter::FormatTraceBytes
 //
-//  An entry not yet disassembled has no length, and shows all three bytes the
-//  trace keeps rather than guessing which of them the instruction used.
+//  An entry not yet disassembled has no length, so its text is every byte in
+//  the trace.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1328,8 +1430,9 @@ void AppleWinFormatter::FormatCallStack (const CallStackData & data, Lines & lin
 
 std::string AppleWinFormatter::FormatCallFrame (const CallStackFrame & frame)
 {
-    std::string  line = std::format ("{}  {} {} {:<12} {}",
-                                     DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed(), CallStack::GetKindName (frame.kind),
+    std::string  line = std::format ("{}{}  {} {}{} {:<12} {}",
+                                     DebugProcessorText::GetPrefix (frame.processor), DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed(),
+                                     CallStack::GetKindName (frame), DebugProcessorText::GetPrefix (CallStack::GetTargetProcessor (frame)),
                                      DebugAddress::MakeInSpace (frame.targetSpace, frame.target).FormatListed(), frame.symbol,
                                      frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed");
 
@@ -1701,8 +1804,8 @@ std::string AppleWinFormatter::DescribeBreakpoint (const BreakpointInfo & breakp
 
     switch (breakpoint.kind)
     {
-    case BreakpointKind::Opcode:    text = std::format ("on opcode ${:02X}", breakpoint.opcode);                                  break;
-    case BreakpointKind::Register:  text = "when " + breakpoint.condition;                                                       break;
+    case BreakpointKind::Opcode:    text = "on opcode " + Z80Opcode { breakpoint.opcodePrefix, breakpoint.opcode }.Format ("$") + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : ""); break;
+    case BreakpointKind::Register:  text = "when " + breakpoint.condition + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : ""); break;
     case BreakpointKind::Memory:    text = std::format ("on {} of {}{}", kAccess[(int) breakpoint.access], FormatAddress (breakpoint),
                                                         breakpoint.mode == WatchMode::Before ? ", before the access" : "");     break;
     case BreakpointKind::Brk:       text = "on BRK";                                                                              break;

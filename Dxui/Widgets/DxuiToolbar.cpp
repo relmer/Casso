@@ -202,9 +202,9 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
             continue;
         }
 
-        slot.hidden   = slot.entry.seeMoreOnly || slot.absent;
+        slot.hidden   = slot.entry.seeMoreOnly || slot.absent || IsLeftOff (slot);
         slot.shrinkPx = 0;
-        any           = any || (slot.hidden && !slot.absent);
+        any           = any || (slot.entry.seeMoreOnly && !slot.absent);
     }
 
     if (moreSlot == nullptr)
@@ -1003,6 +1003,54 @@ bool DxuiToolbar::OwnsKeyboard() const
 bool DxuiToolbar::IsFlyoutOpen (int commandId) const
 {
     return m_flyoutOpen && commandId == m_flyoutId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::IsPointOnFlyout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::IsPointOnFlyout (int x, int y) const
+{
+    return m_flyoutPressed || (m_flyoutOpen && IsPointInRect (m_flyoutRc, x, y));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::OnToolbarWheel
+//
+//  Forwards the wheel over an open flyout to the hosted control. Returns true
+//  even when the control ignores it, so the host does not scroll or zoom what
+//  the panel covers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::OnToolbarWheel (int x, int y, float notches)
+{
+    DxuiMouseEvent  ev     = {};
+    bool            isOver = m_flyoutControl != nullptr && m_flyoutOpen && IsPointInRect (GetFlyoutKeepAliveRc(), x, y);
+
+
+
+    if (isOver)
+    {
+        ev.kind        = DxuiMouseEventKind::Wheel;
+        ev.positionDip = POINT { x, y };
+        ev.wheelDelta  = notches;
+
+        m_flyoutControl->OnMouse (ev);
+    }
+
+    return isOver;
 }
 
 
@@ -2722,7 +2770,7 @@ void DxuiToolbar::OpenSeeMore()
         std::vector<DxuiPopupMenuItem> &  into   = slot.entry.seeMoreOnly ? pinned : overflow;
         auto                              picker = m_pickers.end();
 
-        if (!slot.hidden || slot.absent || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
+        if (!slot.hidden || slot.absent || IsLeftOff (slot) || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
         {
             continue;
         }
@@ -2955,7 +3003,7 @@ void DxuiToolbar::PaintFaceText (const Slot & slot, IDxuiTextRenderer & text, fl
 {
     HRESULT                    hr       = S_OK;
     std::vector<std::wstring>  lines;
-    std::wstring_view          face     = slot.entry.faceText;
+    std::wstring_view          face     = GetFaceText (slot);
     const wchar_t            * font     = (slot.entry.faceFont != nullptr) ? slot.entry.faceFont : kFaceFont;
     float                      margin   = m_scaler.ToPxf (kFillMarginDip);
     float                      widest   = 0.0f;
@@ -3029,6 +3077,11 @@ void DxuiToolbar::PaintEntryIcon (const Slot & slot, IDxuiTextRenderer & text, c
     const DxuiVectorIcon *  vector = slot.entry.getVectorIcon ? slot.entry.getVectorIcon() : slot.entry.vectorIcon;
 
 
+
+    if (slot.entry.checkedVectorIcon != nullptr && slot.entry.command != nullptr && slot.entry.command->IsChecked())
+    {
+        vector = slot.entry.checkedVectorIcon;
+    }
 
     if (vector != nullptr)
     {
@@ -3148,9 +3201,9 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     // widgets draw theirs, so it never covers the hover chrome. Its radius is
     // the entry's plus the gap between them, which keeps the ring parallel to
     // the rounded entry; the entry's own radius would pinch in at the corners.
-    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && (!m_keyboardStops || IsFocusCueVisible()))
+    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && IsFocusCueVisible())
     {
-        float  ring = (float) m_scaler.ToPx (2);
+        float  ring = (float) m_scaler.ToPx (kFocusRingGapDp);
         float  pen  = (float) (std::max) (1, m_scaler.ToPx (1));
 
         painter.OutlineRoundedRect (bl - ring, bt - ring, bw + ring * 2.0f, bh + ring * 2.0f,
@@ -3181,7 +3234,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
 
     icon.ink = ink;
 
-    if (slot.entry.faceText != nullptr && !slot.labeled)
+    if (GetFaceText (slot) != nullptr && !slot.labeled)
     {
         PaintFaceText (slot, text, bl, bt, bw, bh, ink);
     }
@@ -3737,9 +3790,10 @@ void DxuiToolbar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 //
 //  DxuiToolbar::PaintGroupSeparators
 //
-//  A line centered in each gap where one group gives way to the next. Only
-//  a gap of the ordinary group width gets one: the stretch that pushes a
-//  group to the far end of the bar is space, not a division.
+//  A line centered in each gap between two groups. Only a gap of the ordinary
+//  group width gets one: the stretch that pushes a group to the far end of the
+//  bar is space, not a division. A line that would cover or touch the focus
+//  ring is left out, which happens with a narrow gap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3750,6 +3804,8 @@ void DxuiToolbar::PaintGroupSeparators (IDxuiPainter & painter, const IDxuiTheme
     float         top      = (float) m_barRect.top + m_scaler.ToPxf (kSeparatorTopDip);
     float         height   = (float) m_barRect.bottom - m_scaler.ToPxf (kSeparatorBottomDip) - top;
     float         width    = (std::max) (1.0f, std::round (m_scaler.ToPxf (1.0f)));
+    float         ring     = (float) m_scaler.ToPx (kFocusRingGapDp);
+    const Slot  * focused  = (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? &m_slots[(size_t) m_focusIndex] : nullptr;
 
 
 
@@ -3769,7 +3825,14 @@ void DxuiToolbar::PaintGroupSeparators (IDxuiPainter & painter, const IDxuiTheme
 
             if (gap > 0 && gap <= groupGap + groupGap / 2)
             {
-                painter.FillRect ((float) previous->rc.right + std::floor (((float) gap - width) * 0.5f), top, width, height, theme.Divider());
+                float  left      = (float) previous->rc.right + std::floor (((float) gap - width) * 0.5f);
+                bool   underRing = focused != nullptr && !focused->hidden &&
+                                   left <= (float) focused->rc.right + ring && left + width >= (float) focused->rc.left - ring;
+
+                if (!underRing)
+                {
+                    painter.FillRect (left, top, width, height, theme.Divider());
+                }
             }
         }
 

@@ -206,6 +206,18 @@ static constexpr const char *  kpszMemoryExpansionDevice = "memory-expansion";
 static constexpr const char *  kpszMemoryKBKey           = "memoryKB";
 static constexpr const char *  kpszMemoryExpansionKBKey  = "memoryExpansionKB";
 
+// The top-level keys for the //c's Applied Engineering Z-RAM: the model, by
+// ZRam::Model's number, and the size.
+static constexpr const char *  kpszZRamModelKey = "zramModel";
+static constexpr const char *  kpszZRamKBKey    = "zramKB";
+
+// The top-level keys for the card in a //e's auxiliary slot and a RamWorks's
+// size, and the cards. No key is Apple's extended 80-column card.
+static constexpr const char *  kpszAuxCardKey      = "auxCard";
+static constexpr const char *  kpszAuxMemoryKBKey  = "auxMemoryKB";
+static constexpr const char *  kpszPremiumSoftCard = "premium-softcard";
+static constexpr const char *  kpszRamWorksDevice  = "ramworks";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -242,6 +254,9 @@ static constexpr const char *  kpszParallelPrinterDevice = "parallel-printer";
 
 // The clock card ProDOS reads the date and time from.
 static constexpr const char *  kpszThunderClockDevice = "thunderclock";
+
+// The Microsoft SoftCard, a Z80 that runs CP/M. It has no ROM.
+static constexpr const char *  kpszSoftCardDevice = "softcard";
 
 
 //
@@ -445,6 +460,20 @@ struct MachineConfig
     // document's top-level "memoryExpansionKB"; 0 for none. Other machines
     // ignore it.
     int                         memoryExpansionKB = 0;
+
+    // The //c's Z-RAM board, from the document's top-level "zramModel" and
+    // "zramKB"; model 0 is no board, and a missing size is the smallest one. Other
+    // machines ignore them. The board and the memory expansion need the same
+    // space in a //c, so with a Z-RAM the memory expansion isn't installed.
+    int                         zramModel         = 0;
+    int                         zramKB            = 0;
+
+    // The card in a //e's auxiliary slot and a RamWorks's size, from the
+    // document's top-level "auxCard" and "auxMemoryKB". Empty for Apple's
+    // extended 80-column card, and 0 for the default size. Other machines
+    // ignore them.
+    std::string                 auxCard;
+    int                         auxMemoryKB       = 0;
 
     // Whether the //c Plus starts with its accelerator on, from the document's
     // top-level "accelerator". Other machines ignore it.

@@ -96,6 +96,7 @@ public:
     {
         CallStackBreak  info;
         size_t          depth = 0;
+        Word            sp    = 0;    // before the instruction, for the Z80's SP loads
     };
 
     //  How far past the pushed address a return may land and still be read
@@ -186,6 +187,9 @@ public:
     //  made before may still be on the stack.
     static bool  IsMidRunBottom (CallBreakKind kind);
 
+    //  The bottom of the chain, of any kind.
+    static bool  IsBottom       (CallBreakKind kind);
+
     //  A copy of the record's data, which a call stack can be built from on
     //  any thread.
     CallRecord  GetRecord () const;
@@ -251,7 +255,6 @@ private:
 
     static int   GetStackDelta     (Byte opcode);
     static Word  GetExpectedReturn (const CallStackFrame & frame);
-    static bool  IsBottom          (CallBreakKind kind);
 
     CallStackPeek                          m_peek;
     std::function<Word ()>                 m_locateWriter;
@@ -280,6 +283,41 @@ private:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Z80CallRecord
+//
+//  A Z80CallStackRecorder's data. The last instruction is the one that passed
+//  control to the 6502, while the 6502 runs on a machine with a SoftCard or a
+//  Z-RAM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct Z80CallRecord
+{
+    //  The 6502's store that started the Z80, and the first address it ran.
+    struct Start
+    {
+        Word  store = 0;
+        Word  pc    = 0;
+    };
+
+    bool                                   isActive     = false;
+    std::vector<CallStackFrame>            frames;
+    std::vector<CallStackRecorder::Break>  breaks;
+    std::optional<CallStackFrame>          lastReturn;
+    std::optional<Start>                   start;
+    bool                                   hasRun       = false;
+    Word                                   lastPc       = 0;
+    Word                                   hostPc       = 0;    // where the 6502 goes on from
+    uint64_t                               lastCycle    = 0;
+    uint64_t                               lastPosition = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CallRecord
 //
 //  A call record's data apart from its recorder, copied on the machine's
@@ -295,6 +333,7 @@ struct CallRecord
     std::vector<CallStackRecorder::Break>  breaks;
     std::optional<CallStackFrame>          lastReturn;
     uint64_t                               startCycle = 0;
+    Z80CallRecord                          z80;
 };
 
 
@@ -326,11 +365,20 @@ public:
                                  const CallStackPeek       & peek,
                                  const std::set<Word>      * routineEntries);
 
+    //  The Z80's, by the same rules, from its record and its memory.
+    static CallStackData  BuildZ80 (CallStackMechanism     mechanism,
+                                    const Z80CallRecord  & record,
+                                    Word                   sp,
+                                    const CallStackPeek  & peek);
+
     //  Upper case, as CALLS MODE takes them.
     static const char *  GetMechanismName (CallStackMechanism mechanism);
 
-    //  JSR, BRK, IRQ or NMI.
-    static const char *  GetKindName      (CallFrameKind kind);
+    //  JSR, BRK, IRQ or NMI; the Z80's CALL, RST, INT or NMI; or switch.
+    static const char *  GetKindName      (const CallStackFrame & frame);
+
+    //  The processor whose code the frame's target is in.
+    static DebugProcessor  GetTargetProcessor (const CallStackFrame & frame);
 
     //  The protocol's names: txs, pulledReturn and so on.
     static const char *  GetBreakKindName (CallBreakKind kind);
@@ -340,6 +388,9 @@ public:
     static std::string   DescribeBreak    (const CallStackBreak & chainBreak);
 
 private:
-    static void          AddRecorded      (const CallRecord & record, CallStackData & data);
+    static void          AddRecorded      (const std::vector<CallStackFrame> & frames, const std::vector<CallStackRecorder::Break> & breaks, CallStackData & data);
+    static bool          IsWalkedBelow    (CallStackMechanism mechanism, const std::vector<CallStackRecorder::Break> & breaks);
+    static std::string   DescribeZ80Break (const CallStackBreak & chainBreak);
     static const char *  GetMnemonic      (Byte opcode);
+    static const char *  GetZ80Mnemonic   (Byte opcode);
 };

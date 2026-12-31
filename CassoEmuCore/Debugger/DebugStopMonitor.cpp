@@ -14,6 +14,7 @@
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/InstructionSemantics.h"
 #include "Debugger/WatchpointTable.h"
+#include "Debugger/Z80AccessPredictor.h"
 
 
 
@@ -28,12 +29,14 @@
 DebugStopMonitor::DebugStopMonitor (
     IDebugTarget             & target,
     IDebugExpressionContext  & context,
+    IDebugExpressionContext  & z80Context,
     BreakpointTable          & breakpoints,
     WatchpointTable          & watchpoints,
     DiskBreakpointMonitor    & diskMonitor,
     BasicStopMonitor         & basicMonitor) :
     m_target          (target),
     m_context         (context),
+    m_z80Context      (z80Context),
     m_breakpoints     (breakpoints),
     m_watchpoints     (watchpoints),
     m_diskMonitor     (diskMonitor),
@@ -183,6 +186,72 @@ bool DebugStopMonitor::ShouldStopAfterInterrupt (Word pc)
 
     m_lastBreakpointId = hitId;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::ShouldStopBeforeZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugStopMonitor::ShouldStopBeforeZ80 (Word pc)
+{
+    int  hitId = -1;
+
+
+
+    m_watchpoints.SetAccessPc (pc, DebugProcessor::Z80);
+
+    if (m_breakpoints.TryMatchBeforeZ80Instruction (pc, m_target.GetZ80Registers().isHalted, hitId))
+    {
+        m_lastBreakpointId = hitId;
+        return true;
+    }
+
+    return m_beamBreaks.Poll() || TryMatchBeforeWatchpoint (pc, DebugProcessor::Z80);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::ShouldStopAtZ80RunStart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugStopMonitor::ShouldStopAtZ80RunStart (Word pc)
+{
+    m_watchpoints.SetAccessPc (pc, DebugProcessor::Z80);
+
+    return !m_watchpoints.IsSuppressingAfterStopAt (pc, DebugProcessor::Z80) && TryMatchBeforeWatchpoint (pc, DebugProcessor::Z80);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::OnZ80Instruction
+//
+//  The fetches of the instruction's bytes aren't the program's reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugStopMonitor::OnZ80Instruction (Word pc)
+{
+    m_watchpoints.SetAccessPc (pc, DebugProcessor::Z80);
+
+    if (m_watchpoints.HasEnabled())
+    {
+        m_watchpoints.SetCpuOwnReads (pc, Z80AccessPredictor::GetLength (pc, m_z80Context), std::nullopt, DebugProcessor::Z80);
+    }
 }
 
 
@@ -389,17 +458,20 @@ bool DebugStopMonitor::TryGetUnstableStop (Word pc, std::string & mnemonic) cons
 //  are tested before or during any instruction, and a watchpoint hit reports
 //  the address of the instruction that made it. Otherwise only the pages
 //  with an address breakpoint or the Monitor's return, the opcodes a
-//  breakpoint specifies, and the unstable opcodes while BRKUNSTABLE is on.
+//  breakpoint specifies, and the unstable opcodes while BRKUNSTABLE is on. An
+//  opcode breakpoint of the Z80's is tested before each of its instructions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
 {
-    const Microcode  * set = m_target.GetInstructionSet();
+    const Microcode  * set        = m_target.GetInstructionSet();
+    bool               isEveryZ80 = false;
 
 
 
-    isEvery = isEvery || m_watchpoints.HasEnabled() || m_beamBreaks.IsArmed() || m_isUnwrittenBreak;
+    isEvery    = isEvery || m_watchpoints.HasEnabled() || m_beamBreaks.IsArmed() || m_isUnwrittenBreak;
+    isEveryZ80 = isEvery;
 
     filter       = DebugHookFilter();
     filter.pages = {};
@@ -414,21 +486,33 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
         switch (entry.kind)
         {
         case BreakpointKind::Address:
+        {
+            DebugHookFilter::Table  & pages = (entry.processor == DebugProcessor::Z80) ? filter.z80Pages : filter.pages;
+
+
+
             for (int page = entry.first >> 8; page <= (entry.last >> 8); ++page)
             {
-                filter.pages[page] = true;
+                pages[page] = true;
             }
 
             //  A source line's other addresses can be on other pages.
             for (Word address : entry.moreAddresses)
             {
-                filter.pages[address >> 8] = true;
+                pages[address >> 8] = true;
             }
 
             break;
+        }
 
         case BreakpointKind::Opcode:
         case BreakpointKind::Brk:
+            if (entry.processor == DebugProcessor::Z80)
+            {
+                isEveryZ80 = true;
+                break;
+            }
+
             filter.opcodes[entry.opcode] = true;
             filter.opcodesStop           = true;
             break;
@@ -446,6 +530,18 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
         case BreakpointKind::BasicLine:
         case BreakpointKind::BasicVariable:
         case BreakpointKind::BasicError:
+            break;
+
+        case BreakpointKind::Register:
+            isEvery    = isEvery    || entry.processor == DebugProcessor::M6502;
+            isEveryZ80 = isEveryZ80 || entry.processor == DebugProcessor::Z80;
+            break;
+
+        //  Either processor can write the byte, and the stop has the address
+        //  of the instruction that did.
+        case BreakpointKind::MemoryValue:
+            isEvery    = true;
+            isEveryZ80 = true;
             break;
 
         default:
@@ -480,6 +576,11 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
         isEvery            = true;
     }
 
+    if (isEveryZ80)
+    {
+        filter.z80Pages = DebugHookFilter::s_kAllMarked;
+    }
+
     filter.everyInstruction = isEvery;
 
     if (isEvery || filter.opcodesStop)
@@ -502,7 +603,7 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebugStopMonitor::TryMatchBeforeWatchpoint (Word pc)
+bool DebugStopMonitor::TryMatchBeforeWatchpoint (Word pc, DebugProcessor processor)
 {
     AccessPrediction  prediction;
     WatchHit          hit;
@@ -515,9 +616,16 @@ bool DebugStopMonitor::TryMatchBeforeWatchpoint (Word pc)
         return false;
     }
 
-    hr = EffectiveAddress::Predict (m_target.GetInstructionSet(), pc, m_target.GetRegisters(), m_context, prediction);
+    if (processor == DebugProcessor::Z80)
+    {
+        Z80AccessPredictor::Predict (m_target.GetZ80Registers(), m_z80Context, prediction);
+    }
+    else
+    {
+        hr = EffectiveAddress::Predict (m_target.GetInstructionSet(), pc, m_target.GetRegisters(), m_context, prediction);
+    }
 
-    if (FAILED (hr) || !m_watchpoints.TryMatchBefore (pc, prediction, hit))
+    if (FAILED (hr) || !m_watchpoints.TryMatchBefore (pc, prediction, hit, processor))
     {
         return false;
     }
@@ -526,7 +634,7 @@ bool DebugStopMonitor::TryMatchBeforeWatchpoint (Word pc)
     {
         if (entry.id == hit.id)
         {
-            m_watchpoints.SuppressAfterStopFor (pc, entry.first, entry.last);
+            m_watchpoints.SuppressAfterStopFor (pc, entry.first, entry.last, processor, entry.processor);
         }
     }
 
@@ -674,7 +782,7 @@ void DebugStopMonitor::AttachHit (StopEvent & event)
             event.reason = StopReason::RunTo;
         }
     }
-    else if (event.reason == StopReason::Watchpoint)
+    else if (event.reason == StopReason::Watchpoint && !event.watch.has_value())
     {
         event.watch = m_watchpoints.GetPendingHit();
 
@@ -775,7 +883,7 @@ void DebugStopMonitor::AttachDiskCallReport (StopEvent & event)
     DiskReport      report;
     Breakpoint      entry;
     int             mainSlot  = m_breakpoints.GetMainDiskSlot();
-    bool            isStopped = event.breakpointId.has_value() && m_breakpoints.TryFind (*event.breakpointId, entry);
+    bool            isStopped = event.processor == DebugProcessor::M6502 && event.breakpointId.has_value() && m_breakpoints.TryFind (*event.breakpointId, entry);
     auto            found     = std::ranges::find_if (m_breakpoints.GetAll(), [&] (const Breakpoint & candidate)
     {
         return candidate.enabled && candidate.IsDiskCall() && candidate.resolved == event.pc && DiskCallVector::IsRequestMatch (*candidate.disk, mainSlot, m_context);
@@ -841,8 +949,9 @@ void DebugStopMonitor::AttachCondition (StopEvent & event) const
     if (event.breakpointId.has_value() && m_breakpoints.TryFind (*event.breakpointId, breakpoint) && breakpoint.kind != BreakpointKind::Register)
     {
         event.condition      = breakpoint.condition.text;
-        event.conditionValue = m_breakpoints.GetLastConditionValue();
-        event.conditionError = m_breakpoints.GetLastConditionError();
+        //  A reverse run's landing has its value already.
+        event.conditionValue = event.history.has_value() ? event.conditionValue : m_breakpoints.GetLastConditionValue();
+        event.conditionError = event.history.has_value() ? std::string()        : m_breakpoints.GetLastConditionError();
     }
     else if (event.watch.has_value() && m_watchpoints.TryFind (event.watch->id, watchpoint))
     {

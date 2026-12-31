@@ -151,6 +151,8 @@ namespace BreakpointColumnsTests
             Assert::AreEqual (std::string ("Write $0300-$03FF"), Cell (snapshot, 0, Column::Data));
             Assert::AreEqual (std::string ("Opcode $EA"),  Cell (snapshot, 1, Column::Name));
             Assert::AreEqual (std::string (""),            Cell (snapshot, 1, Column::Address), L"an opcode stops anywhere");
+            snapshot.breakpoints[1].info.opcodePrefix = 0xED;
+            Assert::AreEqual (std::string ("Opcode $ED $EA"), Cell (snapshot, 1, Column::Name));
             Assert::AreEqual (std::string ("X=00"),        Cell (snapshot, 2, Column::Name));
             Assert::AreEqual (std::string (""),            Cell (snapshot, 2, Column::Condition), L"the condition is the name");
             Assert::AreEqual (std::string ("BRK"),         Cell (snapshot, 3, Column::Name));
@@ -371,7 +373,7 @@ namespace BreakpointColumnsTests
             {
                 Column  column   = (Column) i;
                 bool    expected = column == Column::Name || column == Column::Condition || column == Column::HitCount ||
-                                   column == Column::Kind || column == Column::Trigger   || column == Column::KeptFor;
+                                   column == Column::Kind || column == Column::Trigger   || column == Column::KeptFor || column == Column::Cpu;
 
                 Assert::AreEqual (expected, shown[i], BreakpointColumns::GetHeading (column).c_str());
             }
@@ -396,7 +398,7 @@ namespace BreakpointColumnsTests
             text                             = "follow=1" + BreakpointColumns::FormatShown (shown) + " memory2=0400";
 
             Assert::IsTrue (BreakpointColumns::ParseShown (text) == shown);
-            Assert::IsTrue (text.find (" bpcols4=") != std::string::npos, L"written under the token whose bits follow the columns' order now");
+            Assert::IsTrue (text.find (" bpcols5=") != std::string::npos, L"written under the token whose bits follow the columns' order now");
         }
 
 

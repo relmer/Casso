@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/DisassemblyLineList.h"
+#include "Z80/Z80Disassembler.h"
 
 #include "Disassembler.h"
 #include "IDisassemblyMachine.h"
@@ -84,7 +85,7 @@ void DisassemblyLineList::Build (const Inputs & inputs)
         }
         else
         {
-            uint32_t  length = std::max<uint32_t> (1, inputs.lengths[image.bytes[address]]);
+            uint32_t  length = std::max<uint32_t> (1, inputs.isZ80 ? GetZ80Length (image, address) : inputs.lengths[image.bytes[address]]);
 
 
 
@@ -120,6 +121,27 @@ void DisassemblyLineList::Build (const Inputs & inputs)
         m_lines.push_back (line);
         address += line.length;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyLineList::GetZ80Length
+//
+//  0 for an instruction that would run past $FFFF.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DisassemblyLineList::GetZ80Length (const DebugMemoryImage & image, uint32_t address)
+{
+    size_t  count = std::min<size_t> (Z80Disassembler::kMaxInstructionBytes, DebugMemoryImage::kBytes - address);
+
+
+
+    return (uint32_t) Z80Disassembler::GetLength (std::span (image.bytes).subspan (address, count));
 }
 
 

@@ -21,6 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 PrinterCard::PrinterCard (int slot)
+    : m_rom (slot, *this)
 {
     char    path[MAX_PATH] = {};
     size_t  length         = 0;
@@ -68,18 +69,34 @@ unique_ptr<MemoryDevice> PrinterCard::Create (const DeviceConfig & config, Memor
 //
 //  Every offset in the window reads as status (tolerant decode -- some
 //  drivers read the latch address for status, others read +$1 or beyond).
-//  The value depends on the ring's free space, which the host changes, so a
-//  status that differs from the last one read is journaled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte PrinterCard::Read (Word address)
 {
+    (void) address;
+
+    return PollStatus();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PollStatus
+//
+//  The value depends on the ring's free space, which the host changes, so a
+//  status that differs from the last one read is journaled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte PrinterCard::PollStatus()
+{
     Byte  status = ReadStatus();
 
 
-
-    (void) address;
 
     if (status != m_readStatus && m_inputJournal != nullptr && !IsBehindLive())
     {

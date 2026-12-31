@@ -112,8 +112,12 @@ public:
         //  line when the PC has one.
         ShowNextStatement,
 
+        //  The panes and commands switched to the other processor, on a
+        //  machine with a Z80.
+        SwitchProcessor,
+
         First = Run,
-        Last  = ShowNextStatement,
+        Last  = SwitchProcessor,
     };
 
     static constexpr DebuggerKeyScheme  kDefault = DebuggerKeyScheme::VisualStudio;

@@ -130,7 +130,7 @@ private:
 
     const JamLog  & GetJams () const;
 
-    void       GetBounds     (uint64_t from, uint64_t to, std::vector<DebugEventBounds> & outBounds) const;
+    void       GetBounds     (uint64_t from, uint64_t to, std::vector<DebugEventBounds> & outBounds, bool isWhole = false) const;
     bool       TryGetLive    (DebugEventBounds & outLive) const;
     bool       IsReadable    () const;
     Rebuilt  * Find          (const DebugEventBounds & bounds);

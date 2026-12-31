@@ -75,8 +75,8 @@ public:
     using Row      = DxuiTextRow;
     using Position = DxuiTextPosition;
 
-    //  Asked for a context menu at a point in the same coordinates as the bounds.
-    using ContextMenuFn = std::function<void (POINT atPoint)>;
+    //  Returns the rows of the context menu.
+    using ContextMenuFn = std::function<std::vector<DxuiPopupMenuItem> ()>;
 
     //  Called for a click on a link: its row and its index in the row's spans.
     using LinkFn        = std::function<void (int row, int span)>;
@@ -111,7 +111,6 @@ public:
     bool  IsProportional   () const               { return m_layout.IsProportional(); }
     void  SetIconFace      (const wchar_t * face) { m_iconFace = face; }
     void  SetOwnerWindow   (HWND hwnd)            { m_hwnd = hwnd; }
-    void  SetOnContextMenu (ContextMenuFn fn)     { m_onContextMenu = std::move (fn); }
     void  SetOnLink        (LinkFn fn)            { m_onLink = std::move (fn); }
     void  SetOnRowClick    (RowClickFn fn)        { m_onRowClick = std::move (fn); }
 
@@ -181,6 +180,10 @@ public:
     //  A view that fills a pane: its text starts where the pane's title
     //  does, rather than a pad in from its left. Off by default.
     void  SetPaneTextInset (bool on)              { m_paneTextInset = on; }
+
+    //  With it set, a right-click on the text opens the menu at the pointer,
+    //  and the Menu key and Shift+F10 open it at the text's top left.
+    void  SetOnContextMenu (ContextMenuFn fn)     { m_contextMenu = std::move (fn); }
 
     //  The face's size as a multiple of the theme's, and how far the text
     //  color goes from the background toward the theme's foreground (1 is
@@ -404,6 +407,7 @@ public:
     void                Layout            (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override { return m_input.OnMouse (ev); }
+    bool                TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
     LPCWSTR             GetCursorForPoint (POINT clientPx) const override;
     bool                OnKey             (const DxuiKeyEvent   & ev) override { return TryMoveCaret (ev) || m_input.OnKey (ev); }
     void                OnFocusChanged    (bool focused) override { m_isFocused = focused; }
@@ -462,7 +466,7 @@ private:
     void              CopyInputSelection () const override                                         { CopySelection(); }
     void              FocusRowOnPress    (int row) override                                        { m_focusRow = m_rowFocus ? row : m_focusRow; }
     bool              TryMoveInputRow    (WPARAM vk, bool ctrl) override                           { return m_rowFocus && TryMoveFocusRow (vk, ctrl); }
-    void              ShowInputMenu      (POINT point) override                                    { if (m_onContextMenu) { m_onContextMenu (point); } }
+    bool              HasInputMenu       () const override                                         { return (bool) m_contextMenu; }
     void              ClickInputLink     (int row, int span) override;
 
     //  IDxuiTextPictureHost: the view, for its pictures.
@@ -503,7 +507,7 @@ private:
     DxuiTextViewInput               m_input           { *this, m_layout, m_selection, *this, m_vertScroll, m_horzScroll, m_pictures };
     HWND                            m_hwnd            = nullptr;
     const wchar_t    * m_iconFace      = L"Segoe MDL2 Assets";
-    ContextMenuFn      m_onContextMenu;
+    ContextMenuFn      m_contextMenu;
     LinkFn             m_onLink;
     RowClickFn         m_onRowClick;
     int                m_hoverRow      = -1;   // the link under the pointer, -1 for none

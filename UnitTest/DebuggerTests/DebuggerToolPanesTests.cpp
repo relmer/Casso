@@ -2688,6 +2688,64 @@ namespace DebuggerToolPanesTests
         }
 
 
+        //  A press on a device panel's graphic, on its empty space as much as
+        //  on a control, focuses it, and so does the panel's main control.
+        TEST_METHOD (APressOnADevicePanelsGraphicFocusesIt)
+        {
+            CassoTheme                        theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                 host;
+            ToolWindow                        window   (theme, host);
+            DxuiDpiScaler                     scaler;
+            DiagnosticsSoundBoard             board;
+            std::vector<DiagnosticsSnapshot>  panels   (2);
+            auto                              snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DxuiMouseEvent                    press;
+
+
+
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            board.halves.resize (1);
+            panels[0].id     = "mockingboard";
+            panels[0].visual = board;
+            panels[1].id     = "mmu";
+            panels[1].visual = DiagnosticsMemoryMap {};
+
+            press.kind   = DxuiMouseEventKind::Down;
+            press.button = DxuiMouseButton::Left;
+
+            for (const DiagnosticsSnapshot & panel : panels)
+            {
+                std::wstring   pane    = DebuggerLayout::GetDiagnosticsPaneId (panel.id);
+                IDxuiControl * graphic = nullptr;
+                IDxuiControl * box     = window.FindPaneForTest (DebuggerLayout::kConsole)->GetMainControl();
+
+                snapshot->diagnostics.assign (1, panel);
+                snapshot->panels      = { { panel.id, "Panel", true } };
+                window.TakeSnapshot (snapshot);
+                window.ShowPane     (pane);
+                window.Layout       (RECT { 0, 0, 1400, 900 }, scaler);
+
+                for (IDxuiControl * control : window.FindPaneForTest (pane)->GetControls())
+                {
+                    bool  isGraphic = dynamic_cast<SoundBoardView *> (control) != nullptr || dynamic_cast<MemoryMapBar *> (control) != nullptr;
+
+                    graphic = (isGraphic && control->IsVisible()) ? control : graphic;
+                }
+
+                Assert::IsNotNull (graphic, pane.c_str());
+
+                window.FocusControl (box);
+                Assert::IsTrue (window.GetFocused() == box);
+
+                press.positionDip = { graphic->GetBounds().left + 2, graphic->GetBounds().bottom - 2 };
+                Assert::IsTrue (window.OnMouse (press), pane.c_str());
+                Assert::IsTrue (window.GetFocused() == graphic, pane.c_str());
+            }
+        }
+
+
         //  The serial ports' and the Uthernet II's panels open their logs.
         TEST_METHOD (TheSerialAndNetworkPanelsOpenTheirLogs)
         {

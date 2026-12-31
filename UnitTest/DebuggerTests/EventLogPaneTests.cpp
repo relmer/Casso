@@ -830,6 +830,42 @@ namespace EventLogPaneTests
         }
 
 
+        //  A replay moves the position every frame. The list is built again
+        //  only when the position passes a row.
+        TEST_METHOD (AReplayBuildsTheListOnlyWhenItPassesARow)
+        {
+            DxuiListView   list;
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
+            DiskLogDelta   delta;
+            size_t         builds = 0;
+
+
+
+            pane.Configure();
+
+            delta.isReset = true;
+            delta.newer   = { MakeDiskRow (10, Disk2EventType::MotorCommandOn), MakeDiskRow (20, Disk2EventType::MotorEngaged), MakeDiskRow (30, Disk2EventType::MotorCommandOff) };
+            pane.Apply (delta);
+
+            pane.SetShownBefore (11);
+            pane.Refresh();
+            builds = pane.GetBuildCount();
+
+            for (uint64_t position = 12; position <= 20; position++)
+            {
+                pane.SetShownBefore (position);
+                pane.Refresh();
+            }
+
+            Assert::AreEqual (builds, pane.GetBuildCount(), L"no row passed");
+
+            pane.SetShownBefore (21);
+            pane.Refresh();
+            Assert::AreEqual (builds + 1, pane.GetBuildCount(), L"one row passed");
+            Assert::AreEqual ((size_t) 3, pane.GetView().size(), L"the start row and two others");
+        }
+
+
         //  A step matches the track list by quarter-track; a mark by track;
         //  a row with no known track passes.
         TEST_METHOD (TheTrackListMatchesMarksByTrackAndStepsByQuarterTrack)
@@ -1030,7 +1066,7 @@ namespace EventLogPaneTests
 
 
         //  The Location column has a step's quarter track, an address or data
-        //  field's track and sector with "?" for one not read yet, a block, and
+        //  field's track and sector with "unknown" for one not read yet, a block, and
         //  nothing for an event without a place.
         TEST_METHOD (TheLocationColumnHasTheEventsPlace)
         {
@@ -1045,7 +1081,7 @@ namespace EventLogPaneTests
 
             event.type                     = Disk2EventType::DataRead;
             event.payload.dataMark         = { -1, 3, -1, 256 };
-            Assert::AreEqual (std::wstring (L"Track ?, sector 3"), DiskLogText::GetLocation (event), L"a data field read before any address field");
+            Assert::AreEqual (std::wstring (L"Sector 3, track unknown"), DiskLogText::GetLocation (event), L"a data field read before any address field");
 
             event.payload.dataMark.sector  = -1;
             Assert::AreEqual (std::wstring(), DiskLogText::GetLocation (event));

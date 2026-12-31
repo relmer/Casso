@@ -4,6 +4,7 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Machines/Apple2/Common/DriveFaultModel.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
 
@@ -529,6 +530,28 @@ void Disk2NibbleEngine::SettleSlot()
     {
         RefreshSlot();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SwapSplitTrack
+//
+//  At the start of a revolution, a head halfway between two tracks moves on
+//  to the other of them, so each is read on alternate revolutions. The head
+//  stays at the start of the revolution.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::SwapSplitTrack()
+{
+    std::swap (m_currentTrack, m_splitTrack);
+
+    ResolveSlot();
+    m_bitPos = 0;
 }
 
 
@@ -1101,6 +1124,7 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
     constexpr int  kLssClocksPerCell = 8;
     bool           hasTrack          = false;
     bool           writing           = false;
+    uint8_t        rawBit            = 0;
     uint8_t        pulse             = 0;
     size_t         trackBits         = 0;
 
@@ -1149,7 +1173,15 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
     }
     else if (hasTrack)
     {
-        pulse = ApplyHeadWindow (m_disk->ReadBit (m_slot, m_bitPos));
+        rawBit = m_disk->ReadBit (m_slot, m_bitPos);
+
+        if (m_faults != nullptr)
+        {
+            rawBit  = m_faults->FilterReadBit (m_currentTrack, m_bitPos, rawBit);
+            writing = writing && m_faults->IsWritable (m_currentTrack, m_bitPos);
+        }
+
+        pulse = ApplyHeadWindow (rawBit);
 
         if (writing)
         {
@@ -1162,6 +1194,11 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
         if (trackBits > 0)
         {
             m_bitPos = (m_bitPos + 1) % trackBits;
+        }
+
+        if (m_bitPos == 0 && m_splitTrack >= 0 && !writing)
+        {
+            SwapSplitTrack();
         }
     }
     else
@@ -1225,11 +1262,17 @@ void Disk2NibbleEngine::StepLss()
         StepBitCell (hasTrack);
     }
 
-    // A read lag inserts one extra clock after every Nth cell's last clock.
+    // A read lag inserts one extra clock after every Nth cell's last clock. A
+    // negative one leaves out the last clock of every Nth cell of a bit track.
     if (m_lssClock == kLssMaxClock && !m_writeMode && m_readLagCells > 0 && ++m_lagCellCount >= m_readLagCells)
     {
         m_lagCellCount = 0;
         m_lssClock     = kLssLagClock;
+    }
+    else if (m_lssClock == kLssMaxClock - 1 && m_readLagCells < 0 && !m_writeMode && !m_isFluxSlot && ++m_lagCellCount >= -m_readLagCells)
+    {
+        m_lagCellCount = 0;
+        m_lssClock     = 0;
     }
     else if (++m_lssClock > kLssMaxClock)
     {
@@ -1253,7 +1296,8 @@ void Disk2NibbleEngine::StepLss()
 
 uint8_t Disk2NibbleEngine::SampleReadPulse (bool readClock, bool hasTrack)
 {
-    uint8_t  pulse = 0;
+    uint8_t  rawBit = 0;
+    uint8_t  pulse  = 0;
 
 
 
@@ -1272,7 +1316,14 @@ uint8_t Disk2NibbleEngine::SampleReadPulse (bool readClock, bool hasTrack)
     }
     else if (readClock)
     {
-        pulse = ApplyHeadWindow (hasTrack ? m_disk->ReadBit (m_slot, m_bitPos) : 0);
+        rawBit = hasTrack ? m_disk->ReadBit (m_slot, m_bitPos) : 0;
+
+        if (m_faults != nullptr)
+        {
+            rawBit = m_faults->FilterReadBit (m_currentTrack, m_bitPos, rawBit);
+        }
+
+        pulse = ApplyHeadWindow (rawBit);
     }
 
     return m_isReadBlocked ? 0 : pulse;
@@ -1391,7 +1442,7 @@ void Disk2NibbleEngine::StepBitCell (bool hasTrack)
     }
     else if (hasTrack)
     {
-        if (writing)
+        if (writing && (m_faults == nullptr || m_faults->IsWritable (m_currentTrack, m_bitPos)))
         {
             NoteWrittenCell();
             m_disk->WriteBit (m_slot, m_bitPos, outBit);
@@ -1402,6 +1453,11 @@ void Disk2NibbleEngine::StepBitCell (bool hasTrack)
         if (trackBits > 0)
         {
             m_bitPos = (m_bitPos + 1) % trackBits;
+        }
+
+        if (m_bitPos == 0 && m_splitTrack >= 0 && !writing)
+        {
+            SwapSplitTrack();
         }
     }
     else if (m_disk != nullptr)

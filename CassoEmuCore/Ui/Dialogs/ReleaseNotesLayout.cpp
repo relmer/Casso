@@ -276,6 +276,7 @@ float ReleaseNotesLayout::Flow (
     Cursor          cursor;
     NotesRunStyle   bulletStyle;
     PlacedNotesRun  bullet;
+    size_t          first  = 0;
     float           y      = 0.0f;
     float           indent = 0.0f;
 
@@ -300,6 +301,7 @@ float ReleaseNotesLayout::Flow (
             continue;
         }
 
+        first  = outRuns.size();
         indent = 0.0f;
         bullet = {};
 
@@ -340,6 +342,11 @@ float ReleaseNotesLayout::Flow (
         for (const FormattedRun & run : line.runs)
         {
             FlowRun (run, MakeStyle (line, run, metrics), measure, cursor, outRuns);
+        }
+
+        for (size_t at = first; at < outRuns.size(); at++)
+        {
+            outRuns[at].line = (size_t) (&line - lines.data());
         }
 
         y = cursor.y + cursor.lineHeight;

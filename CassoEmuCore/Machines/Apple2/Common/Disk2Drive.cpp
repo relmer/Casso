@@ -68,13 +68,62 @@ Disk2HeadMove Disk2Drive::MoveHead (uint8_t phases)
 
 
 
-    move.from      = m_quarterTrack;
-    target         = m_quarterTrack + GetPull (phases, m_quarterTrack);
-    move.isBumped  = target < 0 || target > kMaxQuarterTrack;
-    move.to        = std::clamp (target, 0, kMaxQuarterTrack);
+    move.from     = m_quarterTrack;
+    target        = m_quarterTrack + GetPull (phases, m_quarterTrack);
+    move.isBumped = target < 0 || target > kMaxQuarterTrack;
+    move.to       = std::clamp (target, 0, kMaxQuarterTrack);
+
+    if (move.to != move.from)
+    {
+        m_headState = m_faults.AdvanceHead (m_headState, move.from, move.to);
+    }
+
+    return FinishMove (move);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Drive::ReturnHead
+//
+//  Puts the head and its fault state back where they were before a move the
+//  arm had no time to make.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Disk2HeadMove Disk2Drive::ReturnHead (int quarterTrack, const FaultHeadState & head)
+{
+    Disk2HeadMove  move;
+
+
+
+    move.from   = m_quarterTrack;
+    move.to     = quarterTrack;
+    m_headState = head;
+
+    return FinishMove (move);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Drive::FinishMove
+//
+//  Sets the stepper position and the engine's track, and counts the arrival.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Disk2HeadMove Disk2Drive::FinishMove (Disk2HeadMove move)
+{
     m_quarterTrack = move.to;
 
-    m_engine.SetCurrentTrack (m_quarterTrack);
+    UpdateEngineTrack();
 
     if (move.IsMoved())
     {
@@ -82,6 +131,107 @@ Disk2HeadMove Disk2Drive::MoveHead (uint8_t phases)
     }
 
     return move;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Drive::SetFaults
+//
+//  Sets the drive's faults for a test. The engine filters bits only while the
+//  drive has bit faults, so a drive without them reads at full speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Drive::SetFaults (const DriveFaultModel & faults)
+{
+    m_faults    = faults;
+    m_headState = {};
+
+    m_engine.SetFaults (m_faults.HasBitFaults() ? &m_faults : nullptr);
+    UpdateEngineTrack();
+    ApplyReadLag();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Drive::GetHeadQuarterTrack
+//
+//  Where the head is: the stepper position, moved by the head faults.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Disk2Drive::GetHeadQuarterTrack() const
+{
+    return m_faults.GetEffectiveQuarterTrack (m_quarterTrack, m_headState);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Drive::UpdateEngineTrack
+//
+//  Moves the engine to the quarter tracks the head reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Drive::UpdateEngineTrack()
+{
+    int  track      = 0;
+    int  splitTrack = -1;
+
+
+
+    m_faults.GetReadTracks (GetHeadQuarterTrack(), track, splitTrack);
+
+    m_engine.SetCurrentTrack (track);
+    m_engine.SetSplitTrack   (splitTrack);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Drive::SetReadLag
+//
+//  The drive lag, in cells, or 0 for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Drive::SetReadLag (int cells)
+{
+    m_readLagCells = cells;
+    ApplyReadLag();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Drive::ApplyReadLag
+//
+//  Sets the engine's read lag: the speed fault's when the drive has one, else
+//  the drive lag.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Drive::ApplyReadLag()
+{
+    m_engine.SetReadLagCells (m_faults.HasSpeedOffset() ? m_faults.GetReadLagCells() : m_readLagCells);
 }
 
 
@@ -314,6 +464,7 @@ void Disk2Drive::CountLatchLoad()
 void Disk2Drive::Reset()
 {
     m_quarterTrack = 0;
+    m_headState    = {};
     m_engine.Reset();
     m_engine.SetDiskImage (m_active);
 }

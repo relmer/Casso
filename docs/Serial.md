@@ -8,11 +8,13 @@ Apple /// has one built-in port with the same 6551, also on the **Ports** tab.
 
 | Attachment | What it does |
 |---|---|
-| None | Nothing on the connector. This is the default. |
+| None | Nothing on the connector. This is the default for the Super Serial Card and a //c's port 2. |
+| ImageWriter II | What the port sends is printed on the emulated ImageWriter II. This is the default for a //c's port 1. The Super Serial Card must be in printer mode. |
 | Loopback plug | TX to RX, RTS to CTS, DTR to DSR and DCD. |
 | Write output to file | Everything sent is appended to a file. |
 | Read input from file | A file is sent into the port at its baud rate once a program turns the receiver on. |
 | COM port | A PC serial port, such as a USB serial adapter. |
+| TCP port 650*n* on this PC | Listens on the TCP port that CassoLink in Casso Explorer connects to. *n* is the card's slot or the //c's port, such as 6502 for slot 2. |
 | TCP connection | A TCP connection to a host and port, or one accepted on a listening port. |
 | Modem | A Hayes-compatible modem that dials over TCP. |
 

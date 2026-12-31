@@ -56,7 +56,7 @@ void MarkdownPane::SetMarkdown (const std::string & markdown)
 //  MarkdownPane::SyncHeight
 //
 //  Places the page again once painting has measured a height other than
-//  the one it was placed at.
+//  the one it was placed at, and then scrolls to the heading passed to ShowHeading.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,6 +70,13 @@ bool MarkdownPane::SyncHeight()
     if (isChanged)
     {
         PlaceView();
+    }
+
+    if (!m_heading.empty() && m_isLaidOut && measured > 0)
+    {
+        m_scroll.SetScrollPosPx (m_view.GetHeadingTopPx (m_heading));
+        m_heading.clear();
+        isChanged = true;
     }
 
     return isChanged;

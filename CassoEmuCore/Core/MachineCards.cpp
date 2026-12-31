@@ -6,7 +6,19 @@
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
+#include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
+
+
+
+
+
+//  The Z-RAM models' device types, by the numbers in the machine document.
+static constexpr const char  * s_kZRamDevices[] = { "", "zram-ultra-1", "zram-ultra-2", "zram-ultra-3", "zram-2" };
+
+//  The key of a //e's auxiliary slot among a machine's places.
+static constexpr const char  * s_kpszAuxSlotPlace = "auxSlot";
 
 
 
@@ -36,6 +48,22 @@ std::string MachineCards::Write (const MachineConfig & config)
     root.emplace_back (kpszLanguageCardKey, JsonValue (config.languageCard));
     root.emplace_back (kpszSlotsKey,        JsonValue (std::move (slots)));
     root.emplace_back (kpszPortsKey,        WritePorts (config.ports));
+
+    if (!config.auxCard.empty())
+    {
+        root.emplace_back (kpszAuxCardKey, JsonValue (config.auxCard));
+    }
+
+    if (config.auxCard == kpszRamWorksDevice)
+    {
+        root.emplace_back (kpszAuxMemoryKBKey, JsonValue (static_cast<double> (RamWorksCard::GetNearestSizeKB (config.auxMemoryKB))));
+    }
+
+    if (config.zramModel != 0)
+    {
+        root.emplace_back (kpszZRamModelKey, JsonValue (static_cast<double> (config.zramModel)));
+        root.emplace_back (kpszZRamKBKey,    JsonValue (static_cast<double> (config.zramKB)));
+    }
 
     options.fPretty = false;
 
@@ -76,7 +104,7 @@ HRESULT MachineCards::Splice (const std::string & cards, JsonValue & ioRoot)
 
     for (const auto & [key, value] : ioRoot.GetObjectEntries())
     {
-        if (key != kpszLanguageCardKey && key != kpszSlotsKey && key != kpszPortsKey)
+        if (!IsCardKey (key))
         {
             entries.emplace_back (key, value);
         }
@@ -96,6 +124,23 @@ HRESULT MachineCards::Splice (const std::string & cards, JsonValue & ioRoot)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::IsCardKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineCards::IsCardKey (const std::string & key)
+{
+    return key == kpszLanguageCardKey || key == kpszSlotsKey       || key == kpszPortsKey     ||
+           key == kpszAuxCardKey      || key == kpszAuxMemoryKBKey || key == kpszZRamModelKey ||
+           key == kpszZRamKBKey;
 }
 
 
@@ -165,8 +210,8 @@ HRESULT MachineCards::Compare (
         }
 
         change.place   = place.label;
-        change.saved   = Describe (*savedEntry);
-        change.current = Describe (*currentEntry);
+        change.saved   = DescribePlace (place, *savedEntry);
+        change.current = DescribePlace (place, *currentEntry);
 
         if (change.saved == change.current)
         {
@@ -246,6 +291,7 @@ HRESULT MachineCards::Merge (
     bool                                            hasPorts        = false;
     std::vector<JsonValue>                          slots;
     std::vector<JsonValue>                          ports;
+    std::vector<std::pair<std::string, JsonValue>>  boards;
     std::vector<std::pair<std::string, JsonValue>>  root;
     MachineCardConflict                             conflict;
 
@@ -294,8 +340,8 @@ HRESULT MachineCards::Merge (
         if (userText != baseText && stockText != baseText && stockText != userText)
         {
             conflict.place = place.label;
-            conflict.user  = Describe (userPlace  != nullptr ? userPlace->entry  : none);
-            conflict.stock = Describe (stockPlace != nullptr ? stockPlace->entry : none);
+            conflict.user  = DescribePlace (place, userPlace  != nullptr ? userPlace->entry  : none);
+            conflict.stock = DescribePlace (place, stockPlace != nullptr ? stockPlace->entry : none);
 
             if (conflict.user == conflict.stock)
             {
@@ -310,7 +356,7 @@ HRESULT MachineCards::Merge (
 
         chosen = isTakingStock ? stockPlace : userPlace;
 
-        AddPlace (chosen, languageCard, slots, ports);
+        AddPlace (chosen, languageCard, slots, ports, boards);
     }
 
     if (hasLanguageCard)
@@ -324,6 +370,8 @@ HRESULT MachineCards::Merge (
     {
         root.emplace_back (kpszPortsKey, JsonValue (std::move (ports)));
     }
+
+    root.insert (root.end(), boards.begin(), boards.end());
 
     outMerged = JsonWriter::Write (JsonValue (std::move (root)));
 
@@ -358,16 +406,17 @@ std::string MachineCards::GetEntryText (const std::vector<Place> & places, const
 //
 //  MachineCards::AddPlace
 //
-//  Adds a place a merge chose to the language card, the slots or the ports. A
-//  null place adds nothing.
+//  Adds a place a merge chose to the language card, the slots, the ports or the
+//  boards. A null place adds nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineCards::AddPlace (
-    const Place             * place,
-    bool                    & ioLanguageCard,
-    std::vector<JsonValue>  & ioSlots,
-    std::vector<JsonValue>  & ioPorts)
+    const Place                                     * place,
+    bool                                            & ioLanguageCard,
+    std::vector<JsonValue>                          & ioSlots,
+    std::vector<JsonValue>                          & ioPorts,
+    std::vector<std::pair<std::string, JsonValue>>  & ioBoards)
 {
     if (place == nullptr)
     {
@@ -382,9 +431,13 @@ void MachineCards::AddPlace (
     {
         ioSlots.push_back (place->listing);
     }
-    else
+    else if (place->order < kFirstBoardOrder)
     {
         ioPorts.push_back (place->listing);
+    }
+    else
+    {
+        ioBoards.insert (ioBoards.end(), place->listing.GetObjectEntries().begin(), place->listing.GetObjectEntries().end());
     }
 }
 
@@ -490,8 +543,77 @@ HRESULT MachineCards::GetPlaces (const std::string & cards, std::vector<Place> &
         }
     }
 
+    AddBoards (root, outPlaces);
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::AddBoards
+//
+//  The card in a //e's auxiliary slot, and a //c's Z-RAM. A machine without one
+//  has no place for it. A listing is the board's keys in the machine document.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineCards::AddBoards (const JsonValue & root, std::vector<Place> & ioPlaces)
+{
+    using Entries = std::vector<std::pair<std::string, JsonValue>>;
+
+    std::string  auxCard;
+    int          auxKB    = 0;
+    int          model    = 0;
+    int          memoryKB = 0;
+    bool         hasAux   = root.HasString (kpszAuxCardKey, auxCard) && !auxCard.empty();
+    bool         hasAuxKB = root.HasInt (kpszAuxMemoryKBKey, auxKB);
+    bool         hasZRam  = root.HasInt (kpszZRamModelKey, model) && model > 0 && model < (int) std::size (s_kZRamDevices);
+    bool         hasSize  = root.HasInt (kpszZRamKBKey, memoryKB);
+    Entries      entry;
+    Entries      listing;
+    Place        place;
+
+
+
+    IGNORE_RETURN_VALUE (hasSize, true);
+
+    if (hasAux)
+    {
+        entry   = { { "device",       JsonValue (auxCard) } };
+        listing = { { kpszAuxCardKey, JsonValue (auxCard) } };
+
+        if (hasAuxKB)
+        {
+            entry.emplace_back   (kpszMemoryKBKey,    JsonValue (static_cast<double> (auxKB)));
+            listing.emplace_back (kpszAuxMemoryKBKey, JsonValue (static_cast<double> (auxKB)));
+        }
+
+        place.order   = kFirstBoardOrder;
+        place.key     = s_kpszAuxSlotPlace;
+        place.label   = "Auxiliary slot";
+        place.entry   = JsonValue (std::move (entry));
+        place.listing = JsonValue (std::move (listing));
+
+        ioPlaces.push_back (place);
+    }
+
+    if (hasZRam)
+    {
+        place.order   = kFirstBoardOrder + 1;
+        place.key     = "zram";
+        place.label   = "Z-RAM";
+        place.entry   = JsonValue (Entries { { "device",         JsonValue (std::string (s_kZRamDevices[model])) },
+                                             { "memoryKB",       JsonValue (static_cast<double> (memoryKB)) } });
+        place.listing = JsonValue (Entries { { kpszZRamModelKey, JsonValue (static_cast<double> (model)) },
+                                             { kpszZRamKBKey,    JsonValue (static_cast<double> (memoryKB)) } });
+
+        ioPlaces.push_back (place);
+    }
 }
 
 
@@ -564,6 +686,44 @@ std::string MachineCards::GetComparedText (const JsonValue & entry)
     text = JsonWriter::Write (JsonValue (std::move (entries)));
 
 Error:
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::DescribePlace
+//
+//  A //e's auxiliary slot with no card in the machine document has Apple's
+//  card, so it isn't empty. A RamWorks has its size after its name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::DescribePlace (const Place & place, const JsonValue & entry)
+{
+    constexpr const char *  kpszAppleCard = "extended-80-column";
+    std::string             text          = Describe (entry);
+    std::string             device;
+    int                     memoryKB      = 0;
+    bool                    isAuxSlot     = place.key == s_kpszAuxSlotPlace;
+    bool                    isCard        = entry.GetType() == JsonType::Object;
+    bool                    hasDevice     = isCard && entry.HasString ("device", device);
+    bool                    hasSize       = isCard && entry.HasInt (kpszMemoryKBKey, memoryKB);
+
+
+
+    if (isAuxSlot && !isCard)
+    {
+        text = GetDeviceName (kpszAppleCard);
+    }
+    else if (isAuxSlot && hasDevice && hasSize && device == kpszRamWorksDevice)
+    {
+        text += std::format (" ({})", TextEncoding::WideToNarrow (RamWorksCard::GetSizeText (memoryKB)));
+    }
+
     return text;
 }
 

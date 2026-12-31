@@ -11,6 +11,7 @@
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/WatchTable.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -30,8 +31,9 @@
 
 std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, const std::string & typed)
 {
-    static constexpr std::string_view  kBasic       = "BASIC ";
-    std::string                        text         = typed;
+    static constexpr std::string_view  kBasic  = "BASIC ";
+    std::string                        text;
+    std::optional<DebugProcessor>      prefix  = WatchItem::SplitProcessor (typed, text);
     std::string                        name;
     std::string                        error;
     BasicReference                     reference;
@@ -47,6 +49,11 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
     if (text.empty())
     {
         return "There is nothing to watch.";
+    }
+
+    if (prefix == DebugProcessor::Z80 && !snapshot.hasZ80)
+    {
+        return "This machine doesn't have a Z80 card.";
     }
 
     if (text.size() > kBasic.size() && _strnicmp (text.c_str(), kBasic.data(), kBasic.size()) == 0)
@@ -94,7 +101,8 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
 //  Each edit runs as the command anyone could have typed, and is echoed as
 //  that command in the console:
 //
-//    manual watch, expression   the watch moved to the new address
+//    manual watch, expression   the watch moved to the new address, a Z80
+//                               one only with the row's prefix
 //    manual watch, value        the word written to the watched address,
 //                               or R <register> <value> for a register
 //    automatic register         R <register> <value>
@@ -116,6 +124,7 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     Word         address  = 0;
     std::string  space;
     auto         oneValue = [] (DebuggerAction action) { action.isOneValue = true; return action; };
+    auto         forWatch = [] (DebuggerAction action, const DebuggerViewSnapshot::WatchLine & watch) { action.processor = watch.processor; return action; };
 
 
 
@@ -134,11 +143,11 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
             if (watch.id == *watchId)
             {
                 //  A BASIC watch's value is the program's to change.
-                return (column == 0)               ? std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (text, mode, watch.level) }
+                return (column == 0)               ? std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (text, mode, watch.level, DebugProcessor::M6502) }
                      : !watch.basicName.empty() || !watch.isValueEditable ? std::vector<DebuggerAction> {}
-                     : IsRegisterWatch (watch)      ? std::vector<DebuggerAction> { MemoryActions::GetSetRegister (GetUpper (watch.expression), text, mode) }
-                     : IsByteWatch (watch)          ? std::vector<DebuggerAction> { oneValue (MemoryActions::GetEnterByte (watch.address, text, mode)) }
-                     :                               std::vector<DebuggerAction> { oneValue (MemoryActions::GetEnterWord (watch.address, text, mode)) };
+                     : IsRegisterWatch (watch)      ? std::vector<DebuggerAction> { MemoryActions::GetSetRegister (GetUpper (watch.expression), text, mode, watch.processor) }
+                     : IsByteWatch (watch)          ? std::vector<DebuggerAction> { oneValue (forWatch (MemoryActions::GetEnterByte (watch.address, text, mode), watch)) }
+                     :                               std::vector<DebuggerAction> { oneValue (forWatch (MemoryActions::GetEnterWord (watch.address, text, mode), watch)) };
             }
         }
 
@@ -148,6 +157,11 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     if (!autoIndex.has_value() || *autoIndex < 0 || *autoIndex >= (int) snapshot.autoWatches.size() || column == 0)
     {
         return {};
+    }
+
+    if (snapshot.autoWatches[(size_t) *autoIndex].processor == DebugProcessor::Z80)
+    {
+        return GetZ80AutoEdit (snapshot, snapshot.autoWatches[(size_t) *autoIndex], text, mode);
     }
 
     key = snapshot.autoWatches[(size_t) *autoIndex].key;
@@ -186,6 +200,71 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     }
 
     return {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchEdits::GetZ80AutoEdit
+//
+//  An automatic watch of the Z80's: a register, a flag as F with that one bit
+//  changed, or the byte at an address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DebuggerAction> WatchEdits::GetZ80AutoEdit (const DebuggerViewSnapshot & snapshot, const DebuggerViewSnapshot::AutoWatchLine & line, const std::string & text, CommandMode mode)
+{
+    static constexpr size_t      kKindChars = 2;
+    std::string                  name       = line.key.substr (kKindChars + DebugProcessorText::GetPrefix (line.processor).size());
+    std::vector<DebuggerAction>  actions;
+    Word                         value      = 0;
+    Byte                         bit        = 0;
+
+
+
+    if (line.key.starts_with ("R:"))
+    {
+        actions.push_back (MemoryActions::GetSetRegister (name, text, mode, line.processor));
+    }
+    else if (line.key.starts_with ("M:") && TryParseHexWord (name, value))
+    {
+        actions.push_back (MemoryActions::GetEnterByte (value, text, mode));
+        actions.back().processor  = line.processor;
+        actions.back().isOneValue = true;
+    }
+    else if (line.key.starts_with ("F:") && (text == "0" || text == "1") && Z80RegisterNames::TryGetFlag (name[0], bit) && TryGetZ80Flags (snapshot, value))
+    {
+        actions.push_back (MemoryActions::GetSetRegister ("F", (Word) ((text == "1") ? (value | bit) : (value & ~bit)), mode, line.processor));
+    }
+
+    return actions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchEdits::TryGetZ80Flags
+//
+//  F is the low byte of AF in the registers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchEdits::TryGetZ80Flags (const DebuggerViewSnapshot & snapshot, Word & value)
+{
+    static constexpr Word  kFlags = 0x00FF;
+    auto                   at     = std::ranges::find (snapshot.registers, "AF", &DebuggerViewSnapshot::RegisterRow::name);
+    bool                   isRead = at != snapshot.registers.end() && TryParseHexWord (at->value, value);
+
+
+
+    value &= kFlags;
+    return isRead;
 }
 
 
@@ -265,6 +344,27 @@ bool WatchEdits::IsByteWatch (const DebuggerViewSnapshot::WatchLine & watch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchEdits::GetTypedText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WatchEdits::GetTypedText (const DebuggerViewSnapshot::WatchLine & watch)
+{
+    std::string  text = !watch.expression.empty() ? watch.expression
+                      : watch.basicName.empty()   ? std::format ("{:04X}", watch.address)
+                      :                             "BASIC " + watch.basicName;
+
+
+
+    return DebugProcessorText::GetPrefix (watch.processor) + text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchEdits::GetUpper
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -316,9 +416,7 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
 
             if (column == 0)
             {
-                undo.restoreText = !watch.expression.empty() ? watch.expression
-                                 : watch.basicName.empty()   ? std::format ("{:04X}", watch.address)
-                                 :                             "BASIC " + watch.basicName;
+                undo.restoreText = GetTypedText (watch);
 
                 for (const DebuggerViewSnapshot::WatchLine & other : before.watches)
                 {
@@ -333,9 +431,10 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
                 return std::nullopt;
             }
 
-            undo.actions = { IsRegisterWatch (watch) ? MemoryActions::GetSetRegister (GetUpper (watch.expression), value, mode)
+            undo.actions = { IsRegisterWatch (watch) ? MemoryActions::GetSetRegister (GetUpper (watch.expression), value, mode, watch.processor)
                            : IsByteWatch (watch)     ? MemoryActions::GetEnterByte (watch.address, (Byte) value, mode)
                            :                           MemoryActions::GetEnterWord (watch.address, value, mode) };
+            undo.actions[0].processor = watch.processor;
             return undo;
         }
 
@@ -350,6 +449,13 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
     //  An automatic watch's edit and its undo are the same command with the
     //  old value in it -- a flag's, the whole status register as it was.
     const DebuggerViewSnapshot::AutoWatchLine & line = before.autoWatches[(size_t) *autoIndex];
+
+    if (line.processor == DebugProcessor::Z80)
+    {
+        undo.actions = GetZ80AutoEdit (before, line, line.value, mode);
+
+        return (undo.actions.empty() || !TryParseHexWord (line.value, value)) ? std::nullopt : std::optional<WatchUndo> (undo);
+    }
 
     if (line.key.starts_with ("F:"))
     {
@@ -500,7 +606,7 @@ std::optional<std::vector<DebuggerAction>> WatchEdits::GetWatchUndoActions (cons
     {
         if (watch.id == *undo.movedToId)
         {
-            return std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (*undo.restoreText, mode, watch.level) };
+            return std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (*undo.restoreText, mode, watch.level, DebugProcessor::M6502) };
         }
     }
 

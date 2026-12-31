@@ -14,13 +14,26 @@
 
 void LatestSnapshot::UpdateStopChanges()
 {
-    StopChanges::Values  values;
+    StopChanges::Values    values;
+    StopChanges::Values  & current = m_processorValues[(size_t) m_snapshot->processor];
 
 
+
+    current.clear();
 
     for (const DebuggerViewSnapshot::RegisterRow & reg : m_snapshot->registers)
     {
-        values["R:" + reg.name] = reg.value;
+        current[GetRegisterKey (m_snapshot->processor, reg.name)] = reg.value;
+    }
+
+    for (const DebuggerViewSnapshot::StackLine & entry : m_snapshot->stack)
+    {
+        current[GetStackKey (m_snapshot->processor, entry.address)] = std::format ("{:02X}", entry.value);
+    }
+
+    for (const StopChanges::Values & each : m_processorValues)
+    {
+        values.insert (each.begin(), each.end());
     }
 
     for (const DebuggerViewSnapshot::RegisterRow & reg : m_snapshot->softRegisters)
@@ -61,10 +74,35 @@ void LatestSnapshot::UpdateStopChanges()
         values["CL:" + row.path] = row.value;
     }
 
-    for (const auto & entry : m_snapshot->stack)
-    {
-        values[std::format ("S:{:04X}", entry.address)] = std::format ("{:02X}", entry.value);
-    }
-
     m_stopChanges.Update (m_snapshot->isPaused, m_snapshot->cycles, std::move (values));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LatestSnapshot::GetRegisterKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LatestSnapshot::GetRegisterKey (DebugProcessor processor, const std::string & name)
+{
+    return "R:" + DebugProcessorText::GetPrefix (processor) + name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LatestSnapshot::GetStackKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LatestSnapshot::GetStackKey (DebugProcessor processor, Word address)
+{
+    return std::format ("S:{}{:04X}", DebugProcessorText::GetPrefix (processor), address);
 }

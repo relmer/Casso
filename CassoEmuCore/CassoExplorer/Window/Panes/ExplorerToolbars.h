@@ -59,16 +59,15 @@ public:
     bool                  RouteToolbarMouse      (DxuiToolbar & toolbar, const DxuiMouseEvent & ev);
     bool                  HandleBarMouse         (DxuiToolbar & bar, const DxuiMouseEvent & ev);
     bool                  TryMenuBarKey          (const DxuiKeyEvent & ev, bool & outHandled);
-    bool                  WantsTick              () const;
     bool                  IsMenuOpen             () const;
-    void                  TickMenus              (int64_t nowMs);
 
     //  The bars, for keyboard focus on their buttons.
     DxuiToolbar &  GetNavToolbar () const { return *m_toolbar; }
     DxuiToolbar &  GetCommandBar () const { return *m_commandBar; }
 
 private:
-    DxuiToolbar * CreateBar ();
+    DxuiToolbar  * CreateBar          ();
+    static int     GetHistoryButtonAt (const DxuiToolbar & toolbar, POINT point, RECT & outAnchor);
 
     ExplorerContext  & m_context;
     DxuiToolbar      * m_toolbar    = nullptr;
@@ -79,6 +78,10 @@ private:
     //  is drawn over the menu it opened, as in Explorer's command bar.
     bool                   m_tipMuted    = false;
     RECT                   m_tipMuteRect = {};
+
+    //  The Back or Forward button a right press is on, whose list opens on
+    //  the release, or 0.
+    int                    m_historyPress = 0;
 
     void                                    SetCommandBarEntries ();
     std::vector<DxuiToolbar::Entry>         GetCommandBarEntries (CassoExplorerCommands::CommandBarExtra extra) const;

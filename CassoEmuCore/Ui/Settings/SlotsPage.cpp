@@ -2,8 +2,10 @@
 
 #include "SlotsPage.h"
 
+#include "Core/DeviceDisplayNames.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SettingsRowPanel.h"
@@ -17,12 +19,19 @@ static constexpr int  s_kAdviceIconDp   = 16;     // the note icon's box
 static constexpr int  s_kAdviceGapDp    = 4;      // between a card's name and its note icon, and after a row's label
 static constexpr int  s_kChevronRoomDp  = 24;     // a dropdown's arrow and the space around it
 static constexpr int  s_kSlotLabelDp    = 48;     // "Slot n:"
+static constexpr int  s_kSlotLabelGapDp = 8;      // after the widest slot label
 static constexpr int  s_kRowGapDp       = 8;
 static constexpr int  s_kLabelGapDp     = 12;     // after the widest option label
 static constexpr int  s_kCheckboxBoxDp  = 24;     // a checkbox's box and the gap before its label (16 + 6, rounded up)
 static constexpr int  s_kIndentDp       = 20;
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
+static constexpr LPCWSTR  s_kpszAuxSlotLabel     = L"Auxiliary:";
+static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not "
+                                                   L"the cards for slots 1 to 7.";
+static constexpr LPCWSTR  s_kpszAuxCardNote      = L"The extended 80-column card adds 64K of RAM and the 80-column display.";
+static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"The Premium SoftCard IIe adds 64K of RAM, the 80-column display, and a Z80 for CP/M.";
+static constexpr LPCWSTR  s_kpszRamWorksNote     = L"The RamWorks III adds up to 3 MB of RAM and the 80-column display. Only programs written for it use more than the first 64K.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
 static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 
@@ -149,11 +158,13 @@ std::wstring SlotsPage::MakeSlotLabel (const std::vector<HardwareEntry> & entrie
 //
 //  SlotsPage::FindRunningChange
 //
+//  A change's place is "Slot n", or "Auxiliary slot".
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int SlotsPage::FindRunningChange (const std::vector<MachineCardChange> & changes, int slot)
 {
-    std::string  place = std::format ("Slot {}", slot);
+    std::string  place = (slot == kAuxSlot) ? std::string ("Auxiliary slot") : std::format ("Slot {}", slot);
 
 
 
@@ -387,7 +398,7 @@ SlotsPage::SlotsPage (std::wstring title)
         Adopt (m_rowLabels[i]);
         Adopt (m_rowDropdowns[i]);
 
-        m_rowLabels[i].SetText (std::format (L"Slot {}:", slot));
+        m_rowLabels[i].SetText ((slot == kAuxSlot) ? std::wstring (s_kpszAuxSlotLabel) : std::format (L"Slot {}:", slot));
         m_rowDropdowns[i].SetQuiet          (slot != m_selectedSlot);
         m_rowDropdowns[i].SetElide          (DxuiElide::Tail);
         m_rowDropdowns[i].SetMaxVisibleRows (0);
@@ -576,24 +587,78 @@ void SlotsPage::SetPopupHost (DxuiHwndSource * host)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::HasAuxSlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::HasAuxSlot() const
+{
+    return m_state != nullptr && m_state->IsAuxSlotAvailable();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetLastRow
+//
+//  The last slot the picked machine has a row for.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetLastRow() const
+{
+    return HasAuxSlot() ? kAuxSlot : GetLastShownSlot();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::UpdateRowQuiet
+//
+//  Only the selected slot's card is drawn as a dropdown. The others read as
+//  plain text until their row is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::UpdateRowQuiet()
+{
+    for (int slot = kFirstSlot; slot <= kAuxSlot; slot++)
+    {
+        GetSlotDropdown (slot).SetQuiet (slot != m_selectedSlot);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::Rebuild
+//
+//  A machine without an auxiliary slot can be picked while that row is
+//  selected. The first numbered slot is selected then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SlotsPage::Rebuild()
 {
-    m_rows.SetRowRange (GetFirstShownSlot() - kFirstSlot, GetLastShownSlot() - kFirstSlot);
-
-    // A machine with fewer slots leaves the selection on one it has.
+    // A machine with fewer slots, or without an auxiliary slot, leaves the
+    // selection on a slot it has.
     if (!IsSlotShown (m_selectedSlot))
     {
-        m_selectedSlot = std::clamp (m_selectedSlot, GetFirstShownSlot(), GetLastShownSlot());
-
-        for (int other = kFirstSlot; other <= kLastSlot; other++)
-        {
-            GetSlotDropdown (other).SetQuiet (other != m_selectedSlot);
-        }
+        m_selectedSlot = (m_selectedSlot == kAuxSlot) ? kFirstSlot + 1 : std::clamp (m_selectedSlot, GetFirstShownSlot(), GetLastShownSlot());
+        m_prompt.clear();
+        UpdateRowQuiet();
     }
+
+    m_rows.SetRowRange (GetFirstShownSlot() - kFirstSlot, GetLastRow() - kFirstSlot);
 
     RebuildList();
     RebuildDetail();
@@ -629,7 +694,7 @@ void SlotsPage::RebuildList()
     // Each slot's card, and the note about it, whether or not the slot is
     // selected. A slot whose card the machine requires lists the other
     // cards unavailable, so the dropdown stays a tab stop.
-    for (int slot = kFirstSlot; slot <= kLastSlot; slot++)
+    for (int slot = kFirstSlot; slot <= kAuxSlot; slot++)
     {
         size_t                       i        = (size_t) (slot - kFirstSlot);
         DxuiInfoTip                & tip      = m_adviceTips[i];
@@ -721,6 +786,7 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
     {
         { SettingsPanelState::kpszNetworkCardDevice, L"Casso connects one Uthernet II to the network, and it's in slot {}."     },
         { kpszSuperSerialCardDevice,                 L"Settings has options for one Super Serial Card, and it's in slot {}."    },
+        { kpszSoftCardDevice,                        L"Only one SoftCard can be installed."                                     },
     };
 
 
@@ -754,6 +820,37 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::BuildAuxChoices
+//
+//  The slot isn't empty on a //e, so the choice with no device is Apple's
+//  card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::BuildAuxChoices (const std::string & device, std::vector<SlotCardChoice> & outChoices, int & outIndex)
+{
+    SlotCardChoice  apple;
+    SlotCardChoice  premium;
+    SlotCardChoice  ramWorks;
+
+
+
+    apple.label     = Widen (DeviceDisplayNames::Get ("extended-80-column"));
+    premium.device  = kpszPremiumSoftCard;
+    premium.label   = Widen (DeviceDisplayNames::Get (kpszPremiumSoftCard));
+    ramWorks.device = kpszRamWorksDevice;
+    ramWorks.label  = Widen (DeviceDisplayNames::Get (kpszRamWorksDevice));
+
+    outChoices = { apple, premium, ramWorks };
+    outIndex   = (device == ramWorks.device) ? 2 : (device == premium.device) ? 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::BuildChoices
 //
 //  The cards a slot's dropdown lists, the one in the slot, and whether the
@@ -770,6 +867,13 @@ void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices
     SlotCardChoice         languageCard;
 
 
+
+    if (slot == kAuxSlot)
+    {
+        outLocked = false;
+        BuildAuxChoices (HasAuxSlot() ? m_state->GetPrefs().auxCard : std::string(), outChoices, outIndex);
+        return;
+    }
 
     if (slot == s_kLanguageCardSlot)
     {
@@ -862,25 +966,32 @@ void SlotsPage::RebuildDetail()
                                         : L"The Language Card adds 16K of RAM for 64K in all. ProDOS and most later software need it.");
     }
 
+    if (m_selectedSlot == kAuxSlot && m_prompt.empty())
+    {
+        m_promptLabel.SetText (std::format (L"{}\n\n{}", s_kpszAuxSlotNote, GetAuxCardNote()));
+    }
+
     if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected() && !IsParallelSelected() && !IsMemorySelected())
     {
         m_promptLabel.SetText (std::format (L"The {} has no options.", GetCardName (*selected)));
     }
 
-    m_countLabel.SetText (IsMemorySelected() ? s_kpszMemoryLabel : s_kpszDrivesLabel);
+    m_countLabel.SetText ((IsMemorySelected() || IsRamWorksSelected()) ? s_kpszMemoryLabel : s_kpszDrivesLabel);
 
-    if (selected != nullptr && IsMemorySelected())
+    if (IsMemorySelected() || IsRamWorksSelected())
     {
-        std::span<const int>       sizes  = MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard);
+        bool                       isRamWorks = IsRamWorksSelected();
+        std::span<const int>       sizes      = isRamWorks ? RamWorksCard::GetMemorySizes()        : MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard);
+        int                        memoryKB   = isRamWorks ? m_state->GetPrefs().auxMemoryKB       : selected->memoryKB;
         std::vector<std::wstring>  items;
-        int                        choice = 0;
+        int                        choice     = 0;
 
 
 
         for (size_t i = 0; i < sizes.size(); i++)
         {
-            items.push_back (MemoryExpansionCard::GetSizeText (sizes[i]));
-            choice = (sizes[i] == selected->memoryKB) ? (int) i : choice;
+            items.push_back (isRamWorks ? RamWorksCard::GetSizeText (sizes[i]) : MemoryExpansionCard::GetSizeText (sizes[i]));
+            choice = (sizes[i] == memoryKB) ? (int) i : choice;
         }
 
         m_countDropdown.SetItems    (items);
@@ -1037,7 +1148,7 @@ void SlotsPage::Relayout()
     const HardwareEntry  * selected     = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
     const BlockCardSpec  * card         = (selected != nullptr) ? BlockDeviceCatalog::FindPortCard (selected->type) : nullptr;
     bool                   showBlock    = card != nullptr;
-    bool                   showCount    = (showBlock && m_isCounted) || IsDiskIiSelected() || IsMemorySelected();
+    bool                   showCount    = (showBlock && m_isCounted) || IsDiskIiSelected() || IsMemorySelected() || IsRamWorksSelected();
     bool                   showSerial   = IsSerialSelected();
     bool                   showNetwork  = IsNetworkSelected();
     bool                   showParallel = IsParallelSelected();
@@ -1310,7 +1421,7 @@ void SlotsPage::MeasureColumns()
 
 
 
-    for (size_t i = 0; i < kSlotCount; i++)
+    for (size_t i = 0; i <= (size_t) (GetLastRow() - kFirstSlot); i++)
     {
         DxuiComboBox  & box = m_rowDropdowns[i];
 
@@ -1332,7 +1443,7 @@ void SlotsPage::MeasureColumns()
     //  The label is inset by the dropdown's text inset, and the box starts
     //  the advice gap past it (Relayout), so the list is the label, the gap,
     //  the widest box and the row's insets.
-    labelPx = std::max (labelPx + s.ToPx (DxuiComboBox::kTextInsetDip), s.ToPx (s_kSlotLabelDp));
+    labelPx = std::max (labelPx + s.ToPx (DxuiComboBox::kTextInsetDip) + s.ToPx (s_kSlotLabelGapDp), s.ToPx (s_kSlotLabelDp));
 
     m_rows.SetColumnsPx (labelPx, labelPx + s.ToPx (SettingsRowPanel::kLabelGapDp) + boxPx + 2 * s.ToPx (SettingsRowPanel::kRowInsetDp));
 }
@@ -1381,6 +1492,14 @@ int SlotsPage::GetPanelMinWidthPx()
     for (int size : MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard))
     {
         int  sizePx = probe.GetWidthForTextPx (probe.MeasureTextPx (MemoryExpansionCard::GetSizeText (size)), true);
+
+        widest = std::max (widest, std::max (m_rows.MeasureTextPx (s_kpszMemoryLabel), labelMin) + labelGap + sizePx);
+    }
+
+    //  The RamWorks: its size.
+    for (int size : RamWorksCard::GetMemorySizes())
+    {
+        int  sizePx = probe.GetWidthForTextPx (probe.MeasureTextPx (RamWorksCard::GetSizeText (size)), true);
 
         widest = std::max (widest, std::max (m_rows.MeasureTextPx (s_kpszMemoryLabel), labelMin) + labelGap + sizePx);
     }
@@ -1603,7 +1722,7 @@ void SlotsPage::FocusRow (int slot)
     }
 
     // Only the slot moved to keeps the look of having the focus.
-    for (int other = kFirstSlot; other <= kLastSlot; other++)
+    for (int other = kFirstSlot; other <= kAuxSlot; other++)
     {
         if (other != slot)
         {
@@ -1782,22 +1901,60 @@ bool SlotsPage::IsMemorySelected() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::GetAuxCardNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR SlotsPage::GetAuxCardNote() const
+{
+    const std::string  & device = m_state->GetPrefs().auxCard;
+    LPCWSTR              note   = s_kpszAuxCardNote;
+
+
+
+    if (device == kpszPremiumSoftCard)
+    {
+        note = s_kpszPremiumCardNote;
+    }
+    else if (device == kpszRamWorksDevice)
+    {
+        note = s_kpszRamWorksNote;
+    }
+
+    return note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::IsRamWorksSelected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::IsRamWorksSelected() const
+{
+    return m_selectedSlot == kAuxSlot && HasAuxSlot() && m_state->GetPrefs().auxCard == kpszRamWorksDevice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::SelectSlot
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SlotsPage::SelectSlot (int slot)
 {
-    m_selectedSlot = std::clamp (slot, GetFirstShownSlot(), GetLastShownSlot());
+    m_selectedSlot = std::clamp (slot, GetFirstShownSlot(), GetLastRow());
     m_prompt.clear();
 
-    //  Only the selected slot's card is drawn as a dropdown. The others read
-    //  as plain text until their row is selected.
-    for (int other = kFirstSlot; other <= kLastSlot; other++)
-    {
-        GetSlotDropdown (other).SetQuiet (other != m_selectedSlot);
-    }
-
+    UpdateRowQuiet();
     Rebuild();
 }
 
@@ -1846,6 +2003,18 @@ void SlotsPage::ChooseCard (int choice)
         return;
     }
 
+    if (m_selectedSlot == kAuxSlot)
+    {
+        if (m_cardChoices[(size_t) choice].device != m_state->GetPrefs().auxCard)
+        {
+            m_state->SetAuxCard (m_cardChoices[(size_t) choice].device);
+        }
+
+        RemoveRunningChange();
+        OnEdited (S_OK);
+        return;
+    }
+
     // A slot with a running card lists that card again.
     if (m_cardChoices[(size_t) choice].device == current)
     {
@@ -1863,6 +2032,31 @@ void SlotsPage::ChooseCard (int choice)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::RemoveRunningChange
+//
+//  The selected slot lists the card picked from here on, the one OK applies,
+//  and not the running card it listed when the sheet opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::RemoveRunningChange()
+{
+    int  change = GetRunningChange (m_selectedSlot);
+
+
+
+    if (change >= 0)
+    {
+        m_runningChanges.erase (m_runningChanges.begin() + change);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::ApplyCard
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1870,16 +2064,13 @@ void SlotsPage::ChooseCard (int choice)
 void SlotsPage::ApplyCard (const std::string & device)
 {
     std::wstring  error;
-    HRESULT       hr     = m_state->SetSlotCard (m_selectedSlot, device, error);
-    int           change = GetRunningChange (m_selectedSlot);
+    HRESULT       hr    = m_state->SetSlotCard (m_selectedSlot, device, error);
 
 
 
-    //  The slot lists the card picked from here on, the one OK applies,
-    //  and not the running card it listed when the sheet opened.
-    if (SUCCEEDED (hr) && change >= 0)
+    if (SUCCEEDED (hr))
     {
-        m_runningChanges.erase (m_runningChanges.begin() + change);
+        RemoveRunningChange();
     }
 
     OnEdited (hr, error);
@@ -1930,7 +2121,8 @@ void SlotsPage::ChoosePortDrive (size_t port, int choice)
 //  SlotsPage::ChooseDriveCount
 //
 //  The number of drives connected to the card, from the dropdown's
-//  position. For a memory expansion card, the dropdown is its memory size.
+//  position. For a memory expansion card or a RamWorks, the dropdown is its
+//  memory size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1940,6 +2132,13 @@ void SlotsPage::ChooseDriveCount (int choice)
     int  count = choice + m_countBase;
 
 
+
+    if (IsRamWorksSelected() && choice >= 0 && (size_t) choice < RamWorksCard::GetMemorySizes().size())
+    {
+        m_state->SetAuxMemoryKB (RamWorksCard::GetMemorySizes()[(size_t) choice]);
+        OnEdited (S_OK);
+        return;
+    }
 
     if (entry < 0 || choice < 0)
     {

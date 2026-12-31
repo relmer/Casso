@@ -30,7 +30,7 @@ public:
 
     //  An edit the pane made at the stop at `pc` after `cycles`. Clears what
     //  could be redone.
-    void  Record (const std::string & name, Byte before, Byte after, Word pc, uint64_t cycles = kAnyCycles);
+    void  Record (const std::string & name, Word before, Word after, Word pc, uint64_t cycles = kAnyCycles);
 
     //  The machine in the latest snapshot. A run, or another stop, at
     //  another PC or after other cycles, clears the history.
@@ -38,8 +38,8 @@ public:
 
     //  The R action that takes the newest step back or forward, or nothing
     //  when there is none.
-    std::optional<DebuggerAction>  TryUndo (CommandMode mode);
-    std::optional<DebuggerAction>  TryRedo (CommandMode mode);
+    std::optional<DebuggerAction>  TryUndo (CommandMode mode, DebugProcessor processor = DebugProcessor::M6502);
+    std::optional<DebuggerAction>  TryRedo (CommandMode mode, DebugProcessor processor = DebugProcessor::M6502);
 
     bool  CanUndo () const { return !m_undo.empty(); }
     bool  CanRedo () const { return !m_redo.empty(); }
@@ -62,8 +62,8 @@ private:
     struct Step
     {
         std::string  name;
-        Byte         before = 0;
-        Byte         after  = 0;
+        Word         before = 0;
+        Word         after  = 0;
     };
 
     std::vector<Step>  m_undo;

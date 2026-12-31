@@ -46,7 +46,7 @@ public:
 
 
             Assert::AreEqual ((size_t) 3, rows.size());
-            Assert::AreEqual (std::wstring (L"Left arrow, the Apple's backspace"),             FindAppleKey (rows, L"Backspace"));
+            Assert::AreEqual (std::wstring (L"Left arrow, backspace on an Apple II"), FindAppleKey (rows, L"Backspace"));
             Assert::AreEqual (std::wstring (L"Joystick, in joystick mode"),                    FindAppleKey (rows, L"Arrow keys"));
             Assert::AreEqual (std::wstring (L"Buttons 0 and 1, in joystick mode"), FindAppleKey (rows, L"Left Alt / Right Alt"));
         }

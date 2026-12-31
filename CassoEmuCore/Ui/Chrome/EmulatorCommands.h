@@ -34,13 +34,25 @@ enum class MainMenuId
 
 
 // One row of the menu placement table: which title a command sits under,
-// and how it reads there. `commandId == 0` is a separator.
+// and how it reads there. `commandId == 0` is a separator. A command with
+// `isInDriveMenu` is a row of its drive's menu, which is a submenu of the
+// Storage menu, rather than a row of the Storage menu itself.
 struct EmulatorMenuEntry
 {
     WORD            commandId;
     MainMenuId      menu;
     const wchar_t * label;
-    bool            checkable = false;
+    bool            checkable     = false;
+    bool            isInDriveMenu = false;
+};
+
+
+// One drive's submenu of the Storage menu: the drive's title, and the commands
+// for that drive alone.
+struct StorageDriveMenu
+{
+    std::wstring                    title;
+    std::vector<DxuiPopupMenuItem>  rows;
 };
 
 
@@ -219,6 +231,12 @@ public:
     // commands' functors call back into this object, so it must still
     // outlive the surfaces it fills.
     std::vector<DxuiMenuBarItem>    BuildMenuItems    () const;
+
+    // The Storage menu's rows: a submenu for each drive, then the rows that
+    // attach a drive, the recorder's and Casso Explorer's. A second drive
+    // that is attached is detached from its submenu, so it has no row here.
+    std::vector<DxuiPopupMenuItem>  BuildStorageItems (std::vector<StorageDriveMenu> drives, bool isDrive2Attached) const;
+
     std::vector<DxuiPopupMenuItem>  GetThemeItems     () const;
     std::vector<DxuiPopupMenuItem>  GetMonitorItems   () const;
     std::vector<DxuiPopupMenuItem>  GetMachineItems   () const;

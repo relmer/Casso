@@ -77,10 +77,16 @@ public:
 
     //  A manual watch of a byte, its text ending in `.b`.
     static bool         IsByteWatch     (const DebuggerViewSnapshot::WatchLine & watch);
-    static std::string  GetUpper        (const std::string & text);
+
+    //  What adds the watch again when typed, with the prefix a Z80 watch has.
+    static std::string  GetTypedText (const DebuggerViewSnapshot::WatchLine & watch);
+    static std::string  GetUpper     (const std::string & text);
 
 private:
-    static bool  TryParseHexWord (const std::string & text, Word & value);
+    static bool                         TryParseHexWord (const std::string & text, Word & value);
+    static bool                         TryGetZ80Flags  (const DebuggerViewSnapshot & snapshot, Word & value);
+    static std::vector<DebuggerAction>  GetZ80AutoEdit  (const DebuggerViewSnapshot & snapshot, const DebuggerViewSnapshot::AutoWatchLine & line,
+                                                         const std::string & text, CommandMode mode);
 
     //  The address an automatic watch's key has, and the bank ahead of it, as
     //  in `M:0300` and `M:BANK2:3000`; false for a register's or a flag's.

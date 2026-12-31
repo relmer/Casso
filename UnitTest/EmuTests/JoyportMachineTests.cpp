@@ -114,7 +114,7 @@ public:
 
         Assert::AreEqual<Byte> (0x80, ReadButton (machine, kPb0), L"Open Apple");
         Assert::AreEqual<Byte> (0x00, ReadButton (machine, kPb1), L"Closed Apple");
-        Assert::AreEqual<Byte> (0x80, ReadButton (machine, kPb2), L"Shift");
+        Assert::AreEqual<Byte> (0x00, ReadButton (machine, kPb2), L"Shift, which reads 0 when pressed");
     }
 
 

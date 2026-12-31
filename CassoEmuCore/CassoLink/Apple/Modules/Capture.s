@@ -68,7 +68,7 @@
 ; marks apart from the values let the copies run on. Its runs are several
 ; times RUNBUF, so its marks are sent as bits with no runs built first.
 ;
-; The build with CARD defined is version 28, for a machine whose language
+; The build with CARD defined is version 30, for a machine whose language
 ; card is free. The program reports one (Program.s, lccheck), and the PC then
 ; loads this build. Its read is shorter, and the card's bank 2 has the stored
 ; turn: STPAGES pages of an earlier read of the position, each byte with its
@@ -144,9 +144,9 @@ LCROM      = $C082              ; the ROM read, the card not written
 
         .org $5000
         ifdef CARD
-        .byte 'C', 'M', 1, 28   ; capture for a language card, version 28
+        .byte 'C', 'M', 1, 30   ; capture for a language card, version 30
         else
-        .byte 'C', 'M', 1, 27   ; capture, version 27
+        .byte 'C', 'M', 1, 29   ; capture, version 29
         endif
         .word PROGVER
         .word modend - $5000
@@ -306,10 +306,12 @@ cpread: ldx p_diskx
         lda #0
         rol a
         sta p_index
-        lda cpos                ; the quarter's two phases off
-        and #1
-        beq cpsend
-        jsr cpoff
+        lda cpos                ; the quarter's two phases off: a step down
+        and #1                  ; from the half track above, so the arm settles
+        beq cpsend              ; on its half track before the last goes off
+        ldx p_drive
+        inc p_curhalf-1,x
+        jsr p_stepto
 cpsend: jsr encode
         ifdef CARD
         jsr cpstore
@@ -416,13 +418,6 @@ cminner: dey
         sbc #1
         bne cpms
         rts
-
-; cpoff: both of the quarter's phases off, the upper one first. The arm then
-; ends on or just above the half track in curhalf, and the next step down
-; pulls it from there. With the lower one off first, the arm can go on to the
-; half track above, and the next step down is then two half tracks away, which
-; pulls neither way.
-cpoff:  lda #0
 
 ; cpphases: the phase of the half track above and then the half track's, each
 ; at PHASEOFF plus A: off for 0, on for PHASEON less PHASEOFF.

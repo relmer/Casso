@@ -42,6 +42,28 @@ namespace DebuggerTests
             bool HasPendingStop() const override     { return false; }
         };
 
+        //  Its filter marks one page.
+        class PageConditions : public DebugHook
+        {
+        public:
+            Word               stopAt = 0;
+            std::vector<Word>  asked;
+
+            explicit PageConditions (Byte page)
+            {
+                m_pageFilter.everyInstruction = false;
+                m_pageFilter.pages            = {};
+                m_pageFilter.pages[page]      = true;
+                SetFilter (&m_pageFilter);
+            }
+
+            bool ShouldStopBefore (Word pc) override { asked.push_back (pc); return pc == stopAt; }
+            bool HasPendingStop() const override     { return false; }
+
+        private:
+            DebugHookFilter  m_pageFilter;
+        };
+
         ////////////////////////////////////////////////////////////////////////
         //
         //  Rig
@@ -313,6 +335,29 @@ namespace DebuggerTests
 
             Assert::AreEqual ((int) StopReason::Breakpoint, (int) LastStop (rig).reason);
             Assert::AreEqual ((Word) 0x0302,                LastStop (rig).pc);
+        }
+
+
+
+        //  Only a breakpoint can end a Go, so after its first instruction the
+        //  test runs for the instructions on the breakpoints' pages alone.
+        TEST_METHOD (Go_TestsOnlyTheBreakpointsPages)
+        {
+            Rig             rig        ("Apple2e");
+            PageConditions  conditions (0x04);
+
+
+
+            Load (rig, 0x0400, { 0xE8, 0xEA }, 0x0300, 0);
+            Load (rig, 0x0300, { 0xE8, 0xE8, 0xE8, 0x4C, 0x00, 0x04 }, 0x0300, 0);
+            conditions.stopAt = 0x0401;
+            rig.target.SetStopConditions (&conditions);
+
+            Assert::AreEqual (S_OK, rig.target.StartRun (MakeRun (RunKind::Go)));
+
+            Assert::AreEqual ((int) StopReason::Breakpoint, (int) LastStop (rig).reason);
+            Assert::AreEqual ((Word) 0x0401,                LastStop (rig).pc);
+            Assert::IsTrue   (conditions.asked == std::vector<Word> { 0x0400, 0x0401 }, L"asked on page $04 alone");
         }
 
 

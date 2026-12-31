@@ -95,14 +95,23 @@ do is documented here, with links there for the syntax.
     - [C over MCP](#c-over-mcp)
     - [cc65 programs](#cc65-programs)
     - [C debugging limits](#c-debugging-limits)
-12. [Profiling and trace](#profiling-and-trace)
+12. [Z80 code](#z80-code)
+    - [The current processor](#the-current-processor)
+    - [Z80 addresses](#z80-addresses)
+    - [Z80 registers](#z80-registers)
+    - [Z80 breakpoints](#z80-breakpoints)
+    - [Stepping, trace, and history for Z80 code](#stepping-trace-and-history-for-z80-code)
+    - [Z80 symbols](#z80-symbols)
+    - [The Z80 call stack](#the-z80-call-stack)
+    - [Z80 cards in the panes](#z80-cards-in-the-panes)
+13. [Profiling and trace](#profiling-and-trace)
     - [The profiler](#the-profiler)
     - [The Profiler pane](#the-profiler-pane)
     - [The flame graph and timeline](#the-flame-graph-and-timeline)
     - [The stopwatch](#the-stopwatch)
     - [The instruction trace](#the-instruction-trace)
-13. [Projects](#projects)
-14. [Command modes and scripting](#command-modes-and-scripting)
+14. [Projects](#projects)
+15. [Command modes and scripting](#command-modes-and-scripting)
     - [Command modes](#command-modes)
     - [GSSquared mode](#gssquared-mode)
     - [WinDbg mode](#windbg-mode)
@@ -112,7 +121,7 @@ do is documented here, with links there for the syntax.
     - [Casso commands](#casso-commands)
     - [The debug channel](#the-debug-channel)
     - [MCP](#mcp)
-15. [Colors and keys](#colors-and-keys)
+16. [Colors and keys](#colors-and-keys)
     - [Themes](#themes)
     - [Color keys](#color-keys)
     - [Key schemes](#key-schemes)
@@ -392,8 +401,10 @@ A status bar runs along the bottom of the window. From the right:
   A click anywhere else, or Escape, closes the slider; the arrow keys move it
   while it is open. The size is saved and restored the next time the
   debugger opens.
-- **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
-  the three, which sets the speed as the emulator's speed menu does.
+- **Ln, Col**, the line and column of the cursor in the source document last
+  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
+  line, and 1 on a line the keys moved to. It is blank while no source line
+  is focused.
 - **Step by source line** or **Step by instruction**, the unit the step
   commands go by. Clicking it switches between the two, as
   **Debug > Step by source line** does.
@@ -406,13 +417,13 @@ A status bar runs along the bottom of the window. From the right:
   example `Begins at 10:42:07 PM (0.0 s)`. Once the budget is full the oldest
   snapshots are dropped to make room, so both times move forward as the
   machine runs.
+- **The current processor**, on a machine with a Z80 card. Clicking it opens a
+  menu of the two. See [the current processor](#the-current-processor).
 - **Scanline:cycle**, where the video beam is, in decimal and then in hex
   as `VIDEOINFO` prints it, for example `192:1 ($0C0:01)`. Clicking it turns
   **Show beam on screen** on and off.
-- **Ln, Col**, the line and column of the cursor in the source document last
-  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
-  line, and 1 on a line the keys moved to. It is blank while no source line
-  is focused.
+- **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
+  the three, which sets the speed as the emulator's speed menu does.
 - **The debug projects open**, for the machine, the disk last booted, and the
   program last started. Clicking them opens [their menu](#the-project-menu).
 - At the left, **Replaying history** while a reverse command or a seek is
@@ -440,7 +451,16 @@ back; the tab is marked when its pane has new output. A slid-out pane has a
 title bar: its pin docks the pane back where it was, and dragging it docks the
 pane wherever it is dropped. The arrangement, including floating windows and
 the monitor each is on, is saved between sessions, and **View > Reset window
-layout** puts back the default arrangement.
+layout** restores the default layout. Panes that start closed, such as the
+logs, are closed again.
+
+There are two default arrangements. On a landscape monitor, the logs open in a
+column between the Disassembly and the memory windows. On a portrait monitor, or
+in a window taller than it is wide, they open in a band across the bottom. The
+large device panels, such as **Mockingboard** and **Video**, and the
+**Profiler** open as tabs beside the logs. The small panels, such as **Speaker**,
+open in a strip under the Disassembly on a landscape monitor, and as tabs beside
+the logs on a portrait monitor.
 
 The panes are the disassembly, the source, the console, registers,
 breakpoints, watches, the stack, the call stack, the trace, the heat map, up to
@@ -683,7 +703,8 @@ Condition type sets it.
 
 `BRK ON` stops on the `BRK` instruction, and `BRKOP op` on any opcode: a byte,
 or a mnemonic for every opcode of it on the machine's CPU (`BRKOP JSR` is
-`$20`; `BRKOP LDA` is each `LDA`). `BRKOP 00` and `BRKOP BRK` are `BRK ON`.
+`$20`; `BRKOP LDA` is each `LDA`). For the Z80, see
+[Z80 breakpoints](#z80-breakpoints). `BRKOP 00` and `BRKOP BRK` are `BRK ON`.
 `BRK 1 ON`, `BRK 2 ON` and `BRK 3 ON` add an opcode breakpoint for each
 undocumented opcode of that instruction length on the machine's CPU,
 `BRK ALL ON` adds all of them plus `BRK`, and `BRK` alone reports which lengths
@@ -1032,7 +1053,7 @@ Stopped: Breakpoint #6 on opcode $6C, at $1205
 Stopped: Data breakpoint #2 "score" on write of $0400-$04FF: wrote $05 to $0412, by $1203
 Stopped: Beam position, scanline $54, cycle $30, at $1205. Breakpoint removed.
 Stopped: Scanline $54, at $1205. Breakpoint removed.
-Stopped: Pause at $1205
+Paused at $1205
 ```
 
 `CassoCli debug` prints the line without `Stopped:`, and prints one for a step
@@ -1067,6 +1088,13 @@ can't be discarded, the reply is an error and the change isn't made. A disk
 that is older than its file afterward doesn't go over the file: a 5.25-inch
 disk is saved to a new file, and a hard disk or 3.5-inch disk is in memory
 until it's saved to one.
+
+A change to memory or the registers made in the past also discards the history
+after that point, but there is a question first. For a command typed in the
+console, the question is a line in the console. Type `Y` to discard the history
+and make the change, or `N` to cancel the change. Typing another command also
+cancels the change, and that command runs. For a change made in a pane, such as
+Memory or Registers, the question is a message box over the debugger.
 
 | Command | Effect |
 |---|---|
@@ -1513,7 +1541,8 @@ The word can be in any case. The Monitor and GSSquared modes separate it with
 a slash: `AUX/300.3FF`. A prefix works in the memory commands: dump,
 disassemble, enter, move, compare, fill, search, `BLOAD`, `BSAVE` and the
 Monitor's examine, list, deposit, verify, `R` and `W`. `MAIN` and `AUX` cover
-`$0000-$BFFF`.
+`$0000-$BFFF`. With a RamWorks, the `AUX` prefixes are for the bank selected
+with `$C073`. Its number is on the MMU panel.
 
 `U AUX:0800` disassembles aux RAM. Each line starts with the word, `U` without
 an address continues in the same memory, and the listing stops at the end of it.
@@ -1605,7 +1634,7 @@ on a Memory pane's menu over a byte in zero page, run `ZP`.
 
 ### The heat map
 
-The heat map is a tab beside **Memory 1** in the default layout, and **View >
+The heat map is below the memory windows in the default layout, and **View >
 Heat map** (Ctrl+Alt+H) brings it forward. Each memory region, such as zero
 page, the text and hi-res pages, the I/O, each slot's ROM, and the ROM, is
 outlined and labeled. Where the outline's top edge has room, the label lists
@@ -1930,18 +1959,25 @@ The **View > Device panels** submenu lists the machine's devices: the Disk II
 controller, the hard disk cards, the 3.5-inch drives, the //e MMU and its
 memory map, the language card on a ][ or ][+, the video switches, the
 keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
-attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
+attached, the no-slot clock, the ThunderClock, the speaker, the Mockingboard,
 the printer card, the Super Serial Card, the //c's two serial ports, the
 Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
-accelerator, the drive controllers, and the CPU timing. Drive controllers shows
-the registers of each IWM, MIG and 5380 SCSI chip, and the bus state of each
-ProFile and Sider. Each opens as a pane
+accelerator, the Z80 cards, and the CPU timing. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
 `PANEL name CLOSE`) do the same from the command box. In GSSquared mode,
 `debug` lists the panels, `debug "name"` opens one and `nodebug "name"` closes
 it.
+
+Click a heading's chevron, or double-click the heading, to collapse or expand
+it. The Left and Right arrow keys collapse and expand the selected heading.
+
+A register's value is displayed in hex along with its individual bits decoded. A
+set bit is in bold capitals, and a clear bit is dimmed and in lowercase: in
+`$80  BSY req`, BSY is set and REQ is clear. A switch that is on shows a bold
+**ON**, and one that is off shows a dimmed off. A `#` at the end of a name
+indicates an active-low signal, which is on when its bit is clear.
 
 These rows put a device's state in words:
 
@@ -1952,14 +1988,17 @@ These rows put a device's state in words:
 | Video | The addresses and the bank on the screen, such as `$2000-$3FFF, main`. |
 | MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
 | Speaker | The current tone's frequency and note. |
-| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has changes not in the file yet. |
-| Hard disks | For each drive, the volume, whether it is write protected, and the last block a program used. |
-| Drive controllers | The last SCSI command, such as `Read blocks 64 to 71`. |
+| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has unsaved changes. |
+| Hard disks | The cards, in slot order, including registers from their controller chips and the drives attached to them. For a drive, the image's name, path, and format, the volume, whether it is write protected, whether it has unsaved changes, the last read or write, such as `Read blocks 64 to 71`, the result of that transfer, and the total data read and written. |
+| 3.5-inch drives | The cards, in slot order, or the //c's disk port, including registers from their controller chips and the drives attached to them. For a drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
 | Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |
 | Printer | The printer attached and the last line of text printed. |
-| No-Slot Clock | The time a program would read now. |
+| No-slot clock | The time a program would read now. |
+| Z-80 SoftCard | The processor that is running, whether the Z80 is halted, how many times it was switched to, and its instructions. |
+| Premium SoftCard IIe | Whether the Z80 is running, stopped, or in reset, the bits of its register at `$C07E`, and its instructions. |
+| Z-RAM | The model, its memory, the bank in use, the processor that is running, and the clock. |
 
 The logs are in the **View > Logs** submenu, in the same sections as the device
 panels: the Disk II, input, video, sound, serial and network logs, and the
@@ -2025,7 +2064,8 @@ that came out is first.
 The Drive column shows the drive, such as `5.25-inch drive 1`, `3.5-inch drive 2`,
 `SCSI ID 6`, or `ProFile`, and the Slot column shows its card. The Location column
 shows the place on the disk, such as `Track 17, sector 5`, `Track 17.25` for a
-head step to a quarter track, or `Block 412`. A `?` is a number not read yet.
+head step to a quarter track, or `Block 412`. If the program hasn't read the track
+number yet, it shows `Sector 3, track unknown`.
 Sorting by Location puts tracks and sectors in order, and then blocks.
 
 The File column shows the file each sector or block is in. Casso finds it from
@@ -2055,7 +2095,7 @@ block. **Graph** on the bar hides it.
 Under the list, a hex view shows the bytes of the selected sectors and blocks.
 The parts of a DOS 3.3 VTOC, catalog sector, or track and sector list, and of a
 ProDOS directory or index block, are in labeled boxes, such as `Prev`, `Next`,
-and `Entry 3 HELLO`. Rest the pointer on a byte for its field.
+and `Entry 3: HELLO`. Rest the pointer on a byte for its field.
 
 ### The Mockingboard
 
@@ -2120,8 +2160,8 @@ the display mode after the access. The PC column shows the address and symbol of
 the instruction that made it, such as `$0803 SPLIT+3`, and the Instruction column
 shows the instruction, such as `STA $C057`. It is the instruction at the time,
 even if the program has changed that memory since. The sound log's Interval
-column shows the cycles between an entry and the one before it from the same
-source, the speaker or any Mockingboard. The log also shows the Mockingboard's slot
+column shows the cycles since the last event from the same source, in any sort
+order. All the Mockingboards count as one source. The log also shows the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
@@ -2212,12 +2252,13 @@ move a cursor across it, and with Ctrl they take bigger steps. Hold Shift to
 select a region from the cursor. Press Enter to zoom to the region.
 
 The graph shows the whole log until you zoom in. The **Timeline** strip over it
-always shows the whole log, with taller marks where there are more entries,
-and a window over the part that is on the graph. Drag the window to move the
-graph, or drag one of its ends to zoom. Click anywhere else on the strip to move
-the window there. Double-click the strip to show the whole log again. When the
-strip has the focus, Left and Right move the window, Up and Down zoom, Home and
-End go to the ends of the log, and Enter zooms out to all of it.
+always shows the whole log. Its marks are taller where there are more entries,
+and the part that is on the graph is highlighted. Drag the highlighted part to
+move the graph, or drag one of its edges to zoom. Click anywhere else on the
+strip to move the highlight there. Double-click the strip to show the whole log
+again. When the strip has the focus, Left and Right move the highlight, Up and
+Down zoom, Home and End go to the ends of the log, and Enter zooms out to all of
+it.
 
 The graphs of the other logs work the same way. To choose the lanes in one, use
 **Lanes** on its bar, or right-click a lane and choose **Hide**. **Show all lanes**
@@ -2270,8 +2311,8 @@ The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are shown by name. Two or more
 bytes are shown as `Transfer canceled`. A block that ends early is shown as
 `incomplete`. In the hex view, each field of a block is in a labeled box, such as
 `SOH`, `Blk`, `Data`, and `CRC`. The line ending and `XON` after a ZMODEM header
-are labeled `EOL` and `XON`. Rest the pointer on a byte for its field's full
-name. When the log begins in the middle of a YMODEM, SEAlink, or Telink
+are labeled `EOL` and `XON`. If a label is an abbreviation, rest the pointer on
+one of the field's bytes for the full name. When the log begins in the middle of a YMODEM, SEAlink, or Telink
 transfer, the blocks are shown as XMODEM, because only block 0 is different.
 
 The AT commands a program sends to a modem and the modem's replies are purple,
@@ -2332,7 +2373,7 @@ where the program and not the hardware caused the entry.
   graph](#the-interrupt-log).
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
-  from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette,
+  from a no-slot clock or ThunderClock. A printed line, a tone on the cassette,
   and a movement of the mouse are one row each.
 
 #### The interrupt log
@@ -2877,7 +2918,8 @@ lists the tools.
 ### cc65 programs
 
 A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types and no reliable
-locations for local variables, so it has no C values. These work:
+locations for local variables, so the debugger can't show C values. It does the
+following:
 
 - Stops, steps, and breakpoints go by C line. A step into a call to cc65's
   library runs the library's code and stops at the next C line. A step into
@@ -2894,15 +2936,15 @@ When a cc65 debug file with C symbols loads, the console and MCP replies end
 with the line
 
 ```text
-<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables. Source lines, breakpoints, stepping, and the names of functions and globals work. For full C debugging, build with llvm-mos.
+<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables, so C values aren't shown. You can step and set breakpoints by source line, and use functions and globals by name. For full C debugging, build with llvm-mos.
 ```
 
-with `<file>` the file's name without folders. The window also shows an infobar
-with that text the first time a path loads. **Don't show
-again** and the close button are stops in the window's Tab walk, and a click on one focuses it. **Don't show again** turns it off for
-every file, and the choice is saved. The close button, by a click or by Enter or
-Space on it, takes the infobar down for that path. A debug file with no C
-symbols doesn't show a notice. **Tools > Options... > C debugging > Show the cc65 debug
+`<file>` is the file's name without folders. The window also shows an infobar
+with that text the first time a path loads. Tab stops on **Don't show again**
+and the close button, and a click on one focuses it. **Don't show again** turns
+it off for every file, and the choice is saved. The close button closes the
+infobar for that path. Click it, or press Enter or Space on it. A debug file
+with no C symbols doesn't show a notice. **Tools > Options... > C debugging > Show the cc65 debug
 file notice** turns the infobar back on, and it shows again for files it was
 shown for before.
 
@@ -2913,6 +2955,149 @@ shown for before.
   unwind info.
 - Code with no line in the ELF, such as the SDK's runtime or an interrupt
   handler, has no source line; the call stack lists it by address.
+
+## Z80 code
+
+On a machine with a Z80 card, the debugger works on the code of either
+processor. The cards are the Microsoft Z-80 SoftCard, the Microsoft Premium
+SoftCard IIe, and a Z-RAM with a Z80. One processor at a time is current. The
+panes and commands are for that one.
+
+### The current processor
+
+At each stop, the current processor is the one with the next instruction. On a
+Premium SoftCard IIe both processors run, so there it is the one whose
+breakpoint or step stopped the machine. A pause there selects the Z80 while it
+runs, and the 6502 while the Z80 is stopped or waiting for it.
+
+To change it, click the processor on the status bar, or use **Debug > Switch to
+Z80**, Ctrl+Alt+Z, or the `CPU` command:
+
+```text
+CPU               the current processor
+CPU Z80           the Z80
+CPU 6502          the 6502 or 65C02
+Z80:R             one command for the Z80
+M6502:U 0300      one command for the 6502
+```
+
+The Disassembly, Registers, Flags, Stack, and Call Stack panes switch together,
+with the processor in the title, as in "Disassembly - Z80". The Breakpoints and
+Trace panes list both processors and have a **CPU** column. When the
+other processor runs next, the tip over the status bar's processor specifies it.
+
+`A`, `JSR`, `NOP`, `POP`, and `PUSH` are for the 6502 only. So are source lines,
+Applesoft BASIC, C, and `BRK`, interrupt, and disk breakpoints. There is no Z80
+assembler.
+
+### Z80 addresses
+
+A Z80 card maps memory differently from the 6502. With a SoftCard or a Z-RAM,
+Z80 address `$0100` is the 6502's `$1100`. A Premium SoftCard IIe's Z80 runs in
+auxiliary memory. An address in a Z80 view is always the Z80's.
+
+In text, only a Z80 address has a prefix, as in "at Z80:$0100". The same prefix
+goes ahead of an address in a command:
+
+```text
+D Z80:0100              dump from Z80 address $0100
+S Z80:0100:7FFF C3      search the Z80's memory
+D M6502:0400            dump 6502 address $0400 while the Z80 is current
+```
+
+An address with no prefix is the current processor's. In the Monitor and
+GSSquared modes the separator is a slash: `Z80/100`. A memory window's bank list
+has **Z80** too, except for a Premium SoftCard IIe.
+
+### Z80 registers
+
+`R` prints and sets the Z80's registers while it is current: `AF`, `BC`, `DE`,
+`HL`, the alternates `AF'`, `BC'`, `DE'`, and `HL'`, `IX`, `IY`, `SP`, `PC`, `I`,
+`R`, `IM`, `IFF1`, and `IFF2`. A click on a value in the Registers pane changes
+it. The flags are `S`, `Z`, `Y`, `H`, `X`, `P/V`, `N`, and `C`. `Y` and `X` are the
+undocumented bits 5 and 3.
+
+### Z80 breakpoints
+
+A breakpoint is for one processor. `BP 0100` sets one for the current processor
+and `BP Z80:0100` for the Z80. A Z80 breakpoint is saved with the prefix, as
+`Z80:BP 0100`.
+
+```text
+BP Z80:0100                     stop before the instruction at $0100
+BP Z80:0100 IF HL == 4000       with a condition
+Z80:BPR SP =3000                stop when SP is $3000
+Z80:BPMW 2000:20FF              stop on a write to Z80 memory
+Z80:BRKOP ED B0                 stop on an opcode
+Z80:BRKOP LDIR                  stop on every opcode of a mnemonic
+```
+
+- A condition, a log message, or an action uses the registers of the
+  breakpoint's processor. For the Z80's flags, use `F.S`, `F.Z`, `F.H`, `F.P`,
+  `F.N`, and `F.C`.
+- A memory breakpoint stops for a read or a write by either processor. It is
+  listed at the address it was set with.
+- An opcode with a prefix needs the prefix: `CB 46`, `ED B0`, or `DD 21`. For
+  `DD CB` and `FD CB`, type the opcode that follows the offset, as in
+  `DD CB 46`.
+- `BRKUNINIT` stops only for the 6502's reads.
+- The breakpoint dialog has a **Processor** list for the types that can be for
+  either processor. It starts at the current one, or at an edited breakpoint's.
+
+### Stepping, trace, and history for Z80 code
+
+The step commands are for the current processor. On a SoftCard or a Z-RAM:
+
+- A step into a write that passes control to the other processor stops at that
+  processor's first instruction, and it becomes the current one.
+- A step over the same write runs the other processor's turn and stops at the
+  instruction after the write.
+
+On a Premium SoftCard IIe the other processor runs on for the time the step
+takes. Step over runs a call, an `RST`, or a repeating instruction such as
+`LDIR` to its end.
+
+The trace lists both processors' instructions in the order they ran. The
+**Show:** list in the Trace pane chooses both processors or one. `HISTORY SAVE`
+has the same choice, and columns for the Z80:
+
+```text
+HISTORY SAVE run.txt CPU Z80
+HISTORY SAVE run.txt COLUMNS CPU,PC,INSTR,AF,HL
+```
+
+The step back, reverse run, and history commands work for Z80 code.
+`HISTORY FIND WRITE` finds writes by both processors, and takes a Z80 address
+with the prefix, as in `Z80:HISTORY FIND BACK WRITE $2000`.
+
+### Z80 symbols
+
+The Z80 has a separate set of symbols. While the Z80 is current, the symbol
+commands and the Add symbol dialog use it. CP/M's addresses are built in:
+`WBOOT`, `IOBYTE`, `CDISK`, `BDOS`, `FCB`, `FCB2`, `DBUFF`, and `TPA`. While CP/M
+is in memory, so are the entries of its BIOS, such as `CONIN` and `CONOUT`.
+
+`SYM LOAD prog.sym` loads the `.SYM` file that Microsoft's L80 and Digital
+Research's MAC, RMAC, and LINK write. Switch to the Z80 first, or use
+`Z80:SYM LOAD prog.sym`.
+
+### The Z80 call stack
+
+`CALLS` and the Call Stack pane list the Z80's calls while it is current: each
+`CALL`, `RST`, and interrupt. CP/M switches stacks at each BDOS call. The list
+then has a line with the `LD SP` instruction, and the earlier calls are below
+it. On a SoftCard or a Z-RAM, a "switch" row is where one processor passed
+control to the other.
+
+### Z80 cards in the panes
+
+- The heat map's **Z80** bank lists the counts by the Z80's addresses. The
+  other banks include the Z80's accesses at the memory they used.
+- Watches and bookmarks are for the processor that was current when they were
+  added, and the text of a Z80 one has the prefix, as in `Z80:HL`.
+- **View > Device panels** has a panel for the card, with which processor is
+  running, the number of Z80 instructions, and the card's registers. The Z-RAM's
+  panel also has its memory bank and clock.
 
 ## Profiling and trace
 
@@ -2981,9 +3166,9 @@ around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
 history, with bars as short as a few cycles. A zoom into a period that was already
 profiled takes a moment at most. A drag with the middle button pans a zoomed
-timeline. The strip over the timeline shows the whole period, with a window over
-the part on the timeline, and works as [the logs' strip](#serial-and-network-logs)
-does.
+timeline. The strip over the timeline shows the whole period and highlights the
+part on the timeline. It works the same way as
+[the Timeline strip in the logs](#serial-and-network-logs).
 
 Drag across the timeline to select a region. The list and the flame graph then
 cover the region alone. Drag either end of it to change its size, or drag
@@ -3140,6 +3325,8 @@ each column goes in it at most once:
 | `ACCESS` | The memory access, `R` or `W`, with its address, byte, and symbol |
 | `A`, `X`, `Y`, `SP` | One register |
 | `FLAGS` | The flags |
+| `CPU` | The processor, on a machine with a Z80 card |
+| `AF`, `BC`, `DE`, `HL`, `IX`, `IY` | One Z80 register |
 
 The first seven, in that order, are the columns without `COLUMNS`.
 
@@ -3279,6 +3466,10 @@ Each entry has:
 | `a`, `x`, `y`, `sp`, `p` | the registers before the instruction |
 | `interrupt` | `"irq"` or `"nmi"` on the first instruction of an interrupt's handler, or null |
 | `access` | the last data access: `address`, `direction` (`"read"` or `"write"`), `data` and `symbol`, or null |
+
+A Z80 instruction's entry has `cpu`, `"z80"`, and `af`, `bc`, `de`, `hl`, `sp`,
+`ix`, and `iy` in place of the 6502's registers. Its `bytes` has the opcode and
+the three bytes after it. An entry with no `cpu` is the 6502's.
 
 An entry history can't replay has only `available`, false, and `rebuilding`.
 

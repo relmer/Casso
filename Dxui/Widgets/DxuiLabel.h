@@ -24,6 +24,8 @@
 class DxuiLabel : public IDxuiControl
 {
 public:
+    using ColorFn = std::function<uint32_t (const IDxuiTheme & theme)>;
+
     DxuiLabel  () = default;
 
     //
@@ -80,6 +82,10 @@ public:
     //  migrated to roles; new code passes a DxuiTextRole instead.
     //
     void  SetColor       (DxuiArgb color) { m_argb = color; m_useThemeRole = false; }
+
+    //  A color computed from the theme at each paint, for text whose color
+    //  indicates a state. An empty function goes back to the text role.
+    void  SetColorFn     (ColorFn fn) { m_colorFn = std::move (fn); }
 
     const RECT          & GetRect        () const { return m_boundsDip; }
     const std::wstring  & GetText        () const { return m_text; }
@@ -146,5 +152,6 @@ private:
     // settings pages build their labels that way, and every one of them drew
     // white text on the retro and modern palettes. SetColor still opts out.
     bool            m_useThemeRole = true;
+    ColorFn         m_colorFn;
     DxuiDpiScaler   m_scaler;
 };

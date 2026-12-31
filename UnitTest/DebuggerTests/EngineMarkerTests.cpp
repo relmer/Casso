@@ -89,7 +89,7 @@ namespace DebuggerTests
 
 
 
-            for (const char * name : { "MODE", "PAUSE", "BUDGET", "SWITCHES", "STACK", "PATCH", "SRC", "OUTPUT", "PROFILE", "SKIP" })
+            for (const char * name : { "MODE", "CPU", "PAUSE", "BUDGET", "SWITCHES", "STACK", "PATCH", "SRC", "OUTPUT", "PROFILE", "SKIP" })
             {
                 Assert::IsTrue (std::find (names.begin(), names.end(), name) != names.end(), Widen (name).c_str());
                 Assert::IsTrue (AppleWinCommandTable::IsEngineCommand (name), Widen (name).c_str());

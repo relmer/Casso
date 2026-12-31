@@ -4,6 +4,7 @@
 #include "Core/StateWriter.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
+#include "Machines/Apple2/Common/ReadEdges.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
@@ -178,7 +179,12 @@ namespace InputVideoState
 
 
 
-            m_paddleTriggerCycle = 0x0000ABCD00000000ull + seed;
+            m_paddleTimers.Reset();
+
+            for (i = 0; i < s_knPaddleAxisCount; i++)
+            {
+                m_paddleTimers.Strobe (i, static_cast<Byte> (seed + i), 0x0000ABCD00000000ull + seed * (i + 1));
+            }
 
             for (i = 0; i < s_knButtonCount; i++)
             {
@@ -197,7 +203,7 @@ namespace InputVideoState
 
 
 
-            Assert::AreEqual (m_paddleTriggerCycle, other.m_paddleTriggerCycle, L"paddle trigger cycle");
+            Assert::IsTrue (m_paddleTimers == other.m_paddleTimers, L"paddle timers");
 
             for (i = 0; i < s_knButtonCount; i++)
             {
@@ -533,6 +539,46 @@ namespace InputVideoState
             }
 
             Assert::IsTrue (first == second);
+        }
+
+
+        //  Before version 3 a state had one trigger cycle for every paddle.
+        //  Each paddle then times from it, for as long as its position.
+        TEST_METHOD (GamePortLoadsAStateWithOneTriggerCycle)
+        {
+            constexpr uint64_t  kTrigger   = 5000;
+            constexpr Byte      kPaddles[] = { 200, 10, 0, 255 };
+            constexpr int       kEdges[]   = { -1, -1, -1, -1, -1, -1, -1 };
+            AppleGamePort       port;
+            StateWriter         writer;
+            uint64_t            cycles     = kTrigger + 1000;
+            HRESULT             hr         = S_OK;
+
+
+
+            writer.BeginSection (AppleGamePort::kStateTag, 2);
+            writer.WriteUInt64  (kTrigger);
+            writer.WriteBool    (false);
+            writer.WriteBool    (false);
+            writer.WriteBool    (false);
+
+            for (Byte position : kPaddles)
+            {
+                writer.WriteByte (position);
+            }
+
+            ReadEdges::Save (writer, kEdges);
+            hr = writer.EndSection();
+            Assert::AreEqual (S_OK, hr);
+
+            port.SetCpuCycleSource (&cycles);
+            hr = LoadFrom (port, writer.GetBytes());
+            Assert::AreEqual (S_OK, hr);
+
+            Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC064));
+            Assert::AreEqual (static_cast<Byte> (0x00), port.Read (0xC065));
+            Assert::AreEqual (static_cast<Byte> (0x00), port.Read (0xC066));
+            Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC067));
         }
 
 

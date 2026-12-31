@@ -101,6 +101,43 @@ uint32_t HeatMapCellText::GetDetailTextColor (uint32_t cell, uint32_t foreground
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapCellText::MakeForm
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HeatMapCellText::MakeForm (const DisassembledInstruction & instruction)
+{
+    std::string  form    = instruction.mnemonic;
+    bool         isDigit = false;
+
+
+
+    if (!instruction.operand.empty())
+    {
+        form += ' ';
+    }
+
+    for (char ch : instruction.operand)
+    {
+        if (ch == '$')
+        {
+            isDigit = true;
+            continue;
+        }
+
+        isDigit = isDigit && std::isxdigit ((unsigned char) ch) != 0;
+        form   += isDigit ? '.' : ch;
+    }
+
+    return form;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapCellText::GetInstructionLength
 //
 //  From the opcode's form, its operand's digits dots: a branch has one byte

@@ -43,6 +43,9 @@ public:
     void  SetHere (uint64_t start, uint64_t end) { m_hereStart = start; m_hereEnd = end; }
     bool  IsHere  (uint64_t position) const      { return position >= m_hereStart && position < m_hereEnd; }
 
+    //  The first position after that stretch.
+    uint64_t  GetHereEnd         () const { return m_hereEnd; }
+
     bool      IsRecording        () const { return m_isRecording; }
     bool      IsLive             () const { return m_isLive; }
     bool      IsInHistory        () const { return m_isRecording && !m_isLive; }

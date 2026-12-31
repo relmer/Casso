@@ -38,7 +38,7 @@ std::vector<LinkDiskChoices::Choice> LinkDiskChoices::Build (LinkTransport trans
     if (transport == LinkTransport::Cassette)
     {
         appleII.enabled = false;
-        appleII.reason  = L"A cassette connection is started with Bootstrap the Apple.";
+        appleII.reason  = L"A cassette connection is started with Bootstrap the computer.";
     }
 
     if (!HasVirtualDrives (transport))

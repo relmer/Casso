@@ -11,6 +11,7 @@
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/SerialPortDevice.h"
 #include "Controllers/PlayerModeRules.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 
 
@@ -40,6 +41,24 @@ static constexpr wchar_t s_kMouseLabel[]         = L"Mouse";
 
 // Label of the synthetic node for the no-slot clock, routed to SetNoSlotClock.
 static constexpr wchar_t s_kNoSlotClockLabel[]    = L"No-slot clock";
+
+//  The Z-RAM list's choices, in order.
+struct ZRamChoice
+{
+    ZRam::Model      model;
+    const wchar_t  * pszLabel;
+};
+
+
+
+static constexpr ZRamChoice  s_kZRamChoices[] =
+{
+    { ZRam::Model::kNone,   L"None"                               },
+    { ZRam::Model::kZRam2,  L"Z-RAM II (memory, Z80)"             },
+    { ZRam::Model::kUltra1, L"Z-RAM Ultra 1 (memory)"             },
+    { ZRam::Model::kUltra2, L"Z-RAM Ultra 2 (memory, clock)"      },
+    { ZRam::Model::kUltra3, L"Z-RAM Ultra 3 (memory, clock, Z80)" },
+};
 
 
 
@@ -187,6 +206,10 @@ HardwarePage::HardwarePage(std::wstring title)
 
     Adopt (m_memoryLabel);
     Adopt (m_memoryDropdown);
+    Adopt (m_zramLabel);
+    Adopt (m_zramDropdown);
+    Adopt (m_zramSizeLabel);
+    Adopt (m_zramSizeDropdown);
 }
 
 
@@ -467,6 +490,32 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         y += rowHeight + sectionGap;
     }
 
+    // A //c's Z-RAM, in a box wide enough for its longest choice, and its size.
+    m_zramLabel.SetText           (L"Z-RAM:");
+    m_zramLabel.SetVisible        (m_showZRam);
+    m_zramDropdown.SetVisible     (m_showZRam);
+    m_zramLabel.Layout            (m_zramLabel.GetBounds(), scaler);
+    m_zramDropdown.Layout         (m_zramDropdown.GetBounds(), scaler);
+    m_zramSizeLabel.SetText       (L"Z-RAM size:");
+    m_zramSizeLabel.SetVisible    (m_showZRamSize);
+    m_zramSizeDropdown.SetVisible (m_showZRamSize);
+    m_zramSizeLabel.Layout        (m_zramSizeLabel.GetBounds(), scaler);
+    m_zramSizeDropdown.Layout     (m_zramSizeDropdown.GetBounds(), scaler);
+
+    if (m_showZRam)
+    {
+        m_zramLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_zramDropdown.SetRect (MakeRect (controlsX, y, std::max (dropWidth, m_zramDropdown.GetWidthForItemsPx()), rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    if (m_showZRamSize)
+    {
+        m_zramSizeLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_zramSizeDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
 
@@ -588,6 +637,8 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     m_proFileDropdown.SetPopupHost    (host);
     m_emulationDropdown.SetPopupHost  (host);
     m_memoryDropdown.SetPopupHost     (host);
+    m_zramDropdown.SetPopupHost       (host);
+    m_zramSizeDropdown.SetPopupHost   (host);
 
     for (DxuiInfoTip & tip : m_runningTips)
     {
@@ -647,6 +698,21 @@ uint32_t HardwarePage::GetCpuClockHz() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HardwarePage::GetMemoryTotalText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::wstring & HardwarePage::GetMemoryTotalText() const
+{
+    return m_infoValues[s_kMemoryRow].GetText();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HardwarePage::ShowClockSpeeds
 //
 //  The speed choices and the clock row, both of which follow the accelerator
@@ -673,6 +739,27 @@ void HardwarePage::ShowClockSpeeds()
     m_speed.SetSelected ((int) m_state->GetPrefs().speedMode);
 
     m_infoValues[s_kClockRow].SetText (hz + L" Hz");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::ShowMemoryTotal
+//
+//  The RAM total on the Memory line, or none beside the Apple ///'s size
+//  dropdown. It changes with the auxiliary card and the Z-RAM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::ShowMemoryTotal()
+{
+    if (m_state != nullptr)
+    {
+        m_infoValues[s_kMemoryRow].SetText (m_showBanked ? std::wstring() : m_state->GetRamSummary());
+    }
 }
 
 
@@ -732,9 +819,10 @@ void HardwarePage::Rebuild()
         RebuildInterlace   (*state);
         RebuildRunningCards();
         RebuildMemory      (*state);
+        RebuildZRam        (*state);
 
         ShowClockSpeeds();
-        m_infoValues[s_kMemoryRow].SetText (m_showBanked ? std::wstring() : Widen (info->ramSummary));   // RAM total on the header line, or the Apple ///'s size dropdown
+        ShowMemoryTotal();
 
         // The total is all the page lists of memory; the regions, main and
         // auxiliary RAM, ROM and the banks, are the debugger's.
@@ -1513,7 +1601,8 @@ std::vector<std::wstring> HardwarePage::MakeProFileChoices()
 //
 //  The //c's memory expansion sizes, after None. A change in whether the
 //  machine has the row moves every row below it, so the page is laid out
-//  again.
+//  again. A //c with a Z-RAM has no room for the expansion, so its list is
+//  disabled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1534,6 +1623,7 @@ void HardwarePage::RebuildMemory (SettingsPanelState & state)
 
     m_memoryDropdown.SetItems    (labels);
     m_memoryDropdown.SetSelected (selected);
+    m_memoryDropdown.SetEnabled  (state.GetPrefs().zramModel == 0);
     m_memoryDropdown.SetSelect ([statePtr = &state, sizes] (int choice)
     {
         if (choice >= 0 && choice <= (int) sizes.size())
@@ -1545,6 +1635,102 @@ void HardwarePage::RebuildMemory (SettingsPanelState & state)
     if (show != m_showMemory)
     {
         m_showMemory = show;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildZRam
+//
+//  The //c's Z-RAM boards, after None. A choice updates the memory expansion
+//  and size lists.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildZRam (SettingsPanelState & state)
+{
+    std::vector<std::wstring>  labels;
+    int                        selected = 0;
+    bool                       show     = state.IsZRamAvailable();
+
+
+
+    for (size_t i = 0; i < std::size (s_kZRamChoices); i++)
+    {
+        labels.push_back (s_kZRamChoices[i].pszLabel);
+        selected = ((int) s_kZRamChoices[i].model == state.GetPrefs().zramModel) ? (int) i : selected;
+    }
+
+    m_zramDropdown.SetItems    (labels);
+    m_zramDropdown.SetSelected (selected);
+    m_zramDropdown.SetSelect ([this, statePtr = &state] (int choice)
+    {
+        if (choice >= 0 && choice < (int) std::size (s_kZRamChoices))
+        {
+            statePtr->SetZRam ((int) s_kZRamChoices[choice].model, statePtr->GetPrefs().zramKB);
+            RebuildMemory    (*statePtr);
+            RebuildZRamSizes (*statePtr);
+            ShowMemoryTotal();
+        }
+    });
+
+    if (show != m_showZRam)
+    {
+        m_showZRam = show;
+        SetRect (m_baseRect, m_scaler);
+    }
+
+    RebuildZRamSizes (state);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildZRamSizes
+//
+//  The sizes that the selected Z-RAM was sold in. With no board, the row is
+//  hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildZRamSizes (SettingsPanelState & state)
+{
+    int                        model    = state.GetPrefs().zramModel;
+    std::span<const int>       sizes    = ZRam::GetMemorySizes ((ZRam::Model) model);
+    std::vector<std::wstring>  labels;
+    int                        selected = 0;
+    bool                       show     = state.IsZRamAvailable() && model != 0;
+
+
+
+    for (size_t i = 0; i < sizes.size(); i++)
+    {
+        labels.push_back (MemoryExpansionCard::GetSizeText (sizes[i]));
+        selected = (sizes[i] == state.GetPrefs().zramKB) ? (int) i : selected;
+    }
+
+    m_zramSizeDropdown.SetItems    (labels);
+    m_zramSizeDropdown.SetSelected (selected);
+    m_zramSizeDropdown.SetSelect ([this, statePtr = &state, model, sizes] (int choice)
+    {
+        if (choice >= 0 && choice < (int) sizes.size())
+        {
+            statePtr->SetZRam (model, sizes[(size_t) choice]);
+            ShowMemoryTotal();
+        }
+    });
+
+    if (show != m_showZRamSize)
+    {
+        m_showZRamSize = show;
         SetRect (m_baseRect, m_scaler);
     }
 }
@@ -1591,6 +1777,7 @@ void HardwarePage::SetRunningCardChanges (
 void HardwarePage::RebuildRunningCards()
 {
     constexpr const char *          kpszSlotPlace    = "Slot ";
+    constexpr const char *          kpszAuxPlace     = "Auxiliary slot";
     bool                            isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
     bool                            hasSlotsTab      = m_state != nullptr && !m_state->GetMachineInfo().supportsExternalDrive;
     bool                            isNoticeShown    = isRunningMachine && !m_runningChanges.empty();
@@ -1602,7 +1789,9 @@ void HardwarePage::RebuildRunningCards()
 
     for (const MachineCardChange & change : m_runningChanges)
     {
-        if (isRunningMachine && !(hasSlotsTab && change.place.starts_with (kpszSlotPlace)))
+        bool  isSlot = change.place.starts_with (kpszSlotPlace) || change.place == kpszAuxPlace;
+
+        if (isRunningMachine && !(hasSlotsTab && isSlot))
         {
             rows.push_back (change);
         }

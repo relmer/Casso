@@ -5,6 +5,7 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Machines/Apple2/Common/DiskAccessLog.h"
+#include "Machines/Apple2/Common/DriveFaultModel.h"
 
 
 
@@ -68,6 +69,10 @@ public:
     Disk2Drive & operator= (const Disk2Drive &) = delete;
 
     Disk2HeadMove  MoveHead        (uint8_t phases);
+
+    // Puts the head and its fault state back where they were, as a move.
+    Disk2HeadMove  ReturnHead      (int quarterTrack, const FaultHeadState & head);
+
     void           SetQuarterTrack (int quarterTrack);
     int            GetQuarterTrack () const { return m_quarterTrack; }
 
@@ -88,6 +93,18 @@ public:
     void  EndRead        () { m_access.EndRead(); }
     void  Reset          ();
 
+    // A detached drive's port reads as one with no drive on it.
+    void  SetAttached  (bool isAttached) { m_isDetached = !isAttached; }
+    bool  IsDetached   () const          { return m_isDetached; }
+
+    // A test's drive faults, and the head and the read lag with them applied.
+    void                     SetFaults           (const DriveFaultModel & faults);
+    const DriveFaultModel  & GetFaults           () const { return m_faults; }
+    const FaultHeadState   & GetHeadState        () const { return m_headState; }
+    int                      GetHeadQuarterTrack () const;
+    void                     UpdateEngineTrack   ();
+    void                     SetReadLag          (int cells);
+
     //  What the guest did since the disk went in, for the disk inspector:
     //  arrivals of the head at each quarter track, where it read and wrote,
     //  and whether its last write was dropped because the disk cannot be
@@ -100,7 +117,9 @@ public:
     const Disk2NibbleEngine  & GetEngine() const { return m_engine; }
 
 private:
-    void  CountLatchLoad();
+    void           CountLatchLoad ();
+    void           ApplyReadLag   ();
+    Disk2HeadMove  FinishMove     (Disk2HeadMove move);
 
     int                                             m_quarterTrack   = 0;
     DiskImage                                       m_disk;
@@ -109,6 +128,10 @@ private:
     std::array<uint32_t, kMaxQuarterTrack + 1>      m_visits         = {};
     DiskAccessLog                                   m_access;
     bool                                            m_isWriteBlocked = false;
+    bool                                            m_isDetached     = false;
+    int                                             m_readLagCells   = 0;      // with no speed fault
+    DriveFaultModel                                 m_faults;
+    FaultHeadState                                  m_headState;               // the step history the head faults depend on
 };
 
 

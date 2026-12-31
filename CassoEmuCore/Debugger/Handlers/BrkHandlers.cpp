@@ -198,7 +198,7 @@ void BrkHandlers::RemoveInvalidOpcodes (DebugSession & session, int length)
 
     for (const Breakpoint & entry : session.GetBreakpoints().GetAll())
     {
-        if (entry.kind == BreakpointKind::Opcode && IsInvalidOfLength (session, entry.opcode, length))
+        if (entry.kind == BreakpointKind::Opcode && entry.processor == DebugProcessor::M6502 && IsInvalidOfLength (session, entry.opcode, length))
         {
             ids.push_back (entry.id);
         }
@@ -231,7 +231,7 @@ void BrkHandlers::RemoveBrkOpcodes (DebugSession & session)
 
     for (const Breakpoint & entry : session.GetBreakpoints().GetAll())
     {
-        if (entry.kind == BreakpointKind::Opcode && entry.opcode == kBrkOpcode)
+        if (entry.kind == BreakpointKind::Opcode && entry.processor == DebugProcessor::M6502 && entry.opcode == kBrkOpcode)
         {
             ids.push_back (entry.id);
         }
@@ -363,8 +363,8 @@ void BrkHandlers::ReportBrk (DebugSession & session, Reply & reply)
 //  BrkHandlers::SetOpcode
 //
 //  BRKOP with opcodes, or mnemonics, adds an entry for each opcode, every
-//  opcode of a mnemonic on this CPU; alone, it lists the opcode entries, or
-//  reports that there are none. An unknown mnemonic adds nothing.
+//  opcode of a mnemonic on the current processor; alone, it lists the opcode
+//  entries, or reports that there are none. An unknown mnemonic adds nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -373,8 +373,10 @@ void BrkHandlers::SetOpcode (DebugSession & session, const DebugCommand & comman
     BreakpointListData        list;
     std::istringstream        mnemonics (command.text);
     std::string               mnemonic;
-    std::vector<Byte>         opcodes   = command.values;
-    std::vector<Byte>         found;
+    std::vector<Z80Opcode>    opcodes;
+    std::vector<Z80Opcode>    found;
+    std::string               error;
+    bool                      isZ80     = session.GetProcessor() == DebugProcessor::Z80;
 
 
 
@@ -383,11 +385,23 @@ void BrkHandlers::SetOpcode (DebugSession & session, const DebugCommand & comman
         return;
     }
 
+    if (isZ80 && !Z80Opcode::TryParse (command.values, opcodes, error))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", error);
+        return;
+    }
+
+    for (Byte value : isZ80 ? std::vector<Byte>() : command.values)
+    {
+        opcodes.push_back ({ 0, value });
+    }
+
     while (mnemonics >> mnemonic)
     {
         if (!TryFindOpcodes (session, mnemonic, found))
         {
-            reply.SetError (CommandStatus::Error, "unknown mnemonic", std::format ("{} is not an instruction of this CPU.", mnemonic));
+            reply.SetError (CommandStatus::Error, "unknown mnemonic", isZ80 ? std::format ("{} is not a Z80 instruction.", mnemonic)
+                                                                            : std::format ("{} is not an instruction of this CPU.", mnemonic));
             return;
         }
 
@@ -397,7 +411,7 @@ void BrkHandlers::SetOpcode (DebugSession & session, const DebugCommand & comman
     std::ranges::sort (opcodes);
     opcodes.erase (std::ranges::unique (opcodes).begin(), opcodes.end());
 
-    for (Byte opcode : opcodes)
+    for (const Z80Opcode & opcode : opcodes)
     {
         AddOpcodeEntry (session, opcode, command.expression, list);
     }
@@ -437,25 +451,27 @@ void BrkHandlers::SetOpcode (DebugSession & session, const DebugCommand & comman
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BrkHandlers::AddOpcodeEntry (DebugSession & session, Byte opcode, const Expression & condition, BreakpointListData & list)
+void BrkHandlers::AddOpcodeEntry (DebugSession & session, const Z80Opcode & opcode, const Expression & condition, BreakpointListData & list)
 {
     BreakpointTable  & table = session.GetBreakpoints();
     Breakpoint         entry;
+    DebugProcessor     cpu   = session.GetProcessor();
+    bool               isBrk = cpu == DebugProcessor::M6502 && opcode.opcode == kBrkOpcode;
     int                id    = -1;
 
 
 
     for (const Breakpoint & existing : table.GetAll())
     {
-        bool  isSame = (opcode == kBrkOpcode) ? existing.kind == BreakpointKind::Brk
-                                              : existing.kind == BreakpointKind::Opcode && existing.opcode == opcode;
+        bool  isSame = isBrk ? existing.kind == BreakpointKind::Brk
+                             : existing.kind == BreakpointKind::Opcode && existing.processor == cpu && Z80Opcode { existing.opcodePrefix, existing.opcode } == opcode;
 
         id = (isSame && id < 0) ? existing.id : id;
     }
 
     if (id < 0)
     {
-        id = (opcode == kBrkOpcode) ? table.AddBrk() : table.AddOpcode (opcode);
+        id = isBrk ? table.AddBrk() : (cpu == DebugProcessor::Z80) ? table.AddZ80Opcode (opcode) : table.AddOpcode (opcode.opcode);
     }
 
     table.TrySetCondition (id, condition);
@@ -474,12 +490,12 @@ void BrkHandlers::AddOpcodeEntry (DebugSession & session, Byte opcode, const Exp
 //
 //  BrkHandlers::TryFindOpcodes
 //
-//  Every opcode whose instruction is the mnemonic on the target's CPU,
+//  Every opcode whose instruction is the mnemonic on the current processor,
 //  ignoring case; false when there is none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BrkHandlers::TryFindOpcodes (DebugSession & session, const std::string & mnemonic, std::vector<Byte> & opcodes)
+bool BrkHandlers::TryFindOpcodes (DebugSession & session, const std::string & mnemonic, std::vector<Z80Opcode> & opcodes)
 {
     const Microcode  * instructionSet = session.GetTarget().GetInstructionSet();
     int                opcode         = 0;
@@ -488,17 +504,59 @@ bool BrkHandlers::TryFindOpcodes (DebugSession & session, const std::string & mn
 
     opcodes.clear();
 
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        opcodes = Z80Opcode::Find (mnemonic);
+        return !opcodes.empty();
+    }
+
     for (opcode = 0; instructionSet != nullptr && opcode < kOpcodeCount; opcode++)
     {
         const char  * name = instructionSet[opcode].instructionName;
 
         if (name != nullptr && _stricmp (name, mnemonic.c_str()) == 0)
         {
-            opcodes.push_back ((Byte) opcode);
+            opcodes.push_back ({ 0, (Byte) opcode });
         }
     }
 
     return !opcodes.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrkHandlers::TryGetOpcode
+//
+//  BRKOP's one opcode, for a breakpoint of the entry's processor. False for none
+//  or for more than one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BrkHandlers::TryGetOpcode (const DebugCommand & command, Breakpoint & breakpoint)
+{
+    std::vector<Z80Opcode>  opcodes;
+    std::string             error;
+
+
+
+    if (breakpoint.processor == DebugProcessor::Z80)
+    {
+        if (!Z80Opcode::TryParse (command.values, opcodes, error) || opcodes.size() != 1)
+        {
+            return false;
+        }
+
+        breakpoint.opcode       = opcodes[0].opcode;
+        breakpoint.opcodePrefix = opcodes[0].prefix;
+        return true;
+    }
+
+    breakpoint.opcode = command.values.empty() ? (Byte) 0 : command.values[0];
+    return command.values.size() == 1;
 }
 
 

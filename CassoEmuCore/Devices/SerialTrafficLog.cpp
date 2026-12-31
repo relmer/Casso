@@ -15,7 +15,7 @@
 SerialTrafficLog::SerialTrafficLog (WriteFn write) :
     m_write (std::move (write))
 {
-    m_write ("# Casso serial log: cycle, port, > from the Apple or < to it, bytes in hex");
+    m_write ("# Casso serial log: cycle, port, > from the computer or < to it, bytes in hex");
 }
 
 
