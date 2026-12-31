@@ -110,6 +110,11 @@ bool TraceEntryFilter::IsSkipped (const TraceRecord & record)
 
 
 
+    if (record.isAvailable && record.processor == DebugProcessor::Z80)
+    {
+        return false;
+    }
+
     m_isInRoutine = m_isInRoutine && record.isAvailable && !HasReturned (record);
     isSkipped     = m_isInRoutine;
 

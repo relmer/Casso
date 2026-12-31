@@ -3,10 +3,13 @@
 #include "Pch.h"
 
 #include "Core/StateWriter.h"
+#include "Debugger/DebugProcessor.h"
+#include "Z80/Z80TraceRegisters.h"
 
 class EmuCpu;
 class IDisk2EventSink;
 class IReverseStopTest;
+class IZ80DebugInfo;
 class KeyframeStore;
 class MachineHost;
 struct InputRecord;
@@ -84,6 +87,10 @@ struct ReplayStep
     Byte      opcode = 0;
     Byte      op1    = 0;
     Byte      op2    = 0;
+    Byte      op3    = 0;      // a Z80 instruction's fourth byte
+
+    DebugProcessor     processor = DebugProcessor::M6502;
+    Z80TraceRegisters  z80       = {};    // a Z80 instruction's registers, in place of sp to p
 };
 
 
@@ -160,6 +167,7 @@ private:
     void      SyncNextKeyframe    ();
 
     ReplayStep         MakeStep   (const EmuCpu & cpu) const;
+    static void        SetZ80Step (IZ80DebugInfo & z80, ReplayStep & step);
 
     MachineHost                  & m_machine;
     KeyframeStore                & m_keyframes;

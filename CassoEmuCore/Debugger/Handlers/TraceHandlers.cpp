@@ -211,6 +211,7 @@ TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_
     data.isFromHistory = target.HasTraceHistory();
     data.total         = target.GetTraceSize();
     data.first         = (std::min) ((uint64_t) first, data.total);
+    data.hasZ80        = target.HasZ80();
 
     if (isRebuilt)
     {
@@ -300,7 +301,7 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
     bool                       isCancel  = false;
     uint64_t                   base      = 0;
     bool                       isFrom0   = command.cycleColumn == TraceCycleColumn::FromFirstLine;
-    TraceColumns               columns   = command.columns;
+    TraceColumns               columns   = command.hasColumns ? command.columns : TraceColumns::GetDefault (target.HasZ80());
     TraceEntryFilter           filter (command.traceSkip, command.expression, session);
     std::vector<TraceRecord>   chunk;
     std::vector<TraceRecord>   held;
@@ -505,7 +506,9 @@ size_t TraceHandlers::GetRepeats (const std::vector<TraceRecord> & entries, size
     {
         for (size_t i = 0; isSame && i < length; i++)
         {
-            isSame = entries[first + i].pc == entries[next + i].pc && entries[first + i].opcode == entries[next + i].opcode;
+            isSame = entries[first + i].pc        == entries[next + i].pc     &&
+                     entries[first + i].opcode    == entries[next + i].opcode &&
+                     entries[first + i].processor == entries[next + i].processor;
         }
 
         repeats += isSame ? 1 : 0;
@@ -548,7 +551,7 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     std::shared_ptr<const SymbolTable>      symbols  = std::make_shared<const SymbolTable> (session.GetSymbols());
     TraceRowText                            text     (target.GetInstructionSet(), symbols);
     TraceFindQuery                          query;
-    TraceColumns                            searched;
+    TraceColumns                            searched = TraceColumns::GetDefault (target.HasZ80());
     TraceSearchStatus                       status;
     MessageData                             message;
     std::vector<TraceRecord>                one;
@@ -565,7 +568,11 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
 
     query.needle       = TextEncoding::NarrowToWide (command.text);
     query.matchCase    = command.isCaseMatched;
-    query.writeAddress = command.writeAddress;
+
+    if (command.writeAddress.has_value())
+    {
+        query.writeAddress = GetWriteAddress (target, *command.writeAddress, session.GetProcessor());
+    }
 
     //  The default columns, which have every register, so text in a register's
     //  separate column is not a second match.
@@ -611,7 +618,7 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
 
         target.GetTraceWindowNow (index, 1, one);
         Describe (session, one);
-        message.lines.push_back (one.empty() ? std::format ("Match at cycle {}.", status.cycle) : AppleWinFormatter::FormatTraceLine (one.front()));
+        message.lines.push_back (one.empty() ? std::format ("Match at cycle {}.", status.cycle) : AppleWinFormatter::FormatTraceLine (one.front(), target.HasZ80()));
         found++;
 
         if (command.isBackward ? index == 0 : index + 1 >= total)
@@ -641,7 +648,7 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
         break;
 
     case TraceSearchOutcome::NotFound:
-        message.lines.push_back (std::format ("{} {}", GetNoneFoundText (command, found),
+        message.lines.push_back (std::format ("{} {}", GetNoneFoundText (command, found, session.GetProcessor()),
                                               command.isBackward ? "back to the start of history." : "up to the newest instruction."));
         break;
 
@@ -688,6 +695,33 @@ Error:
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::GetWriteAddress
+//
+//  The address as each processor has it, so a search for the instruction that wrote
+//  a byte finds it on either one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ProcessorAddress TraceHandlers::GetWriteAddress (const IDebugTarget & target, Word address, DebugProcessor processor)
+{
+    Word  other = 0;
+
+
+
+    if (processor == DebugProcessor::Z80)
+    {
+        return target.TryGet6502Address (address, other) ? ProcessorAddress (other, address) : ProcessorAddress (std::nullopt, address);
+    }
+
+    return target.TryGetZ80Address (address, BusAccess::Write, other) ? ProcessorAddress (address, other) : ProcessorAddress (address);
 }
 
 
@@ -759,7 +793,7 @@ TraceSearchStatus TraceHandlers::WaitForSearch (
 
 std::string TraceHandlers::GetGoOnText (const DebugCommand & command, std::optional<uint64_t> cycle)
 {
-    std::string  text = "HISTORY FIND";
+    std::string  text = command.space.empty() ? "HISTORY FIND" : command.space + ":HISTORY FIND";
 
 
 
@@ -810,11 +844,11 @@ std::string TraceHandlers::GetLongerText (const DebugCommand & command, uint32_t
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string TraceHandlers::GetNoneFoundText (const DebugCommand & command, size_t found)
+std::string TraceHandlers::GetNoneFoundText (const DebugCommand & command, size_t found, DebugProcessor processor)
 {
     if (command.writeAddress.has_value())
     {
-        return std::format ("No {}instruction wrote ${:04X}. Searched", (found == 0) ? "" : "other ", *command.writeAddress);
+        return std::format ("No {}instruction wrote {}${:04X}. Searched", (found == 0) ? "" : "other ", DebugProcessorText::GetPrefix (processor), *command.writeAddress);
     }
 
     return (found == 0) ? "No matches" : "No more matches";
@@ -1055,15 +1089,14 @@ std::vector<size_t> TraceHandlers::FindHits (IDebugTarget & target, const Breakp
 
 
 
-    //  The trace has only the 6502's instructions.
-    while (breakpoint.processor == DebugProcessor::M6502 && end > 0 && hits.size() < limit)
+    while (end > 0 && hits.size() < limit)
     {
         begin = (end > kHitScanChunk) ? end - kHitScanChunk : 0;
         target.GetTraceWindowNow (begin, end - begin, chunk);
 
         for (size_t i = chunk.size(); i > 0 && hits.size() < limit; i--)
         {
-            if (chunk[i - 1].isAvailable && breakpoint.IsExecutionAt (chunk[i - 1].pc))
+            if (chunk[i - 1].isAvailable && chunk[i - 1].processor == breakpoint.processor && breakpoint.IsExecutionAt (chunk[i - 1].pc))
             {
                 hits.push_back (begin + i - 1);
             }

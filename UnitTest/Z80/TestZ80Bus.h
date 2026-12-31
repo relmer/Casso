@@ -28,6 +28,7 @@ public:
 
     Byte    ReadMemory           (Word address) override             { return memory[address]; }
     void    WriteMemory          (Word address, Byte value) override { memory[address] = value; }
+    Byte    PeekMemory           (Word address) override             { return memory[address]; }
     Byte    AcknowledgeInterrupt () override                         { return interruptByte; }
 
     Byte    ReadPort (Word port) override

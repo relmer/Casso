@@ -220,7 +220,38 @@ Byte MachineRunner::StepOneCoprocessor()
         }
     }
 
+    //  The recorder can add an input that ends the Z80's turn.
+    if (IsCoprocessorActive())
+    {
+        TraceZ80 (z80);
+    }
+
     return FinishRecordedStep (RunInstruction (cpu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::TraceZ80
+//
+//  The Z80's instructions go into the 6502's trace, so the two processors' are in
+//  one list in the order they ran.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineRunner::TraceZ80 (IZ80DebugInfo & z80)
+{
+    CpuTrace  & trace = m_parts.cpu->GetCpu6502()->GetTrace();
+
+
+
+    if (trace.IsEnabled())
+    {
+        trace.PushZ80 (z80);
+    }
 }
 
 
@@ -305,6 +336,8 @@ Byte MachineRunner::StepOneParallel()
             return 0;
         }
     }
+
+    TraceZ80 (z80);
 
     m_parts.refs.parallelProcessor->Step();
     m_position++;

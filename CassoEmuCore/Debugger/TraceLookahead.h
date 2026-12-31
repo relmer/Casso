@@ -1,6 +1,8 @@
 #pragma once
 
 struct DisassembledInstruction;
+struct Z80Instruction;
+struct Z80Registers;
 class Disassembler;
 
 class Microcode;
@@ -31,7 +33,19 @@ public:
                                                            const PeekFn    & peek,
                                                            size_t            count);
 
+    //  The same for the Z80. The walk ends at the first jump, call, or return
+    //  whose destination depends on memory or on a register that can change.
+    static std::vector<DisassembledInstruction>  FindNextZ80 (const Z80Registers & registers,
+                                                              const PeekFn       & peek,
+                                                              size_t               count);
+
 private:
+    //  Where the walk goes after a Z80 instruction, none at its end. areFlagsKnown
+    //  becomes false after an instruction that can change the flags.
+    static std::optional<Word>  FindAfterZ80     (const Z80Instruction & instruction, Byte flags, bool & areFlagsKnown);
+    static bool                 IsZ80Taken       (Byte opcode, Byte flags);
+    static bool                 DoesKeepZ80Flags (const DisassembledInstruction & line);
+
     //  Whether a flag branch is taken with p; nothing for any other instruction.
     static std::optional<bool>  IsBranchTaken (const std::string & mnemonic, Byte p);
 

@@ -11,6 +11,7 @@ struct DebugHookFilter;
 class HistoryRecorder;
 class HeldInputWatch;
 class IOpcodeWatcher;
+class IZ80DebugInfo;
 class MachineConnectors;
 struct MachineParts;
 
@@ -110,6 +111,7 @@ private:
     Byte  StepOneCoprocessor  ();
     Byte  StepOneParallel     ();
     bool  IsStopBeforeZ80     (Word pc);
+    void  TraceZ80            (IZ80DebugInfo & z80);
     bool  IsCoprocessorActive () const;
     bool  IsParallelDue       () const;
     Byte  RunInstruction      (EmuCpu & cpu);

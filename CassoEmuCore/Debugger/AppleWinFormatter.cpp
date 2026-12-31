@@ -10,6 +10,7 @@
 #include "Debugger/Z80RegisterText.h"
 #include "Debugger/TraceInterruptMarks.h"
 #include "Utils.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -31,7 +32,17 @@ static constexpr std::pair<size_t, size_t>  s_kTraceCells[TraceColumns::kCount] 
     { 4,  1 },   // Y
     { 5,  1 },   // SP
     { 8,  2 },   // flags
+    { 5,  2 },   // processor
+    { 7,  1 },   // AF
+    { 7,  1 },   // BC
+    { 7,  1 },   // DE
+    { 7,  1 },   // HL
+    { 7,  1 },   // IX
+    { 7,  1 },   // IY
 };
+
+//  The bytes' width on a machine with a Z80, whose instructions have up to four.
+static constexpr size_t  s_kZ80BytesWidth = 11;
 
 
 
@@ -1051,7 +1062,7 @@ void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 
     for (const TraceRecord & record : data.entries)
     {
-        lines.push_back (FormatTraceLine (record));
+        lines.push_back (FormatTraceLine (record, data.hasZ80));
     }
 }
 
@@ -1066,19 +1077,20 @@ void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 //  Cycle count, address, the opcode bytes, the address's symbol, the
 //  instruction, the registers before it, and the access: R or W, the
 //  address, the byte, and the address's symbol. An interrupt handler's first
-//  instruction is marked.
+//  instruction is marked. On a machine with a Z80 the processor is after the
+//  cycle count, and a Z80 instruction has the Z80's registers and no access.
 //
 //         5678901  0300  AD 00 C0  START    LDA $C000      A=00 X=00 Y=00 SP=FF nv-BdIzc  R C000=8D KBD
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
+std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record, bool hasZ80)
 {
     std::string  line;
 
 
 
-    AppendTraceLine (line, record, TraceColumns(), 0);
+    AppendTraceLine (line, record, TraceColumns::GetDefault (hasZ80), 0);
     return line;
 }
 
@@ -1094,13 +1106,14 @@ std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
 //  whichever is further, so the columns line up. The blanks are written only
 //  ahead of a cell with text, so a line never ends in blanks. The mark of an
 //  interrupt handler's first instruction is one more cell, after the ones
-//  chosen.
+//  chosen. Without the processor's column, a Z80 address has its prefix.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & record, const TraceColumns & columns, uint64_t firstCycle)
 {
-    size_t  next = out.size();
+    size_t  next   = out.size();
+    bool    hasCpu = columns.IsShown (TraceColumn::Cpu);
 
 
 
@@ -1112,7 +1125,8 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
 
     for (const TraceColumns::Place & place : columns.GetPlaces())
     {
-        const auto & [width, gap] = s_kTraceCells[(size_t) place.column];
+        const auto & [usual, gap] = s_kTraceCells[(size_t) place.column];
+        size_t         width        = (hasCpu && place.column == TraceColumn::Bytes) ? s_kZ80BytesWidth : usual;
         size_t         end          = out.size();
         size_t         start        = next;
 
@@ -1122,6 +1136,12 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
         }
 
         out.append (start - end, ' ');
+
+        if (!hasCpu && place.column == TraceColumn::Pc)
+        {
+            out += DebugProcessorText::GetPrefix (record.processor);
+        }
+
         AppendTraceCell (out, record, place.column, firstCycle);
 
         next = std::max (out.size(), start + width) + gap;
@@ -1152,9 +1172,10 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
 {
     static constexpr char     kHex[]      = "0123456789ABCDEF";
     static constexpr size_t   kCycleWidth = 12;
-    static constexpr Byte     kKept       = 3;
-    const Byte                bytes[]     = { record.opcode, record.op1, record.op2 };
-    Byte                      count       = (record.length == 0 || record.length > kKept) ? kKept : record.length;
+    bool                      isZ80       = record.processor == DebugProcessor::Z80;
+    const Byte                bytes[]     = { record.opcode, record.op1, record.op2, record.op3 };
+    Byte                      kept        = isZ80 ? (Byte) 4 : (Byte) 3;
+    Byte                      count       = (record.length == 0 || record.length > kept) ? kept : record.length;
     char                      digits[24]  = {};
     char                    * end         = nullptr;
 
@@ -1163,8 +1184,19 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
     auto  byte  = [&out] (Byte value)                             { out += kHex[value >> 4]; out += kHex[value & 0xF]; };
     auto  word  = [&byte] (Word value)                            { byte ((Byte) (value >> 8)); byte ((Byte) value); };
     auto  reg   = [&out, &byte] (const char * name, Byte value)   { out += name; byte (value); };
+    auto  pair  = [&out, &word] (const char * name, Word value)   { out += name; word (value); };
 
 
+
+    if (isZ80 && (column == TraceColumn::X || column == TraceColumn::Y || column == TraceColumn::Access))
+    {
+        return;
+    }
+
+    if (!isZ80 && column >= TraceColumn::Af)
+    {
+        return;
+    }
 
     switch (column)
     {
@@ -1201,6 +1233,20 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
         break;
 
     case TraceColumn::Registers:
+        if (isZ80)
+        {
+            pair ("AF=",  record.z80.af);
+            pair (" BC=", record.z80.bc);
+            pair (" DE=", record.z80.de);
+            pair (" HL=", record.z80.hl);
+            pair (" SP=", record.z80.sp);
+            pair (" IX=", record.z80.ix);
+            pair (" IY=", record.z80.iy);
+            out += ' ';
+            out += Z80RegisterNames::FormatFlags ((Byte) record.z80.af);
+            break;
+        }
+
         reg ("A=",   record.a);
         reg (" X=",  record.x);
         reg (" Y=",  record.y);
@@ -1227,11 +1273,30 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
 
         break;
 
-    case TraceColumn::A:     reg ("A=",  record.a);  break;
+    case TraceColumn::A:     reg ("A=",  isZ80 ? (Byte) (record.z80.af >> 8) : record.a); break;
     case TraceColumn::X:     reg ("X=",  record.x);  break;
     case TraceColumn::Y:     reg ("Y=",  record.y);  break;
-    case TraceColumn::Sp:    reg ("SP=", record.sp); break;
-    case TraceColumn::Flags: out += FormatFlags (record.p);       break;
+    case TraceColumn::Cpu:   out += record.processorName;         break;
+    case TraceColumn::Af:    pair ("AF=", record.z80.af);         break;
+    case TraceColumn::Bc:    pair ("BC=", record.z80.bc);         break;
+    case TraceColumn::De:    pair ("DE=", record.z80.de);         break;
+    case TraceColumn::Hl:    pair ("HL=", record.z80.hl);         break;
+    case TraceColumn::Ix:    pair ("IX=", record.z80.ix);         break;
+    case TraceColumn::Iy:    pair ("IY=", record.z80.iy);         break;
+
+    case TraceColumn::Sp:
+        if (isZ80)
+        {
+            pair ("SP=", record.z80.sp);
+            break;
+        }
+
+        reg ("SP=", record.sp);
+        break;
+
+    case TraceColumn::Flags:
+        out += isZ80 ? Z80RegisterNames::FormatFlags ((Byte) record.z80.af) : FormatFlags (record.p);
+        break;
     }
 }
 
@@ -1243,8 +1308,8 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
 //
 //  AppleWinFormatter::FormatTraceBytes
 //
-//  An entry not yet disassembled has no length, and shows all three bytes the
-//  trace keeps rather than guessing which of them the instruction used.
+//  An entry not yet disassembled has no length, so its text is every byte in
+//  the trace.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

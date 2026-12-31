@@ -11,6 +11,7 @@
 #include "Debugger/RoutineProfile.h"
 #include "Disassembler.h"
 #include "Z80/Z80Registers.h"
+#include "Z80/Z80TraceRegisters.h"
 
 class LineTable;
 class StepFilter;
@@ -686,25 +687,29 @@ enum class TraceInterrupt
 // ahead of.
 struct TraceRecord
 {
-    uint64_t        cycles        = 0;
-    Word            pc            = 0;
-    Byte            opcode        = 0;
-    Byte            op1           = 0;
-    Byte            op2           = 0;
-    Byte            length        = 0;       // the instruction's bytes; 0 until it is disassembled, which shows all three
-    Byte            a             = 0;
-    Byte            x             = 0;
-    Byte            y             = 0;
-    Byte            sp            = 0;
-    Byte            p             = 0;
-    TraceInterrupt  interrupt     = TraceInterrupt::None;    // the interrupt whose handler begins here
-    TraceInterrupt  dispatch      = TraceInterrupt::None;    // the interrupt taken here in place of an instruction
-    bool            isAvailable   = true;    // false when history could not be replayed there, or not yet
-    bool            isRebuilding  = false;   // history's rebuild of it is running
-    bool            hasAccess     = false;
-    bool            accessIsWrite = false;
-    Byte            accessData    = 0;
-    Word            accessAddress = 0;
+    uint64_t           cycles        = 0;
+    Word               pc            = 0;
+    Byte               opcode        = 0;
+    Byte               op1           = 0;
+    Byte               op2           = 0;
+    Byte               op3           = 0;   // a Z80 instruction's fourth byte
+    Byte               length        = 0;   // the instruction's bytes; 0 before it is disassembled, and the lines then have every byte in the trace
+    Byte               a             = 0;
+    Byte               x             = 0;
+    Byte               y             = 0;
+    Byte               sp            = 0;
+    Byte               p             = 0;
+    TraceInterrupt     interrupt     = TraceInterrupt::None;   // the interrupt whose handler begins here
+    TraceInterrupt     dispatch      = TraceInterrupt::None;   // the interrupt taken here in place of an instruction
+    bool               isAvailable   = true;   // false when history could not be replayed there, or not yet
+    bool               isRebuilding  = false;   // history's rebuild of it is running
+    bool               hasAccess     = false;
+    bool               accessIsWrite = false;
+    Byte               accessData    = 0;
+    Word               accessAddress = 0;
+    DebugProcessor     processor     = DebugProcessor::M6502;
+    Z80TraceRegisters  z80           = {};   // a Z80 instruction's registers, in place of a to p
+    std::string_view   processorName;        // "6502", "65C02", or "Z80", once it is disassembled
     std::string     instruction;
     std::string     plainInstruction;        // the operand's address in hex, not a symbol
     std::string     symbol;
@@ -723,6 +728,7 @@ struct TraceData
     uint64_t                  first         = 0;      // the index of entries' first, 0 for the oldest in the trace
     std::vector<TraceRecord>  entries;
     std::optional<uint64_t>   historyStart;
+    bool                      hasZ80        = false;  // the machine has a Z80, so the rows have a processor column
 };
 
 // PROJECT: the debug project's levels in effect, the machine's first: what

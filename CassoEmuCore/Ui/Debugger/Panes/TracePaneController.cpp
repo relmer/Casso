@@ -208,20 +208,21 @@ void TracePaneController::Configure()
 //
 //  TracePaneController::LoadColumns
 //
-//  The default columns when none were saved.
+//  The default columns when none were saved. The ones for a machine
+//  with a Z80 aren't in the pane on any other.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePaneController::LoadColumns()
 {
-    IDebuggerWindowHost  * host = m_windowHost;
-    TraceColumns           columns;
+    IDebuggerWindowHost  * host    = m_windowHost;
+    TraceColumns           columns = TraceColumns::GetDefault (true);
 
 
 
     if (host != nullptr)
     {
-        (void) TraceColumns::TryParseAll (host->GetDebuggerWindowState (s_kColumnsState), columns);
+        (void) TraceColumns::TryParseSaved (host->GetDebuggerWindowState (s_kColumnsState), columns);
     }
 
     m_model->SetTraceColumns (columns);
@@ -247,7 +248,7 @@ void TracePaneController::SaveColumns (const TraceColumns & columns)
 
     if (host != nullptr)
     {
-        host->SetDebuggerWindowState (s_kColumnsState, m_model->GetTraceColumns().FormatAll());
+        host->SetDebuggerWindowState (s_kColumnsState, m_model->GetSavedColumns().FormatAll());
     }
 
     m_paneLayout.Repaint();
@@ -276,7 +277,7 @@ void TracePaneController::ChooseColumns()
         return;
     }
 
-    chosen = m_paneDialogs.RunTraceColumnsDialog (m_model->GetTraceColumns());
+    chosen = m_paneDialogs.RunTraceColumnsDialog (m_model->GetTraceColumns(), m_model->HasZ80());
 
     if (chosen.has_value())
     {
@@ -401,6 +402,7 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
 
     //  The GSSquared command mode selects GSSquared's columns.
     m_model->SetLayout  (layout);
+    m_model->SetHasZ80  (snapshot.hasZ80);
     m_model->Apply      (snapshot.trace);
 
     //  The PC's row has the dot of an enabled breakpoint at the PC, however
@@ -408,7 +410,7 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
     m_model->SetAtBreakpoint (!snapshot.trace.next.empty() &&
                               std::ranges::any_of (snapshot.breakpoints, [&] (const DebuggerViewSnapshot::BreakpointLine & bp)
                               {
-                                  return bp.enabled && DebuggerCommandLines::IsCodeBreakpointAt (bp, snapshot.trace.next.front().pc);
+                                  return bp.enabled && DebuggerCommandLines::IsCodeBreakpointAt (bp, snapshot.trace.next.front().pc, snapshot.trace.next.front().processor);
                               }));
 
     if (m_isSkipping != !snapshot.trace.skip.IsEmpty())
@@ -648,8 +650,10 @@ void TracePaneController::Save()
     //  GSSquared's columns are fixed and aren't among a save's, so with them
     //  the save starts with the default ones.
     initial = TraceSaveDialog::GetInitialFields (true, TraceSaveDialog::HasMarkedSpan (marks),
-                                                 m_model->GetLayout() == TraceLayout::GSSquared ? TraceColumns() : m_model->GetTraceColumns(),
+                                                 m_model->GetLayout() == TraceLayout::GSSquared ? TraceColumns::GetDefault (snapshot->hasZ80) : m_model->GetTraceColumns(),
                                                  snapshot->trace.skip);
+
+    initial.hasZ80 = snapshot->hasZ80;
 
     GetLocalTime (&now);
     initial.path = TraceSaveDialog::GetDefaultPath (m_traceFolder, now);
@@ -728,6 +732,11 @@ bool TracePaneController::AddColumnMenuItems (DxuiListView * list, std::vector<s
         bool         isShown = place.isShown;
 
 
+
+        if (TraceColumns::IsZ80Only (column) && !m_model->HasZ80())
+        {
+            continue;
+        }
 
         commands.push_back (DebuggerMenuCommand::Make (TraceColumns::GetTitle (column), isShown, [this, column, isShown]
         {
@@ -825,7 +834,8 @@ void TracePaneController::AddSkipItems (int row, PaneMenuItems & items)
 
 
 
-    if (record != nullptr && record->isAvailable && record->dispatch == TraceInterrupt::None && record->opcode == kOpcodeJsr && !skip.areCallsSkipped)
+    if (record != nullptr && record->isAvailable && record->processor == DebugProcessor::M6502 && record->dispatch == TraceInterrupt::None &&
+        record->opcode == kOpcodeJsr && !skip.areCallsSkipped)
     {
         routine.first = (Word) (record->op1 | (record->op2 << 8));
         routine.last  = routine.first;
@@ -875,7 +885,8 @@ bool TracePaneController::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
 
     pc = m_model->GetRowPc (row);
 
-    if (pc.has_value())
+    //  A bookmark is at an address of the 6502's.
+    if (pc.has_value() && m_model->GetRowProcessor (row) == DebugProcessor::M6502)
     {
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *pc, items);
     }

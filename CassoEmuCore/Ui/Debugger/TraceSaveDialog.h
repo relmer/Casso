@@ -39,6 +39,7 @@ public:
         std::wstring  number;
         Cycles        cycles      = Cycles::Absolute;
         TraceColumns  columns;
+        bool          hasZ80      = false;   // the machine's, whose default columns have the processor's
         TraceSkip     skip;
         bool          isCollapsed = false;
         std::wstring  condition;

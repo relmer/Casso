@@ -358,7 +358,9 @@ bool TraceSaveParser::TryTakeColumns (std::string & error)
 
 
 
-    CBRF (isListed, error = "HISTORY SAVE COLUMNS takes a list with commas, each column once: CYCLES, PC, BYTES, LABEL, INSTR, REGS, ACCESS, A, X, Y, SP, and FLAGS.");
+    CBRF (isListed, error = "HISTORY SAVE COLUMNS takes a list with commas, each column once: CYCLES, CPU, PC, BYTES, LABEL, INSTR, REGS, ACCESS, A, X, Y, SP, FLAGS, AF, BC, DE, HL, IX, and IY.");
+
+    m_command.hasColumns = true;
 
 Error:
     return SUCCEEDED (hr);

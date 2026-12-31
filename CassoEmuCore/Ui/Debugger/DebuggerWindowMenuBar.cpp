@@ -1257,9 +1257,9 @@ std::optional<TraceSaveDialog::Fields> DebuggerWindow::RunTraceSaveDialog (const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<TraceColumns> DebuggerWindow::RunTraceColumnsDialog (const TraceColumns & initial)
+std::optional<TraceColumns> DebuggerWindow::RunTraceColumnsDialog (const TraceColumns & initial, bool hasZ80)
 {
-    return TraceColumnsDialog::Run (GetRoutingHwnd(), m_look.GetTheme(), L"Select the columns to display in the Trace pane.", initial);
+    return TraceColumnsDialog::Run (GetRoutingHwnd(), m_look.GetTheme(), L"Select the columns to display in the Trace pane.", initial, hasZ80);
 }
 
 

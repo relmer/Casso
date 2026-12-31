@@ -1285,7 +1285,8 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
 //
 //  An entry with no memory access has a null access. interrupt is "irq" or
 //  "nmi" on the first instruction of an interrupt handler, else null. An
-//  interrupt's entry has no bytes, and "IRQ" or "NMI" as its instruction.
+//  interrupt's entry has no bytes, and "IRQ" or "NMI" as its instruction. A Z80
+//  instruction's entry has cpu, and the Z80's registers in place of the 6502's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1319,6 +1320,27 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
     {
         return JsonValue (Members { { "available",  JsonValue (false) },
                                     { "rebuilding", JsonValue (record.isRebuilding) } });
+    }
+
+    if (record.processor == DebugProcessor::Z80)
+    {
+        bytes.push_back (MakeNumber (record.op3));
+
+        return JsonValue (Members { { "cpu",         MakeString (kpszZ80Cpu) },
+                                    { "cycles",      MakeNumber ((int64_t) record.cycles) },
+                                    { "pc",          MakeNumber ((int64_t) record.pc) },
+                                    { "bytes",       JsonValue (std::move (bytes)) },
+                                    { "instruction", MakeString (record.instruction) },
+                                    { "symbol",      record.symbol.empty() ? JsonValue (nullptr) : MakeString (record.symbol) },
+                                    { "af",          MakeNumber (record.z80.af) },
+                                    { "bc",          MakeNumber (record.z80.bc) },
+                                    { "de",          MakeNumber (record.z80.de) },
+                                    { "hl",          MakeNumber (record.z80.hl) },
+                                    { "sp",          MakeNumber (record.z80.sp) },
+                                    { "ix",          MakeNumber (record.z80.ix) },
+                                    { "iy",          MakeNumber (record.z80.iy) },
+                                    { "interrupt",   JsonValue (nullptr) },
+                                    { "access",      JsonValue (nullptr) } });
     }
 
     return JsonValue (Members { { "cycles",      MakeNumber ((int64_t) record.cycles) },

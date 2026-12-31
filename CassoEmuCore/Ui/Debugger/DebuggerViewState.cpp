@@ -122,6 +122,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.runNotice      = session.GetRunNotice();
     snapshot.mode           = session.GetMode();
     snapshot.processor      = session.GetProcessor();
+    snapshot.hasZ80         = session.GetTarget().HasZ80();
     m_commands.AddRequests (snapshot);
 
     snapshot.machine         = machineInfo.name;
@@ -608,12 +609,22 @@ void DebuggerViewState::BuildTraceNext (DebugSession & session, DebuggerViewSnap
     IDebugTarget                          & target    = session.GetTarget();
     Cpu6502Registers                        registers = target.GetRegisters();
     std::vector<DisassembledInstruction>    next;
+    DebugProcessor                          processor = target.GetNextProcessor();
 
 
 
-    next = TraceLookahead::FindNext (target.GetInstructionSet(), registers.pc, registers.p,
-                                     [&target] (Word address, Byte & value) { return target.TryPeek (address, value); },
-                                     kTraceNextRows);
+    if (processor == DebugProcessor::Z80)
+    {
+        next = TraceLookahead::FindNextZ80 (target.GetZ80Registers(),
+                                            [&target] (Word address, Byte & value) { return target.TryPeekZ80 (address, value); },
+                                            kTraceNextRows);
+    }
+    else
+    {
+        next = TraceLookahead::FindNext (target.GetInstructionSet(), registers.pc, registers.p,
+                                         [&target] (Word address, Byte & value) { return target.TryPeek (address, value); },
+                                         kTraceNextRows);
+    }
 
     for (const DisassembledInstruction & instruction : next)
     {
@@ -625,6 +636,9 @@ void DebuggerViewState::BuildTraceNext (DebugSession & session, DebuggerViewSnap
         record.opcode = instruction.bytes.empty()    ? (Byte) 0 : instruction.bytes[0];
         record.op1    = instruction.bytes.size() > 1 ? instruction.bytes[1] : (Byte) 0;
         record.op2    = instruction.bytes.size() > 2 ? instruction.bytes[2] : (Byte) 0;
+        record.op3    = instruction.bytes.size() > 3 ? instruction.bytes[3] : (Byte) 0;
+
+        record.processor = processor;
         snapshot.trace.next.push_back (record);
     }
 

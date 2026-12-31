@@ -47,6 +47,7 @@ public:
     // IZ80DebugInfo
     Z80Registers              GetRegisters     () const override { return m_regs; }
     void                      SetRegisters     (const Z80Registers & registers) override;
+    Byte                      PeekMemory       (Word address) override;
 
     // Everything the next step depends on, for a saved state.
     Z80State                  GetState         () const;

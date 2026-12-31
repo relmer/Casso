@@ -34,7 +34,7 @@ public:
     static std::string  GetBankPrefix   (MemoryRegion region, char separator, DebugProcessor processor = DebugProcessor::M6502);
 
     // One HISTORY line, with the default columns.
-    static std::string  FormatTraceLine  (const TraceRecord & record);
+    static std::string  FormatTraceLine  (const TraceRecord & record, bool hasZ80 = false);
 
     //  A line with the columns chosen, in their order, added to the end of
     //  `out`. The cycle column is the count less firstCycle.

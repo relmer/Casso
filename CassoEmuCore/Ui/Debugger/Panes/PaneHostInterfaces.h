@@ -384,7 +384,7 @@ public:
     virtual std::optional<TraceSaveDialog::Fields>  RunTraceSaveDialog (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) = 0;
 
     //  The trace pane's columns, none when canceled.
-    virtual std::optional<TraceColumns>             RunTraceColumnsDialog (const TraceColumns & initial) = 0;
+    virtual std::optional<TraceColumns>             RunTraceColumnsDialog (const TraceColumns & initial, bool hasZ80) = 0;
 
     //  The file pickers, none for a window with no host.
     virtual IHostDialogs  * GetHostDialogs () = 0;

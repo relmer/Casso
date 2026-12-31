@@ -142,7 +142,7 @@ namespace DebuggerTests
         }
 
         //  The columns chosen, none for Cancel.
-        std::optional<TraceColumns>  RunTraceColumnsDialog (const TraceColumns & initial) override
+        std::optional<TraceColumns>  RunTraceColumnsDialog (const TraceColumns & initial, bool) override
         {
             columnDialogs++;
             initialColumns = initial;
@@ -372,7 +372,7 @@ namespace DebuggerTests
 
             window.Press ('B');
             Assert::IsFalse (trace->IsColumnVisible (kBytes), L"B hides the bytes");
-            Assert::IsTrue  (host.traceColumns.starts_with ("CYCLES,PC,-BYTES,LABEL"), L"and the choice is saved");
+            Assert::IsTrue  (host.traceColumns.starts_with ("CYCLES,CPU,PC,-BYTES,LABEL"), L"and the choice is saved");
 
             window.Press ('B');
             Assert::IsTrue  (trace->IsColumnVisible (kBytes), L"and shows them again");
@@ -395,6 +395,54 @@ namespace DebuggerTests
             {
                 Assert::AreEqual (c <= (size_t) TraceColumn::Access, trace->IsColumnVisible (c));
             }
+        }
+
+
+
+        //  On a machine with a Z80, the rows have the processor, and the two
+        //  processors' registers.
+        TEST_METHOD (WithAZ80_TheProcessorsColumnIsVisible)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            auto             snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            Open (window, trace);
+            window.Press ('B');
+
+            snapshot->isPaused    = true;
+            snapshot->hasZ80      = true;
+            snapshot->trace.isOn  = true;
+            snapshot->trace.total = 1;
+            snapshot->trace.entries.resize (1);
+
+            snapshot->trace.entries[0].processor     = DebugProcessor::Z80;
+            snapshot->trace.entries[0].processorName = "Z80";
+            snapshot->trace.entries[0].z80.af        = 0x1280;
+            snapshot->trace.entries[0].z80.sp        = 0x3456;
+            window.TakeSnapshot (snapshot);
+
+            Assert::IsTrue   (trace->IsColumnVisible ((size_t) TraceColumn::Cpu));
+            Assert::IsFalse  (trace->IsColumnVisible ((size_t) TraceColumn::Bytes), L"the user's choice");
+            Assert::AreEqual ((size_t) TraceColumn::Cpu, trace->GetColumnOrder()[1], L"after the cycles");
+            Assert::AreEqual (std::wstring (L"Z80"),  trace->GetCellsOfRow (0)[(size_t) TraceColumn::Cpu].text);
+            Assert::AreEqual (std::wstring (L"12"),   trace->GetCellsOfRow (0)[(size_t) TraceColumn::A].text);
+            Assert::AreEqual (std::wstring (L"3456"), trace->GetCellsOfRow (0)[(size_t) TraceColumn::Sp].text);
+            Assert::AreEqual (std::wstring(),         trace->GetCellsOfRow (0)[(size_t) TraceColumn::X].text);
+
+            snapshot         = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            snapshot->mode   = CommandMode::GSSquared;
+            window.TakeSnapshot (snapshot);
+            Assert::IsTrue   (trace->IsColumnVisible (TraceRowText::kGsCpuColumn));
+
+            snapshot         = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            snapshot->hasZ80 = false;
+            window.TakeSnapshot (snapshot);
+            Assert::IsFalse  (trace->IsColumnVisible (TraceRowText::kGsCpuColumn));
         }
 
 
@@ -423,7 +471,8 @@ namespace DebuggerTests
             Assert::IsTrue   (trace->IsColumnVisible  ((size_t) TraceColumn::A));
             Assert::IsFalse  (trace->IsColumnVisible  ((size_t) TraceColumn::Cycles));
             Assert::AreEqual ((size_t) TraceColumn::Instruction, trace->GetColumnOrder()[0]);
-            Assert::AreEqual (chosen.FormatAll(), host.traceColumns);
+            chosen.TakeZ80Places (TraceColumns::GetDefault (true));
+            Assert::AreEqual (chosen.FormatAll(), host.traceColumns, L"with the columns for a Z80 as they were");
 
             SetMode (window, CommandMode::GSSquared);
             window.Press ('C');
@@ -468,7 +517,7 @@ namespace DebuggerTests
 
             Open (window, trace);
             Assert::IsTrue   (window.GetTracePane().AddColumnMenuItems (trace, commands));
-            Assert::AreEqual (TraceColumns::kCount + 1, commands.size());
+            Assert::AreEqual ((size_t) TraceColumn::Cpu + 1, commands.size(), L"none for a Z80");
             Assert::AreEqual (std::wstring (L"Choose columns..."), commands.back()->label);
 
             commands[(size_t) TraceColumn::Flags]->dispatch();

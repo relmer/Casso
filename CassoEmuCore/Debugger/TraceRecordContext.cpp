@@ -34,6 +34,11 @@ bool TraceRecordContext::TryGetRegister (const std::string & name, Word & value)
 
 
 
+    if (IsZ80())
+    {
+        return m_record.z80.TryGet (name, m_record.pc, value);
+    }
+
     if      (name == "A")  { value = m_record.a;  }
     else if (name == "X")  { value = m_record.x;  }
     else if (name == "Y")  { value = m_record.y;  }
@@ -90,4 +95,19 @@ bool TraceRecordContext::TryResolveSymbol (const std::string & name, Word & addr
 uint64_t TraceRecordContext::GetSymbolRevision (const std::string & name) const
 {
     return m_symbols.GetSymbolRevision (name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRecordContext::IsZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceRecordContext::IsZ80() const
+{
+    return m_record.processor == DebugProcessor::Z80;
 }

@@ -315,6 +315,7 @@ struct DebuggerViewSnapshot
     //  The session's current processor, whose addresses a definition with no
     //  prefix has.
     DebugProcessor               processor     = DebugProcessor::M6502;
+    bool                         hasZ80        = false;
     //  Whether the line assembler takes the command box's lines, which read no
     //  command, so that Return on an empty box ends it rather than acting as a key.
     bool                         isAssembling  = false;

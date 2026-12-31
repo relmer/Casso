@@ -33,6 +33,25 @@ static constexpr TraceColumns::Text  s_kColumns[TraceColumns::kCount] =
     { "Y",      L"Y"           },
     { "SP",     L"SP"          },
     { "FLAGS",  L"Flags"       },
+    { "CPU",    L"CPU"         },
+    { "AF",     L"AF"          },
+    { "BC",     L"BC"          },
+    { "DE",     L"DE"          },
+    { "HL",     L"HL"          },
+    { "IX",     L"IX"          },
+    { "IY",     L"IY"          },
+};
+
+
+
+
+
+const std::array<TraceColumn, TraceColumns::kCount>  TraceColumns::s_kDefaultOrder =
+{
+    TraceColumn::Cycles, TraceColumn::Cpu,       TraceColumn::Pc,     TraceColumn::Bytes, TraceColumn::Label, TraceColumn::Instruction,
+                         TraceColumn::Registers, TraceColumn::Access, TraceColumn::A,     TraceColumn::X,     TraceColumn::Y,
+    TraceColumn::Sp,     TraceColumn::Flags,     TraceColumn::Af,     TraceColumn::Bc,    TraceColumn::De,    TraceColumn::Hl,
+    TraceColumn::Ix,     TraceColumn::Iy,
 };
 
 
@@ -49,8 +68,100 @@ TraceColumns::TraceColumns()
 {
     for (size_t i = 0; i < kCount; i++)
     {
-        m_places[i] = { (TraceColumn) i, i <= (size_t) TraceColumn::Access };
+        m_places[i] = { s_kDefaultOrder[i], s_kDefaultOrder[i] <= TraceColumn::Access };
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceColumns::GetDefault
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceColumns TraceColumns::GetDefault (bool hasZ80)
+{
+    TraceColumns  columns;
+
+
+
+    (void) columns.SetShown (TraceColumn::Cpu, hasZ80);
+    return columns;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceColumns::GetForMachine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceColumns TraceColumns::GetForMachine (bool hasZ80) const
+{
+    TraceColumns  columns = *this;
+
+
+
+    if (hasZ80)
+    {
+        return columns;
+    }
+
+    for (Place & place : columns.m_places)
+    {
+        place.isShown = place.isShown && !IsZ80Only (place.column);
+    }
+
+    return columns.GetShown().empty() ? TraceColumns() : columns;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceColumns::TakeZ80Places
+//
+//  Each goes after the column it follows in other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceColumns::TakeZ80Places (const TraceColumns & other)
+{
+    std::vector<Place>  places (m_places.begin(), m_places.end());
+
+
+
+    std::erase_if (places, [] (const Place & place) { return IsZ80Only (place.column); });
+
+    for (size_t i = 0; i < kCount; i++)
+    {
+        const Place  & place = other.m_places[i];
+        auto           at    = places.begin();
+
+
+
+        if (!IsZ80Only (place.column))
+        {
+            continue;
+        }
+
+        if (i > 0)
+        {
+            at = std::ranges::find (places, other.m_places[i - 1].column, &Place::column) + 1;
+        }
+
+        places.insert (at, place);
+    }
+
+    std::ranges::copy (places, m_places.begin());
 }
 
 
@@ -326,16 +437,47 @@ bool TraceColumns::TryParseAll (const std::string & text, TraceColumns & outColu
         return false;
     }
 
-    for (size_t i = 0; i < kCount; i++)
+    for (TraceColumn column : s_kDefaultOrder)
     {
-        if (std::ranges::find (places, (TraceColumn) i, &Place::column) == places.end())
+        if (std::ranges::find (places, column, &Place::column) == places.end())
         {
-            places.push_back ({ (TraceColumn) i, false });
+            places.push_back ({ column, false });
         }
     }
 
     std::ranges::copy (places, outColumns.m_places.begin());
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceColumns::TryParseSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceColumns::TryParseSaved (const std::string & text, TraceColumns & outColumns)
+{
+    bool  isRead = TryParseAll (text, outColumns);
+    bool  hasCpu = AppleWinText::ToUpper (text).find (GetWord (TraceColumn::Cpu)) != std::string::npos;
+
+
+
+    if (isRead && !hasCpu)
+    {
+        std::vector<Place>  places (outColumns.m_places.begin(), outColumns.m_places.end());
+
+
+
+        std::erase_if (places, [] (const Place & place) { return place.column == TraceColumn::Cpu; });
+        places.insert (std::ranges::find (places, TraceColumn::Pc, &Place::column), Place { TraceColumn::Cpu, true });
+        std::ranges::copy (places, outColumns.m_places.begin());
+    }
+
+    return isRead;
 }
 
 

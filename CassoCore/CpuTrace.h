@@ -2,9 +2,12 @@
 
 #include "Pch.h"
 
+#include "Debugger/DebugProcessor.h"
 #include "JamLog.h"
+#include "Z80/Z80TraceRegisters.h"
 
 class CpuFetchObservers;
+class IZ80DebugInfo;
 class Microcode;
 
 
@@ -43,21 +46,20 @@ struct CpuTraceStep
 //  The trace's on state is one of the CPU's fetch observers, so turning it
 //  on or off sets the observers' flag the fetch path tests.
 //
+//  On a machine with a Z80 card, the machine's runner adds the Z80's
+//  instructions, so the entries of the two processors are in the order the
+//  instructions ran.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class CpuTrace
 {
 public:
-    //  One instruction, before it ran. The access fields have the
-    //  instruction's last data access, filled by RecordAccess while a bus
-    //  reports every access; hasAccess is false otherwise.
-    struct Entry
+    //  What an entry of a 6502 instruction has besides its bytes. The access
+    //  fields have the instruction's last data access, filled by RecordAccess
+    //  while a bus reports every access; hasAccess is false otherwise.
+    struct State6502
     {
-        uint64_t  cycles;         // the cycle counter before the instruction
-        Word      pc;
-        Byte      opcode;
-        Byte      op1;            // operand bytes at PC+1 and PC+2, read
-        Byte      op2;            // through the bank the CPU executes from
         Byte      a;
         Byte      x;
         Byte      y;
@@ -70,6 +72,31 @@ public:
         Byte      accessData;
         Word      accessAddress;
     };
+
+    //  One instruction, before it ran.
+    struct Entry
+    {
+        uint64_t          cycles;         // the cycle counter before the instruction
+        Word              pc;
+        Byte              opcode;
+        Byte              op1;            // operand bytes at PC+1 and PC+2, read
+        Byte              op2;            // through the bank the CPU executes from
+        Byte              op3;            // the Z80's fourth byte, 0 for the 6502
+        DebugProcessor    processor;      // which of m6502 and z80 is in use
+
+        union
+        {
+            State6502            m6502;
+            Z80TraceRegisters    z80;
+        };
+
+        //  True for a 6502 instruction, false for a Z80's or an interrupt.
+        bool  Is6502Instruction() const { return processor == DebugProcessor::M6502 && m6502.dispatch == kIntrNone; }
+    };
+
+    static constexpr size_t  kEntrySize = 32;
+
+    static_assert (sizeof (Entry) == kEntrySize, "The ring has a million entries or more.");
 
     // Interrupt-dispatch tags. An interrupt is a step of the machine like an
     // instruction, so it has an entry, with the kind in dispatch and no
@@ -138,32 +165,29 @@ public:
 
 
 
-        e.cycles    = ((m_cycles != nullptr) ? *m_cycles : 0) + ((m_cycleBase != nullptr) ? *m_cycleBase : 0);
-        e.hasAccess = false;
-        e.intr      = m_pendingIntr;
-        e.dispatch  = kIntrNone;
+        e.cycles          = GetNow();
+        e.op3             = 0;
+        e.processor       = DebugProcessor::M6502;
+        e.m6502.hasAccess = false;
+        e.m6502.intr      = m_pendingIntr;
+        e.m6502.dispatch  = kIntrNone;
 
         m_pendingIntr = kIntrNone;
 
-        // A compare rather than %: a 64-bit divide was the costliest part.
-        m_head++;
-
-        if (m_head == m_capacity)
-        {
-            m_head = 0;
-        }
-
-        m_count++;
-
+        Advance();
         return e;
     }
 
+    // Adds the instruction a Z80 is about to run. A pending interrupt is the
+    // 6502's, so it stays pending until PushNext.
+    void      PushZ80      (IZ80DebugInfo & z80);
+
     // Sets the newest entry's last bus access. pc is the address of the
-    // next instruction.
+    // next instruction. A Z80 entry has no access.
     void      RecordAccess (Word address, Byte data, bool isWrite, Word pc);
 
-    // The entries the ring has, oldest first. The interrupts' entries are not
-    // in GetPcs or GetSteps.
+    // The entries the ring has, oldest first. GetPcs and GetSteps have only
+    // the 6502's instructions.
     size_t    GetSize     () const;
     bool      TryGetEntry (size_t index, Entry & entry) const;
     void      GetPcs      (std::vector<Word> & outPcs) const;
@@ -178,7 +202,25 @@ public:
                           const std::function<void (uint64_t, uint64_t)>  & onProgress) const;
 
 private:
-    const char  * GetName (Byte opcode) const;
+    const char  * GetName       (Byte opcode) const;
+    std::string   FormatZ80Line (uint64_t number, const Entry & entry) const;
+
+    // The cycle count for a new entry.
+    uint64_t      GetNow        () const { return ((m_cycles != nullptr) ? *m_cycles : 0) + ((m_cycleBase != nullptr) ? *m_cycleBase : 0); }
+
+    // Moves past the slot just filled. A compare rather than %: a 64-bit
+    // divide was the costliest part.
+    void          Advance       ()
+    {
+        m_head++;
+
+        if (m_head == m_capacity)
+        {
+            m_head = 0;
+        }
+
+        m_count++;
+    }
 
     CpuFetchObservers      & m_observers;
     const Microcode        * m_instructionSet = nullptr;

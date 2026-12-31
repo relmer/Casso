@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Debugger/ProcessorAddress.h"
 #include "Debugger/Reply.h"
 #include "Debugger/TraceColumns.h"
 
@@ -50,7 +51,7 @@ struct TraceFindQuery
     std::vector<bool>  columns;               // searched, by column of the layout; empty for every one
 
     //  Found in place of the needle: the instructions that wrote this address.
-    std::optional<Word>  writeAddress;
+    std::optional<ProcessorAddress>  writeAddress;
 };
 
 
@@ -78,19 +79,22 @@ public:
     using Cells = std::array<std::wstring, kMaxColumns>;
 
     //  Casso's columns, by TraceColumn: cycles, PC, bytes, label,
-    //  instruction, registers, access, then A, X, Y, SP and the flags.
+    //  instruction, registers, access, then A, X, Y, SP, the flags, the
+    //  processor, and the Z80's register pairs.
     static constexpr size_t  kCassoPcColumn          = 1;
     static constexpr size_t  kCassoBytesColumn       = 2;
     static constexpr size_t  kCassoInstructionColumn = 4;
     static constexpr size_t  kCassoAccessColumn      = 6;
+    static constexpr size_t  kFirstZ80Column         = (size_t) TraceColumn::Cpu;
 
     //  GSSquared's: cycles, A, X, Y, SP, P, PC, bytes, instruction, access
-    //  and label.
+    //  and label, and one that GSSquared doesn't have, for the processor.
     static constexpr size_t  kGsPcColumn          = 6;
     static constexpr size_t  kGsBytesColumn       = 7;
     static constexpr size_t  kGsInstructionColumn = 8;
     static constexpr size_t  kGsAccessColumn      = 9;
     static constexpr size_t  kGsLabelColumn       = 10;
+    static constexpr size_t  kGsCpuColumn         = 11;     // only on a machine with a Z80
 
     static size_t  GetColumnCount       (TraceLayout layout);
     static size_t  GetPcColumn          (TraceLayout layout);
@@ -124,7 +128,8 @@ private:
         Byte         length = 0;
     };
 
-    const std::string  & GetName (Word address);
+    void                 DescribeZ80 (TraceRecord & record);
+    const std::string  & GetName     (Word address);
 
     static void  GetCassoCells     (const TraceRecord & record, Cells & outCells);
     static void  GetGSSquaredCells (const TraceRecord & record, Cells & outCells);
@@ -132,6 +137,7 @@ private:
     const Microcode                        * m_instructionSet = nullptr;
     std::shared_ptr<const SymbolTable>       m_symbols;
     std::unordered_map<uint64_t, Described>  m_described;      // by the PC and the three bytes
+    std::unordered_map<uint64_t, Described>  m_describedZ80;   // by the PC and the four bytes
     std::unordered_map<Word, std::string>    m_names;
     TraceFindQuery                           m_query;
     size_t                                   m_markColumn     = kCassoAccessColumn;

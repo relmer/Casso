@@ -76,7 +76,7 @@ public:
 
     // The debugger's reads and writes of the Z80's memory, which the watch
     // sink doesn't receive.
-    Byte                   PeekMemory           (Word address) { return *GetMemory (address); }
+    Byte                   PeekMemory           (Word address) override { return *GetMemory (address); }
     void                   PokeMemory           (Word address, Byte value);
     Byte                   ReadPort             (Word port) override;
     void                   WritePort            (Word port, Byte value) override;

@@ -350,8 +350,8 @@ namespace DebuggerTests
             probe.Detach (rig.machine);
 
             Assert::IsTrue   (entries.size() > 1);
-            Assert::AreEqual ((int) CpuTrace::kIntrNmi, (int) entries[0].event.dispatch);
-            Assert::AreEqual ((int) CpuTrace::kIntrNmi, (int) entries[1].event.intr);
+            Assert::AreEqual ((int) CpuTrace::kIntrNmi, (int) entries[0].event.m6502.dispatch);
+            Assert::AreEqual ((int) CpuTrace::kIntrNmi, (int) entries[1].event.m6502.intr);
         }
     };
 }

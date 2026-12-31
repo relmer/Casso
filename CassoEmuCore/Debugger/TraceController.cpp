@@ -917,17 +917,26 @@ TraceRecord TraceController::MakeRecord (const CpuTrace::Entry & entry)
     record.opcode        = entry.opcode;
     record.op1           = entry.op1;
     record.op2           = entry.op2;
-    record.a             = entry.a;
-    record.x             = entry.x;
-    record.y             = entry.y;
-    record.sp            = entry.sp;
-    record.p             = entry.p;
-    record.interrupt     = GetInterrupt (entry.intr);
-    record.dispatch      = GetInterrupt (entry.dispatch);
-    record.hasAccess     = entry.hasAccess;
-    record.accessIsWrite = entry.accessIsWrite;
-    record.accessData    = entry.accessData;
-    record.accessAddress = entry.accessAddress;
+    record.processor     = entry.processor;
+
+    if (entry.processor == DebugProcessor::Z80)
+    {
+        record.op3 = entry.op3;
+        record.z80 = entry.z80;
+        return record;
+    }
+
+    record.a             = entry.m6502.a;
+    record.x             = entry.m6502.x;
+    record.y             = entry.m6502.y;
+    record.sp            = entry.m6502.sp;
+    record.p             = entry.m6502.p;
+    record.interrupt     = GetInterrupt (entry.m6502.intr);
+    record.dispatch      = GetInterrupt (entry.m6502.dispatch);
+    record.hasAccess     = entry.m6502.hasAccess;
+    record.accessIsWrite = entry.m6502.accessIsWrite;
+    record.accessData    = entry.m6502.accessData;
+    record.accessAddress = entry.m6502.accessAddress;
 
     return record;
 }

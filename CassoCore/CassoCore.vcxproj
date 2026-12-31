@@ -306,6 +306,7 @@
     <ClCompile Include="Z80\Z80Alu.cpp" />
     <ClCompile Include="Z80\Z80Disassembler.cpp" />
     <ClCompile Include="Z80\Z80RegisterNames.cpp" />
+    <ClCompile Include="Z80\Z80TraceRegisters.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="As65ExitStatus.h" />
@@ -336,6 +337,7 @@
     <ClInclude Include="Z80\Z80Disassembler.h" />
     <ClInclude Include="Z80\Z80RegisterNames.h" />
     <ClInclude Include="Z80\Z80Registers.h" />
+    <ClInclude Include="Z80\Z80TraceRegisters.h" />
     <ClInclude Include="Z80\Z80State.h" />
     <ClInclude Include="CpuOperations.h" />
     <ClInclude Include="CpuStatus.h" />

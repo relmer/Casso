@@ -309,9 +309,9 @@ std::string DebuggerCommandLines::GetToggleBreakpointLine (const DebuggerViewSna
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebuggerCommandLines::IsCodeBreakpointAt (const DebuggerViewSnapshot::BreakpointLine & bp, Word address)
+bool DebuggerCommandLines::IsCodeBreakpointAt (const DebuggerViewSnapshot::BreakpointLine & bp, Word address, DebugProcessor processor)
 {
-    return bp.info.kind == BreakpointKind::Address && bp.info.processor == DebugProcessor::M6502 && bp.address == address;
+    return bp.info.kind == BreakpointKind::Address && bp.info.processor == processor && bp.address == address;
 }
 
 

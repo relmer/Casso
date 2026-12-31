@@ -256,17 +256,18 @@ Reply DebugSession::Execute (const DebugCommand & command)
 
 Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & reply)
 {
-    std::optional<DebugProcessor>  prefix     = FindSpaceProcessor (command.space);
-    DebugProcessor                 processor  = prefix.value_or (GetProcessor());
-    bool                           isZ80      = processor == DebugProcessor::Z80;
-    bool                           is6502Stop = Is6502StopVerb (command.verb);
-    bool                           isMemory   = IsMemoryVerb (command.verb);
-    bool                           isMain     = command.space == DebugMemorySpace::kpszMain && IsBreakpointVerb (command.verb);
-    bool                           isPlain    = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
+    std::optional<DebugProcessor>  prefix      = FindSpaceProcessor (command.space);
+    DebugProcessor                 processor   = prefix.value_or (GetProcessor());
+    bool                           isZ80       = processor == DebugProcessor::Z80;
+    bool                           is6502Stop  = Is6502StopVerb (command.verb);
+    bool                           isMemory    = IsMemoryVerb (command.verb);
+    bool                           isMain      = command.space == DebugMemorySpace::kpszMain && IsBreakpointVerb (command.verb);
+    bool                           isPlain     = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
     std::optional<DebugProcessor>  outer;
-    DebugCommand                   inner      = command;
-    RunKind                        kind       = RunKind::Go;
-    bool                           isRun      = TryGetRunKind (command.verb, kind);
+    DebugCommand                   inner       = command;
+    RunKind                        kind        = RunKind::Go;
+    bool                           isRun       = TryGetRunKind (command.verb, kind);
+    bool                           isWriteFind = command.verb == DebugVerb::FindHistory && command.writeAddress.has_value();
 
 
 
@@ -297,7 +298,7 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         reply       = ExecuteInSpace (inner, reply);
         SetDataProcessor (reply, processor);
     }
-    else if (command.space.empty() || isMain || (isPlain && (isRun || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb))))
+    else if (command.space.empty() || isMain || (isPlain && (isRun || isWriteFind || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb))))
     {
         reply = ExecuteInView (command, reply);
     }

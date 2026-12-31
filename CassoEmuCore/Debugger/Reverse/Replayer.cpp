@@ -7,6 +7,8 @@
 #include "Core/StateWriter.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/DebugMemoryView.h"
+#include "Debugger/DebugZ80.h"
+#include "IZ80DebugInfo.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
 #include "Debugger/Reverse/KeyframeStore.h"
@@ -409,12 +411,20 @@ ReplayStep Replayer::MakeStep (const EmuCpu & cpu) const
 {
     Cpu6502Registers  registers = cpu.GetCpu6502()->GetRegisters();
     DebugMemoryView   memory    (m_machine);
+    DebugZ80          z80       = DebugZ80::Find (m_machine);
     ReplayStep        step;
     bool              isRead    = false;
 
 
 
     step.cycles = cpu.GetHistoryCycles();
+
+    if (z80.isNext)
+    {
+        SetZ80Step (*z80.cpu, step);
+        return step;
+    }
+
     step.pc     = registers.pc;
     step.sp     = registers.sp;
     step.a      = registers.a;
@@ -432,6 +442,31 @@ ReplayStep Replayer::MakeStep (const EmuCpu & cpu) const
     IGNORE_RETURN_VALUE (isRead, false);
 
     return step;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Replayer::SetZ80Step
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Replayer::SetZ80Step (IZ80DebugInfo & z80, ReplayStep & step)
+{
+    Z80Registers  registers = z80.GetRegisters();
+
+
+
+    step.processor = DebugProcessor::Z80;
+    step.pc        = registers.pc;
+    step.opcode    = z80.PeekMemory (registers.pc);
+    step.op1       = z80.PeekMemory ((Word) (registers.pc + 1));
+    step.op2       = z80.PeekMemory ((Word) (registers.pc + 2));
+    step.op3       = z80.PeekMemory ((Word) (registers.pc + 3));
+    step.z80       = Z80TraceRegisters::Make (registers);
 }
 
 

@@ -276,7 +276,7 @@ TraceSaveDialog::Cycles TraceSaveDialog::GetCyclesFor (const TraceColumns & colu
 
 void TraceSaveDialog::ChooseColumns()
 {
-    std::optional<TraceColumns>  chosen = TraceColumnsDialog::Run (GetHwnd(), m_theme, L"Select the columns to save.", m_fields.columns);
+    std::optional<TraceColumns>  chosen = TraceColumnsDialog::Run (GetHwnd(), m_theme, L"Select the columns to save.", m_fields.columns, m_fields.hasZ80);
 
 
 
@@ -384,7 +384,7 @@ bool TraceSaveDialog::TryMakeSave (const std::string & path, const Fields & fiel
     Expression                     expression;
     std::string                    parseError;
     TraceColumns                   columns      = fields.columns;
-    TraceColumns                   defaults;
+    TraceColumns                   defaults     = TraceColumns::GetDefault (fields.hasZ80);
     bool                           isOff        = fields.cycles == Cycles::Off;
     bool                           isListed     = false;
 
@@ -444,6 +444,7 @@ bool TraceSaveDialog::TryMakeSave (const std::string & path, const Fields & fiel
     action.command.rangeArgument  = hasNumber ? std::optional<uint64_t> (value) : std::nullopt;
     action.command.cycleColumn    = isOff ? TraceCycleColumn::Off : (fields.cycles == Cycles::FromFirstLine) ? TraceCycleColumn::FromFirstLine : TraceCycleColumn::Absolute;
     action.command.columns        = isListed ? columns : TraceColumns();
+    action.command.hasColumns     = isListed;
     action.command.traceSkip      = fields.skip;
     action.command.isCollapsed    = fields.isCollapsed;
     action.command.expression     = std::move (expression);
@@ -675,6 +676,7 @@ void TraceSaveDialog::OnCreate()
 
         edited.cycles      = (Cycles) m_cycles.GetSelectedIndex();
         edited.columns     = m_fields.columns;
+        edited.hasZ80      = m_fields.hasZ80;
         edited.skip        = GetSkipFor ((Calls) m_calls.GetSelectedIndex(), m_marks.paneSkip);
         edited.isCollapsed = m_collapse.IsChecked();
         edited.condition   = m_condition.GetText();

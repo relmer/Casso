@@ -25,7 +25,8 @@ class IDebugExpressionContext;
 //  equal to it at the return address or straight after an RTS or a JMP. So
 //  a routine that drops its return address, jumps out, sets the stack
 //  pointer, or returns past data after its JSR ends too, and an interrupt
-//  taken inside a skipped routine is skipped with it.
+//  taken inside a skipped routine is skipped with it. The routines are the
+//  6502's, so a Z80 instruction that ran inside one isn't skipped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

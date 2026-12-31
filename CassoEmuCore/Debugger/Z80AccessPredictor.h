@@ -34,6 +34,7 @@ public:
     void  WriteMemory          (Word address, Byte value) override;
     Byte  ReadPort             (Word port) override;
     void  WritePort            (Word port, Byte value) override;
+    Byte  PeekMemory           (Word address) override;
     Byte  AcknowledgeInterrupt () override { return kUndrivenByte; }
 
 private:
