@@ -72,6 +72,16 @@ struct MachineRefs
     // Every memory expansion card in a slot, and the //c's built-in one.
     std::vector<class MemoryExpansionCard *>      memoryExpansions;
 
+    // The Z80 card, stepped in place of the 6502 while it has the bus.
+    class ICoprocessor *          coprocessor      = nullptr;
+
+    // The same card when it is a SoftCard in a slot, not a Z-RAM's Z80.
+    class Z80Card *               softCard         = nullptr;
+
+    // The Premium SoftCard IIe, stepped after each instruction for the time
+    // the instruction took.
+    class IParallelProcessor *    parallelProcessor = nullptr;
+
     // The $C800-$CFFF expansion space the slot cards share, created with the
     // first card that has expansion ROM. A bus device on the ][ and ][+; on
     // the //e the CxxxRomRouter calls it.

@@ -51,7 +51,8 @@ static constexpr DxuiKeyChord  s_kPaneKeys[] =
 };
 
 //  The emulator window's restart keys and its Pause/Break, and Visual
-//  Studio's Alt+Num * for Show next statement, the same in every scheme.
+//  Studio's Alt+Num * for Show next statement, and Ctrl+Alt+Z for the other
+//  processor, the same in every scheme.
 static constexpr DxuiKeyChord  s_kMachineKeys[] =
 {
     { VK_F12,      true,  false, false, (int) Action::Reset             },
@@ -61,6 +62,7 @@ static constexpr DxuiKeyChord  s_kMachineKeys[] =
     { VK_CANCEL,   true,  true,  false, (int) Action::Reboot            },
     { VK_PAUSE,    false, false, false, (int) Action::RunOrPause        },
     { VK_MULTIPLY, false, true,  false, (int) Action::ShowNextStatement },
+    { 'Z',         true,  true,  false, (int) Action::SwitchProcessor   },
 };
 
 //  Each pane action's pane, in the actions' order from ShowDisassembly.

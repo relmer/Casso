@@ -30,6 +30,7 @@ class PrinterCard;
 class SuperSerialCard;
 class MemoryExpansionCard;
 class WasapiAudio;
+class Z80Card;
 
 struct PortConfig;
 struct SlotConfig;
@@ -194,6 +195,9 @@ private:
     bool  IsOtherDiskMotorOn    (const class Disk2Controller * controller) const;
     void  WireMemoryExpansion   (const SlotConfig & slot, MemoryExpansionCard & card);
     void  WireSuperSerialCard   (const SlotConfig & slot, SuperSerialCard & card);
+    void  WireSoftCard          (const MachineConfig & config, Z80Card & card);
+    void  WireZRam              (const MachineConfig & config);
+    void  WirePremiumSoftCard   (const MachineConfig & config);
     void  AttachSerialEndpoint  (const SlotConfig & slot, SuperSerialCard & card);
 
     MachineHost          &  m_host;

@@ -244,9 +244,8 @@ public:
 
 
 
-    //  A CP/M loader stops at the monitor after its message that no Z-80
-    //  card was found. Casso doesn't emulate the card, so the disk isn't
-    //  tested.
+    //  A CP/M loader stops at the monitor after its message that no Z80
+    //  card was found.
     TEST_METHOD (Judge_ACpmLoaderWithNoZ80Card_IsNotTested)
     {
         BootProbe::Limits  limits;
@@ -256,12 +255,45 @@ public:
 
 
 
-        cpm.rows   = { "NO Z-80 CARD FOUND", "*" };
         crash.rows = { "", "*" };
 
-        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::NotTested);
-        Assert::AreEqual (std::string (BootProbe::kpszNoZ80), reason);
+        for (const char * message : { "NO Z-80 CARD FOUND", "NO A.E. Z-80 PLUS CARD", "CAN'T FIND STUPID CARD." })
+        {
+            cpm.rows = { message, "*" };
+
+            Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::NotTested);
+            Assert::AreEqual (std::string (BootProbe::kpszNoZ80), reason);
+        }
+
         Assert::IsTrue (BootProbe::Judge (crash, limits, reason) == BootVerdict::DidNotBoot);
+    }
+
+
+    //  CP/M's A> prompt on a machine with a Z80 card is a boot. The 6502
+    //  doesn't move while the Z80 runs, which without the prompt is a short
+    //  loop. On another machine, and in the middle of a line, A> isn't a prompt.
+    TEST_METHOD (Judge_TheCpmPrompt_IsABoot)
+    {
+        BootProbe::Limits  limits;
+        std::string        reason;
+        BootProbe::Trace   cpm    = MakeTrace (100, 1, 11, 22, 40);
+
+
+
+        cpm.hasZ80    = true;
+        cpm.rows      = { "44K CP/M VERS. 2.23", "", "A>_", "" };
+        cpm.endPcs    = { 0x0E10, 0x0E10 };
+        cpm.loopBytes = { 0x8D, 0x00, 0xC4 };
+
+        Assert::IsTrue   (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Booted);
+        Assert::AreEqual (std::string ("CP/M booted to the A> prompt."), reason);
+
+        cpm.rows[2] = "A>DIR";
+        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Unclear, L"A> isn't the end of the screen");
+
+        cpm.rows[2] = "A>";
+        cpm.hasZ80  = false;
+        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Unclear, L"No Z80 card");
     }
 
 

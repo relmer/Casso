@@ -75,7 +75,8 @@ void TracePane::SetColumns()
                               { L"Bytes",       0, false, DxuiTextHAlign::Left },
                               { L"Instruction", 0, false, DxuiTextHAlign::Left },
                               { L"Eff > M",     0, false, DxuiTextHAlign::Left },
-                              { L"Label",       0, false, DxuiTextHAlign::Left } });
+                              { L"Label",       0, false, DxuiTextHAlign::Left },
+                              { L"CPU",         0, false, DxuiTextHAlign::Left } });
     }
     else
     {
@@ -113,6 +114,7 @@ void TracePane::ApplyColumns()
     if (m_layout == TraceLayout::GSSquared)
     {
         m_list->SetColumnVisible (TraceRowText::kGsBytesColumn, m_showGsBytes);
+        m_list->SetColumnVisible (TraceRowText::kGsCpuColumn,   m_hasZ80);
         return;
     }
 
@@ -146,7 +148,41 @@ void TracePane::ApplyColumns()
 
 void TracePane::SetTraceColumns (const TraceColumns & columns)
 {
-    m_columns = columns;
+    TraceColumns  saved = columns;
+
+
+
+    if (!m_hasZ80)
+    {
+        saved.TakeZ80Places (m_savedColumns);
+    }
+
+    m_savedColumns = saved;
+    m_columns      = saved.GetForMachine (m_hasZ80);
+
+    ApplyColumns();
+    m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::SetHasZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::SetHasZ80 (bool hasZ80)
+{
+    if (hasZ80 == m_hasZ80)
+    {
+        return;
+    }
+
+    m_hasZ80  = hasZ80;
+    m_columns = m_savedColumns.GetForMachine (hasZ80);
 
     ApplyColumns();
     m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
@@ -495,6 +531,7 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
     TraceRowText::Cells      cells;
     size_t                   first    = GetFirstColumn();
     size_t                   c        = 0;
+    bool                     isFirst  = false;
     bool                     isStart  = false;
     bool                     isEnd    = false;
     std::wstring             word;
@@ -519,11 +556,14 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
         {
             out[code].text                         = TextEncoding::NarrowToWide (record->plainInstruction.empty() ? record->instruction : record->plainInstruction);
             out[TraceRowText::kGsLabelColumn].text = TextEncoding::NarrowToWide (record->symbol.empty() ? record->operandSymbol : record->symbol);
+            out[TraceRowText::kGsCpuColumn].text   = TextEncoding::NarrowToWide (std::string (record->processorName));
         }
         else
         {
             out[3].text    = TextEncoding::NarrowToWide (record->symbol);
             out[code].text = TextEncoding::NarrowToWide (record->instruction);
+
+            out[(size_t) TraceColumn::Cpu].text = TextEncoding::NarrowToWide (std::string (record->processorName));
         }
 
         AddColors (out, m_layout, m_colors);
@@ -573,9 +613,11 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
     AddColors    (out, m_layout, m_colors);
     AddMarkColor (*record, out[m_markColumn]);
 
-    //  The rows HISTORY SAVE ... MARKS saves from and to.
-    isStart = m_markStart.has_value() && *m_markStart == record->cycles;
-    isEnd   = m_markEnd.has_value()   && *m_markEnd   == record->cycles;
+    //  The rows HISTORY SAVE ... MARKS saves from and to. With a Premium
+    //  SoftCard IIe, rows can have the same cycle, and the mark is at the first.
+    isFirst = index == m_first || m_entries[(size_t) (index - m_first - 1)].cycles != record->cycles;
+    isStart = isFirst && m_markStart.has_value() && *m_markStart == record->cycles;
+    isEnd   = isFirst && m_markEnd.has_value()   && *m_markEnd   == record->cycles;
 
     //  The word follows the cell's text, so the text of the mark rows lines
     //  up with every other row's.
@@ -766,6 +808,31 @@ void TracePane::ToggleBytes()
     {
         SetTraceColumns (m_columns);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::GetRowProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor TracePane::GetRowProcessor (int row) const
+{
+    const TraceRecord  * record = GetRowRecord (row);
+    uint64_t             index  = (uint64_t) row;
+
+
+
+    if (row >= 0 && index >= m_total && index - m_total < m_next.size())
+    {
+        record = &m_next[(size_t) (index - m_total)];
+    }
+
+    return record != nullptr ? record->processor : DebugProcessor::M6502;
 }
 
 

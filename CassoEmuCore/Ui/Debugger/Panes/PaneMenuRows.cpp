@@ -15,10 +15,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items)
+void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items, DebugProcessor processor)
 {
     auto  found = (latest.Get() == nullptr) ? std::vector<DebuggerViewSnapshot::WatchLine>::const_iterator()
-                                          : std::ranges::find_if (latest.Get()->bookmarks, [address] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == address; });
+                                          : std::ranges::find_if (latest.Get()->bookmarks, [address, processor] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == address && each.processor == processor; });
 
 
 
@@ -28,7 +28,7 @@ void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & c
     }
     else
     {
-        items.push_back ({ L"Add bookmark", [&latest, &commands, address] { commands.RunAction (WatchActions::GetAddBookmark (address, latest.GetMode())); } });
+        items.push_back ({ L"Add bookmark", [&latest, &commands, address, processor] { commands.RunAction (WatchActions::GetAddBookmark (address, latest.GetMode(), processor)); } });
     }
 }
 
@@ -42,9 +42,9 @@ void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & c
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PaneMenuRows::AddFindWriter (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items)
+void PaneMenuRows::AddFindWriter (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items, DebugProcessor processor)
 {
-    items.push_back ({ std::format (L"Find what wrote ${:04X}", address), [&latest, &commands, address] { commands.RunAction (SessionActions::GetFindWriter (address, latest.GetMode())); } });
+    items.push_back ({ std::format (L"Find what wrote ${:04X}", address), [&latest, &commands, address, processor] { commands.RunAction (SessionActions::GetFindWriter (address, latest.GetMode(), processor)); } });
 }
 
 

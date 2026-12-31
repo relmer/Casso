@@ -186,6 +186,11 @@ the only one running.
 | `read_panel` | a device panel's rows as they are now, such as the Mockingboard's or the Disk II's, by id or title, whether or not the panel is open in the debugger window; with no panel, the list of the machine's panels. The structured result has the rows by group as `data.groups` |
 | `wait` | a number of seconds while the machine runs |
 
+On a machine with a Z80 card, `registers`, `set_registers`, `disassemble`,
+`step`, and `set_breakpoint` take `cpu`, `"6502"` or `"z80"`. Without it, they
+use the debugger's [current processor](Debugger-Reference.md#the-current-processor).
+`read_memory` and `write_memory` take `Z80` as the `bank`.
+
 Each result has the reply's text, and its typed data as structured content;
 a command that fails makes the result an error with the reply's label and
 detail. The results of `wait`, `reset`, `type_text` and `press_keys` have a

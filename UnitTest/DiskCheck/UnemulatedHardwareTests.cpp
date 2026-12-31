@@ -17,7 +17,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  UnemulatedHardwareTests
 //
-//  Disk images built in memory for an Apple ///, a Z-80 card and an Apple
+//  Disk images built in memory for an Apple ///, a Z80 card and an Apple
 //  IIgs, and disks like them that an Apple II boots.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -138,24 +138,48 @@ public:
     }
 
 
-    //  A CP/M disk with its system on tracks 0 to 2 needs a Z-80 card. A
-    //  CP/M data disk, and a disk whose boot tracks don't have CP/M's name,
-    //  aren't marked.
-    TEST_METHOD (Find_ACpmSystemDisk_NeedsAZ80Card)
+    //  CP/M for the Premium SoftCard IIe, which goes in the auxiliary slot,
+    //  doesn't run on a SoftCard or a Z-RAM.
+    TEST_METHOD (IsPremiumSoftCardDisk_IsADiskWithThatCardsCpm)
+    {
+        std::vector<Byte>  premium = MakeCpm ("Softcard //e CP/M  64K  Version 2.25");
+        std::vector<Byte>  regular = MakeCpm ("SOFTCARD CP/M 56K VER 2.23");
+
+
+
+        Assert::IsTrue   (UnemulatedHardware::IsPremiumSoftCardDisk (premium, DiskFormat::Dsk));
+        Assert::IsFalse  (UnemulatedHardware::IsPremiumSoftCardDisk (regular, DiskFormat::Dsk));
+        Assert::IsFalse  (UnemulatedHardware::IsPremiumSoftCardDisk ({},      DiskFormat::Dsk));
+        Assert::IsTrue   (UnemulatedHardware::IsCpmDisk (premium, DiskFormat::Dsk));
+        Assert::AreEqual (std::string(), UnemulatedHardware::Find (premium, DiskFormat::Dsk));
+    }
+
+    //  A CP/M disk with its system on tracks 0 to 2 is a disk that Casso can
+    //  boot, on a machine with a Z80 card. A CP/M data disk, a disk whose
+    //  boot tracks don't have CP/M's name, and an Apple /// one aren't.
+    TEST_METHOD (IsCpmDisk_IsADiskWithCpmsSystem)
     {
         std::vector<Byte>  system  = MakeCpm ("CP/M 2.2 (C) 1980 MICROSOFT");
         std::vector<Byte>  cpam    = MakeCpm ("APPLE CP/AM 5.1");
         std::vector<Byte>  data    = MakeCpm (std::string());
         std::vector<Byte>  unnamed = MakeCpm ("SOME OTHER LOADER");
+        std::vector<Byte>  apple3  = system;
+        const Byte         kSos[]  = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
 
 
 
-        Assert::IsTrue (UnemulatedHardware::IsCpmSystem (system), L"CP/M's name on track 1");
+        std::copy (std::begin (kSos), std::end (kSos), apple3.begin());
 
-        Assert::AreEqual (std::string (BootProbe::kpszNoZ80), UnemulatedHardware::Find (system, DiskFormat::Dsk));
-        Assert::AreEqual (std::string (BootProbe::kpszNoZ80), UnemulatedHardware::Find (cpam,   DiskFormat::Dsk));
-        Assert::AreEqual (std::string(),                      UnemulatedHardware::Find (data,    DiskFormat::Dsk), L"A data disk");
-        Assert::AreEqual (std::string(),                      UnemulatedHardware::Find (unnamed, DiskFormat::Dsk), L"No CP/M on the boot tracks");
+        Assert::IsTrue  (UnemulatedHardware::IsCpmSystem (system), L"CP/M's name on track 1");
+
+        Assert::IsTrue  (UnemulatedHardware::IsCpmDisk (system,  DiskFormat::Dsk));
+        Assert::IsTrue  (UnemulatedHardware::IsCpmDisk (cpam,    DiskFormat::Dsk));
+        Assert::IsFalse (UnemulatedHardware::IsCpmDisk (data,    DiskFormat::Dsk), L"A data disk");
+        Assert::IsFalse (UnemulatedHardware::IsCpmDisk (unnamed, DiskFormat::Dsk), L"No CP/M on the boot tracks");
+        Assert::IsFalse (UnemulatedHardware::IsCpmDisk (apple3,  DiskFormat::Dsk), L"An Apple /// disk");
+        Assert::IsFalse (UnemulatedHardware::IsCpmDisk ({},      DiskFormat::Dsk), L"No sectors");
+
+        Assert::AreEqual (std::string(), UnemulatedHardware::Find (system, DiskFormat::Dsk), L"Casso has the card");
     }
 
 

@@ -2326,7 +2326,7 @@ bool IoLogController::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
         address = (Word) m_model->GetRows().GetRows()[*index].event.block;
 
         items.push_back ({ L"Go to this point in history",                              [this, row]     { GoToRow (row); } });
-        items.push_back ({ std::format (L"Go to ${:04X} in the disassembly", address), [this, address] { m_navigator.GoToCode (address); } });
+        items.push_back ({ std::format (L"Go to ${:04X} in the disassembly", address), [this, address] { m_navigator.GoToCode (address, DebugProcessor::M6502); } });
     }
 
     return EventLogController::AddMenuItems (list, row, items);

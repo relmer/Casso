@@ -7,11 +7,14 @@
 #include "Core/StateWriter.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/DebugMemoryView.h"
+#include "Debugger/DebugZ80.h"
+#include "IZ80DebugInfo.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
 #include "Shell/CpuCommandDispatcher.h"
@@ -143,8 +146,8 @@ Error:
 //  is loaded rather than checked.
 //
 //  With steps, the registers and bytes of every instruction the replay runs
-//  are appended to it, one per position; with stackPointers, only the stack
-//  pointer each began with, which is all a search for a call needs.
+//  are appended to it, one per position; with levels, only what a search for
+//  a call needs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -154,11 +157,14 @@ HRESULT Replayer::RunTo (
     IReverseStopTest         * stopTest,
     ReplayReport             & report,
     std::vector<ReplayStep>  * steps,
-    std::vector<Byte>        * stackPointers)
+    std::vector<ReplayStackLevel>  * levels)
 {
     HRESULT             hr         = S_OK;
     DebugHook         * hook       = m_machine.GetRunner().GetDebugHook();
     IWatchSink        * watchSink  = m_machine.GetMemoryBus().GetWatchSink();
+    PremiumSoftCard   * card       = m_machine.GetPremiumSoftCard();
+    IWatchSink        * cardSink   = (card != nullptr) ? card->GetWatchSink() : nullptr;
+    IWatchSink        * replaySink = (stopTest != nullptr) ? stopTest->GetWatchSink() : nullptr;
     Disk2Controller   * controller = nullptr;
     EmuCpu            * cpu        = m_machine.GetCpu();
     uint64_t            position   = 0;
@@ -181,7 +187,7 @@ HRESULT Replayer::RunTo (
 
     // The debugger's watchpoints would log and count what the replay
     // touches; only the stop test's checker sees it.
-    m_machine.GetMemoryBus().SetWatchSink ((stopTest != nullptr) ? stopTest->GetWatchSink() : nullptr);
+    SetWatchSinks (replaySink, (cardSink != nullptr) ? replaySink : nullptr);
 
     // The same for the disk: the debugger's disk breakpoints would count
     // what the replay reads.
@@ -231,7 +237,7 @@ HRESULT Replayer::RunTo (
 
         if (!isDone)
         {
-            hr = Step (stopTest, endPosition, report, steps, stackPointers);
+            hr = Step (stopTest, endPosition, report, steps, levels);
             CHR (hr);
         }
     }
@@ -251,7 +257,7 @@ Error:
     }
 
     m_machine.GetRunner().SetDebugHook (hook);
-    m_machine.GetMemoryBus().SetWatchSink (watchSink);
+    SetWatchSinks (watchSink, cardSink);
 
     for (const auto & [bay, sink] : m_diskSinks)
     {
@@ -261,6 +267,33 @@ Error:
     m_diskSinks.clear();
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Replayer::SetWatchSinks
+//
+//  The Z80 of a Premium SoftCard IIe accesses its memory without the bus, so
+//  the card has a sink too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Replayer::SetWatchSinks (IWatchSink * bus, IWatchSink * card)
+{
+    PremiumSoftCard  * premium = m_machine.GetPremiumSoftCard();
+
+
+
+    m_machine.GetMemoryBus().SetWatchSink (bus);
+
+    if (premium != nullptr)
+    {
+        premium->SetWatchSink (card);
+    }
 }
 
 
@@ -386,12 +419,15 @@ HRESULT Replayer::Step (
     uint64_t                   endPosition,
     ReplayReport             & report,
     std::vector<ReplayStep>  * steps,
-    std::vector<Byte>        * stackPointers)
+    std::vector<ReplayStackLevel>  * levels)
 {
-    HRESULT   hr       = S_OK;
-    EmuCpu  * cpu      = m_machine.GetCpu();
-    uint64_t  position = m_machine.GetRunner().GetPosition();
-    uint64_t  after    = 0;
+    HRESULT         hr        = S_OK;
+    EmuCpu        * cpu       = m_machine.GetCpu();
+    uint64_t        position  = m_machine.GetRunner().GetPosition();
+    uint64_t        after     = 0;
+    DebugZ80        z80       = DebugZ80::Find (m_machine);
+    DebugProcessor  processor = z80.isNext ? DebugProcessor::Z80 : DebugProcessor::M6502;
+    bool            isHit     = false;
 
 
 
@@ -400,15 +436,21 @@ HRESULT Replayer::Step (
         steps->push_back (MakeStep (*cpu));
     }
 
-    if (stackPointers != nullptr)
+    if (levels != nullptr)
     {
-        stackPointers->push_back (cpu->GetSP());
+        levels->push_back (z80.isNext ? MakeZ80Level (*z80.cpu) : ReplayStackLevel { cpu->GetSP(), cpu->GetPC() });
     }
 
-    if (stopTest != nullptr && stopTest->ShouldStopBefore (m_machine, cpu->GetPC()))
+    if (stopTest != nullptr)
     {
-        report.hasHit  = true;
-        report.lastHit = position;
+        isHit = z80.isNext ? stopTest->ShouldStopBeforeZ80 (m_machine, z80.cpu->GetRegisters().pc) : stopTest->ShouldStopBefore (m_machine, cpu->GetPC());
+    }
+
+    if (isHit)
+    {
+        report.hasHit       = true;
+        report.lastHit      = position;
+        report.hitProcessor = processor;
     }
 
     hr = ApplyInputs (position, true);
@@ -421,8 +463,9 @@ HRESULT Replayer::Step (
 
     if (stopTest != nullptr && stopTest->TakePendingStop() && after < endPosition)
     {
-        report.hasHit  = true;
-        report.lastHit = after;
+        report.hasHit       = true;
+        report.lastHit      = after;
+        report.hitProcessor = processor;
     }
 
 Error:
@@ -448,12 +491,20 @@ ReplayStep Replayer::MakeStep (const EmuCpu & cpu) const
 {
     Cpu6502Registers  registers = cpu.GetCpu6502()->GetRegisters();
     DebugMemoryView   memory    (m_machine);
+    DebugZ80          z80       = DebugZ80::Find (m_machine);
     ReplayStep        step;
     bool              isRead    = false;
 
 
 
     step.cycles = cpu.GetHistoryCycles();
+
+    if (z80.isNext)
+    {
+        SetZ80Step (*z80.cpu, step);
+        return step;
+    }
+
     step.pc     = registers.pc;
     step.sp     = registers.sp;
     step.a      = registers.a;
@@ -471,6 +522,56 @@ ReplayStep Replayer::MakeStep (const EmuCpu & cpu) const
     IGNORE_RETURN_VALUE (isRead, false);
 
     return step;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Replayer::SetZ80Step
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Replayer::SetZ80Step (IZ80DebugInfo & z80, ReplayStep & step)
+{
+    Z80Registers  registers = z80.GetRegisters();
+
+
+
+    step.processor = DebugProcessor::Z80;
+    step.pc        = registers.pc;
+    step.opcode    = z80.PeekMemory (registers.pc);
+    step.op1       = z80.PeekMemory ((Word) (registers.pc + 1));
+    step.op2       = z80.PeekMemory ((Word) (registers.pc + 2));
+    step.op3       = z80.PeekMemory ((Word) (registers.pc + 3));
+    step.z80       = Z80TraceRegisters::Make (registers);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Replayer::MakeZ80Level
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ReplayStackLevel Replayer::MakeZ80Level (IZ80DebugInfo & z80)
+{
+    Z80Registers                                             registers = z80.GetRegisters();
+    std::array<Byte, Z80Disassembler::kMaxInstructionBytes>  bytes     = {};
+
+
+
+    for (size_t i = 0; i < bytes.size(); i++)
+    {
+        bytes[i] = z80.PeekMemory ((Word) (registers.pc + i));
+    }
+
+    return { registers.sp, registers.pc, DebugProcessor::Z80, Z80Disassembler::GetKind (bytes) };
 }
 
 

@@ -558,6 +558,114 @@ public:
     }
 
 
+    //  A size the model wasn't sold in becomes the next smaller one, and a //c
+    //  with a Z-RAM has no memory expansion.
+    TEST_METHOD (ZRam_LoadsAndRoundTrips)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        SettingsPanelState  plus;
+        std::string         json  = kFixtureJson;
+        JsonValue           saved;
+        std::string         text;
+
+
+
+        json.insert (json.find ('{') + 1, "\"zramModel\": 3, \"zramKB\": 800, \"memoryExpansionKB\": 512,");
+
+        saved = ParseOrFail (json);
+        AssertSucceeded  (st.LoadFromMachine ("Apple2c", saved, saved));
+        Assert::AreEqual (3,   st.GetPrefs().zramModel);
+        Assert::AreEqual (768, st.GetPrefs().zramKB);
+        Assert::AreEqual (0,   st.GetPrefs().memoryExpansionKB);
+
+        saved = st.BuildCurrentJson();
+        text  = WriteCompactOrFail (saved);
+        Assert::IsTrue (text.find ("\"zramModel\":3") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.find ("\"zramKB\":768")  != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::AreEqual (text.find ("zramKB"), text.rfind ("zramKB"), L"the key is written once");
+        Assert::IsTrue (text.find ("memoryExpansionKB") == std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+
+        AssertSucceeded  (reloaded.LoadFromMachine ("Apple2c", saved, saved));
+        Assert::AreEqual (3,   reloaded.GetPrefs().zramModel);
+        Assert::AreEqual (768, reloaded.GetPrefs().zramKB);
+
+        //  A //c Plus has no sockets for the board, and has its memory expansion.
+        saved = ParseOrFail (json);
+        AssertSucceeded  (plus.LoadFromMachine ("Apple2cPlus", saved, saved));
+        Assert::IsFalse  (plus.IsZRamAvailable());
+        Assert::AreEqual (0,   plus.GetPrefs().zramModel);
+        Assert::AreEqual (512, plus.GetPrefs().memoryExpansionKB);
+    }
+
+
+    //  The extended 80-column card is the default, so it isn't saved. Only a
+    //  //e has the slot.
+    TEST_METHOD (PremiumSoftCard_LoadsAndRoundTrips)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        SettingsPanelState  twoC;
+        std::string         json  = kFixtureJson;
+        JsonValue           saved;
+        std::string         text;
+
+
+
+        json.insert (json.find ('{') + 1, "\"auxCard\": \"premium-softcard\",");
+
+        saved = ParseOrFail (json);
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", saved, saved));
+        Assert::IsTrue  (st.GetPrefs().premiumSoftCard);
+        Assert::IsFalse (st.IsDirty());
+
+        saved = st.BuildCurrentJson();
+        text  = WriteCompactOrFail (saved);
+        Assert::IsTrue   (text.find ("\"auxCard\":\"premium-softcard\"") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::AreEqual (text.find ("auxCard"), text.rfind ("auxCard"), L"the key is written once");
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple2eEnhanced", saved, saved));
+        Assert::IsTrue  (reloaded.GetPrefs().premiumSoftCard);
+
+        reloaded.SetPremiumSoftCard (false);
+        Assert::IsTrue  (reloaded.IsDirty());
+        Assert::IsTrue  (reloaded.RequiresReset());
+
+        text = WriteCompactOrFail (reloaded.BuildCurrentJson());
+        Assert::IsTrue  (text.find ("auxCard") == std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+
+        AssertSucceeded (twoC.LoadFromMachine ("Apple2c", saved, saved));
+        Assert::IsFalse (twoC.IsAuxSlotAvailable());
+        Assert::IsFalse (twoC.GetPrefs().premiumSoftCard);
+    }
+
+
+    TEST_METHOD (SetZRam_UsesTheSizesTheBoardWasSoldIn)
+    {
+        SettingsPanelState  st;
+        JsonValue           json = ParseOrFail (kFixtureJson);
+
+
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2c", json, json));
+        st.SetMemoryExpansionKB (1024);
+
+        st.SetZRam (2, 960);
+        Assert::AreEqual (2,   st.GetPrefs().zramModel);
+        Assert::AreEqual (960, st.GetPrefs().zramKB);
+        Assert::AreEqual (0,   st.GetPrefs().memoryExpansionKB);
+        Assert::IsTrue   (st.RequiresReset());
+
+        st.SetZRam (1, 960);
+        Assert::AreEqual (512, st.GetPrefs().zramKB);
+
+        st.SetZRam (9, 960);
+        Assert::AreEqual (0, st.GetPrefs().zramModel);
+        Assert::AreEqual (0, st.GetPrefs().zramKB);
+        Assert::IsFalse  (st.RequiresReset());
+    }
+
+
     TEST_METHOD (FastTapeLoading_DefaultsOnAndRoundTrips)
     {
         SettingsPanelState  st;

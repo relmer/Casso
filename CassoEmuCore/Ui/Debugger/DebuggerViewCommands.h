@@ -86,14 +86,17 @@ public:
     TraceSaveProgress & GetSaveProgress () { return *m_saveProgress; }
 
 private:
-    void   MoveMemoryPane       (DebugSession & session, const std::string & name, const std::string & argument, Reply & reply);
-    void   GoToMemory           (int window, Word address);
-    void   ShowWindowPane       (DebugSession & session, const std::string & name, Reply & reply);
-    void   ImportBreakpoints    (DebugSession & session, const std::string & path, const BreakpointImport::LineRunner & run, std::vector<std::string> & lines);
-    Reply  ExecutePanelLine     (DebugSession & session, const std::string & text, const std::string & line, CommandMode mode);
-    Reply  ExecuteSessionLine   (DebugSession & session, const std::string & line, CommandMode mode);
-    Reply  ExecuteActionCommand (DebugSession & session, const DebuggerAction & action);
-    void   AddActionLines       (DebugSession & session, const DebuggerAction & action, const Reply & reply, std::vector<std::string> & lines);
+    void   MoveMemoryPane         (DebugSession & session, const std::string & name, const std::string & argument, Reply & reply);
+    void   GoToMemory             (int window, Word address);
+    void   ShowWindowPane         (DebugSession & session, const std::string & name, Reply & reply);
+    void   ImportBreakpoints      (DebugSession & session, const std::string & path, const BreakpointImport::LineRunner & run, std::vector<std::string> & lines);
+    Reply  ExecutePanelLine       (DebugSession & session, const std::string & text, const std::string & line, CommandMode mode);
+    Reply  ExecuteSessionLine     (DebugSession & session, const std::string & line, CommandMode mode);
+    Reply  ExecuteActionCommand   (DebugSession & session, const DebuggerAction & action);
+    Reply  ExecuteResolvedCommand (DebugSession & session, const DebuggerAction & action);
+    void   AddActionLines         (DebugSession & session, const DebuggerAction & action, const Reply & reply, std::vector<std::string> & lines);
+
+    static std::string  GetEcho (DebugSession & session, const DebuggerAction & action, CommandMode mode);
 
     //  The action's command with its definition parsed and what the user
     //  typed evaluated, or false with why not.

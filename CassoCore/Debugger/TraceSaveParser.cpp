@@ -158,6 +158,10 @@ bool TraceSaveParser::TryTakeOption (std::string & error)
     {
         isTaken = TryTakeSkip (error);
     }
+    else if (word == "CPU")
+    {
+        isTaken = TryTakeProcessor (error);
+    }
     else if (word == "IF")
     {
         isTaken = TryTakeCondition (error);
@@ -358,7 +362,9 @@ bool TraceSaveParser::TryTakeColumns (std::string & error)
 
 
 
-    CBRF (isListed, error = "HISTORY SAVE COLUMNS takes a list with commas, each column once: CYCLES, PC, BYTES, LABEL, INSTR, REGS, ACCESS, A, X, Y, SP, and FLAGS.");
+    CBRF (isListed, error = "HISTORY SAVE COLUMNS takes a list with commas, each column once: CYCLES, CPU, PC, BYTES, LABEL, INSTR, REGS, ACCESS, A, X, Y, SP, FLAGS, AF, BC, DE, HL, IX, and IY.");
+
+    m_command.hasColumns = true;
 
 Error:
     return SUCCEEDED (hr);
@@ -401,6 +407,31 @@ bool TraceSaveParser::TryTakeSkip (std::string & error)
         m_command.traceSkip.routines.push_back (routine);
         start = (comma == std::string::npos) ? comma : comma + 1;
     }
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceSaveParser::TryTakeProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceSaveParser::TryTakeProcessor (std::string & error)
+{
+    HRESULT         hr        = S_OK;
+    DebugProcessor  processor = DebugProcessor::M6502;
+    bool            isWord    = DebugProcessorText::TryParse (AppleWinText::ToUpper (TakeWord()), processor);
+
+
+
+    CBRF (isWord, error = "HISTORY SAVE CPU takes 6502 or Z80.");
+    m_command.traceSkip.processor = processor;
 
 Error:
     return SUCCEEDED (hr);

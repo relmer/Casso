@@ -843,15 +843,10 @@ bool BreakpointHistory::TryRebuild (DebugSession & session, const std::string & 
     std::map<int, Saved>           before = SaveAll (session);
     std::map<int, BreakpointInfo>  after;
     int                            nextId = session.GetNextId();
-    AppleWinParseResult            parsed = AppleWinParser::Parse (definition, session);
+    std::optional<DebugProcessor>  outer  = session.SetScriptProcessor (DebugProcessor::M6502);
     bool                           isOk   = false;
 
 
-
-    if (parsed.status != ParseStatus::Ok)
-    {
-        return false;
-    }
 
     for (const auto & [id, each] : before)
     {
@@ -859,7 +854,8 @@ bool BreakpointHistory::TryRebuild (DebugSession & session, const std::string & 
         session.GetWatchpoints().TryClear (id);
     }
 
-    (void) session.Execute (parsed.command);
+    (void) session.ExecuteLine (definition, CommandMode::AppleWin);
+    session.SetScriptProcessor (outer);
     after = ListById (session);
 
     isOk = after.size() == 1 && BreakpointHandlers::TrySave (session, after.begin()->first, saved);

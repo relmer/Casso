@@ -317,7 +317,7 @@ protected:
 
     virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog   (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
     std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog    (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
-    std::optional<TraceColumns>                      RunTraceColumnsDialog (const TraceColumns & initial) override;
+    std::optional<TraceColumns>                      RunTraceColumnsDialog (const TraceColumns & initial, bool hasZ80) override;
 
     //  Whether a frame repaints the window: when it took an update, or while
     //  something moves, a caret's blink among them.
@@ -387,14 +387,15 @@ protected:
 
     //  Protected so a test can read the status bar as a frame leaves it, and
     //  work its zoom popup as a click does.
-    static constexpr size_t  kStatusReplay  = 0;
-    static constexpr size_t  kStatusProject = 1;     // the debug project's levels in effect
-    static constexpr size_t  kStatusSpeed   = 2;
-    static constexpr size_t  kStatusBeam    = 3;
-    static constexpr size_t  kStatusHistory = 4;
-    static constexpr size_t  kStatusStep    = 5;     // steps by source line or by instruction
-    static constexpr size_t  kStatusCursor  = 6;     // the source cursor's line and column
-    static constexpr size_t  kStatusZoom    = 7;
+    static constexpr size_t  kStatusReplay    = 0;
+    static constexpr size_t  kStatusProject   = 1;   // the debug project's levels in effect
+    static constexpr size_t  kStatusSpeed     = 2;
+    static constexpr size_t  kStatusBeam      = 3;
+    static constexpr size_t  kStatusProcessor = 4;   // the current processor, on a machine with a Z80
+    static constexpr size_t  kStatusHistory   = 5;
+    static constexpr size_t  kStatusStep      = 6;   // steps by source line or by instruction
+    static constexpr size_t  kStatusCursor    = 7;   // the source cursor's line and column
+    static constexpr size_t  kStatusZoom      = 8;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
     HeatMapZoomWidget  & GetWindowZoom    ()       { return m_windowZoom; }
@@ -403,6 +404,10 @@ protected:
     RECT                 GetZoomResetRect () const { return m_windowZoom.GetResetRect(); }
 
     void             UpdateStatusBar     ();
+
+    //  The status bar's processors, the current one checked. Empty on a
+    //  machine with no Z80.
+    std::vector<DxuiPopupMenuItem>  MakeProcessorMenu ();
 
     //  The line and column of the cursor in the last source document used,
     //  none while it is closed or has no row focused.
@@ -506,6 +511,7 @@ private:
     void                                               CloseZoomPopup          ();
     void                                               PaintZoomPopup          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void                                               ApplySnapshot           ();
+    void                                               ApplyProcessor          ();
     void                                               UpdateLiveTrace         ();
     void                                               RunToCursor             (Word address);
     void                                               RunAction               (const DebuggerAction & action) override;
@@ -577,6 +583,7 @@ private:
     void         PaintAnimationLayer  (IDxuiPainter & painter, IDxuiTextRenderer &, const IDxuiTheme &) override { PaintTimelineShimmer (painter); }
     std::string  GetUndoHistoriesText () const;
     void         OpenSpeedMenu        (const RECT & field);
+    void         OpenProcessorMenu    (const RECT & field);
     void         SaveMemoryToFile     ();
 
     //  A listing replaces the program in memory, after a question when there
@@ -805,6 +812,7 @@ private:
     std::wstring                          m_projectLabel;
     ProjectData                           m_projects;
     bool                                  m_isProjectMenuStale  = false;
+    bool                                  m_isProcessorInTitles = false;
     OpenViewsKeeper                       m_openViews;
     TextZoomLevels                        m_textZooms;
     DxuiTooltip                           m_tooltip;
@@ -861,9 +869,11 @@ private:
     static constexpr int                  kStatusStepDip        = 150;
     static constexpr int                  kStatusHistoryDip     = 480;
     static constexpr int                  kStatusBeamDip        = 220;
+    static constexpr int                  kStatusProcessorDip   = 64;
     DxuiStatusBar                       * m_statusBar           = nullptr;
     HeatMapZoomWidget                     m_windowZoom;
     bool                                  m_isSpeedPressed      = false;
+    bool                                  m_isProcessorPressed  = false;
     bool                                  m_isProjectPressed    = false;
     bool                                  m_isHistoryPressed    = false;
     std::optional<bool>                   m_liveTraceRequest;           // the live trace state requested of the session, until a snapshot has it
@@ -947,6 +957,7 @@ private:
 
     //  The window's calls the panes make (PaneHostInterfaces.h).
     void                  GoToCode                (std::optional<Word> address) override { ShowCode (address); }
+    void                  GoToCode                (Word address, DebugProcessor processor) override;
     bool                  IsPaneOpen              (const std::wstring & pane) const override { return IsPaneShown (pane); }
     IDxuiControl        * GetFocusedControl       () const override { return GetFocused(); }
     void                  FocusDefault            () override { m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox()); }
@@ -976,7 +987,7 @@ private:
     bool                  IsBarRouted             (const std::wstring & pane) const override { return m_floating->GetRoutingPane() == GetBarRoutingPane (pane); }
     void                  Repaint                 () override;
     void                  OpenSource              (int fileId, int line) override;
-    void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override { m_dockSite->SetTitle (pane, title); }
+    void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override;
     void                  SetPaneTabMark          (const std::wstring & pane, const DxuiTabGroup::LeadingMark & mark, const std::wstring & tip) override;
     void                  UpdateWindowMenus       () override { SetWindowMenus(); }
     void                  ShowListAbove           (const PaneMenuItems & items, const RECT & anchorPx, const DxuiContextMenu::ListLook & look) override;
@@ -990,7 +1001,7 @@ private:
     void                  ToggleSourceLineNumbers () override;
     bool                  RunKeyAction            (DebuggerKeySchemes::Action action) override { return OnMappedCommand ((int) action); }
 
-    Word                 GetCursorAddress       () const;
+    Word                 GetCursorAddress       (DebugProcessor * outProcessor = nullptr) const;
     void                 ToggleBookmarkAtCursor ();
     void                 GoToBookmark           (bool isBackward);
 

@@ -53,28 +53,28 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{}})", &McpTools::Pause },
 
     { "step", "Step into, over or out of instructions.",
-      R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"}}})", &McpTools::Step },
+      R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Step },
 
     { "registers", "Show the CPU registers and flags.",
-      R"({"type":"object","properties":{}})", &McpTools::Registers },
+      R"({"type":"object","properties":{"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Registers },
 
-    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text. Returns the registers as they then are.",
-      R"({"type":"object","properties":{"a":{"type":"string","description":"Hex, such as 41"},"x":{"type":"string","description":"Hex"},"y":{"type":"string","description":"Hex"},"s":{"type":"string","description":"Hex"},"p":{"type":"string","description":"Hex"},"pc":{"type":"string","description":"Hex, such as 0803"}}})", &McpTools::SetRegisters },
+    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text. For the Z80, any of af, bc, de, hl, ix, iy, sp and pc as a word and a, f, b, c, d, e, h, l, i and r as a byte. Returns the registers as they then are.",
+      R"({"type":"object","properties":{"a":{"type":"string","description":"Hex, such as 41"},"x":{"type":"string","description":"Hex"},"y":{"type":"string","description":"Hex"},"s":{"type":"string","description":"Hex"},"p":{"type":"string","description":"Hex"},"pc":{"type":"string","description":"Hex, such as 0803"},"af":{"type":"string","description":"Hex; this and the ones below are the Z80's"},"bc":{"type":"string"},"de":{"type":"string"},"hl":{"type":"string"},"ix":{"type":"string"},"iy":{"type":"string"},"sp":{"type":"string"},"f":{"type":"string"},"b":{"type":"string"},"c":{"type":"string"},"d":{"type":"string"},"e":{"type":"string"},"h":{"type":"string"},"l":{"type":"string"},"i":{"type":"string"},"r":{"type":"string"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::SetRegisters },
 
     { "read_memory", "Read bytes of memory.",
-      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
+      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF. With a Z80 card, Z80 for a Z80 address or M6502 for a 6502 address. The default is the memory the current CPU has switched in"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
 
     { "write_memory", "Write bytes to memory.",
-      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
+      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF. With a Z80 card, Z80 for a Z80 address or M6502 for a 6502 address. The default is the memory the current CPU has switched in"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
 
     { "disassemble", "Disassemble memory, at the PC by default.",
-      R"({"type":"object","properties":{"address":{"type":"string"},"length":{"type":"integer","description":"Bytes to disassemble"}}})", &McpTools::Disassemble },
+      R"({"type":"object","properties":{"address":{"type":"string"},"length":{"type":"integer","description":"Bytes to disassemble"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Disassemble },
 
     { "trace", "Read entries of the instruction trace as fields: each instruction's cycle count, address, bytes, text, registers before it, memory access and interrupt. With neither first nor from_cycle, the newest entries. The structured result has them as data.entries, oldest first, with data.first, data.total and data.next, the index to pass as first for the entries after them, or null at the newest. The command tool turns the trace on with HISTORY ON.",
       R"({"type":"object","properties":{"first":{"type":"integer","minimum":0,"description":"Index of the first entry, 0 for the oldest. Indexes shift when the oldest entries are discarded as the machine runs."},"from_cycle":{"type":"integer","minimum":0,"description":"Start at the first entry at or after this cycle count, in place of first"},"count":{"type":"integer","description":"Entries; 50 by default, at most 500"}}})", &McpTools::Trace },
 
     { "set_breakpoint", "Set an execution breakpoint at an address, a symbol or a source line (file:line), with an optional condition.",
-      R"({"type":"object","properties":{"location":{"type":"string"},"condition":{"type":"string","description":"An expression, such as A == 41"}},"required":["location"]})", &McpTools::SetBreakpoint },
+      R"({"type":"object","properties":{"location":{"type":"string"},"condition":{"type":"string","description":"An expression, such as A == 41"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}},"required":["location"]})", &McpTools::SetBreakpoint },
 
     { "breakpoint_messages", "List the last messages logging breakpoints (BPLOG) wrote at their hits, oldest first. The structured result has them as data.messages.",
       R"({"type":"object","properties":{"count":{"type":"integer","description":"Messages; 20 by default, at most 1000"}}})", &McpTools::BreakpointMessages },
@@ -1040,7 +1040,7 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("{} {}", verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
+    RunLine (std::format ("{}{} {}", GetCpuPrefix (arguments), verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
 }
 
 
@@ -1053,9 +1053,9 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void McpTools::Registers (const JsonValue &, McpToolResult & result)
+void McpTools::Registers (const JsonValue & arguments, McpToolResult & result)
 {
-    RunLine ("R", result);
+    RunLine (GetCpuPrefix (arguments) + "R", result);
 }
 
 
@@ -1074,13 +1074,16 @@ void McpTools::Registers (const JsonValue &, McpToolResult & result)
 
 void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result)
 {
-    std::vector<std::string>  lines;
-    std::string               text;
-    int                       number = 0;
+    static constexpr const char  * kNames[] = { "a",  "x",  "y",  "s",  "p", "pc", "af", "bc", "de", "hl", "ix", "iy",
+                                                "sp", "f",  "b",  "c",  "d", "e",  "h",  "l",  "i",  "r" };
+    std::vector<std::string>       lines;
+    std::string                    text;
+    std::string                    prefix   = GetCpuPrefix (arguments);
+    int                            number   = 0;
 
 
 
-    for (const char * name : { "a", "x", "y", "s", "p", "pc" })
+    for (const char * name : kNames)
     {
         std::string  upper = name;
 
@@ -1090,7 +1093,7 @@ void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result
 
         if (arguments.HasString (name, text) && !text.empty())
         {
-            lines.push_back (std::format ("R {} {}", upper, text));
+            lines.push_back (std::format ("{}R {} {}", prefix, upper, text));
         }
         else if (arguments.HasInt (name, number))
         {
@@ -1102,7 +1105,7 @@ void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result
 
     if (lines.empty())
     {
-        result.Fail ("set_registers requires at least one of a, x, y, s, p and pc.");
+        result.Fail ("set_registers requires at least one register.");
         return;
     }
 
@@ -1161,6 +1164,33 @@ std::string McpTools::GetBankPrefix (const JsonValue & arguments)
 
 
     return bank.empty() ? std::string() : bank + ":";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::GetCpuPrefix
+//
+//  The cpu argument as a prefix for the whole line, or empty when the argument
+//  is absent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string McpTools::GetCpuPrefix (const JsonValue & arguments)
+{
+    std::string  cpu = GetString (arguments, "cpu");
+
+
+
+    if (cpu.empty())
+    {
+        return std::string();
+    }
+
+    return (_stricmp (cpu.c_str(), "z80") == 0) ? "Z80:" : "M6502:";
 }
 
 
@@ -1255,7 +1285,7 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
         address = "PC";
     }
 
-    line = "U " + address + ((length > 0) ? "," + DiskBreakSpecText::FormatHex ((uint32_t) std::min (length, kMaxReadLength)) : std::string());
+    line = GetCpuPrefix (arguments) + "U " + address + ((length > 0) ? "," + DiskBreakSpecText::FormatHex ((uint32_t) std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
 }
@@ -1385,7 +1415,7 @@ void McpTools::SetBreakpoint (const JsonValue & arguments, McpToolResult & resul
         return;
     }
 
-    RunLine ("BP " + location + (condition.empty() ? std::string() : " IF " + condition), result);
+    RunLine (GetCpuPrefix (arguments) + "BP " + location + (condition.empty() ? std::string() : " IF " + condition), result);
 }
 
 

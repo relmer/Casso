@@ -2,7 +2,9 @@
 
 #include "Debugger/HeatBankMap.h"
 #include "Core/MemoryBus.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple2/Common/Z80AddressMap.h"
 
 
 
@@ -19,6 +21,8 @@ void HeatBankMap::Clear()
     m_bus  = nullptr;
     m_card = nullptr;
     m_last = 0;
+
+    m_hasZ80 = false;
 
     m_regions.clear();
 }
@@ -117,6 +121,26 @@ bool HeatBankMap::TryResolve (
 
     outLocation = HeatLocation { HeatSpace::Rom, address };
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatBankMap::GetZ80Location
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatLocation HeatBankMap::GetZ80Location (Word address, bool isPremium)
+{
+    if (!isPremium)
+    {
+        return HeatLocation { HeatSpace::Cpu, Z80AddressMap::ToApple (address) };
+    }
+
+    return HeatLocation { PremiumSoftCard::IsUnderText (address) ? HeatSpace::Rom : HeatSpace::Aux, address };
 }
 
 

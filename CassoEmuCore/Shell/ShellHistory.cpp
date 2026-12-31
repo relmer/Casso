@@ -14,6 +14,8 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/DebugZ80.h"
+#include "IZ80DebugInfo.h"
 #include "Debugger/Reverse/HistoryStatus.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
 #include "Debugger/Reverse/ReverseHost.h"
@@ -581,13 +583,15 @@ void ShellHistory::RunCommand (
     ReverseCommand  command,
     uint64_t        argument)
 {
-    HRESULT        hr          = S_OK;
-    EmuCpu       * cpu         = m_machine.GetCpu();
-    AppleSpeaker * speaker     = m_machine.GetRefs().speaker;
-    bool           isPublished = false;
-    bool           isStopFound = false;
-    ReverseResult  result;
-    StopEvent      stop;
+    HRESULT           hr          = S_OK;
+    EmuCpu          * cpu         = m_machine.GetCpu();
+    AppleSpeaker    * speaker     = m_machine.GetRefs().speaker;
+    bool              isPublished = false;
+    bool              isStopFound = false;
+    DebugProcessor    processor   = DebugProcessor::M6502;
+    DebugZ80          z80;
+    ReverseResult     result;
+    StopEvent         stop;
 
 
 
@@ -605,6 +609,12 @@ void ShellHistory::RunCommand (
     if (m_context.GetDebugController() != nullptr)
     {
         m_context.GetDebugController()->GetCallHistory().OnMoving();
+    }
+
+    if (m_context.GetDebugSession() != nullptr)
+    {
+        processor = m_context.GetDebugSession()->TakeReverseProcessor();
+        m_reverseHost->GetController().GetStepper().SetProcessor (processor);
     }
 
     hr = m_reverseHost->Execute (command, argument, m_reverseStopTest, result);
@@ -637,11 +647,21 @@ void ShellHistory::RunCommand (
     stop.registers = cpu->GetCpu6502()->GetRegisters();
     stop.history   = result.outcome;
 
+    //  Where one processor runs at a time, the stop is for the one whose
+    //  instruction is next.
+    z80            = DebugZ80::Find (m_machine);
+    stop.processor = !z80.isExclusive ? result.processor.value_or (processor) : z80.isNext ? DebugProcessor::Z80 : DebugProcessor::M6502;
+
+    if (stop.processor == DebugProcessor::Z80)
+    {
+        stop.pc = z80.cpu->GetRegisters().pc;
+    }
+
     //  A reverse run that lands where a breakpoint, a data breakpoint or an
     //  unstable opcode stops is reported as a run forward to there is.
     if (command == ReverseCommand::ReverseContinue && m_reverseStopTest != nullptr && m_context.GetDebugSession() != nullptr)
     {
-        isStopFound = m_reverseStopTest->TryTakeStop (m_context.GetDebugSession()->GetTarget().GetCycleCount(), stop);
+        isStopFound = m_reverseStopTest->TryTakeStop (m_machine.GetRunner().GetPosition(), stop);
         IGNORE_RETURN_VALUE (isStopFound, false);
     }
 

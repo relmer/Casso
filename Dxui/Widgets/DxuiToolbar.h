@@ -209,6 +209,15 @@ public:
         const wchar_t  * faceText = nullptr;
         const wchar_t  * faceFont = nullptr;
 
+        //  On a vertical strip, the command's label is the entry's face, in
+        //  place of `faceText`. For a short label with no icon, which a strip
+        //  one button wide has no room for otherwise.
+        bool  isLabelFace = false;
+
+        //  On the strip only while it is horizontal, and in the See more menu
+        //  at no time, as a label ahead of the entry after it.
+        bool  horizontalOnly = false;
+
         //  Sits at the strip's trailing end rather than after the entry
         //  before it, like Explorer's Details button. Trailing entries come
         //  last in the list; with no room to spare they close up normally.
@@ -674,12 +683,15 @@ private:
     //  text, or one its decoration draws. Layout reserves the icon's room
     //  from this, so an icon that did not count would be painted over its
     //  label.
-    static bool  HasGlyph (const Slot & slot)
+    bool  HasGlyph (const Slot & slot) const
     {
-        return static_cast<bool> (slot.entry.getVectorIcon) || slot.entry.vectorIcon != nullptr || slot.entry.faceText != nullptr ||
+        return static_cast<bool> (slot.entry.getVectorIcon) || slot.entry.vectorIcon != nullptr || GetFaceText (slot) != nullptr ||
                static_cast<bool> (slot.entry.decoration) ||
                (slot.entry.command != nullptr && slot.entry.command->glyph != nullptr && slot.entry.command->glyph[0] != 0);
     }
+
+    bool             IsLeftOff   (const Slot & slot) const { return m_vertical && slot.entry.horizontalOnly; }
+    const wchar_t *  GetFaceText (const Slot & slot) const { return (m_vertical && slot.entry.isLabelFace && slot.entry.command != nullptr) ? slot.entry.command->label.c_str() : slot.entry.faceText; }
 
     //  Whether the plan draws the entry's label: an entry without a glyph is
     //  always labeled, an icon-only one never.

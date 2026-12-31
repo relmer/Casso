@@ -2,11 +2,13 @@
 
 #include "Ui/Debugger/Panes/CommandModeBar.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
+#include "Ui/Debugger/TraceProcessorChoice.h"
 
 class DebuggerPaneFrame;
 class KeyHintLine;
 class TraceColumns;
 class TraceFindView;
+class ToolbarLabelEntry;
 class TracePane;
 
 
@@ -63,7 +65,8 @@ public:
     bool                             AddColumnMenuItems (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
 
 private:
-    static constexpr int  kHintDip = 20;
+    static constexpr int  kHintDip        = 20;
+    static constexpr int  kProcessorEntry = 3;
 
     //  A trace key's action, from the key or a click on its hint.
     bool                             RunTraceAction    (int action);
@@ -75,10 +78,21 @@ private:
     void                             ChooseColumns     ();
 
     //  Changes the routines the pane skips, and goes to the newest row,
-    //  since a row's place isn't the same in the new rows.
-    void                             SetSkip           (const TraceSkip & skip);
+    //  since a row's place isn't the same in the new rows. The processors are
+    //  the ones chosen.
+    void                             SetSkip           (TraceSkip skip);
     void                             ToggleSkip        ();
     void                             AddSkipItems      (int row, PaneMenuItems & items);
+
+    //  The list of processors, on a machine with a Z80.
+    void                             SetHasZ80         (bool hasZ80);
+    void                             SetProcessorMenu  ();
+    void                             ChooseProcessor   (TraceProcessorChoice::Choice choice);
+    void                             LoadProcessor     ();
+
+    //  The processors whose rows the pane has. A machine with no Z80 has
+    //  every row, whatever was chosen on another.
+    TraceProcessorChoice::Choice     GetProcessor      () const { return m_hasZ80 ? m_processor : std::nullopt; }
 
     IDebuggerWindowHost * const         & m_windowHost;
     DxuiWindow                          & m_paneWindow;
@@ -89,11 +103,16 @@ private:
     IPaneCommands                       & m_paneCommands;
     const LatestSnapshot                & m_latest;
     const DebuggerPaneLook              & m_look;
-    bool                                  m_isSkipping   = false;   // whether the keys' line reads that calls are skipped
+    bool                                  m_isSkipping      = false;   // whether the keys' line reads that calls are skipped
     std::filesystem::path                 m_traceFolder;   // the folder of the last trace saved
-    DxuiListView                        * m_list         = nullptr;
-    KeyHintLine                         * m_hint         = nullptr;
+    DxuiListView                        * m_list            = nullptr;
+    KeyHintLine                         * m_hint            = nullptr;
     CommandModeBar                        m_modeBar;
+    std::unique_ptr<ToolbarLabelEntry>    m_showLabel;
+    std::shared_ptr<DxuiCommand>          m_showList;
+    TraceProcessorChoice::Choice          m_processor;
+    bool                                  m_hasZ80          = false;
+    bool                                  m_isProcessorSent = false;   // whether the machine's thread has the choice, or will
     std::unique_ptr<TracePane>            m_model;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
     std::unique_ptr<TraceFindView>        m_findView;

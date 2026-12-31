@@ -98,6 +98,9 @@ public:
     //  lockReason of the same slot in ioRoot.
     static HRESULT  Splice (const std::string & cards, JsonValue & ioRoot);
 
+    //  Whether a top-level key of a machine config is one that Write writes.
+    static bool     IsCardKey (const std::string & key);
+
     //  Each slot (0 for the language card) and each machine port whose card
     //  differs between saved and current, both from Write, in slot order and
     //  then port order. Empty when the cards are the same or differ only in
@@ -124,7 +127,7 @@ public:
                            std::vector<MachineCardConflict>  & outConflicts);
 
 private:
-    //  One slot or machine port in a set of cards: where it sorts, a key that
+    //  One slot, machine port or board in a set of cards: where it sorts, a key that
     //  matches it in another set, its label, and its entry, which is null for
     //  an empty one. A port's listing is its object in the ports array, empty
     //  or not.
@@ -140,14 +143,18 @@ private:
     //  The text of a place's entry in a set of cards, or of null when the set
     //  doesn't have the place.
     static std::string    GetEntryText  (const std::vector<Place> & places, const std::string & key);
-    static void           AddPlace      (const Place * place, bool & ioLanguageCard, std::vector<JsonValue> & ioSlots, std::vector<JsonValue> & ioPorts);
+    static void           AddPlace      (const Place * place, bool & ioLanguageCard, std::vector<JsonValue> & ioSlots, std::vector<JsonValue> & ioPorts,
+                                         std::vector<std::pair<std::string, JsonValue>> & ioBoards);
+    static void           AddBoards     (const JsonValue & root, std::vector<Place> & ioPlaces);
 
-    static constexpr int  kFirstPortOrder = 100;
+    static constexpr int  kFirstPortOrder  = 100;
+    static constexpr int  kFirstBoardOrder = 200;
 
     static HRESULT        GetPlaces       (const std::string & cards, std::vector<Place> & outPlaces);
     static const Place  * FindPlace       (const std::vector<Place> & places, const std::string & key);
     static std::string    GetComparedText (const JsonValue & entry);
     static std::string    Describe        (const JsonValue & entry);
+    static std::string    DescribePlace   (const Place & place, const JsonValue & entry);
     static void           AddDevices      (const JsonValue & ports, std::vector<std::string> & ioNames);
     static std::string    GetDeviceName   (const std::string & device);
     static JsonValue      WriteSlot       (const SlotConfig & slot);

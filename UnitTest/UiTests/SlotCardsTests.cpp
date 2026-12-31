@@ -84,7 +84,7 @@ public:
 
 
 
-        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 8, onIIe.size(), L"no card, the Memory, Sound, Storage and Other headings, every storage card, and the memory, sound and clock cards");
+        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 9, onIIe.size(), L"no card, the Memory, Sound, Storage and Other headings, every storage card, and the memory, sound, SoftCard and clock cards");
         Assert::IsTrue (onIIe[0].device.empty());
         Assert::IsTrue (onIIe[1].isHeading);
         Assert::AreEqual (std::string (kpszMemoryExpansionDevice), onIIe[2].device);
@@ -443,7 +443,7 @@ public:
         AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
         choices = st.GetCardChoices();
 
-        Assert::AreEqual (std::wstring (L"Other"),              choices[choices.size() - 2].label);
+        Assert::AreEqual (std::wstring (L"Other"),              choices[choices.size() - 3].label);
         Assert::AreEqual (std::wstring (L"ThunderClock card"),  choices.back().label);
         Assert::AreEqual (std::string (kpszThunderClockDevice), choices.back().device);
         Assert::IsTrue   (choices.back().allowed);
@@ -848,6 +848,100 @@ public:
 
         Assert::IsTrue (page.GetSlotDropdown (6).HandleKey (VK_DOWN));
         Assert::IsTrue (page.GetSlotDropdown (6).IsOpen());
+    }
+
+
+    //  Both //e models have a row for the auxiliary slot, after slot 7. The
+    //  row is a tab stop, and a pick in it takes a restart.
+    TEST_METHOD (Page_AuxiliarySlotTakesThePremiumSoftCard)
+    {
+        JsonValue  machine = Parse (kMachineJson);
+
+
+
+        for (const char * machineId : { "Apple2e", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  st;
+            SlotsPage           page;
+            DxuiDpiScaler       scaler;
+            DxuiComboBox      & box = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+
+            AssertSucceeded (st.LoadFromMachine (machineId, machine, machine));
+            page.SetState (&st);
+            page.Layout   (RECT { 0, 0, 760, 700 }, scaler);
+
+            Assert::IsTrue   (box.IsVisible());
+            Assert::AreEqual (IDxuiControl::kTabIndexGeometry, box.GetTabIndex());
+            Assert::IsTrue   (box.GetBounds().top >= page.GetSlotDropdown (SlotsPage::kLastSlot).GetBounds().bottom, L"below slot 7");
+            Assert::AreEqual (std::wstring (L"Extended 80-column card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+
+            box.OnFocusChanged (true);
+            Assert::AreEqual ((int) SlotsPage::kAuxSlot, page.GetSelectedSlot());
+            Assert::IsTrue   (page.GetPromptText().find (L"main board") != std::wstring::npos, page.GetPromptText().c_str());
+
+            page.ChooseCard (1);
+            Assert::IsTrue   (st.GetPrefs().premiumSoftCard);
+            Assert::IsTrue   (st.RequiresReset());
+            Assert::AreEqual (std::wstring (L"Microsoft Premium SoftCard IIe"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+            Assert::IsTrue   (page.GetPromptText().find (L"CP/M") != std::wstring::npos, page.GetPromptText().c_str());
+
+            page.ChooseCard (0);
+            Assert::IsFalse  (st.GetPrefs().premiumSoftCard);
+            Assert::IsFalse  (st.RequiresReset());
+        }
+    }
+
+
+    //  A machine picked while the auxiliary slot's row is selected can have no
+    //  such row. It is hidden then, and slot 1 is selected.
+    TEST_METHOD (Page_AuxiliarySlotIsHiddenOnOtherMachines)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        DxuiDpiScaler       scaler;
+        JsonValue           machine = Parse (kMachineJson);
+        int                 height  = 0;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.Layout     (RECT { 0, 0, 760, 100 }, scaler);
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        height = page.GetContentHeightPx();
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        page.Rebuild();
+
+        Assert::IsFalse  (page.GetSlotDropdown (SlotsPage::kAuxSlot).IsVisible());
+        Assert::AreEqual (1, page.GetSelectedSlot());
+        Assert::IsFalse  (page.GetSlotDropdown (1).IsQuiet());
+        Assert::IsTrue   (page.GetContentHeightPx() < height, L"the page is a row shorter");
+
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        Assert::AreEqual ((int) SlotsPage::kLastSlot, page.GetSelectedSlot());
+    }
+
+
+    //  The auxiliary slot lists a running card that differs from settings,
+    //  until a card is picked for it.
+    TEST_METHOD (Page_AuxiliarySlotListsItsRunningCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        DxuiComboBox      & box     = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "Microsoft Premium SoftCard IIe", "Extended 80-column card" } });
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        Assert::IsTrue (box.GetItems()[(size_t) box.GetSelectedIndex()].starts_with (L"Microsoft Premium SoftCard IIe"));
+
+        page.ChooseCard (0);
+        Assert::AreEqual (std::wstring (L"Extended 80-column card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
     }
 
 
@@ -1320,5 +1414,70 @@ public:
 
         Assert::IsFalse (st.IsSlotFilled (1), L"slot 1 stays empty");
         Assert::AreEqual (std::wstring (L"Settings has options for one Super Serial Card, and it's in slot 2."), page.GetPromptText());
+    }
+
+
+    //  Every machine with slots offers the SoftCard, no machine starts with
+    //  one, and the saved entry has only its slot and device.
+    TEST_METHOD (SoftCard_OfferedAndSaved)
+    {
+        for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced" })
+        {
+            SettingsPanelState           st;
+            SettingsRecordingSink        sink;
+            JsonValue                    machine = Parse (kMachineJson);
+            JsonValue                    out;
+            std::wstring                 error;
+            std::vector<SlotCardChoice>  choices;
+            int                          index   = -1;
+
+
+
+            AssertSucceeded (st.LoadFromMachine (machineId, machine, machine));
+            choices = st.GetCardChoices();
+
+            Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & choice)
+                                         { return choice.device == kpszSoftCardDevice && choice.allowed && choice.label == L"Microsoft Z-80 SoftCard"; }));
+            Assert::IsTrue (std::none_of (st.GetHardware().begin(), st.GetHardware().end(), [] (const HardwareEntry & entry)
+                                          { return entry.type == kpszSoftCardDevice; }));
+
+            AssertSucceeded (st.SetSlotCard (4, kpszSoftCardDevice, error));
+            index = SlotCards::FindSlot (st.GetHardware(), 4);
+            Assert::AreEqual (std::string ("Slot 4: Microsoft Z-80 SoftCard"), st.GetHardware()[(size_t) index].displayName);
+            Assert::IsTrue   (st.RequiresReset());
+
+            st.Apply (sink, out);
+            Assert::IsTrue (Write (out).find (R"("slot":4,"device":"softcard")") != std::string::npos);
+        }
+    }
+
+
+    //  The machine steps one Z80, so a second SoftCard can't be picked.
+    TEST_METHOD (Page_OneSoftCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "slots": [ { "slot": 4, "device": "softcard" } ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (5);
+
+        for (int i = 0; i < (int) page.GetSlotDropdown (5).GetItems().size(); i++)
+        {
+            if (page.GetSlotDropdown (5).GetItems()[(size_t) i].starts_with (L"Microsoft Z-80 SoftCard"))
+            {
+                page.ChooseCard (i);
+            }
+        }
+
+        Assert::IsFalse (st.IsSlotFilled (5), L"slot 5 stays empty");
+        Assert::AreEqual (std::wstring (L"Only one SoftCard can be installed."), page.GetPromptText());
     }
 };

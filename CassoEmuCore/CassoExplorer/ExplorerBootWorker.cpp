@@ -474,15 +474,17 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     hr = BootImage::GetDisk (narrow, bytes, disk, format);
     CHR (hr);
 
-    hr = BootCheck::Run (disk, format, model.empty() ? FindEarlierModel (file) : model, limits, m_build, report, result.machine, result.missing);
-    CHR (hr);
-
-    //  A CP/M data disk has no system on tracks 0 to 2, and its boot runs
-    //  whatever bytes are on track 0.
-    if (report.verdict == BootVerdict::DidNotBoot && IsCpmDataDisk (bytes, narrow))
+    //  A CP/M data disk has one byte repeated on tracks 0 to 2, so there is
+    //  nothing to boot. A boot of it runs to the time limit on each machine.
+    if (IsCpmDataDisk (bytes, narrow))
     {
         report.verdict = BootVerdict::NotBootable;
         report.reason  = BootProbe::kpszCpmDataDisk;
+    }
+    else
+    {
+        hr = BootCheck::Run (disk, format, model.empty() ? FindEarlierModel (file) : model, limits, m_build, report, result.machine, result.missing);
+        CHR (hr);
     }
 
     result.hasReport = true;
@@ -492,14 +494,14 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     //  A disk that doesn't boot and has a saved game has the save for its
     //  thumbnail, drawn as a text screen. With no save, a disk with no boot
     //  code has no thumbnail, as its screen is from the Apple's ROM. Neither
-    //  does a disk for hardware Casso doesn't emulate. The record is stored
-    //  alone.
+    //  does a disk that wasn't booted, as a CP/M data disk or one for hardware
+    //  Casso doesn't emulate. The record is stored alone.
     if (report.verdict != BootVerdict::Booted && report.verdict != BootVerdict::NotTested)
     {
         record.isSavedGame = DrawSave (bytes, TextEncoding::WideToNarrow (file.wstring()), m_build, report);
     }
 
-    hasPicture = report.verdict != BootVerdict::NotTested && (record.isSavedGame || !ThumbnailStore::IsNoBootCode (report.reason));
+    hasPicture = report.verdict != BootVerdict::NotTested && !report.frame.empty() && (record.isSavedGame || !ThumbnailStore::IsNoBootCode (report.reason));
 
     if (hasPicture)
     {

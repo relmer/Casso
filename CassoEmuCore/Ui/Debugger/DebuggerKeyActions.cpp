@@ -56,7 +56,7 @@ std::optional<DebuggerAction> DebuggerKeyActions::GetForKey (
     case Action::RunToCursor:
         if (selected.has_value())
         {
-            taken = RunActions::GetRunToCursor (*selected);
+            taken = RunActions::GetRunToCursor (*selected, snapshot->processor);
         }
 
         break;

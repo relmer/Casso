@@ -65,7 +65,9 @@ public:
         std::vector<Byte>  bytes;
     };
 
-    DebugProgramFiles (IDebugTarget & target, SymbolTable & symbols) : m_target (target), m_symbols (symbols) {}
+    //  The processor is the one the symbols are for, whose memory and PC the
+    //  checks use.
+    DebugProgramFiles (IDebugTarget & target, SymbolTable & symbols, DebugProcessor processor = DebugProcessor::M6502) : m_target (target), m_symbols (symbols), m_processor (processor) {}
 
     void                  SetDebugFile     (DebugFile file, const std::wstring & path, const std::string & key = {});
     void                  ClearDebugFile   ();
@@ -147,6 +149,7 @@ public:
 private:
     IDebugTarget                        & m_target;
     SymbolTable                         & m_symbols;
+    DebugProcessor                        m_processor      = DebugProcessor::M6502;
     DebugFile                             m_debugFile;
     std::wstring                          m_debugFilePath;
     std::string                           m_debugFileKey;

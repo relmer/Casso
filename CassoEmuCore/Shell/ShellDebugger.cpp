@@ -1207,6 +1207,7 @@ void ShellDebugger::RunDebugHeatMapAccess (const HeatAccessRequest & request)
 {
     HeatLastAccess   access;
     HeatAccessState  state       = HeatAccessState::None;
+    HeatLocation     location;
     HeatAccessPlan   plan;
     bool             isRecording = m_history.IsRecording();
     uint64_t         oldest      = 0;
@@ -1220,7 +1221,8 @@ void ShellDebugger::RunDebugHeatMapAccess (const HeatAccessRequest & request)
 
     if (m_debugController->GetSession().GetTarget().FoldHeatMap() != nullptr)
     {
-        state = m_debugController->GetSession().GetTarget().LookUpHeatMapAccess (HeatMapOptions::GetSpace (request.bank), request.isWrite, request.address, access);
+        location = HeatMapOptions::GetLocation (request.bank, request.address, m_debugController->GetSession().GetTarget().HasPremiumZ80());
+        state    = m_debugController->GetSession().GetTarget().LookUpHeatMapAccess (location.space, request.isWrite, location.index, access);
     }
 
     if (isRecording)
@@ -1236,6 +1238,7 @@ void ShellDebugger::RunDebugHeatMapAccess (const HeatAccessRequest & request)
         {
             std::lock_guard<std::mutex>  viewHeld (m_viewModel.GetLock());
 
+            m_debugController->GetSession().SetProcessor (plan.isZ80 ? DebugProcessor::Z80 : DebugProcessor::M6502);
             m_viewModel.GetState().GetCodeViews().SelectCodeAt (plan.pc);
         }
 
@@ -1249,6 +1252,12 @@ void ShellDebugger::RunDebugHeatMapAccess (const HeatAccessRequest & request)
         }
 
         m_history.RunCommand (ReverseCommand::Seek, plan.position);
+
+        if (m_debugController->GetSession().GetTarget().HasPremiumZ80())
+        {
+            m_debugController->GetSession().SetProcessor (plan.isZ80 ? DebugProcessor::Z80 : DebugProcessor::M6502);
+        }
+
         break;
 
     default:

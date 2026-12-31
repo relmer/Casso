@@ -3,6 +3,8 @@
 #include "Core/IWatchSink.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DiskBreakpointMonitor.h"
+#include "Debugger/ProcessorAddress.h"
+#include "Debugger/ProcessorContext.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
 
 class DebugSession;
@@ -20,6 +22,9 @@ class DebugSession;
 //  tables and changes nothing in them: no hit is counted, no stop is
 //  recorded, nothing is logged, and the session's own watch sink never sees
 //  a replayed access.
+//
+//  A Z80 instruction is tested against the Z80's breakpoints and the memory
+//  breakpoints.
 //
 //  As in a forward run, a read watchpoint passes over the CPU's fetch of the
 //  instruction's own bytes and an indexed store's read of its target.
@@ -52,30 +57,46 @@ public:
     explicit ReverseStopTest (DebugSession & session);
 
     // IReverseStopTest
-    bool              ShouldStopBefore (MachineHost & machine, Word pc) override;
-    bool              TakePendingStop  () override;
-    IWatchSink      * GetWatchSink     () override { return this; }
-    IDisk2EventSink * GetDiskSink      (int bay) override;
-    bool              CanStopIn        (const StretchSummary & summary) override;
-    bool              TryTakeStop      (uint64_t cycle, StopEvent & ioStop) override;
+    bool               ShouldStopBefore    (MachineHost & machine, Word pc) override;
+    bool               TakePendingStop     () override;
+    bool               ShouldStopBeforeZ80 (MachineHost & machine, Word pc) override;
+    IWatchSink       * GetWatchSink        () override { return this; }
+    IDisk2EventSink  * GetDiskSink         (int bay) override;
+    bool               CanStopIn           (const StretchSummary & summary) override;
+    bool               TryTakeStop         (uint64_t position, StopEvent & ioStop) override;
 
     // IWatchSink
     void          OnWatchedAccess  (Word address, Byte value, BusAccess access, std::optional<Byte> previous) override;
+    void          OnZ80Access      (Word address, Byte value, BusAccess access, std::optional<Byte> previous) override;
 
 private:
-    bool  TryConsumeCpuOwnRead (Word address);
+    void  NoteCycle            ();
+    void  TestAccess           (const ProcessorAddress & address, Byte value, BusAccess access, std::optional<Byte> previous);
+    bool  TryConsumeCpuOwnRead (const ProcessorAddress & address);
     void  ResolveRoutines      ();
     void  NoteStop             (StopEvent stop);
+
+    //  A stop, and the machine's position there. The cycle count doesn't
+    //  identify it: on a Premium SoftCard IIe several Z80 instructions can
+    //  begin in one 6502 cycle.
+    struct NotedStop
+    {
+        uint64_t   position = 0;
+        StopEvent  stop;
+    };
 
     //  The latest stops: one raised where the run began isn't landed on, so
     //  the one before it is needed too.
     static constexpr size_t  kStopsKept = 2;
 
     DebugSession             & m_session;
+    ProcessorContext           m_contextZ80;
+    const MachineHost        * m_machine        = nullptr;   // the one the replay runs
     std::optional<WatchHit>    m_pendingHit;
-    std::vector<StopEvent>     m_stops;
-    Word                       m_fetchPc     = 0;
-    Byte                       m_fetchesLeft = 0;       // bit n: the byte at m_fetchPc + n
+    std::vector<NotedStop>     m_stops;
+    DebugProcessor             m_fetchProcessor = DebugProcessor::M6502;
+    Word                       m_fetchPc        = 0;
+    Byte                       m_fetchesLeft    = 0;   // bit n: the byte at m_fetchPc + n
     std::optional<Word>        m_storeTarget;
 
     DiskBreakpointMonitor    m_disk;

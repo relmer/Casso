@@ -150,6 +150,7 @@ void DebugViewPublisher::MergeLive (const DebuggerViewSnapshot & live, DebuggerV
     snapshot.diagnostics      = live.diagnostics;
     snapshot.heatMap          = live.heatMap;
     snapshot.heatColumns      = live.heatColumns;
+    snapshot.heatColumnsZ80   = live.heatColumnsZ80;
     snapshot.history          = live.history;
     snapshot.profile          = live.profile;
     snapshot.profileByAddress = live.profileByAddress;

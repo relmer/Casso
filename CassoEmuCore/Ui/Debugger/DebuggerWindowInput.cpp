@@ -454,6 +454,12 @@ bool DebuggerWindow::OnMappedCommand (int commandId)
         return true;
     }
 
+    if (action == DebuggerKeySchemes::Action::SwitchProcessor)
+    {
+        RunCommandBarEntry (DebuggerCommands::kProcessor);
+        return true;
+    }
+
     if (action == DebuggerKeySchemes::Action::Reset || action == DebuggerKeySchemes::Action::ResetKey || action == DebuggerKeySchemes::Action::Reboot)
     {
         if (m_host != nullptr)

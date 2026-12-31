@@ -46,6 +46,15 @@ public:
     bool                           isAuxSelected = false;
     std::vector<std::string>       spaceSelections;
 
+    //  A Z80 card, on a machine that has one. Its 64 KB is an array apart from
+    //  memory, as a Premium SoftCard IIe's is.
+    bool                           hasZ80         = false;
+    bool                           isZ80Exclusive = true;
+    bool                           isZ80Selected  = false;
+    DebugProcessor                 nextProcessor  = DebugProcessor::M6502;
+    Z80Registers                   z80Registers;
+    std::vector<Byte>              z80Memory      = std::vector<Byte> (0x10000, 0);
+
     IRunObserver           * observer         = nullptr;
     DebugHook              * stopConditions   = nullptr;
     bool                     hookInstalled    = false;
@@ -78,8 +87,20 @@ public:
     Cpu6502Registers  GetRegisters () const override                         { return registers; }
     void              SetRegisters (const Cpu6502Registers & value) override { registers = value; }
 
+    bool            HasZ80           () const override                       { return hasZ80; }
+    bool            IsZ80Exclusive   () const override                       { return isZ80Exclusive; }
+    DebugProcessor  GetNextProcessor () const override                      { return nextProcessor; }
+    Z80Registers    GetZ80Registers  () const override                       { return z80Registers; }
+    void            SetZ80Registers  (const Z80Registers & value) override   { z80Registers = value; }
+    bool            TryPeekZ80       (Word address, Byte & value) const override { value = z80Memory[address]; return hasZ80; }
+
     bool TryPeek (Word address, Byte & value) const override
     {
+        if (isZ80Selected)
+        {
+            return TryPeekZ80 (address, value);
+        }
+
         if (address >= kIoFirst && address <= kIoLast)
         {
             return false;
@@ -91,6 +112,12 @@ public:
 
     bool TryPoke (Word address, Byte value) override
     {
+        if (isZ80Selected)
+        {
+            z80Memory[address] = value;
+            return true;
+        }
+
         if (address >= kIoFirst)
         {
             return false;
@@ -130,13 +157,28 @@ public:
 
     bool IsAux (Word address) const { return isAuxSelected && address < kIoFirst; }
 
-    void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override { out = spaces; }
+    void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override
+    {
+        out = spaces;
+
+        if (hasZ80)
+        {
+            out.push_back ({ DebugMemorySpace::kpszZ80,   0x0000, 0xFFFF });
+            out.push_back ({ DebugMemorySpace::kpszM6502, 0x0000, 0xFFFF });
+        }
+    }
 
     bool TrySelectMemorySpace (const std::string & word) override
     {
+        std::vector<DebugMemorySpace>  known;
+
+
+
         spaceSelections.push_back (word);
+        GetMemorySpaces (known);
         isAuxSelected = (word == "AUX");
-        return word.empty() || std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == word; });
+        isZ80Selected = hasZ80 && word == DebugMemorySpace::kpszZ80;
+        return word.empty() || std::ranges::any_of (known, [&] (const DebugMemorySpace & space) { return space.word == word; });
     }
 
     Byte ReadIo  (Word address) override             { ioReads.push_back (address); return 0; }

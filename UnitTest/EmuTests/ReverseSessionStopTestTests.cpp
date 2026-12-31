@@ -161,13 +161,13 @@ public:
             hr = controller.GetSeeker().ReverseContinue (stopTest, result);
             AssertSucceeded (hr, L"ReverseContinue");
 
-            Assert::IsTrue        (stopTest.TryTakeStop (target.GetCycleCount(), stop));
+            Assert::IsTrue        (stopTest.TryTakeStop (result.position, stop));
             Assert::IsTrue        (stop.reason == StopReason::Watchpoint && stop.watch.has_value());
             Assert::AreEqual      (session.GetWatchpoints().GetAll().front().id, stop.watch->id);
             Assert::AreEqual<int> (ReverseSessionRig::kCounter, stop.watch->address);
             Assert::AreEqual<int> (kCountInstruction, stop.watch->accessPc);
             Assert::IsTrue        (!later.has_value() || stop.watch->value == (Byte) (*later - 1), L"the write before");
-            Assert::IsFalse       (stopTest.TryTakeStop (target.GetCycleCount(), stop), L"a stop is taken once");
+            Assert::IsFalse       (stopTest.TryTakeStop (result.position, stop), L"a stop is taken once");
 
             later = stop.watch->value;
         }

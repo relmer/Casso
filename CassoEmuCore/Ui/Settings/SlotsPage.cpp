@@ -2,6 +2,7 @@
 
 #include "SlotsPage.h"
 
+#include "Core/DeviceDisplayNames.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
@@ -17,12 +18,18 @@ static constexpr int  s_kAdviceIconDp   = 16;     // the note icon's box
 static constexpr int  s_kAdviceGapDp    = 4;      // between a card's name and its note icon, and after a row's label
 static constexpr int  s_kChevronRoomDp  = 24;     // a dropdown's arrow and the space around it
 static constexpr int  s_kSlotLabelDp    = 48;     // "Slot n:"
+static constexpr int  s_kSlotLabelGapDp = 8;      // after the widest slot label
 static constexpr int  s_kRowGapDp       = 8;
 static constexpr int  s_kLabelGapDp     = 12;     // after the widest option label
 static constexpr int  s_kCheckboxBoxDp  = 24;     // a checkbox's box and the gap before its label (16 + 6, rounded up)
 static constexpr int  s_kIndentDp       = 20;
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
+static constexpr LPCWSTR  s_kpszAuxSlotLabel     = L"Auxiliary:";
+static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not "
+                                                   L"the cards for slots 1 to 7.";
+static constexpr LPCWSTR  s_kpszAuxCardNote      = L"The extended 80-column card adds 64K of RAM and the 80-column display.";
+static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"The Premium SoftCard IIe adds 64K of RAM, the 80-column display, and a Z80 for CP/M.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
 static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 
@@ -149,11 +156,13 @@ std::wstring SlotsPage::MakeSlotLabel (const std::vector<HardwareEntry> & entrie
 //
 //  SlotsPage::FindRunningChange
 //
+//  A change's place is "Slot n", or "Auxiliary slot".
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int SlotsPage::FindRunningChange (const std::vector<MachineCardChange> & changes, int slot)
 {
-    std::string  place = std::format ("Slot {}", slot);
+    std::string  place = (slot == kAuxSlot) ? std::string ("Auxiliary slot") : std::format ("Slot {}", slot);
 
 
 
@@ -387,7 +396,7 @@ SlotsPage::SlotsPage (std::wstring title)
         Adopt (m_rowLabels[i]);
         Adopt (m_rowDropdowns[i]);
 
-        m_rowLabels[i].SetText (std::format (L"Slot {}:", slot));
+        m_rowLabels[i].SetText ((slot == kAuxSlot) ? std::wstring (s_kpszAuxSlotLabel) : std::format (L"Slot {}:", slot));
         m_rowDropdowns[i].SetQuiet          (slot != m_selectedSlot);
         m_rowDropdowns[i].SetElide          (DxuiElide::Tail);
         m_rowDropdowns[i].SetMaxVisibleRows (0);
@@ -576,12 +585,77 @@ void SlotsPage::SetPopupHost (DxuiHwndSource * host)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::HasAuxSlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::HasAuxSlot() const
+{
+    return m_state != nullptr && m_state->IsAuxSlotAvailable();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetLastRow
+//
+//  The last slot the picked machine has a row for.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetLastRow() const
+{
+    return HasAuxSlot() ? kAuxSlot : kLastSlot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::UpdateRowQuiet
+//
+//  Only the selected slot's card is drawn as a dropdown. The others read as
+//  plain text until their row is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::UpdateRowQuiet()
+{
+    for (int slot = kFirstSlot; slot <= kAuxSlot; slot++)
+    {
+        GetSlotDropdown (slot).SetQuiet (slot != m_selectedSlot);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::Rebuild
+//
+//  A machine without an auxiliary slot can be picked while that row is
+//  selected. The first numbered slot is selected then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SlotsPage::Rebuild()
 {
+    if (m_selectedSlot > GetLastRow())
+    {
+        m_selectedSlot = kFirstSlot + 1;
+        m_prompt.clear();
+        UpdateRowQuiet();
+    }
+
+    m_rows.SetRowCount (GetLastRow() - kFirstSlot + 1);
+
     RebuildList();
     RebuildDetail();
     MeasureColumns();
@@ -616,7 +690,7 @@ void SlotsPage::RebuildList()
     // Each slot's card, and the note about it, whether or not the slot is
     // selected. A slot whose card the machine requires lists the other
     // cards unavailable, so the dropdown stays a tab stop.
-    for (int slot = kFirstSlot; slot <= kLastSlot; slot++)
+    for (int slot = kFirstSlot; slot <= kAuxSlot; slot++)
     {
         size_t                       i        = (size_t) (slot - kFirstSlot);
         DxuiInfoTip                & tip      = m_adviceTips[i];
@@ -631,8 +705,12 @@ void SlotsPage::RebuildList()
         DxuiInfoBar::Severity        severity = DxuiInfoBar::Severity::Info;
         bool                         hasIcon  = false;
         bool                         isLocked = false;
+        bool                         isShown  = slot <= GetLastRow();
 
 
+
+        m_rowLabels[i].SetVisible (isShown);
+        dropdown.SetVisible       (isShown);
 
         BuildChoices     (slot, choices, index, isLocked);
         ApplyRunningCard (slot, choices, index);
@@ -698,6 +776,7 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
     {
         { SettingsPanelState::kpszNetworkCardDevice, L"Casso connects one Uthernet II to the network, and it's in slot {}."     },
         { kpszSuperSerialCardDevice,                 L"Settings has options for one Super Serial Card, and it's in slot {}."    },
+        { kpszSoftCardDevice,                        L"Only one SoftCard can be installed."                                     },
     };
 
 
@@ -731,6 +810,34 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::BuildAuxChoices
+//
+//  The slot isn't empty on a //e, so the choice with no device is Apple's
+//  card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::BuildAuxChoices (bool isPremium, std::vector<SlotCardChoice> & outChoices, int & outIndex)
+{
+    SlotCardChoice  apple;
+    SlotCardChoice  premium;
+
+
+
+    apple.label    = Widen (DeviceDisplayNames::Get ("extended-80-column"));
+    premium.device = kpszPremiumSoftCard;
+    premium.label  = Widen (DeviceDisplayNames::Get (kpszPremiumSoftCard));
+
+    outChoices = { apple, premium };
+    outIndex   = isPremium ? 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::BuildChoices
 //
 //  The cards a slot's dropdown lists, the one in the slot, and whether the
@@ -747,6 +854,13 @@ void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices
     SlotCardChoice         languageCard;
 
 
+
+    if (slot == kAuxSlot)
+    {
+        outLocked = false;
+        BuildAuxChoices (HasAuxSlot() && m_state->GetPrefs().premiumSoftCard, outChoices, outIndex);
+        return;
+    }
 
     if (slot == s_kLanguageCardSlot)
     {
@@ -837,6 +951,11 @@ void SlotsPage::RebuildDetail()
     {
         m_promptLabel.SetText (isLocked ? L"This machine has the Language Card's 16K of RAM built into its main board, so it can't be removed."
                                         : L"The Language Card adds 16K of RAM for 64K in all. ProDOS and most later software need it.");
+    }
+
+    if (m_selectedSlot == kAuxSlot && m_prompt.empty())
+    {
+        m_promptLabel.SetText (std::format (L"{}\n\n{}", s_kpszAuxSlotNote, m_state->GetPrefs().premiumSoftCard ? s_kpszPremiumCardNote : s_kpszAuxCardNote));
     }
 
     if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected() && !IsParallelSelected() && !IsMemorySelected())
@@ -1254,7 +1373,7 @@ void SlotsPage::MeasureColumns()
 
 
 
-    for (size_t i = 0; i < kSlotCount; i++)
+    for (size_t i = 0; i <= (size_t) (GetLastRow() - kFirstSlot); i++)
     {
         DxuiComboBox  & box = m_rowDropdowns[i];
 
@@ -1276,7 +1395,7 @@ void SlotsPage::MeasureColumns()
     //  The label is inset by the dropdown's text inset, and the box starts
     //  the advice gap past it (Relayout), so the list is the label, the gap,
     //  the widest box and the row's insets.
-    labelPx = std::max (labelPx + s.ToPx (DxuiComboBox::kTextInsetDip), s.ToPx (s_kSlotLabelDp));
+    labelPx = std::max (labelPx + s.ToPx (DxuiComboBox::kTextInsetDip) + s.ToPx (s_kSlotLabelGapDp), s.ToPx (s_kSlotLabelDp));
 
     m_rows.SetColumnsPx (labelPx, labelPx + s.ToPx (SettingsRowPanel::kLabelGapDp) + boxPx + 2 * s.ToPx (SettingsRowPanel::kRowInsetDp));
 }
@@ -1547,7 +1666,7 @@ void SlotsPage::FocusRow (int slot)
     }
 
     // Only the slot moved to keeps the look of having the focus.
-    for (int other = kFirstSlot; other <= kLastSlot; other++)
+    for (int other = kFirstSlot; other <= kAuxSlot; other++)
     {
         if (other != slot)
         {
@@ -1732,16 +1851,10 @@ bool SlotsPage::IsMemorySelected() const
 
 void SlotsPage::SelectSlot (int slot)
 {
-    m_selectedSlot = std::clamp (slot, kFirstSlot, kLastSlot);
+    m_selectedSlot = std::clamp (slot, kFirstSlot, GetLastRow());
     m_prompt.clear();
 
-    //  Only the selected slot's card is drawn as a dropdown. The others read
-    //  as plain text until their row is selected.
-    for (int other = kFirstSlot; other <= kLastSlot; other++)
-    {
-        GetSlotDropdown (other).SetQuiet (other != m_selectedSlot);
-    }
-
+    UpdateRowQuiet();
     Rebuild();
 }
 
@@ -1790,6 +1903,14 @@ void SlotsPage::ChooseCard (int choice)
         return;
     }
 
+    if (m_selectedSlot == kAuxSlot)
+    {
+        m_state->SetPremiumSoftCard (m_cardChoices[(size_t) choice].device == kpszPremiumSoftCard);
+        RemoveRunningChange();
+        OnEdited (S_OK);
+        return;
+    }
+
     // A slot with a running card lists that card again.
     if (m_cardChoices[(size_t) choice].device == current)
     {
@@ -1807,6 +1928,31 @@ void SlotsPage::ChooseCard (int choice)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::RemoveRunningChange
+//
+//  The selected slot lists the card picked from here on, the one OK applies,
+//  and not the running card it listed when the sheet opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::RemoveRunningChange()
+{
+    int  change = GetRunningChange (m_selectedSlot);
+
+
+
+    if (change >= 0)
+    {
+        m_runningChanges.erase (m_runningChanges.begin() + change);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::ApplyCard
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1814,16 +1960,13 @@ void SlotsPage::ChooseCard (int choice)
 void SlotsPage::ApplyCard (const std::string & device)
 {
     std::wstring  error;
-    HRESULT       hr     = m_state->SetSlotCard (m_selectedSlot, device, error);
-    int           change = GetRunningChange (m_selectedSlot);
+    HRESULT       hr    = m_state->SetSlotCard (m_selectedSlot, device, error);
 
 
 
-    //  The slot lists the card picked from here on, the one OK applies,
-    //  and not the running card it listed when the sheet opened.
-    if (SUCCEEDED (hr) && change >= 0)
+    if (SUCCEEDED (hr))
     {
-        m_runningChanges.erase (m_runningChanges.begin() + change);
+        RemoveRunningChange();
     }
 
     OnEdited (hr, error);

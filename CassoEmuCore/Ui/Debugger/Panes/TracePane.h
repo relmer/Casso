@@ -67,9 +67,15 @@ public:
     void  ToggleBytes    ();
 
     //  Casso's columns: which are visible, and their order. GSSquared's are
-    //  fixed.
+    //  fixed. The saved ones have the choices for a machine with a Z80 too,
+    //  which SetTraceColumns doesn't change on any other machine.
     void                  SetTraceColumns (const TraceColumns & columns);
     const TraceColumns &  GetTraceColumns () const { return m_columns; }
+    const TraceColumns &  GetSavedColumns () const { return m_savedColumns; }
+
+    //  Whether the machine has a Z80, and with it the columns for one.
+    void                  SetHasZ80 (bool hasZ80);
+    bool                  HasZ80    () const { return m_hasZ80; }
 
     void  SetColors      (const DebuggerTextColors::Set & colors) { m_colors = colors; }
     void  SetPcStyle     (std::shared_ptr<const DxuiIconImage> marker, uint32_t rowArgb);
@@ -86,6 +92,9 @@ public:
 
     //  The address of a row's instruction, none for a row not read yet.
     std::optional<Word>  GetRowPc (int row) const;
+
+    //  The processor of a row's instruction, the 6502 for a row not read yet.
+    DebugProcessor  GetRowProcessor (int row) const;
 
     //  The cycle of a row's instruction, none for a row not read yet or one
     //  of the instructions after the trace's newest.
@@ -144,6 +153,8 @@ private:
     std::vector<TraceRecord>                m_entries;
     std::vector<TraceRecord>                m_next;
     TraceColumns                            m_columns;
+    TraceColumns                            m_savedColumns   = TraceColumns::GetDefault (true);
+    bool                                    m_hasZ80         = false;
     size_t                                  m_markColumn     = TraceRowText::kCassoAccessColumn;
     bool                                    m_showGsBytes    = false;
     TraceLayout                             m_layout         = TraceLayout::Casso;

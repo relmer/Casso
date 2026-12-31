@@ -31,12 +31,13 @@ public:
 
     const std::wstring             & GetId           () const override;
     std::wstring                     GetTitle        () const override { return L"Call stack"; }
-    void                             CreateControls  () override;
-    void                             Configure       () override;
-    void                             AddToDock       (DxuiDockSite & dock) override;
-    IDxuiControl                   * GetContent      () const override;
-    std::vector<IDxuiControl *>      GetControls     () const override { return { m_button, m_list }; }
-    std::vector<DxuiListView *>      GetLists        () const override { return { m_list }; }
+    bool                           IsForOneProcessor () const override { return true; }
+    void                           CreateControls    () override;
+    void                           Configure         () override;
+    void                           AddToDock         (DxuiDockSite & dock) override;
+    IDxuiControl                 * GetContent        () const override;
+    std::vector<IDxuiControl *>    GetControls       () const override { return { m_button, m_list }; }
+    std::vector<DxuiListView *>    GetLists          () const override { return { m_list }; }
 
     //  The columns always fit the frames: a width the user drags is neither
     //  saved nor used past the next change of frames.
@@ -48,8 +49,6 @@ public:
     bool                           AddMenuItems       (DxuiListView * list, int row, PaneMenuItems & items) override;
 
 private:
-    static constexpr Word  kStackPage = 0x0100;
-
     DxuiWindow                          & m_paneWindow;
     IDebuggerWindowHost * const         & m_windowHost;
     IPaneReplies                        & m_paneReplies;

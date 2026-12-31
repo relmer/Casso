@@ -202,9 +202,9 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
             continue;
         }
 
-        slot.hidden   = slot.entry.seeMoreOnly;
+        slot.hidden   = slot.entry.seeMoreOnly || IsLeftOff (slot);
         slot.shrinkPx = 0;
-        any           = any || slot.hidden;
+        any           = any || slot.entry.seeMoreOnly;
     }
 
     if (moreSlot == nullptr)
@@ -2750,7 +2750,7 @@ void DxuiToolbar::OpenSeeMore()
         std::vector<DxuiPopupMenuItem> &  into   = slot.entry.seeMoreOnly ? pinned : overflow;
         auto                              picker = m_pickers.end();
 
-        if (!slot.hidden || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
+        if (!slot.hidden || IsLeftOff (slot) || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
         {
             continue;
         }
@@ -2983,7 +2983,7 @@ void DxuiToolbar::PaintFaceText (const Slot & slot, IDxuiTextRenderer & text, fl
 {
     HRESULT                    hr       = S_OK;
     std::vector<std::wstring>  lines;
-    std::wstring_view          face     = slot.entry.faceText;
+    std::wstring_view          face     = GetFaceText (slot);
     const wchar_t            * font     = (slot.entry.faceFont != nullptr) ? slot.entry.faceFont : kFaceFont;
     float                      margin   = m_scaler.ToPxf (kFillMarginDip);
     float                      widest   = 0.0f;
@@ -3214,7 +3214,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
 
     icon.ink = ink;
 
-    if (slot.entry.faceText != nullptr && !slot.labeled)
+    if (GetFaceText (slot) != nullptr && !slot.labeled)
     {
         PaintFaceText (slot, text, bl, bt, bw, bh, ink);
     }

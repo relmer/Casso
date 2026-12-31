@@ -15,7 +15,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RegisterHistory::Record (const std::string & name, Byte before, Byte after, Word pc, uint64_t cycles)
+void RegisterHistory::Record (const std::string & name, Word before, Word after, Word pc, uint64_t cycles)
 {
     if (before == after)
     {
@@ -68,7 +68,7 @@ void RegisterHistory::OnSnapshot (bool isPaused, Word pc, uint64_t cycles)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<DebuggerAction> RegisterHistory::TryUndo (CommandMode mode)
+std::optional<DebuggerAction> RegisterHistory::TryUndo (CommandMode mode, DebugProcessor processor)
 {
     Step  step;
 
@@ -82,7 +82,7 @@ std::optional<DebuggerAction> RegisterHistory::TryUndo (CommandMode mode)
     step = m_undo.back();
     m_undo.pop_back();
     m_redo.push_back (step);
-    return MemoryActions::GetSetRegister (step.name, step.before, mode);
+    return MemoryActions::GetSetRegister (step.name, step.before, mode, processor);
 }
 
 
@@ -95,7 +95,7 @@ std::optional<DebuggerAction> RegisterHistory::TryUndo (CommandMode mode)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<DebuggerAction> RegisterHistory::TryRedo (CommandMode mode)
+std::optional<DebuggerAction> RegisterHistory::TryRedo (CommandMode mode, DebugProcessor processor)
 {
     Step  step;
 
@@ -109,7 +109,7 @@ std::optional<DebuggerAction> RegisterHistory::TryRedo (CommandMode mode)
     step = m_redo.back();
     m_redo.pop_back();
     m_undo.push_back (step);
-    return MemoryActions::GetSetRegister (step.name, step.after, mode);
+    return MemoryActions::GetSetRegister (step.name, step.after, mode, processor);
 }
 
 
@@ -198,7 +198,7 @@ void RegisterHistory::FromText (const std::string & text)
                 return;
             }
 
-            ((list == 1) ? m_undo : m_redo).push_back ({ values[0], (Byte) before, (Byte) after });
+            ((list == 1) ? m_undo : m_redo).push_back ({ values[0], (Word) before, (Word) after });
         }
     }
 

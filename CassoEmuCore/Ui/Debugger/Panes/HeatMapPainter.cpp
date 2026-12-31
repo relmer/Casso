@@ -352,7 +352,7 @@ void HeatMapPainter::PaintDetail (IDxuiTextRenderer & text, const IDxuiTheme & t
 
     if (lines >= 2)
     {
-        second = HeatMapCellText::GetDetailLine (value, isOpcode, (m_cells.GetOpcodeForms() != nullptr && m_cells.GetOpcodeForms()->size() > value) ? (*m_cells.GetOpcodeForms())[value] : std::string());
+        second = HeatMapCellText::GetDetailLine (value, isOpcode, m_cells.GetInstructionForm (address));
         drawFit (second, y + lineH, plain);
     }
 
@@ -561,7 +561,6 @@ void HeatMapPainter::PaintInstruction (IDxuiTextRenderer & text, const IDxuiThem
     float               pad         = m_grid.GetScaler().ToPxf ((float) HeatMapCellText::kDetailPadDip);
     std::vector<RECT>   pieces      = m_picker.GetMergedRects (merged);
     Byte                opcode      = (Byte) m_cells.GetValues()[merged.opcode];
-    std::vector<Byte>   operands;
     std::wstring        bytes       = std::format (L"{:02X}", opcode);
     std::wstring                       instruction;
     std::vector<long>                  cells;
@@ -582,7 +581,6 @@ void HeatMapPainter::PaintInstruction (IDxuiTextRenderer & text, const IDxuiThem
 
 
 
-        operands.push_back (value);
         bytes += std::format (L" {:02X}", value);
     }
 
@@ -591,7 +589,7 @@ void HeatMapPainter::PaintInstruction (IDxuiTextRenderer & text, const IDxuiThem
         cells.push_back (std::max (1L, (piece.right - piece.left + HeatMapSections::kStreetPx) / std::max (1L, pitch)));
     }
 
-    instruction = HeatMapCellText::GetInstructionText ((*m_cells.GetOpcodeForms())[opcode], HeatMapOptions::GetCpuAddress (m_cells.GetShownBank(), merged.opcode), operands, m_cells.GetSymbols().get());
+    instruction = m_cells.GetInstructionText (merged.opcode);
     lines       = HeatMapCellText::SplitInstruction (instruction, bytes, cells);
     fontPx      = std::min (m_grid.GetScaler().ToPxf (font.sizeDip), ((float) tall - pad * 2.0f) / (HeatMapCellText::kLinePerEm * 2.0f));
 

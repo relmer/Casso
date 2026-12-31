@@ -70,7 +70,8 @@ void TraceFinder::Start (DebugSession & session, const TraceFindRequest & reques
 
 TraceRowText TraceFinder::Begin (DebugSession & session, const TraceFindRequest & request)
 {
-    TraceRowText  text (session.GetTarget().GetInstructionSet(), std::make_shared<const SymbolTable> (session.GetSymbols()));
+    TraceRowText  text (session.GetTarget().GetInstructionSet(), std::make_shared<const SymbolTable> (session.GetSymbols (DebugProcessor::M6502)),
+                        std::make_shared<const SymbolTable> (session.GetSymbols (DebugProcessor::Z80)));
 
 
 

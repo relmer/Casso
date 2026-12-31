@@ -251,6 +251,9 @@
     <ClCompile Include="Core\MemoryBus.cpp" />
     <ClCompile Include="Debugger\CapturedDebugTarget.cpp" />
     <ClCompile Include="Debugger\DebugMemoryView.cpp" />
+    <ClCompile Include="Debugger\DebugZ80.cpp" />
+    <ClCompile Include="Debugger\ProcessorContext.cpp" />
+    <ClCompile Include="Debugger\Z80RegisterText.cpp" />
     <ClCompile Include="Debugger\DebugViewCapture.cpp" />
     <ClCompile Include="Debugger\RunStopHook.cpp" />
     <ClCompile Include="Debugger\StepFilter.cpp" />
@@ -380,6 +383,8 @@
     <ClCompile Include="Ui\Debugger\DebuggerWindowTimeline.cpp" />
     <ClCompile Include="Ui\Debugger\InstructionEffect.cpp" />
     <ClCompile Include="Ui\Debugger\InstructionTouches.cpp" />
+    <ClCompile Include="Ui\Debugger\Z80CodeAnnotations.cpp" />
+    <ClCompile Include="Ui\Debugger\Z80InstructionTouches.cpp" />
     <ClCompile Include="Ui\Debugger\BranchArrow.cpp" />
     <ClCompile Include="Ui\Debugger\BranchArrowPicture.cpp" />
     <ClCompile Include="Ui\Debugger\CommandCompletion.cpp" />
@@ -392,6 +397,7 @@
     <ClCompile Include="Ui\Debugger\TextDialog.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
     <ClCompile Include="Ui\Debugger\TraceRangePanel.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceProcessorChoice.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
     <ClCompile Include="Ui\Debugger\TraceColumnsDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
@@ -454,6 +460,8 @@
     <ClCompile Include="Debugger\SynchronousRunDriver.cpp" />
     <ClCompile Include="Debugger\BreakpointTable.cpp" />
     <ClCompile Include="Debugger\WatchpointTable.cpp" />
+    <ClCompile Include="Debugger\Z80AccessPredictor.cpp" />
+    <ClCompile Include="Debugger\Z80StepTracker.cpp" />
     <ClCompile Include="Debugger\CSessionWatches.cpp" />
     <ClCompile Include="Debugger\CFrameUnwinder.cpp" />
     <ClCompile Include="Debugger\CSoftRegisters.cpp" />
@@ -543,6 +551,8 @@
     <ClCompile Include="Debugger\TraceFinder.cpp" />
     <ClCompile Include="Debugger\TraceInterruptMarks.cpp" />
     <ClCompile Include="Debugger\TraceWrites.cpp" />
+    <ClCompile Include="Debugger\Z80CallStackRecorder.cpp" />
+    <ClCompile Include="Debugger\Z80TraceBytes.cpp" />
     <ClCompile Include="Debugger\TraceEntryFilter.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
     <ClCompile Include="Debugger\TraceRowMap.cpp" />
@@ -577,6 +587,7 @@
     <ClCompile Include="Debugger\Reverse\HeldInputWatch.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryStatus.cpp" />
     <ClCompile Include="Debugger\Reverse\ReverseStopTest.cpp" />
+    <ClCompile Include="Debugger\Reverse\Z80CallSearch.cpp" />
     <ClCompile Include="Shell\ShellDebuggerPrefs.cpp" />
     <ClCompile Include="Shell\TraceHistory.cpp" />
     <ClCompile Include="Shell\ProfileHistory.cpp" />
@@ -644,6 +655,7 @@
     <ClCompile Include="Ui\Debugger\Panes\ListValueFilters.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryWindows.cpp" />
     <ClCompile Include="Debugger\ProgramCheck.cpp" />
+    <ClCompile Include="Debugger\CpmSymbols.cpp" />
     <ClCompile Include="Debugger\SymbolTable.cpp" />
     <ClCompile Include="Debugger\Source\SourcePathList.cpp" />
     <ClCompile Include="Debugger\Source\SourceService.cpp" />
@@ -700,6 +712,7 @@
     <ClCompile Include="Core\StateReader.cpp" />
     <ClCompile Include="Core\StateHash.cpp" />
     <ClCompile Include="Core\StateWriter.cpp" />
+    <ClCompile Include="Core\Z80StateSection.cpp" />
     <ClCompile Include="Core\RamPages.cpp" />
     <ClCompile Include="Core\ParallelWorkPool.cpp" />
     <ClCompile Include="Core\ThreadName.cpp" />
@@ -733,6 +746,7 @@
     <ClCompile Include="CassoExplorer\CrtPictureRenderer.cpp" />
     <ClCompile Include="Seams\Win32InfoTips.cpp" />
     <ClCompile Include="Devices\RamDevice.cpp" />
+    <ClCompile Include="Devices\Oki6242.cpp" />
     <ClCompile Include="Devices\RomDevice.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleGamePort.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PaddleTimers.cpp" />
@@ -1927,6 +1941,7 @@
     <ClCompile Include="Devices\Disk\WriteProtectChange.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eKeyboard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2e\PremiumSoftCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostTimeInput.cpp" />
@@ -1938,6 +1953,7 @@
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SuperSerialCard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2c\Apple2cRomBank.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2c\ZRam.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eSoftSwitchBank.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleTextMode.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CharacterRomData.cpp" />
@@ -1966,6 +1982,7 @@
     <ClCompile Include="Audio\PrinterAudioSource.cpp" />
     <ClCompile Include="Devices\Printer\PrinterByteRing.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PrinterCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\PrinterCardRom.cpp" />
     <ClCompile Include="Render\SceneCamera.cpp" />
     <ClCompile Include="Render\CurvedDisplayMath.cpp" />
     <ClCompile Include="Devices\Printer\PrintRaster.cpp" />
@@ -2259,6 +2276,7 @@
     <ClCompile Include="Shell\MachineRunner.cpp" />
     <ClCompile Include="Shell\MachineStorage.cpp" />
     <ClCompile Include="Shell\MachineTape.cpp" />
+    <ClCompile Include="Shell\MachineZ80Calls.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
     <ClCompile Include="Shell\StateLoadCheck.cpp" />
     <ClCompile Include="Shell\SavedImageLoader.cpp" />
@@ -2374,6 +2392,7 @@
     <ClCompile Include="Devices\Network\VirtualNetwork.cpp" />
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\Z80Card.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionFirmware.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
@@ -2580,10 +2599,14 @@
     <ClInclude Include="Core\ICpuClockScaler.h" />
     <ClInclude Include="Core\IIoAccessSink.h" />
     <ClInclude Include="Core\IWatchSink.h" />
+    <ClInclude Include="Core\IZ80InstructionWatcher.h" />
     <ClInclude Include="Debugger\DebugHook.h" />
     <ClInclude Include="Debugger\CapturedDebugTarget.h" />
     <ClInclude Include="Debugger\DebugMemoryImage.h" />
     <ClInclude Include="Debugger\DebugMemoryView.h" />
+    <ClInclude Include="Debugger\DebugZ80.h" />
+    <ClInclude Include="Debugger\ProcessorContext.h" />
+    <ClInclude Include="Debugger\Z80RegisterText.h" />
     <ClInclude Include="Debugger\DebugSessionView.h" />
     <ClInclude Include="Debugger\DebugViewCapture.h" />
     <ClInclude Include="Debugger\RunStopHook.h" />
@@ -2662,6 +2685,8 @@
     <ClInclude Include="Ui\Debugger\SavedActionText.h" />
     <ClInclude Include="Ui\Debugger\InstructionEffect.h" />
     <ClInclude Include="Ui\Debugger\InstructionTouches.h" />
+    <ClInclude Include="Ui\Debugger\Z80CodeAnnotations.h" />
+    <ClInclude Include="Ui\Debugger\Z80InstructionTouches.h" />
     <ClInclude Include="Ui\Debugger\BranchArrow.h" />
     <ClInclude Include="Ui\Debugger\BranchArrowPicture.h" />
     <ClInclude Include="Ui\Debugger\CodeMargins.h" />
@@ -2675,6 +2700,7 @@
     <ClInclude Include="Ui\Debugger\TextDialog.h" />
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
     <ClInclude Include="Ui\Debugger\TraceRangePanel.h" />
+    <ClInclude Include="Ui\Debugger\TraceProcessorChoice.h" />
     <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
     <ClInclude Include="Ui\Debugger\TraceColumnsDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />
@@ -2791,7 +2817,10 @@
     <ClInclude Include="Ui\Debugger\ControlTreeWalk.h" />
     <ClInclude Include="Debugger\SynchronousRunDriver.h" />
     <ClInclude Include="Debugger\BreakpointTable.h" />
+    <ClInclude Include="Debugger\ProcessorAddress.h" />
     <ClInclude Include="Debugger\WatchpointTable.h" />
+    <ClInclude Include="Debugger\Z80AccessPredictor.h" />
+    <ClInclude Include="Debugger\Z80StepTracker.h" />
     <ClInclude Include="Debugger\CSessionWatches.h" />
     <ClInclude Include="Debugger\CFrameUnwinder.h" />
     <ClInclude Include="Debugger\CSoftRegisters.h" />
@@ -2885,6 +2914,8 @@
     <ClInclude Include="Debugger\TraceFinder.h" />
     <ClInclude Include="Debugger\TraceInterruptMarks.h" />
     <ClInclude Include="Debugger\TraceWrites.h" />
+    <ClInclude Include="Debugger\Z80CallStackRecorder.h" />
+    <ClInclude Include="Debugger\Z80TraceBytes.h" />
     <ClInclude Include="Debugger\TraceEntryFilter.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />
     <ClInclude Include="Debugger\TraceRowMap.h" />
@@ -2914,6 +2945,7 @@
     <ClInclude Include="Debugger\Reverse\HistorySpan.h" />
     <ClInclude Include="Debugger\Reverse\IReverseSeeker.h" />
     <ClInclude Include="Debugger\Reverse\KeyframeCapturer.h" />
+    <ClInclude Include="Debugger\Reverse\ReplayStackLevel.h" />
     <ClInclude Include="Debugger\Reverse\ReplayStepTable.h" />
     <ClInclude Include="Debugger\Reverse\ReverseSeeker.h" />
     <ClInclude Include="Debugger\Reverse\ReverseStepper.h" />
@@ -2923,6 +2955,7 @@
     <ClInclude Include="Debugger\Reverse\DeferredHistoryEdits.h" />
     <ClInclude Include="Debugger\Reverse\HeldInputWatch.h" />
     <ClInclude Include="Debugger\Reverse\ReverseStopTest.h" />
+    <ClInclude Include="Debugger\Reverse\Z80CallSearch.h" />
     <ClInclude Include="Debugger\Reverse\HistoryStatus.h" />
     <ClInclude Include="Debugger\Reverse\ReverseOutcome.h" />
     <ClInclude Include="Debugger\Reverse\CallerLink.h" />
@@ -2994,6 +3027,7 @@
     <ClInclude Include="Ui\Debugger\TrackSectorPredicate.h" />
     <ClInclude Include="Ui\Debugger\ToolbarBoxEntry.h" />
     <ClInclude Include="Debugger\ProgramCheck.h" />
+    <ClInclude Include="Debugger\CpmSymbols.h" />
     <ClInclude Include="Debugger\SymbolTable.h" />
     <ClInclude Include="Debugger\Source\SourcePathList.h" />
     <ClInclude Include="Debugger\Source\SourceService.h" />
@@ -3060,6 +3094,8 @@
     <ClInclude Include="Debugger\IRunDriver.h" />
     <ClInclude Include="Debugger\HeatTypes.h" />
     <ClInclude Include="Core\EmuCpu.h" />
+    <ClInclude Include="Core\ICoprocessor.h" />
+    <ClInclude Include="Core\IParallelProcessor.h" />
     <ClInclude Include="Core\ICycleSink.h" />
     <ClInclude Include="Core\IFloatingBusSource.h" />
     <ClInclude Include="Core\MemoryBusCpu.h" />
@@ -3104,6 +3140,7 @@
     <ClInclude Include="Core\StateFloat.h" />
     <ClInclude Include="Core\StateHash.h" />
     <ClInclude Include="Core\StateWriter.h" />
+    <ClInclude Include="Core\Z80StateSection.h" />
     <ClInclude Include="Core\RamPages.h" />
     <ClInclude Include="Core\IWorkQueue.h" />
     <ClInclude Include="Core\IParallelRunner.h" />
@@ -3885,6 +3922,7 @@
     <ClInclude Include="Machines\Apple2\Common\VideoScanner.h" />
     <ClInclude Include="Machines\Apple2\Common\VideoTiming.h" />
     <ClInclude Include="Devices\RamDevice.h" />
+    <ClInclude Include="Devices\Oki6242.h" />
     <ClInclude Include="Devices\RomDevice.h" />
     <ClInclude Include="Devices\RomGeneration.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleGamePort.h" />
@@ -4087,6 +4125,7 @@
     <ClInclude Include="Machines\Apple2\Common\Disk2AddressMarkWatcher.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eKeyboard.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
+    <ClInclude Include="Machines\Apple2\Apple2e\PremiumSoftCard.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
     <ClInclude Include="Machines\Apple2\Common\HostTimeInput.h" />
@@ -4100,6 +4139,7 @@
     <ClInclude Include="Machines\Apple2\Common\SscSwitches.h" />
     <ClInclude Include="Machines\Apple2\Common\SuperSerialCard.h" />
     <ClInclude Include="Machines\Apple2\Apple2c\Apple2cRomBank.h" />
+    <ClInclude Include="Machines\Apple2\Apple2c\ZRam.h" />
     <ClInclude Include="Devices\IRomBankSwitch.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eSoftSwitchBank.h" />
     <ClInclude Include="Video\VideoOutput.h" />
@@ -4138,6 +4178,7 @@
     <ClInclude Include="Devices\Printer\PrinterTypes.h" />
     <ClInclude Include="Devices\Printer\PrinterByteRing.h" />
     <ClInclude Include="Machines\Apple2\Common\PrinterCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\PrinterCardRom.h" />
     <ClInclude Include="Machines\Apple2\Common\ParallelFirmware.h" />
     <ClInclude Include="Devices\Printer\PrintRaster.h" />
     <ClInclude Include="Devices\Printer\PaperRenderer.h" />
@@ -4479,6 +4520,7 @@
     <ClInclude Include="Shell\MachineRunner.h" />
     <ClInclude Include="Shell\MachineStorage.h" />
     <ClInclude Include="Shell\MachineTape.h" />
+    <ClInclude Include="Shell\MachineZ80Calls.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
     <ClInclude Include="Shell\StateLoadCheck.h" />
     <ClInclude Include="Shell\SavedImageLoader.h" />
@@ -4609,6 +4651,8 @@
     <ClInclude Include="Devices\Network\W5100SocketBridge.h" />
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
     <ClInclude Include="Machines\Apple2\Common\ReadEdges.h" />
+    <ClInclude Include="Machines\Apple2\Common\Z80AddressMap.h" />
+    <ClInclude Include="Machines\Apple2\Common\Z80Card.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionCard.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionFirmware.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />

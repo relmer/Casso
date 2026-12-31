@@ -115,6 +115,17 @@ struct SettingsUiPrefs
     // none. Saved as the machine document's top-level "memoryExpansionKB".
     int                memoryExpansionKB      = 0;
 
+    // //c only: the Z-RAM board, by ZRam::Model's number with 0 for none, and
+    // its size. Saved as the machine document's top-level "zramModel" and
+    // "zramKB".
+    int                zramModel              = 0;
+    int                zramKB                 = 0;
+
+    // //e family only: whether the auxiliary slot has a Premium SoftCard IIe
+    // and not the extended 80-column card. Saved as the machine document's
+    // top-level "auxCard".
+    bool               premiumSoftCard        = false;
+
     // Saved as the machine document's top-level "accelerator".
     bool               accelerator            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
@@ -236,6 +247,7 @@ struct SettingsMachineInfo
     uint32_t                             clockSpeed    = 0;
     uint32_t                             cpuClockSpeed = 0;   // the CPU's clock when an accelerator runs it faster than the machine; 0 when it doesn't
     std::string                          ramSummary;    // "128K RAM" total, ROM excluded
+    int                                  ramKB         = 0;   // the same total
     std::vector<SettingsMemoryRegion>    memoryRegions;
     size_t                               devices       = 0;
     // True for machines whose second drive is an optional add-on rather than
@@ -392,6 +404,16 @@ public:
     // restart.
     void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
+    // The Applied Engineering Z-RAM, which only a //c has the sockets for. A
+    // board uses the memory expansion's space, so selecting one sets the
+    // expansion to none. memoryKB is changed to a size the board was sold in.
+    void       SetZRam                  (int model, int memoryKB);
+    bool       IsZRamAvailable          () const { return m_machineName == "Apple2c"; }
+    // The machine's RAM and the selected Z-RAM's, as "640K RAM".
+    std::string  GetMemorySummary       () const;
+    // The //e's auxiliary slot. A change takes effect after a restart.
+    void       SetPremiumSoftCard       (bool isInstalled) { m_current.prefs.premiumSoftCard = isInstalled; }
+    bool       IsAuxSlotAvailable       () const { return m_machineName == "Apple2e" || m_machineName == "Apple2eEnhanced"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;

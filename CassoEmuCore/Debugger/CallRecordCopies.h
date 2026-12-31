@@ -78,10 +78,16 @@ private:
     //  A packed record's first byte, and a frame's flags.
     static constexpr Byte    kIsActive      = 0x01;
     static constexpr Byte    kHasLastReturn = 0x02;
+    static constexpr Byte    kHasZ80        = 0x04;
     static constexpr Byte    kIsVerified    = 0x01;
     static constexpr Byte    kIsRewritten   = 0x02;
     static constexpr Byte    kHasRisen      = 0x04;
     static constexpr Byte    kHasSoftStack  = 0x08;
+
+    //  In the first byte of the Z80's part.
+    static constexpr Byte    kZ80HasLastReturn = 0x01;
+    static constexpr Byte    kZ80HasStart      = 0x02;
+    static constexpr Byte    kZ80HasRun        = 0x04;
 
     struct Entry
     {
@@ -111,6 +117,9 @@ private:
     static void      WriteText         (std::vector<Byte> & out, const std::string & text);
     static void      WriteFrame        (std::vector<Byte> & out, const CallStackFrame & frame);
     static void      WriteSoftStack    (std::vector<Byte> & out, const CallStackFrame & frame);
+    static void      WriteBreak        (std::vector<Byte> & out, const CallStackRecorder::Break & each);
+    static void      WriteZ80          (std::vector<Byte> & out, const Z80CallRecord & record);
+    static void      WriteZ80Frame     (std::vector<Byte> & out, const CallStackFrame & frame);
 
     static HRESULT   ReadByte          (Reader & reader, Byte & outValue);
     static HRESULT   ReadWord          (Reader & reader, Word & outValue);
@@ -120,6 +129,8 @@ private:
     static HRESULT   ReadFrame         (Reader & reader, CallStackFrame & outFrame);
     static HRESULT   ReadSoftStack     (Reader & reader, CallStackFrame & outFrame);
     static HRESULT   ReadBreak         (Reader & reader, CallStackRecorder::Break & outBreak);
+    static HRESULT   ReadZ80           (Reader & reader, Z80CallRecord & outRecord);
+    static HRESULT   ReadZ80Frame      (Reader & reader, CallStackFrame & outFrame);
 
     std::vector<Entry>  m_entries;               // sorted by position; those before m_first are gone
     size_t              m_first   = 0;

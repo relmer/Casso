@@ -347,7 +347,8 @@ void MemoryHandlers::Fill (DebugSession & session, const DebugCommand & command,
 
     if (TryPokeRange (session.GetTarget(), command.a1, bytes, reply))
     {
-        reply.data = MessageData { { std::format ("Filled {} byte{} at ${:04X}-${:04X}.", bytes.size(), bytes.size() == 1 ? "" : "s", command.a1, last) } };
+        reply.data = MessageData { { std::format ("Filled {} byte{} at {}${:04X}-${:04X}.", bytes.size(), bytes.size() == 1 ? "" : "s",
+                                                   DebugProcessorText::GetPrefix (session.GetProcessor()), command.a1, last) } };
     }
 }
 
@@ -412,7 +413,7 @@ void MemoryHandlers::Search (DebugSession & session, const DebugCommand & comman
 
 void MemoryHandlers::ShowResults (DebugSession & session, Reply & reply)
 {
-    reply.data = SearchHitsData { session.GetSearchResults(), session.GetSearchRegions() };
+    reply.data = SearchHitsData { session.GetSearchResults(), session.GetSearchRegions(), session.GetSearchProcessor() };
 }
 
 

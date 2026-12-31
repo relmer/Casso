@@ -164,6 +164,7 @@ public:
     void   SetOpcodes      (const std::vector<Byte> & opcodes) { m_cells.SetOpcodes (opcodes); }
     void   SetInstructions (const std::vector<Byte> & instructions) { m_cells.SetInstructions (instructions); }
     bool   IsOperand       (Word address) const                { return m_cells.IsOperand (address); }
+    bool   IsInstruction   (Word address) const                { return m_cells.IsInstruction (address); }
 
     //  The bank's bytes, -1 where one is not known, and each opcode's form,
     //  for the cells large enough to show them.

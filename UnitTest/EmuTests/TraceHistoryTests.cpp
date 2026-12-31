@@ -240,9 +240,15 @@ namespace TraceHistoryTests
 
         static bool  IsSame (const CpuTrace::Entry & a, const CpuTrace::Entry & b)
         {
-            return a.cycles == b.cycles && a.pc == b.pc && a.opcode == b.opcode && a.op1 == b.op1 && a.op2 == b.op2 &&
-                   a.a == b.a && a.x == b.x && a.y == b.y && a.sp == b.sp && a.p == b.p && a.intr == b.intr &&
-                   a.hasAccess == b.hasAccess && (!a.hasAccess || (a.accessIsWrite == b.accessIsWrite && a.accessData == b.accessData && a.accessAddress == b.accessAddress));
+            const CpuTrace::State6502  & left  = a.m6502;
+            const CpuTrace::State6502  & right = b.m6502;
+
+
+
+            return a.cycles == b.cycles && a.pc == b.pc && a.opcode == b.opcode && a.op1 == b.op1 && a.op2 == b.op2 && a.processor == b.processor &&
+                   left.a == right.a && left.x == right.x && left.y == right.y && left.sp == right.sp && left.p == right.p && left.intr == right.intr &&
+                   left.hasAccess == right.hasAccess &&
+                   (!left.hasAccess || (left.accessIsWrite == right.accessIsWrite && left.accessData == right.accessData && left.accessAddress == right.accessAddress));
         }
     };
 
@@ -320,7 +326,7 @@ namespace TraceHistoryTests
                 Assert::IsTrue (rebuilt[i].isAvailable, std::format (L"entry {} of {} available", i, size).c_str());
                 Assert::IsTrue (TraceRig::IsSame (live, rebuilt[i].entry), std::format (L"entry {} at position {} matches", i, position - size + i).c_str());
 
-                interrupts += (live.intr != CpuTrace::kIntrNone) ? 1 : 0;
+                interrupts += (live.m6502.intr != CpuTrace::kIntrNone) ? 1 : 0;
             }
 
             Assert::IsTrue   (interrupts > 0, L"the run had interrupts");

@@ -247,6 +247,27 @@ bool Disassembler::TryDecodeOne (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disassembler::IsCmos
+//
+//  BRA is a documented instruction only on a 65C02.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disassembler::IsCmos (const Microcode * instructionSet)
+{
+    static constexpr Byte  kBra = 0x80;
+
+
+
+    return instructionSet != nullptr && instructionSet[kBra].isLegal && !instructionSet[kBra].assemblerHidden;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disassembler::IsUndocumented
 //
 //  One of the opcodes in s_kUndocumentedOpcodes, on an NMOS table. The 65C02

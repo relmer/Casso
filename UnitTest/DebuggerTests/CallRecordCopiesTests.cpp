@@ -223,6 +223,28 @@ namespace DebuggerTests
         }
 
 
+        //  Every kind of break is one a record can have.
+        TEST_METHOD (ABreakOfEachKindUnpacks)
+        {
+            CallRecord         record = MakeRecord (0x0850);
+            CallRecord         unpacked;
+            std::vector<Byte>  packed;
+            HRESULT            hr     = S_OK;
+
+
+
+            for (int kind = 0; kind <= (int) CallBreakKind::DiskBoot; kind++)
+            {
+                record.breaks[1].info.kind = (CallBreakKind) kind;
+                CallRecordCopies::Pack (record, packed);
+
+                hr = CallRecordCopies::Unpack (packed, unpacked);
+                AssertSucceeded  (hr, std::format (L"kind {}", kind).c_str());
+                Assert::AreEqual (kind, (int) unpacked.breaks[1].info.kind);
+            }
+        }
+
+
         //  A copy whose bytes match those of the copy before it uses them
         //  rather than its own, so it costs only its place in the index.
         TEST_METHOD (ACopyEqualToTheOneBeforeHoldsNoBytesOfItsOwn)

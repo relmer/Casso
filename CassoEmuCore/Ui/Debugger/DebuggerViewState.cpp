@@ -20,6 +20,7 @@
 #include "Core/IParallelRunner.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "Utils.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -99,12 +100,11 @@ DebuggerViewSnapshot DebuggerViewState::Build (DebugSession & session, bool isPa
 
 DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, bool isPaused, IParallelRunner * runner) const
 {
-    static constexpr char         kFlagNames[]   = "NV-BDIZC";
     DebuggerViewSnapshot      snapshot;
-    const Cpu6502Registers    r            = session.GetTarget().GetRegisters();
     const VideoPosition       video        = session.GetTarget().GetVideoPosition();
     const DebugMachineInfo    machineInfo  = session.GetTarget().GetMachineInfo();
-    const StackData           stack        = RegisterHandlers::MakeStackData (session.GetTarget());
+    const bool                isZ80        = session.GetProcessor() == DebugProcessor::Z80;
+    const StackData           stack        = isZ80 ? RegisterHandlers::MakeZ80StackData (session.GetTarget()) : RegisterHandlers::MakeStackData (session.GetTarget());
     BreakpointListData        breakpoints;
     InlineParallelRunner      inlineRunner;
     IParallelRunner         & run          = (runner != nullptr) ? *runner : inlineRunner;
@@ -114,6 +114,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
 
 
+    m_codeViews.SelectProcessor (session.GetProcessor());
+
     snapshot.isPaused       = isPaused;
     snapshot.isAssembling   = session.GetInterpreter().IsAssembling();
     snapshot.stopReason     = session.GetLastStopReason();
@@ -121,6 +123,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.stopText       = DebuggerStatusText::GetStopText (session.GetLastStopReason(), session.GetLastStopText());
     snapshot.runNotice      = session.GetRunNotice();
     snapshot.mode           = session.GetMode();
+    snapshot.processor      = session.GetProcessor();
+    snapshot.hasZ80         = session.GetTarget().HasZ80();
+    snapshot.nextProcessor  = session.GetTarget().GetNextProcessor();
+    snapshot.name6502       = Disassembler::IsCmos (session.GetTarget().GetInstructionSet()) ? "65C02" : "6502";
     m_commands.AddRequests (snapshot);
 
     snapshot.machine         = machineInfo.name;
@@ -129,22 +135,19 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.slotCards       = machineInfo.slotCards;
     snapshot.machineId       = machineInfo.machineId;
     snapshot.symbolSources   = DescribeSymbolSources (session.GetSymbols());
-    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
+    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session, DebugProcessor::M6502);
 
-    snapshot.pc        = r.pc;
+    snapshot.processorPcs[(size_t) DebugProcessor::M6502] = session.GetTarget().GetRegisters().pc;
+
+    if (snapshot.hasZ80)
+    {
+        snapshot.processorPcs[(size_t) DebugProcessor::Z80] = session.GetTarget().GetZ80Registers().pc;
+        snapshot.heatMapSymbolsZ80 = m_heatMap.GetHeatMapSymbols (session, DebugProcessor::Z80);
+    }
+
+    snapshot.pc        = session.GetProcessorPc();
     snapshot.cycles    = session.GetTarget().GetCycleCount();
-    snapshot.registers = { { "A",  std::format ("{:02X}", r.a) },
-                           { "X",  std::format ("{:02X}", r.x) },
-                           { "Y",  std::format ("{:02X}", r.y) },
-                           { "P",  std::format ("{:02X}", r.p) },
-                           { "S",  std::format ("{:02X}", r.sp) },
-                           { "PC", std::format ("{:04X}", r.pc) } };
-
-    //  The CPU cycles since power-on, as other emulators' register views
-    //  show them; a replay or a seek restores the count with the machine.
-    snapshot.registers.push_back ({ std::string (kCyclesRegister), std::format ("{}", session.GetTarget().GetCycleCount()) });
-    snapshot.registers.push_back ({ std::string (kTripRegister),   std::format ("{}", session.GetTripCycles (session.GetTarget().GetCycleCount())) });
-    snapshot.registers.push_back ({ std::string (kLastBranchRegister), std::string() });
+    AddRegisters     (session, snapshot);
     AddSoftRegisters (session, snapshot);
     snapshot.cInfo = session.GetFiles().GetCDebugInfo();
 
@@ -154,11 +157,6 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
         snapshot.lastBranchFrom = session.GetTarget().TryGetLastBranch (from)     ? std::optional<Word> (from) : std::nullopt;
         snapshot.lastBranchTo   = session.GetTarget().TryGetLastBranchTarget (to) ? std::optional<Word> (to)   : std::nullopt;
-    }
-
-    for (int bit = 7; bit >= 0; bit--)
-    {
-        snapshot.flags += ((r.p >> bit) & 1) ? kFlagNames[7 - bit] : '.';
     }
 
     snapshot.beam = DebuggerViewSnapshot::BeamState { video.scanline, video.cycleInLine };
@@ -175,10 +173,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
 
         snapshot.breakpoints.push_back ({ info.id, address,
-                                          std::format ("#{} ${:04X}{}", info.id, address, info.enabled ? "" : " (off)"),
+                                          std::format ("#{} {}${:04X}{}", info.id, DebugProcessorText::GetPrefix (info.processor), address, info.enabled ? "" : " (off)"),
                                           info.enabled, info });
 
-        session.GetSymbols().TryFindRoutineName (address, snapshot.breakpoints.back().label);
+        session.GetSymbols (info.processor).TryFindRoutineName (address, snapshot.breakpoints.back().label);
     }
 
     AddSessionStops (session, snapshot);
@@ -212,7 +210,16 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     for (const StackEntry & entry : stack.entries)
     {
-        snapshot.stack.push_back ({ entry.address, entry.value });
+        Word  apple    = entry.address;
+        bool  isMapped = !isZ80 || session.GetTarget().TryGet6502Address (entry.address, apple);
+
+        snapshot.stack.push_back ({ entry.address, entry.value, isZ80, isMapped ? std::optional<Word> (apple) : std::nullopt });
+    }
+
+    //  The newest is last, as the 6502's is.
+    if (isZ80)
+    {
+        std::ranges::reverse (snapshot.stack);
     }
 
     snapshot.instructionSet   = session.GetTarget().GetInstructionSet();
@@ -229,6 +236,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     if (isPaused)
     {
         m_autoWatches.BuildAutoWatches (session, snapshot);
+    }
+
+    if (isPaused && !isZ80)
+    {
         if (session.GetTarget().GetCycleCount() != m_cFrameCycle)
         {
             m_cFrame      = 0;
@@ -241,6 +252,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     BuildSource (session, snapshot);
     snapshot.staleFileNames = session.GetFiles().GetStaleFileNames();
+    std::ranges::move (session.GetFiles (DebugProcessor::Z80).GetStaleFileNames(), std::back_inserter (snapshot.staleFileNames));
 
     //  A stopped machine's program is read whatever is on screen: its
     //  variables are in the Watches pane and its frames in the Call stack.
@@ -262,6 +274,72 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     }
 
     return snapshot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewState::AddRegisters
+//
+//  The current processor's registers and flags, then the cycles since power-on, as
+//  other emulators' register views have them; a replay or a seek restores the
+//  count with the machine. The last branch is the 6502's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerViewState::AddRegisters (DebugSession & session, DebuggerViewSnapshot & snapshot)
+{
+    static constexpr char         kFlagNames[] = "NV-BDIZC";
+    static constexpr const char * kZ80Words[]  = { "AF", "BC", "DE", "HL", "AF'", "BC'", "DE'", "HL'", "IX", "IY", "SP", "PC" };
+    static constexpr const char * kZ80Bytes[]  = { "I", "R" };
+    static constexpr const char * kZ80Modes[]  = { "IM", "IFF1", "IFF2" };
+    const Cpu6502Registers        r            = session.GetTarget().GetRegisters();
+    const Z80Registers            z80          = session.GetTarget().GetZ80Registers();
+    uint64_t                      cycles       = session.GetTarget().GetCycleCount();
+    Word                          value        = 0;
+    bool                          isZ80        = session.GetProcessor() == DebugProcessor::Z80;
+    auto                          add          = [&] (const char * name, int digits)
+    {
+        bool  isKnown = Z80RegisterNames::TryGet (z80, name, value);
+
+        IGNORE_RETURN_VALUE (isKnown, true);
+        snapshot.registers.push_back ({ name, std::format ("{:0{}X}", value, digits), digits == 4 });
+    };
+
+
+
+    if (isZ80)
+    {
+        std::ranges::for_each (kZ80Words, [&] (const char * name) { add (name, 4); });
+        std::ranges::for_each (kZ80Bytes, [&] (const char * name) { add (name, 2); });
+        std::ranges::for_each (kZ80Modes, [&] (const char * name) { add (name, 1); });
+        snapshot.flags = Z80RegisterNames::FormatFlags ((Byte) z80.af);
+    }
+    else
+    {
+        snapshot.registers = { { "A",  std::format ("{:02X}", r.a) },
+                               { "X",  std::format ("{:02X}", r.x) },
+                               { "Y",  std::format ("{:02X}", r.y) },
+                               { "P",  std::format ("{:02X}", r.p) },
+                               { "S",  std::format ("{:02X}", r.sp) },
+                               { "PC", std::format ("{:04X}", r.pc), true } };
+
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            snapshot.flags += ((r.p >> bit) & 1) ? kFlagNames[7 - bit] : '.';
+        }
+    }
+
+    snapshot.registers.push_back ({ std::string (kCyclesRegister), std::format ("{}", cycles) });
+    snapshot.registers.push_back ({ std::string (kTripRegister),   std::format ("{}", session.GetTripCycles (cycles)) });
+
+    if (!isZ80)
+    {
+        snapshot.registers.push_back ({ std::string (kLastBranchRegister), std::string() });
+    }
 }
 
 
@@ -305,9 +383,16 @@ void DebuggerViewState::AddSoftRegisters (DebugSession & session, DebuggerViewSn
 
 void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const
 {
-    const WatchListData  watches   = WatchHandlers::MakeList (session, WatchListKind::Watch, false);
-    const WatchListData  pointers  = WatchHandlers::MakeList (session, WatchListKind::ZeroPage);
-    const WatchListData  bookmarks = WatchHandlers::MakeList (session, WatchListKind::Bookmark);
+    const WatchListData  watches    = WatchHandlers::MakeList (session, WatchListKind::Watch, false);
+    const WatchListData  pointers   = WatchHandlers::MakeList (session, WatchListKind::ZeroPage);
+    const WatchListData  bookmarks  = WatchHandlers::MakeList (session, WatchListKind::Bookmark);
+    auto                 findMemory = [&session] (const WatchEntry & entry)
+    {
+        Word  apple    = entry.address;
+        bool  isMapped = entry.processor == DebugProcessor::M6502 || session.GetTarget().TryGet6502Address (entry.address, apple);
+
+        return isMapped ? std::optional<Word> (apple) : std::nullopt;
+    };
 
 
 
@@ -318,7 +403,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
                            :                               std::string ("--");
 
         snapshot.watches.push_back ({ entry.id, entry.address, value, entry.enabled, entry.basicName, entry.expression,
-                                      entry.isValueEditable, entry.error, entry.isRegister, entry.level, entry.cRows });
+                                      entry.isValueEditable, entry.error, entry.isRegister, entry.level, entry.cRows, entry.processor, findMemory (entry) });
     }
 
     for (const WatchEntry & entry : pointers.entries)
@@ -344,7 +429,8 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
     for (const WatchEntry & entry : bookmarks.entries)
     {
         snapshot.bookmarks.push_back ({ entry.id, entry.address, std::string(), entry.enabled });
-        snapshot.bookmarks.back().level = entry.level;
+        snapshot.bookmarks.back().level     = entry.level;
+        snapshot.bookmarks.back().processor = entry.processor;
     }
 }
 
@@ -363,28 +449,44 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
 
 void DebuggerViewState::BuildSymbols (DebugSession & session, DebuggerViewSnapshot & snapshot) const
 {
-    //  The symbols are read again only when they have changed.
-    if (m_symbols == nullptr || m_symbolsRevision != session.GetSymbols().GetRevision())
+    snapshot.symbols    = RefreshSymbols (session.GetSymbols (DebugProcessor::M6502), DebugProcessor::M6502, m_symbols);
+    snapshot.symbolsZ80 = session.GetTarget().HasZ80() ? RefreshSymbols (session.GetSymbols (DebugProcessor::Z80), DebugProcessor::Z80, m_symbolsZ80) : nullptr;
+
+    BuildSymbolBytes (session, snapshot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewState::RefreshSymbols
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DebuggerViewSnapshot::SymbolsState> DebuggerViewState::RefreshSymbols (const SymbolTable & symbols, DebugProcessor processor, ReadSymbols & read)
+{
+    if (read.state == nullptr || read.revision != symbols.GetRevision())
     {
         auto  state = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
 
 
 
-        for (int table = 0; table < SymbolTable::kTableCount; table++)
+        for (int each = 0; each < SymbolTable::kTableCount; each++)
         {
-            state->tables.push_back ({ ReplyJson::GetSymbolTableName ((SymbolTableId) table), session.GetSymbols().GetCount ((SymbolTableId) table),
-                                       session.GetSymbols().IsEnabled ((SymbolTableId) table), (SymbolTableId) table,
-                                       session.GetSymbols().GetOrigins ((SymbolTableId) table) });
-            session.GetSymbols().GetAll ((SymbolTableId) table, state->symbols);
+            SymbolTableId  table = (SymbolTableId) each;
+
+            state->tables.push_back ({ ReplyJson::GetSymbolTableName (table), symbols.GetCount (table), symbols.IsEnabled (table), table, symbols.GetOrigins (table), processor });
+            symbols.GetAll (symbols.GetTableAt (each), state->symbols);
         }
 
-        state->lookup     = std::make_shared<const SymbolTable> (session.GetSymbols());
-        m_symbols         = state;
-        m_symbolsRevision = session.GetSymbols().GetRevision();
+        state->lookup = std::make_shared<const SymbolTable> (symbols);
+        read.state    = state;
+        read.revision = symbols.GetRevision();
     }
 
-    snapshot.symbols = m_symbols;
-    BuildSymbolBytes (session, snapshot);
+    return read.state;
 }
 
 
@@ -442,7 +544,7 @@ void DebuggerViewState::MarkAbsentBasicLines (DebuggerViewSnapshot & snapshot)
 DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & session, bool isPaused)
 {
     DebuggerViewSnapshot::BasicState  state;
-    ApplesoftProgram                  program ([&session] (Word address) { Byte value = 0; session.TryPeek (address, value); return value; });
+    ApplesoftProgram                  program ([&session] (Word address) { Byte value = 0; session.GetTarget().TryPeek (address, value); return value; });
     Byte                              low       = 0;
     Byte                              high      = 0;
     bool                              isVisible = false;
@@ -457,8 +559,8 @@ DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & se
         return state;
     }
 
-    session.TryPeek (ApplesoftProgram::kTxtPtr,              low);
-    session.TryPeek ((Word) (ApplesoftProgram::kTxtPtr + 1), high);
+    session.GetTarget().TryPeek (ApplesoftProgram::kTxtPtr,              low);
+    session.GetTarget().TryPeek ((Word) (ApplesoftProgram::kTxtPtr + 1), high);
 
     state.hasProgram  = program.TryGetListing (state.lines);
     state.line        = program.IsAtPrompt (session.GetTarget().GetRegisters().sp) ? std::nullopt : program.GetCurrentLine();
@@ -527,7 +629,7 @@ void DebuggerViewState::BuildSymbolBytes (DebugSession & session, DebuggerViewSn
 
         read.address = symbol.address;
 
-        while (read.count < wanted && session.TryPeek ((Word) (symbol.address + read.count), read.bytes[read.count]))
+        while (read.count < wanted && session.GetTarget().TryPeek ((Word) (symbol.address + read.count), read.bytes[read.count]))
         {
             read.count++;
         }
@@ -604,12 +706,22 @@ void DebuggerViewState::BuildTraceNext (DebugSession & session, DebuggerViewSnap
     IDebugTarget                          & target    = session.GetTarget();
     Cpu6502Registers                        registers = target.GetRegisters();
     std::vector<DisassembledInstruction>    next;
+    DebugProcessor                          processor = target.GetNextProcessor();
 
 
 
-    next = TraceLookahead::FindNext (target.GetInstructionSet(), registers.pc, registers.p,
-                                     [&target] (Word address, Byte & value) { return target.TryPeek (address, value); },
-                                     kTraceNextRows);
+    if (processor == DebugProcessor::Z80)
+    {
+        next = TraceLookahead::FindNextZ80 (target.GetZ80Registers(),
+                                            [&target] (Word address, Byte & value) { return target.TryPeekZ80 (address, value); },
+                                            kTraceNextRows);
+    }
+    else
+    {
+        next = TraceLookahead::FindNext (target.GetInstructionSet(), registers.pc, registers.p,
+                                         [&target] (Word address, Byte & value) { return target.TryPeek (address, value); },
+                                         kTraceNextRows);
+    }
 
     for (const DisassembledInstruction & instruction : next)
     {
@@ -621,6 +733,9 @@ void DebuggerViewState::BuildTraceNext (DebugSession & session, DebuggerViewSnap
         record.opcode = instruction.bytes.empty()    ? (Byte) 0 : instruction.bytes[0];
         record.op1    = instruction.bytes.size() > 1 ? instruction.bytes[1] : (Byte) 0;
         record.op2    = instruction.bytes.size() > 2 ? instruction.bytes[2] : (Byte) 0;
+        record.op3    = instruction.bytes.size() > 3 ? instruction.bytes[3] : (Byte) 0;
+
+        record.processor = processor;
         snapshot.trace.next.push_back (record);
     }
 
@@ -666,8 +781,9 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
 {
     const LineTable                       & table = session.GetFiles().GetLineTable();
     const DebugFile                       & file  = session.GetFiles().GetDebugFile();
-    const std::vector<SourcePosition>     & atPc  = table.GetPositionsAt (snapshot.pc);
-    const SourcePosition                  * body  = table.GetInnermostAt (snapshot.pc);
+    const bool                              isZ80 = snapshot.processor == DebugProcessor::Z80;
+    const std::vector<SourcePosition>       atPc  = isZ80 ? std::vector<SourcePosition>() : table.GetPositionsAt (snapshot.pc);
+    const SourcePosition                  * body  = isZ80 ? nullptr : table.GetInnermostAt (snapshot.pc);
     DebuggerViewSnapshot::SourceState       state;
     std::string                             key;
 
@@ -781,7 +897,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     //  Each line's operand in the files the PC is in, read as the disassembly
     //  pane reads its rows' operands, and what the line at PC leaves. Only
     //  those files, since each line runs its instruction through the core.
-    if (snapshot.isPaused)
+    if (snapshot.isPaused && !isZ80)
     {
         auto                            operands = std::make_shared<DebuggerViewSnapshot::LineOperands>();
         const Cpu6502Registers        & now      = session.GetTarget().GetRegisters();
@@ -834,10 +950,10 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         state.branchedFrom = snapshot.branchedFrom;
     }
 
-    state.lineOperands = snapshot.isPaused ? m_lineOperands : nullptr;
+    state.lineOperands = (snapshot.isPaused && !isZ80) ? m_lineOperands : nullptr;
 
     //  Every view's rows, as the window paints them, and the copy in `code`.
-    for (int view = -1; view < kMaxCodeViews; view++)
+    for (int view = -1; view < kMaxCodeViews && !isZ80; view++)
     {
         for (DebuggerViewSnapshot::CodeLine & row : view < 0 ? snapshot.code : snapshot.codeViews[(size_t) view])
         {
@@ -853,7 +969,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
 
     for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
     {
-        if (bp.info.kind != BreakpointKind::Address)
+        if (bp.info.kind != BreakpointKind::Address || bp.info.processor != DebugProcessor::M6502)
         {
             continue;
         }

@@ -36,6 +36,15 @@ public:
     Cpu6502Registers    GetRegisters      () const override;
     void                SetRegisters      (const Cpu6502Registers & registers) override;
 
+    bool                HasZ80            () const override;
+    bool                IsZ80Exclusive    () const override;
+    DebugProcessor      GetNextProcessor  () const override;
+    Z80Registers        GetZ80Registers   () const override;
+    void                SetZ80Registers   (const Z80Registers & registers) override;
+    bool                TryPeekZ80        (Word address, Byte & value) const override { return m_view.TryPeekZ80 (address, value); }
+    bool                TryGetZ80Address  (Word address, BusAccess access, Word & z80Address) const override;
+    bool                TryGet6502Address (Word z80Address, Word & address) const override;
+
     bool          TryPeek                (Word address, Byte & value) const override;
     bool          TryPeekIo              (Word address, Byte & value) const override;
     bool          TryPeekRom             (Word address, Byte & value) const override;
@@ -51,15 +60,17 @@ public:
     void          GetSoftSwitches        (std::vector<SoftSwitch> & switches) const override;
     bool          TryGetExpansionRomSlot (int & slot) const override;
 
-    void                SetRunObserver    (IRunObserver * observer) override;
-    HRESULT             StartRun          (const RunRequest & request) override;
-    void                RequestPause      () override;
-    bool                IsPausePending    () const override;
-    void                SetHookInstalled  (bool installed) override;
-    void                SetOpcodeWatch    (const bool * opcodes, IOpcodeWatcher * watcher) override;
-    void                SetStopConditions (DebugHook * conditions) override;
-    void                SetWatchedPages   (const WatchedPages & pages) override;
-    void                SetWatchSink      (IWatchSink * sink) override;
+    void     SetRunObserver     (IRunObserver * observer) override;
+    HRESULT  StartRun           (const RunRequest & request) override;
+    void     RequestPause       () override;
+    bool     IsPausePending     () const override;
+    void     SetHookInstalled   (bool installed) override;
+    void     SetOpcodeWatch     (const bool * opcodes, IOpcodeWatcher * watcher) override;
+    void     SetZ80Watcher      (IZ80InstructionWatcher * watcher) override;
+    void     SetStopConditions  (DebugHook * conditions) override;
+    void     SetWatchedPages    (const WatchedPages & pages) override;
+    void     SetWatchedZ80Pages (const WatchedPages & z80Pages, WatchedPages & pages) override;
+    void     SetWatchSink       (IWatchSink * sink) override;
 
     VideoPosition       GetVideoPosition       () const override;
     uint64_t            GetCycleCount          () const override;

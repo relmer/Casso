@@ -2,7 +2,9 @@
 
 #include "CpuTrace.h"
 #include "CpuFetchObservers.h"
+#include "IZ80DebugInfo.h"
 #include "Microcode.h"
+#include "Z80/Z80Disassembler.h"
 
 
 
@@ -93,6 +95,35 @@ void CpuTrace::Restart()
     m_gaps.clear();
 
     m_observers.SetTraceOn (m_isEnabled);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpuTrace::PushZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuTrace::PushZ80 (IZ80DebugInfo & z80)
+{
+    Z80Registers    registers = z80.GetRegisters();
+    Entry         & e         = m_entries[m_head];
+
+
+
+    e.cycles    = GetNow();
+    e.pc        = registers.pc;
+    e.opcode    = z80.PeekMemory (registers.pc);
+    e.op1       = z80.PeekMemory ((Word) (registers.pc + 1));
+    e.op2       = z80.PeekMemory ((Word) (registers.pc + 2));
+    e.op3       = z80.PeekMemory ((Word) (registers.pc + 3));
+    e.processor = DebugProcessor::Z80;
+    e.z80       = Z80TraceRegisters::Make (registers);
+
+    Advance();
 }
 
 
@@ -194,7 +225,7 @@ void CpuTrace::GetPcs (std::vector<Word> & outPcs) const
 
     for (size_t i = 0; i < size && TryGetEntry (i, entry); i++)
     {
-        if (entry.dispatch == kIntrNone)
+        if (entry.Is6502Instruction())
         {
             outPcs.push_back (entry.pc);
         }
@@ -225,9 +256,9 @@ void CpuTrace::GetSteps (std::vector<CpuTraceStep> & outSteps) const
 
     for (size_t i = 0; i < size && TryGetEntry (i, entry); i++)
     {
-        if (entry.dispatch == kIntrNone)
+        if (entry.Is6502Instruction())
         {
-            outSteps.push_back ({ entry.pc, entry.opcode, entry.sp });
+            outSteps.push_back ({ entry.pc, entry.opcode, entry.m6502.sp });
         }
     }
 }
@@ -266,17 +297,22 @@ void CpuTrace::RecordAccess (Word address, Byte data, bool isWrite, Word pc)
         return;
     }
 
-    e = &m_entries[(m_head + m_capacity - 1) % m_capacity];
+    e = &m_entries[(m_head == 0 ? m_capacity : m_head) - 1];
+
+    if (e->processor != DebugProcessor::M6502)
+    {
+        return;
+    }
 
     if (!isWrite && (address == pc || (Word) (address - e->pc) < kInstructionSpan))
     {
         return;
     }
 
-    e->hasAccess     = true;
-    e->accessIsWrite = isWrite;
-    e->accessData    = data;
-    e->accessAddress = address;
+    e->m6502.hasAccess     = true;
+    e->m6502.accessIsWrite = isWrite;
+    e->m6502.accessData    = data;
+    e->m6502.accessAddress = address;
 }
 
 
@@ -304,6 +340,32 @@ const char * CpuTrace::GetName (Byte opcode) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CpuTrace::FormatZ80Line
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CpuTrace::FormatZ80Line (uint64_t number, const Entry & entry) const
+{
+    const std::array<Byte, Z80Disassembler::kMaxInstructionBytes>    bytes = { entry.opcode, entry.op1, entry.op2, entry.op3 };
+    Z80Instruction                                                   instruction;
+    const Z80TraceRegisters                                        & r     = entry.z80;
+
+
+
+    (void) Z80Disassembler::TryDecode (entry.pc, bytes, instruction);
+
+    return std::format ("{:08}  Z80:PC=${:04X}  op=${:02X} OPS=${:02X} ${:02X} ${:02X} ({})  "
+                        "AF=${:04X} BC=${:04X} DE=${:04X} HL=${:04X} SP=${:04X} IX=${:04X} IY=${:04X}\n",
+                        number, entry.pc, entry.opcode, entry.op1, entry.op2, entry.op3, instruction.line.mnemonic,
+                        r.af, r.bc, r.de, r.hl, r.sp, r.ix, r.iy);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CpuTrace::DumpToFile
 //
 //  Write the recorded ring to `path` as text, oldest-first (chronological).
@@ -311,7 +373,8 @@ const char * CpuTrace::GetName (Byte opcode) const
 //
 //    00000001  PC=$XXXX  op=$XX OPS=$XX $XX (NAME)  A=$XX X=$XX Y=$XX SP=$XX P=$XX
 //
-//  An interrupt has no line; its handler's first instruction has the mark.
+//  An interrupt has no line; its handler's first instruction has the mark. A
+//  Z80 instruction's line has Z80: ahead of PC, and the Z80's registers.
 //
 //  `preamble` follows the title line verbatim; the emulator puts the power-on
 //  seed there. `onProgress` (if set) is called every kProgressStride entries and once
@@ -366,10 +429,11 @@ HRESULT CpuTrace::DumpToFile (
 
         for (uint64_t i = 0; i < total; i++)
         {
-            const Entry  & each = m_entries[(start + (size_t) i) % m_capacity];
-            Byte           kind = each.intr;
+            const Entry  & each  = m_entries[(start + (size_t) i) % m_capacity];
+            bool           isZ80 = each.processor == DebugProcessor::Z80;
+            Byte           kind  = isZ80 ? kIntrNone : each.m6502.intr;
 
-            dispatches += (each.dispatch != kIntrNone) ? 1 : 0;
+            dispatches += (!isZ80 && each.m6502.dispatch != kIntrNone) ? 1 : 0;
 
             if      (kind == kIntrIrq) { ++irqCount; }
             else if (kind == kIntrNmi) { ++nmiCount; }
@@ -401,13 +465,20 @@ HRESULT CpuTrace::DumpToFile (
             size_t              index = (start + (size_t) i) % m_capacity;
             const Entry &       e     = m_entries[index];
             const char *        name  = GetName (e.opcode);
-            const char *        mark  = (e.intr == kIntrIrq) ? "  [IRQ]"
-                                      : (e.intr == kIntrNmi) ? "  [NMI]"
+            const char *        mark  = (e.m6502.intr == kIntrIrq) ? "  [IRQ]"
+                                      : (e.m6502.intr == kIntrNmi) ? "  [NMI]"
                                       :                             "";
 
             int                 n     = 0;
 
-            if (e.dispatch != kIntrNone)
+            if (e.processor == DebugProcessor::Z80)
+            {
+                out << FormatZ80Line (number, e);
+                number++;
+                continue;
+            }
+
+            if (e.m6502.dispatch != kIntrNone)
             {
                 continue;
             }
@@ -418,8 +489,8 @@ HRESULT CpuTrace::DumpToFile (
                                     (unsigned long long) number,
                                     (unsigned) e.pc, (unsigned) e.opcode,
                                     (unsigned) e.op1, (unsigned) e.op2, name,
-                                    (unsigned) e.a, (unsigned) e.x, (unsigned) e.y,
-                                    (unsigned) e.sp, (unsigned) e.p, mark);
+                                    (unsigned) e.m6502.a, (unsigned) e.m6502.x, (unsigned) e.m6502.y,
+                                    (unsigned) e.m6502.sp, (unsigned) e.m6502.p, mark);
             if (n > 0)
             {
                 out.write (line, n);

@@ -1575,18 +1575,17 @@ std::string LinkProgram::GetChipLines (LinkChip chip)
 
 HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults, std::unordered_map<std::string, Word> * outSymbols)
 {
-    static const Cpu                                        s_cpu;
-    static std::mutex                                       s_cacheLock;
-    static std::unordered_map<std::string, AssemblyResult>  s_cache;
-    HRESULT                                                 hr          = S_OK;
-    std::string                                             chipLine    = GetChipLines (chip);
-    std::string      faultLine = faults ? "FAULTS = 1\n" : "";
-    std::string      prefix    = std::format ("PROGVER = {}\nSHIMVER = {}\n", kProgramVersion, kShimVersion) + chipLine + faultLine + GetCommandLines();
-    std::string      text      = prefix + source;
-    int              ahead     = (int) std::count (prefix.begin(), prefix.end(), '\n');
-    AssemblyResult   result;
-    bool             placed    = false;
-    bool             isCached  = false;
+    static const Cpu                                                               s_cpu;
+    static std::mutex                                                              s_cacheLock;
+    static std::unordered_map<std::string, std::shared_ptr<const AssemblyResult>>  s_cache;
+    HRESULT                                                                        hr        = S_OK;
+    std::string                                                                    chipLine  = GetChipLines (chip);
+    std::string                                                                    faultLine = faults ? "FAULTS = 1\n" : "";
+    std::string                                                                    prefix    = std::format ("PROGVER = {}\nSHIMVER = {}\n", kProgramVersion, kShimVersion) + chipLine + faultLine + GetCommandLines();
+    std::string                                                                    text      = prefix + source;
+    int                                                                            ahead     = (int) std::count (prefix.begin(), prefix.end(), '\n');
+    std::shared_ptr<const AssemblyResult>                                          result;
+    bool                                                                           placed    = false;
 
 
 
@@ -1594,11 +1593,10 @@ HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip
         std::lock_guard<std::mutex>  guard (s_cacheLock);
         auto                         found = s_cache.find (text);
 
-        isCached = found != s_cache.end();
-        result   = isCached ? found->second : AssemblyResult();
+        result = (found != s_cache.end()) ? found->second : nullptr;
     }
 
-    if (!isCached)
+    if (result == nullptr)
     {
         LinkSourceReader  reader;
         AssemblerOptions  options   = MakeAssemblerOptions (reader);
@@ -1607,7 +1605,7 @@ HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip
 
 
 
-        result = assembler.Assemble (text);
+        result = std::make_shared<const AssemblyResult> (assembler.Assemble (text));
 
         std::lock_guard<std::mutex>  guard (s_cacheLock);
 
@@ -1617,21 +1615,21 @@ HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip
     outBytes.clear();
     outErrors.clear();
 
-    for (const AssemblyError & error : result.errors)
+    for (const AssemblyError & error : result->errors)
     {
         outErrors += std::format ("line {}: {}\n", error.lineNumber - ahead, error.message);
     }
 
-    CBREx (result.success, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (result->success, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    placed = result.startAddress == origin;
+    placed = result->startAddress == origin;
     CBREx (placed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    outBytes = result.bytes;
+    outBytes = result->bytes;
 
     if (outSymbols != nullptr)
     {
-        *outSymbols = result.symbols;
+        *outSymbols = result->symbols;
     }
 
 Error:
@@ -1670,23 +1668,45 @@ AssemblerOptions LinkProgram::MakeAssemblerOptions (FileReader & reader)
 //  The program is assembled first for its symbols. The module's length in
 //  its header must be its size, and the CRC covers the bytes after the CRC.
 //
+//  Each module built is cached, since a disk read builds its module again for
+//  every track. A build for the symbols isn't taken from the cache.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byte> & outBytes, std::string & outErrors, LinkChip chip, bool faults,
                                      std::unordered_map<std::string, Word> * outSymbols)
 {
-    HRESULT                                 hr      = S_OK;
-    std::vector<Byte>                       program;
-    std::unordered_map<std::string, Word>   symbols;
-    std::vector<std::string>                exported;
-    std::string                             imports;
-    Word                                    crc     = 0;
-    bool                                    fits    = false;
-    bool                                    sized   = false;
+    static std::mutex                                          s_moduleLock;
+    static std::unordered_map<std::string, std::vector<Byte>>  s_modules;
+    HRESULT                                                    hr       = S_OK;
+    std::string                                                key      = std::format ("{} {}\n", (int) chip, faults) + source;
+    std::vector<Byte>                                          program;
+    std::unordered_map<std::string, Word>                      symbols;
+    std::vector<std::string>                                   exported;
+    std::string                                                imports;
+    Word                                                       crc      = 0;
+    bool                                                       fits     = false;
+    bool                                                       sized    = false;
+    bool                                                       isCached = false;
 
 
 
     outBytes.clear();
+
+    if (outSymbols == nullptr)
+    {
+        std::lock_guard<std::mutex>  guard (s_moduleLock);
+        auto                         found = s_modules.find (key);
+
+        if (found != s_modules.end())
+        {
+            outBytes = found->second;
+            isCached = true;
+            outErrors.clear();
+        }
+    }
+
+    BAIL_OUT_IF (isCached, S_OK);
 
     hr = Assemble (GetProgramSource(), kProgramAddress, chip, program, outErrors, faults, &symbols);
     CHR (hr);
@@ -1722,6 +1742,12 @@ HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byt
 
     outBytes[kModuleCrcOffset]     = (Byte) (crc & 0xFF);
     outBytes[kModuleCrcOffset + 1] = (Byte) (crc >> 8);
+
+    {
+        std::lock_guard<std::mutex>  guard (s_moduleLock);
+
+        s_modules.emplace (std::move (key), outBytes);
+    }
 
 Error:
     return hr;

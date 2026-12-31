@@ -1289,11 +1289,24 @@ IDxuiControl * DebuggerWindow::GetPaneContent (const std::wstring & pane) const
 //
 //  DebuggerWindow::GetPaneTitle
 //
+//  On a machine with a Z80, a pane that is for one processor has that
+//  processor in its title.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DebuggerWindow::GetPaneTitle (const std::wstring & pane) const
 {
-    return (FindPane (pane) != nullptr) ? FindPane (pane)->GetTabTitle() : pane;
+    IDebuggerPane  * found = FindPane (pane);
+    std::wstring     title = (found != nullptr) ? found->GetTabTitle() : pane;
+
+
+
+    if (found != nullptr && found->IsForOneProcessor() && m_latest.Get() != nullptr && m_latest.Get()->hasZ80)
+    {
+        title += L" - " + TextEncoding::NarrowToWide (m_latest.Get()->GetProcessorName (m_latest.Get()->processor));
+    }
+
+    return title;
 }
 
 
