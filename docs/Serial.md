@@ -3,7 +3,8 @@
 The Super Serial Card (the ][, ][+, //e and Enhanced //e, in slot 2) and the
 //c's two built-in ports each have a MOS 6551 ACIA/UART. Configure the SSC on
 Machine configuration's **Slots** tab, with the card's slot selected, and a //c's ports on the
-**Ports** tab, where port 1 is the printer port and port 2 the modem port.
+**Ports** tab, where port 1 is the printer port and port 2 the modem port. The
+Apple /// has one built-in port with the same 6551, also on the **Ports** tab.
 
 | Attachment | What it does |
 |---|---|

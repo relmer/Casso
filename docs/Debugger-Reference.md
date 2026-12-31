@@ -78,7 +78,14 @@ do is documented here, with links there for the syntax.
    - [BASIC breakpoints and steps](#basic-breakpoints-and-steps)
    - [Loading and saving programs](#loading-and-saving-programs)
    - [BASIC in the window](#basic-in-the-window)
-10. [C programs](#c-programs)
+   - [Business BASIC](#business-basic)
+10. [The Apple ///](#the-apple-)
+    - [Addresses in a bank](#addresses-in-a-bank)
+    - [The bank, environment, and zero page registers](#the-bank-environment-and-zero-page-registers)
+    - [Extended addressing and SOS calls](#extended-addressing-and-sos-calls)
+    - [Apple /// panels](#apple--panels)
+    - [The debugger in Apple II emulation](#the-debugger-in-apple-ii-emulation)
+11. [C programs](#c-programs)
     - [Building and loading a C program](#building-and-loading-a-c-program)
     - [C watches and locals](#c-watches-and-locals)
     - [C expressions](#c-expressions)
@@ -88,14 +95,14 @@ do is documented here, with links there for the syntax.
     - [C over MCP](#c-over-mcp)
     - [cc65 programs](#cc65-programs)
     - [C debugging limits](#c-debugging-limits)
-11. [Profiling and trace](#profiling-and-trace)
+12. [Profiling and trace](#profiling-and-trace)
     - [The profiler](#the-profiler)
     - [The Profiler pane](#the-profiler-pane)
     - [The flame graph and timeline](#the-flame-graph-and-timeline)
     - [The stopwatch](#the-stopwatch)
     - [The instruction trace](#the-instruction-trace)
-12. [Projects](#projects)
-13. [Command modes and scripting](#command-modes-and-scripting)
+13. [Projects](#projects)
+14. [Command modes and scripting](#command-modes-and-scripting)
     - [Command modes](#command-modes)
     - [GSSquared mode](#gssquared-mode)
     - [WinDbg mode](#windbg-mode)
@@ -105,7 +112,7 @@ do is documented here, with links there for the syntax.
     - [Casso commands](#casso-commands)
     - [The debug channel](#the-debug-channel)
     - [MCP](#mcp)
-14. [Colors and keys](#colors-and-keys)
+15. [Colors and keys](#colors-and-keys)
     - [Themes](#themes)
     - [Color keys](#color-keys)
     - [Key schemes](#key-schemes)
@@ -1511,7 +1518,8 @@ On a machine with a language card, `LC1:` and `LC2:` choose its RAM at
 `$D000-$FFFF` with bank 1 or bank 2 at `$D000-$DFFF`, whichever is switched
 in. On a //e or //c, `AUXLC1:` and `AUXLC2:` choose the aux language card RAM
 the same way. A prefix outside its range, on another command, or on a machine
-without that memory is an illegal address.
+without that memory is an illegal address. An Apple /// has other words; see
+[Addresses in a bank](#addresses-in-a-bank).
 
 A search hit read from aux RAM prints as `AUX:$5E1A`. A `BSAVE` that read part
 of its range from aux RAM lists each part and where it came from. On the debug
@@ -2395,6 +2403,9 @@ recorder. The //c has no cassette jacks.
 
 ## Applesoft BASIC
 
+This section is about Applesoft BASIC. For an Apple ///, see
+[Business BASIC](#business-basic).
+
 The debugger stops an Applesoft BASIC program where the interpreter itself passes:
 as a line begins, after a statement changes a variable, and on an error. The
 commands are Casso commands: `/bpbasic` in Monitor mode, `bpbasic` in GSSquared
@@ -2496,6 +2507,103 @@ when a BASIC line breakpoint is set.
   into view in the program pane.
 
 At the `]` prompt no line is marked.
+
+### Business BASIC
+
+On an Apple ///, the BASIC commands and panes work with a Business BASIC
+program. Releases 1.0, 1.1, 1.2, 1.23 and 1.3 are supported, and the debugger
+detects which one is in memory. In [Apple II
+emulation](Apple3.md#apple-ii-emulation), they work with Applesoft BASIC.
+
+- Every character of a variable's name counts, so `BPBASICVAR TOTAL` and
+  `BPBASICVAR TOTALS` are for two variables. A name can have periods.
+- A long integer's name ends with `&`, as in `BPBASICVAR BIG&`.
+- After a stop, the PC is in the interpreter, at an address that depends on the
+  release.
+- `BASICLOAD` stores a listing as typing its lines would, and clears the
+  variables. Load a program at the `)` prompt, not while another one runs. A
+  listing dropped on the emulator window loads the same way.
+- `BASICLOAD` reads a text listing only. A tokenized program is loaded from a
+  disk with Business BASIC's `LOAD`.
+- Before Business BASIC is in memory, each command is the error `Business BASIC
+  is not in memory.`
+
+## The Apple ///
+
+The Apple /// and Apple /// Plus have up to 256K of memory in banks, and three
+registers that select what the processor accesses. The machines themselves are
+documented in [Apple3.md](Apple3.md).
+
+### Addresses in a bank
+
+One 32K bank at a time is switched in at `$2000-$9FFF`. Put a word ahead of an
+address to choose the memory, whatever is switched in:
+
+| Address | Memory |
+|---|---|
+| `3000` | `$3000` in the memory the CPU has switched in |
+| `BANK2:3000` | `$3000` in bank 2. Banks cover `$2000-$9FFF`. |
+| `SYSTEM:A000` | `$A000` in the system bank, which covers `$0000-$1FFF` and `$A000-$FFFF` |
+| `ROM:F000` | `$F000` in the ROM, which covers `$F000-$FFFF` |
+
+The words work in the memory commands, as [bank prefixes](#bank-prefixes) do,
+and in execution and data breakpoints, watches, bookmarks, symbols, and data
+marking. The Monitor and GSSquared modes separate them with a slash:
+`BANK2/3000`. `U` doesn't accept them; choose a bank in a disassembly view's bar
+to disassemble it.
+
+- A breakpoint on `BANK2:3000` stops in bank 2 only. One on `3000` stops in
+  every bank.
+- `SYM LOAD prog.dbg,BANK2:0` loads a debug file for a program in bank 2.
+- A bank the machine doesn't have, or an address outside the word's range, is
+  an illegal address.
+
+### The bank, environment, and zero page registers
+
+`R` lists the environment, bank, and zero page registers as `E`, `B` and `Z`
+after the 6502's, and sets them: `R B 1` switches in bank 1. In the Registers
+pane, the tip over each one lists what its bits do.
+
+```text
+A:3F X:00 Y:00 P:24 S:FF PC:F511 E:77 B:01 Z:1A  ..R..I..
+```
+
+`BPREG` stops when one of them changes:
+
+| Example | Stops |
+|---|---|
+| `BPREG BANK` | when the bank register changes |
+| `BPREG BANK 2` | when it changes to 2 |
+| `BPREG ENV BIT 0 1` | when bit 0 of the environment register changes to 1 |
+| `BPREG ZP 1A` | when the zero page register changes to $1A |
+
+### Extended addressing and SOS calls
+
+With the zero page moved, an instruction such as `LDA ($BC),Y` can access any
+bank. When the machine is stopped at one, the disassembly shows the address it
+accesses:
+
+```text
+6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C
+```
+
+A SOS call is one line, with the call's name and the address of its parameter
+list, and Step over runs the whole call:
+
+```text
+3120  00 C8 40 31  SOS OPEN, $3140
+```
+
+### Apple /// panels
+
+**View > Device panels** lists Memory and banking, VIA D, VIA E, Video,
+Character set, Keyboard, Floppy drives, Sound, Clock, Serial port, Joystick
+ports, and Slots. `PANEL` lists them in the command box.
+
+### The debugger in Apple II emulation
+
+In [Apple II emulation](Apple3.md#apple-ii-emulation), the symbols, `MAP`, the
+soft switches, and the BASIC commands are those of an Apple ][ plus.
 
 ## C programs
 
