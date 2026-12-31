@@ -482,6 +482,8 @@ private:
     //  chevron #B7B7B7 beside a #FFFFFF label, which is this share.
     static constexpr uint32_t  kChevronAlphaPercent = 72;
 
+    static constexpr int  kFocusRingGapDp = 2;   // from an entry to its focus ring
+
     //  How far a group separator stops short of the bar's top and bottom.
     static constexpr float  kSeparatorTopDip    = 8.0f;
     static constexpr float  kSeparatorBottomDip = 7.0f;

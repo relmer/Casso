@@ -60,6 +60,8 @@ Entries before versioning was introduced use dates only.
 - Fix the window opening at about half its normal size when the first launch
   starts minimized.
 - Fix shadow alignment on the 3D monitor.
+- Fix the status bar's divider cutting off the edge of the focus outline beside
+  it.
 
 #### Casso Explorer
 

@@ -944,6 +944,64 @@ public:
     }
 
 
+    // With a group gap as narrow as the status bar's, a divider would be drawn
+    // over the edge of the ring beside it.
+    TEST_METHOD (Keyboard_FocusRingHasNoDividerOverIt)
+    {
+        constexpr int  kNarrowGapDp = 4;
+        Fixture        f;
+        auto           countDividers = [&f] (int focus)
+        {
+            int  dividers = 0;
+
+            f.bar.SetFocusIndex (focus);
+            f.painter.Reset();
+            f.bar.Paint (f.painter, f.text, f.theme);
+
+            for (const RecordedPaintCall & c : f.painter.Calls())
+            {
+                if (c.kind == RecordedPaintKind::FillRect && c.argb == f.theme.Divider() && c.width == 1.0f) { dividers++; }
+            }
+
+            return dividers;
+        };
+
+
+
+        f.Build();
+        f.bar.SetGroupSeparators (true);
+        f.bar.SetGroupGapDp      (kNarrowGapDp);
+        f.LayoutAt (f.FullWidth());
+
+        Assert::AreEqual (1, countDividers (-1), L"one divider, between the two groups");
+        Assert::AreEqual (1, countDividers (0),  L"focus away from the divider");
+        Assert::AreEqual (0, countDividers (2),  L"the ring is to the divider's left");
+        Assert::AreEqual (0, countDividers (3),  L"the ring is to the divider's right");
+    }
+
+
+    TEST_METHOD (Keyboard_FocusRingLeavesAWideGapsDivider)
+    {
+        Fixture  f;
+        int      dividers = 0;
+
+
+
+        f.Build();
+        f.bar.SetGroupSeparators (true);
+        f.LayoutAt (f.FullWidth());
+        f.bar.SetFocusIndex (2);
+        f.bar.Paint (f.painter, f.text, f.theme);
+
+        for (const RecordedPaintCall & c : f.painter.Calls())
+        {
+            if (c.kind == RecordedPaintKind::FillRect && c.argb == f.theme.Divider() && c.width == 1.0f) { dividers++; }
+        }
+
+        Assert::AreEqual (1, dividers);
+    }
+
+
     TEST_METHOD (Keyboard_EnterOnDropDownOpensItsList)
     {
         Fixture  f;
