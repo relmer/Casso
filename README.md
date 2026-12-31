@@ -6,8 +6,8 @@
 [![Downloads](https://img.shields.io/github/downloads/relmer/Casso/total)](https://github.com/relmer/Casso/releases)
 -->
 
-Casso is your Apple II Swiss Army knife: emulator, 6502/65C02 assembler, and
-disk manager, all in one Windows app, written in C++ with hardware-accelerated
+Casso is your Apple II Swiss Army knife: emulator, debugger, 6502/65C02
+assembler, and disk manager, all in one Windows app, written in C++ with hardware-accelerated
 DirectX rendering and a multithreaded core.
 
 <h2 align="center">Take the tour at <a href="https://cassoemu.com">cassoemu.com</a></h2>
@@ -59,6 +59,8 @@ for either reads as noise on the other. Here it is in three of the built-in them
 - **Disassembler**: turns a 6502 or 65C02 binary into as65, Merlin or ca65
   source that assembles to the same bytes
 - **Headless execution** — assemble and run 6502 code with no GUI
+- **Scripted debugging** — run debugger commands from a script, or let an AI
+  assistant drive Casso over MCP
 - **Launches the emulator** — with a machine and disks already selected
 
 ## Contents
@@ -87,6 +89,110 @@ for either reads as noise on the other. Here it is in three of the built-in them
 
 The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
+
+<a id="v1-36"></a>
+### [Unreleased · 1.36] Set the Wayback Machine
+
+_\<tardis noises\>vworp vworp vworp\</tardis noises\>_
+
+The debugger has arrived! It's a Christmas miracle! Hit F7 to check it out--it's
+bigger on the inside.
+
+<p align="center"><img src="Assets/debugger-1-36.png" alt="Casso's debugger in the Skeuomorphic theme, stopped at a breakpoint in a demo that draws the sun and the moon crossing the sky. The Wayback Machine runs across the top, a strip of small screen pictures from morning through sunset to a crescent moon at night. The pointer is on the sunset, and a large preview shows a cassowary on a hill in front of the setting sun. Behind it are 6502 source with a heat column, the heat map zoomed in to the bytes of the running code, from yellow to red, and a memory window. Along the bottom are the instruction trace, the profiler's flame graph, and the console." width="100%" /><br /><sub>Hover over the Wayback Machine's history to see any moment of Christmas Past, then simply click to time travel to it.</sub></p>
+
+#### Go back in time
+
+You step one instruction too far. The bug already happened, the byte is already
+wrong, and it's time to start over. Again.
+
+Or just step back. Every step command has a reverse twin, and Reverse continue
+runs the program backward to a breakpoint. So put a breakpoint on the byte that's
+wrong, run backward, and stop right where it was written.
+
+The **Wayback Machine** across the top of the window is a filmstrip of the
+session. Click a picture, and the Apple is back at that moment: memory, disks,
+sound chips, and all. Change a byte there, press F5, and the program goes on
+from that point instead.
+
+#### See what your program is really doing
+
+**The heat map** shows all 64K at once, and lights up as the program runs: code in
+yellow to red, reads in blue, writes in purple. Watch a game draw, spot a busy
+loop, and find memory that was read before anything wrote it. Ctrl+Alt+click a
+byte to go back to the moment it was last written. The same colors run down the
+side of your source.
+
+**The profiler** shows where the time goes, as a list of routines, a call tree, or
+a flame graph. It works on history, so you can profile the last ten seconds after
+they happen. Zoom the timeline in until each bar is a few cycles wide.
+
+**Every device has a panel.** Watch the Disk II's head move, the soft switches
+flip, and the notes, levels, and waveforms of a Mockingboard's voices. If the card
+talks, you get the phonemes and formants too.
+
+**The logs list what happened, and when**: disk, sound, video, serial, network,
+memory, interrupts, input, and DOS and ProDOS calls. Most have a graph you can
+zoom, and the serial log's goes from the whole session down to a single bit on the
+wire. XMODEM, YMODEM, ZMODEM, and Kermit packets are decoded, with a label on
+every field.
+
+#### Stop anywhere
+
+Stop on an address, a source line, a read or write of a byte, an opcode, an
+interrupt, a scanline, a track and sector, a ProDOS block, or a line of BASIC.
+Add a condition, or have the breakpoint print a message and go on.
+
+#### Your language, your source
+
+- **Assembly**: assemble with `-g` in as65, Merlin, or ca65, and step through your
+  source, comments and all.
+- **Applesoft BASIC**: step by statement or line, watch variables change, and stop
+  on the error before `ONERR` gets it.
+- **C**: build with llvm-mos and see your locals, structs, and pointers with their
+  types. Programs from cc65 step by C line.
+
+#### Your habits
+
+If your fingers know AppleWin, the Apple II Monitor, GSSquared, or WinDbg, type
+the commands you already know. The keys are Visual Studio's unless you pick
+AppleWin's or GSSquared's. The windows work like Visual Studio's too: dock, float,
+tab, or auto-hide every pane. Casso saves your breakpoints, watches, and symbols
+for each disk and program, and restores them the next time you run it.
+
+`CassoCli debug` runs the same commands from a script, with no window. And
+`CassoCli mcp` lets an AI assistant do the driving: it can boot a disk, type,
+look at the screen, set breakpoints, and step.
+
+New to all this? The debugger offers a tour the first time you pause. Then try the
+[tutorials](docs/Debugger-Tutorial.md), and look things up in the
+[reference](docs/Debugger-Reference.md).
+
+#### Meanwhile, back at the emulator
+
+**Pick up where you left off.** Casso saves the whole machine when you exit and
+resumes it at the next start, in the middle of a game if that's where you were.
+Save a state any time from the File menu. The disks go in the file with it, so you
+can send a friend the exact moment before the final boss.
+
+**Call a BBS.** Connect a Super Serial Card or a //c serial port to a
+Hayes-compatible modem that dials over the internet, a TCP connection, or a real
+COM port. `ATDT` works again.
+
+**ca65 and its linker.** `CassoCli` now assembles ca65 source, links it with cc65
+libraries, and builds libraries too. You can mix it with cc65's tools in one
+build.
+
+**A faster CassoLink.** Disks go over the cable or the network sooner: writing a
+3.5-inch disk over an Uthernet II takes about a third of the time it did.
+
+**Your keys.** Change the menu shortcuts, and pick the PC keys for Open Apple and
+Closed Apple, on the new Keyboard tab in Settings. Everything about the emulated
+machine is now in a separate window, Machine configuration (Ctrl+Shift+,).
+
+**Safer disks and truer hardware.** Writes to copy-protected and half tracks are
+saved even when the image format has no room for them. Casso now has double lo-res
+graphics, draws screens that switch video modes partway down, and passes the
+mb-audit Mockingboard tests.
 
 <a id="v1-35"></a>
 ### [2026-12-25 · 1.35] Slots of fun
@@ -399,7 +505,7 @@ in Casso. The CassoLink programs, the 3.5-inch disks and the hard disks were
 all built and tested on emulated Apples, in Casso's debugger*, before they ran
 on real ones.
 
-_*Debugger coming soon, and it will blow you away._
+_*Debugger coming soon, and it will blow you away. (It came: see [1.36](#v1-36).)_
 
 **The Apple //c Plus.** Apple's last 8-bit Apple II, with its 4 MHz
 accelerator and its built-in 3.5-inch drive. More 5.25-inch and 3.5-inch drives
@@ -617,6 +723,31 @@ Each links to its full write-up in [docs/WhatsNew.md](docs/WhatsNew.md).
 
 ## Features
 
+### Debugger
+
+**Debug > Debugger...** (F7) opens a full debugger beside the emulator, on every
+machine.
+
+- **History.** Step, run, and seek backward as well as forward. The Wayback
+  Machine's timeline shows pictures of the screen, and a click on one goes back
+  to that moment. History is on by default, and **Tools > Options...** sets how
+  much memory it uses.
+- **Breakpoints** on addresses, source lines, memory, opcodes, interrupts, the
+  video beam, and disk activity, with conditions and messages.
+- **Source debugging** for as65, Merlin, ca65, Applesoft BASIC, and C from
+  llvm-mos. C programs from cc65 have source lines, breakpoints, and stepping.
+- **Heat map and profiler**, with routines, a call tree, and a flame graph.
+- **Device panels and logs** for the disks, video, sound, serial ports, network,
+  interrupts, and more.
+- **Command modes** for AppleWin, the Apple II Monitor, GSSquared, and WinDbg.
+- **Automation** through `CassoCli debug` scripts, a
+  [debug channel](docs/DebugChannel.md) that other tools can connect to, and an
+  [MCP server](docs/DebuggerForAgents.md) for AI assistants.
+
+Start with the [tutorials](docs/Debugger-Tutorial.md). Everything is in the
+[reference](docs/Debugger-Reference.md), and every command is in the
+[command list](docs/Debugger-Commands.md).
+
 ### Machines
 
 Apple ][, ][+, //e, //e Enhanced, //c and //c Plus, from data-driven machine configs in
@@ -627,8 +758,7 @@ drive plus a connectable external one, dual 6551 serial ports, and the //c mouse
 driven by the machine's own mouse firmware. Its two latching case switches are
 modeled on a control strip: **80/40** drives `$C060`, and the **keyboard** switch
 flips the typed stream to Dvorak. The ][, ][+, //e and Enhanced //e support
-Apple's Super Serial Card in slot 2. You can also send its output to a file,
-feed it input from a file, or loop its output back to its input.
+Apple's Super Serial Card in slot 2.
 
 On first launch Casso fetches the ROMs and Disk II audio samples it needs, with
 your consent, and its boot disk picker offers the DOS 3.3 System Master and
@@ -672,7 +802,7 @@ instruction tables so it describes this build rather than a 6502 in general.
 
 ### Display
 
-40- and 80-column text, Hi-Res and Double Hi-Res, rendered through D3D11. Color,
+40- and 80-column text, Lo-Res, Double Lo-Res, Hi-Res, and Double Hi-Res, rendered through D3D11. Color,
 green, amber, and white monitors each decode for the monitor you picked rather
 than tinting a color decode — on a monochrome monitor both graphics modes show
 the full 560 half-dot stream.
@@ -864,6 +994,20 @@ Ethernet client, gets a built-in virtual network: a DHCP server, DNS relayed to
 the PC's DNS server, the PC itself at 10.0.65.1, and port forwards to servers on
 the Apple II.
 
+### Serial ports
+
+Connect a Super Serial Card or either //c port to:
+
+- a **Hayes-compatible modem** that dials BBSes over the internet, and answers
+  calls
+- a **TCP connection**, to a host or from one
+- a **COM port** on the PC, for real serial hardware
+- a file, for output or input, or a loopback plug
+- the **ImageWriter II**
+
+Pick the connection on the **Slots** or **Ports** tab in Machine configuration.
+See [docs/Serial.md](docs/Serial.md).
+
 ### Memory expansion
 
 A **memory expansion card** is a RAM disk for ProDOS, called `/RAM4` when it is
@@ -937,7 +1081,7 @@ Full reference: **[docs/Assembler.md](docs/Assembler.md)**.
 
 ### Testing
 
-**6600+ unit tests** covering CPU encoding and addressing, assembler features,
+**More than 20,000 unit tests** covering CPU encoding and addressing, assembler features,
 the audio pipeline, the 6522 VIA and AY-3-8910, //e MMU and Language Card, video
 timing, the Disk II nibble engine, WOZ and nibblized formats, DOS 3.3 and ProDOS
 file read/write, the printer pipeline, and reset semantics.

@@ -10,6 +10,39 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Debugger
+
+- Add a debugger. Open it with F7 or **Debug > Debugger...**, or start Casso
+  with `--debugger`. See the [tutorials](docs/Debugger-Tutorial.md) and the
+  [reference](docs/Debugger-Reference.md).
+- Step backward, run backward to a breakpoint, or click a picture on the Wayback
+  Machine's timeline to go back to that moment. Change something there, and the
+  machine goes on from that point.
+- Set breakpoints on addresses, source lines, memory reads and writes, opcodes,
+  interrupts, the video beam, and disk activity. Each can have a condition, and
+  can write a message to the console instead of stopping.
+- Step through as65, Merlin, and ca65 source, with symbols, branch arrows, and
+  the value of each operand beside its line.
+- Debug Applesoft BASIC programs by line, statement, and variable.
+- Debug C programs built with llvm-mos. Step by C statement, see parameters,
+  locals, structs, arrays, and pointers with their types, and use C expressions
+  such as `p->x == 11` in watches and conditions. Inlined functions are on the
+  call stack.
+- Step through C source lines in programs built with cc65.
+- See every address the program ran, read, or wrote on the heat map, and the
+  same colors beside disassembly and source lines.
+- Profile any part of the history as routines, a call tree, or a flame graph.
+- Open a live panel for each device, including the Mockingboard's waveforms,
+  phonemes, and formants.
+- Log disk, sound, video, serial, network, memory, interrupt, DOS and ProDOS,
+  input, and device activity. Zoom in on it on a timeline.
+- See XMODEM, YMODEM, ZMODEM, and Kermit transfers, modem commands, and other
+  serial protocols decoded in the serial log.
+- Dock, float, tab, or auto-hide any pane. The layout, breakpoints, watches, and
+  symbols are saved for each machine, disk, and program.
+- Type commands as in AppleWin, the Apple II Monitor, GSSquared, or WinDbg, and
+  use Visual Studio's, AppleWin's, or GSSquared's keys.
+
 #### Casso
 
 - Add double lo-res graphics on the //e, //c, and //c Plus.
@@ -20,6 +53,13 @@ Entries before versioning was introduced use dates only.
   machine uses, and can go back to the defaults.
 - Choose the PC keys for Open Apple, Closed Apple, and the joystick buttons on
   the same tab.
+- Connect a Super Serial Card or a //c serial port to a Hayes-compatible modem
+  that dials over the internet, a TCP connection, or a COM port on the PC. See
+  [docs/Serial.md](docs/Serial.md).
+- Connect the ImageWriter II to either serial port on the //c and //c Plus. It is
+  on port 1 by default.
+- Add a Reboot button to the toolbar.
+- Load an Applesoft BASIC program by dropping its file on the Casso window.
 
 #### Casso Explorer
 
@@ -33,24 +73,16 @@ Entries before versioning was introduced use dates only.
   picture in the preview. Drag it to move it, and zoom it with the mouse wheel
   or a two-finger swipe.
 
-#### Debugger
-
-- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
-  into, over, and out by C statement, and see each variable's value with its
-  type, including structs, arrays, and pointers.
-- See parameters, locals, and globals in Autos, Locals, and Watches, and
-  type C expressions such as `p->x == 11` in watches and breakpoint
-  conditions.
-- Inlined functions appear on the call stack at the line each one is on.
-- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
-  pane for its stack frames.
-- Load cc65 debug files for C source lines, breakpoints, and stepping. When
-  one loads, an infobar lists the C features cc65 debug files don't have.
-
 #### CassoCli
 
 - Add `--ca65` to the `disasm` command, for source that `cl65` assembles to
   the same bytes.
+- Add `CassoCli debug`, which runs a script of debugger commands on a machine with
+  no window, or on a Casso that is already running.
+- Add `CassoCli mcp`, an MCP server that an AI assistant uses to run and debug
+  programs in Casso.
+- Add source lines to the debug files that `as65 -g` writes. They are in cc65's
+  format.
 - Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
   with cc65 libraries and linker configurations, `cl65` does both in one step,
   `ar65` creates libraries, `od65` prints the contents of object files, and
@@ -58,7 +90,7 @@ Entries before versioning was introduced use dates only.
   [docs/Assembler.md](docs/Assembler.md#ca65).
 - Accept `EOM` as the end of a Merlin macro.
 - Find included files beside the source under `run`.
-- `CassoCli merlin -g` writes a symbol file with the `.dbg` extension for each
+- `CassoCli merlin -g` writes a debug file with the `.dbg` extension for each
   object it assembles.
 - `CassoCli merlin -l` appends a symbol table to its listing, as Merlin does:
   the source's symbols in alphabetical order, then again in address order. It
@@ -72,8 +104,11 @@ Entries before versioning was introduced use dates only.
 
 - Move the machine's settings to a Machine configuration window
   (Ctrl+Shift+,), which opens from the Machine menu or the status bar.
-  Settings now has the General, Theme, and Screenshots tabs, and both windows
-  can be open at the same time.
+  Settings now has the General, Theme, Screenshots, and Keyboard tabs, and both
+  windows can be open at the same time.
+- Show the selected machine's settings on every tab of Machine configuration
+  before switching to it. OK saves the changes to every machine you edited.
+- Move the //c's disk port settings to a new Ports tab, with its serial ports.
 - Move the keyboard map (F1) from a dialog to the Keyboard tab in Settings.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
