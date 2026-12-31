@@ -132,7 +132,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent   += host.RunCycles (kSlice);
+            spent   += host.GetRunner().RunCycles (kSlice);
             onScreen = GuestSession::AnyRowContains (GetRows (host), needle);
         }
 
@@ -159,7 +159,7 @@ public:
             AssertSucceeded (hr);
         }
 
-        host.RunCycles (cycles);
+        host.GetRunner().RunCycles (cycles);
     }
 
 
@@ -182,7 +182,7 @@ public:
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, io);
 
         GuestSession::Mount (machine, installer);
-        machine.RunCycles (kMenuCycles);
+        machine.GetRunner().RunCycles (kMenuCycles);
         Send (machine, "C600G\n", kMenuCycles);
         Assert::IsTrue (RunUntilScreenShows (machine, "Press RETURN to continue", kMenuCycles), L"the installer's introduction");
 

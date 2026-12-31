@@ -53,19 +53,29 @@ private:
 //  File Explorer's Choose Details: every column available to the list,
 //  checked when visible, with buttons to move the selected entry up or down
 //  and to check or clear every selected entry. A column added is fitted to
-//  its values, so the dialog has no width field.
+//  its values, so the dialog has no width field. The title and the prompt
+//  are the caller's, since the debugger's trace has the same choices.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class ChooseDetailsDialog : public DxuiDialogWindow
 {
 public:
+    struct Text
+    {
+        std::wstring  title;
+        std::wstring  prompt;
+    };
+
     //  Runs the dialog over `owner` on `model`; true when OK ended it, with
     //  the model as the user left it.
-    static bool  Run (HWND owner, const IDxuiTheme * theme, ChooseDetailsModel & model);
+    static bool  Run (HWND owner, const IDxuiTheme * theme, ChooseDetailsModel & model, const Text & text);
 
 protected:
     void  OnCreate() override;
+
+    //  What the controls are built from; call before Create.
+    void  Init (const IDxuiTheme * theme, ChooseDetailsModel & model, const Text & text);
 
 private:
     void  FillList      ();
@@ -76,6 +86,7 @@ private:
 
     ChooseDetailsModel  * m_model    = nullptr;
     const IDxuiTheme    * m_theme    = nullptr;
+    Text                  m_text;
     int                   m_selected = -1;
     DxuiLabel             m_prompt;
     DxuiListView          m_list;

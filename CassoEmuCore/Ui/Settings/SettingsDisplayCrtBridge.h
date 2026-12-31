@@ -2,14 +2,14 @@
 
 #include "Pch.h"
 
-#include "SettingsPanelState.h"
-
 #include "Config/GlobalUserPrefs.h"
+#include "Config/CrtTypes.h"
 
 
 class ThemeManager;
 class DisplayPage;
 class EmulatorShell;
+class SettingsPanelState;
 
 
 
@@ -19,7 +19,7 @@ class EmulatorShell;
 //
 //  SettingsDisplayCrtBridge
 //
-//  Per-monitor CRT plumbing for the Settings panel's Display page.
+//  Per-monitor CRT plumbing for Machine configuration's Display page.
 //  Bridges three sources of truth -- monitor presets (CrtPresets),
 //  active theme overrides (ThemeManager::GetActiveTheme), and the
 //  user's stored overrides (GlobalUserPrefs::crtOverrides) -- into the

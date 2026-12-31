@@ -87,6 +87,7 @@ public:
     bool             OnMouseMove   (int x, int y) override;
     void             OnMouseLeave  () override;
     bool             OnLButtonDown (int x, int y) override;
+    void             OnLButtonUp   (int x, int y) override;
 
     static constexpr int    kDefaultWidthDip    = 220;
     static constexpr int    kDefaultMinWidthDip = 80;

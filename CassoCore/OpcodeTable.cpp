@@ -232,6 +232,30 @@ OpcodeTable::OpcodeTable (const Microcode instructionSet[256])
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Add
+//
+//  The entry has no cycle count.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OpcodeTable::Add (const std::string & upperMnemonic, GlobalAddressingMode::AddressingMode mode, Byte opcode)
+{
+    OpcodeEntry  entry = {};
+
+
+
+    entry.opcode      = opcode;
+    entry.operandSize = GetOperandSize (mode);
+
+    m_table[upperMnemonic][(int) mode] = entry;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FindIgnoringCase
 //
 //  One instruction, however the source wrote its name.

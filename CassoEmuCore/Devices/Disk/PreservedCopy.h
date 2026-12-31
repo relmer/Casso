@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class IDiskFileIo;
+
 
 
 
@@ -61,4 +63,35 @@ public:
     //  in front of the machine, matching what their clock said when the
     //  conflict happened.
     static std::string  MakeStamp (time_t when);
+
+    //  The first path MakePath makes for the time now that no file has, with
+    //  `extension` in place of the image's. An image inside another file goes
+    //  beside that file. The path is UTF-8.
+    static HRESULT  FindPathBeside (IDiskFileIo       & fileIo,
+                                    const std::string & imagePath,
+                                    const std::string & extension,
+                                    std::string       & outPath);
+
+    //  A path for the image's file in `folder`, for a copy that can't be
+    //  written beside the image.
+    static std::string  GetPathInFolder (const std::string & folder, const std::string & imagePath);
+
+    using WriteFn = std::function<HRESULT (const std::string & path)>;
+
+    //  A new file beside the image, or in `copyFolder` when that one can't be
+    //  written. What a failed write left is removed. An empty `copyFolder`
+    //  turns that off. After two failures, the first error is returned.
+    static HRESULT  WriteBeside    (IDiskFileIo       & fileIo,
+                                    const std::string & imagePath,
+                                    const std::string & extension,
+                                    const std::string & copyFolder,
+                                    const WriteFn     & write,
+                                    std::string       & outPath);
+
+private:
+    static HRESULT  WriteOneBeside (IDiskFileIo       & fileIo,
+                                    const std::string & imagePath,
+                                    const std::string & extension,
+                                    const WriteFn     & write,
+                                    std::string       & outPath);
 };

@@ -256,7 +256,7 @@ void HostLink::StartDisk (std::shared_ptr<const DiskCopy> copy, const std::wstri
         m_session.analysis.mediaId     = copy->mediaId;
         m_session.analysis.copy        = copy;
         m_session.analysis.settings    = settings;
-        m_session.analysis.headLimit   = Disk2Controller::kMaxQuarterTrack;
+        m_session.analysis.headLimit   = Disk2Drive::kMaxQuarterTrack;
         m_session.analysis.isCpmChosen = m_session.host->IsReadAsCpm();
         m_session.analysis.tracks.resize (copy->tracks.size());
         DiskAnalyzer::Assemble (m_session.analysis);

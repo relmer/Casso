@@ -1440,7 +1440,8 @@ public:
 
 
     //  A link is busy, and the PC kept awake, from a job's queuing until the
-    //  job ends and its transfer ages out.
+    //  job ends. The Apple stops partway through the read, so the read can't
+    //  end before the test checks the link.
     TEST_METHOD (AJob_KeepsTheLinksBusy_UntilItEnds)
     {
         Rig                             rig;
@@ -1458,6 +1459,8 @@ public:
 
         Assert::IsFalse (rig.links->IsAnyBusy(), L"idle once connected");
 
+        rig.apple.holdAt = 1;
+
         AssertSucceeded (rig.links->Submit ("Test", [&read] (CassoLinkSession & session)
         {
             read = session.ReadDisk (1, "C:\\Images\\Drive 1.dsk", false);
@@ -1465,6 +1468,11 @@ public:
         }, nullptr));
 
         Assert::IsTrue (rig.links->IsAnyBusy(), L"busy once queued");
+
+        rig.apple.WaitHeld();
+        Assert::IsTrue (rig.links->IsAnyBusy(), L"busy during the read");
+
+        rig.apple.Release();
 
         while (rig.links->IsAnyBusy() && std::chrono::steady_clock::now() < until)
         {

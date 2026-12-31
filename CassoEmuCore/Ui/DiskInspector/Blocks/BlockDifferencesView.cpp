@@ -22,6 +22,14 @@ BlockDifferencesView::BlockDifferencesView (InspectorViewContext & context, Bloc
     SetColumns    (BlockDifferenceText::GetColumns (m_names));
     SetOnSelect   ([this] (const TableRow & row) { Choose (row.finding, true); });
     SetOnActivate ([this] (const TableRow & row) { Toggle (row.finding); });
+
+    m_list.SetOnTreeToggled ([this] (int row, bool)
+    {
+        if (row >= 0 && (size_t) row < m_rows.size())
+        {
+            Toggle (m_rows[(size_t) row].finding);
+        }
+    });
 }
 
 
@@ -84,8 +92,8 @@ void BlockDifferencesView::Refresh()
 //
 //  BlockDifferencesView::ShowRows
 //
-//  The items under open items, each name indented by its depth after an
-//  arrow, as Contents draws them. Each row's `finding` is its item.
+//  The items under open items, as rows of the list's tree. Each row's
+//  `finding` is its item.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -96,8 +104,6 @@ void BlockDifferencesView::ShowRows()
     int               selected = m_selected;
 
 
-
-    m_rows.clear();
 
     for (size_t i = 0; i < m_items.size(); i++)
     {
@@ -111,13 +117,12 @@ void BlockDifferencesView::ShowRows()
             continue;
         }
 
-        row.cells    = item.cells;
-        row.finding  = (int) i;
-        row.cells[BlockDifferenceText::kName] = std::wstring ((size_t) item.depth * kIndentSpaces, L' ')
-                                              + (item.children.empty() ? std::wstring (L" ") : std::wstring (item.isExpanded ? s_kpszSmallTriangleDown : s_kpszSmallTriangleRight))
-                                              + L" " + item.cells[BlockDifferenceText::kName];
+        row.cells        = item.cells;
+        row.finding      = (int) i;
+        row.treeDepth    = item.depth;
+        row.isExpandable = !item.children.empty();
+        row.isExpanded   = item.isExpanded;
 
-        m_rows.push_back ((int) i);
         rows.push_back (std::move (row));
     }
 
@@ -285,137 +290,6 @@ void BlockDifferencesView::Toggle (int item)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockDifferencesView::OnArrowKey
-//
-//  Right opens the selected item, or selects its first child; Left closes
-//  it, or selects its parent.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockDifferencesView::OnArrowKey (const DxuiKeyEvent & ev)
-{
-    const BlockDifferenceItem  * it = m_selected >= 0 && (size_t) m_selected < m_items.size() ? &m_items[(size_t) m_selected] : nullptr;
-
-
-
-    if (ev.kind != DxuiKeyEventKind::Down || ev.alt || ev.ctrl || it == nullptr || (ev.vk != VK_LEFT && ev.vk != VK_RIGHT))
-    {
-        return false;
-    }
-
-    if (ev.vk == VK_RIGHT && !it->isExpanded && !it->children.empty())
-    {
-        Toggle (m_selected);
-    }
-    else if (ev.vk == VK_RIGHT && it->isExpanded && !it->children.empty())
-    {
-        int  child = it->children[0];
-
-        Reveal (child);
-        Choose (child, true);
-    }
-    else if (ev.vk == VK_LEFT && it->isExpanded)
-    {
-        Toggle (m_selected);
-    }
-    else if (ev.vk == VK_LEFT && it->parent >= 0)
-    {
-        int  parent = it->parent;
-
-        Reveal (parent);
-        Choose (parent, true);
-    }
-
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockDifferencesView::OnKey
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockDifferencesView::OnKey (const DxuiKeyEvent & ev)
-{
-    return OnArrowKey (ev) || InspectorTableView::OnKey (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockDifferencesView::OnPress
-//
-//  A press on a row's arrow opens or closes the row. The arrow is after
-//  the row's indent at the start of its name.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockDifferencesView::OnPress (const DxuiMouseEvent & ev)
-{
-    const DxuiListView  & list   = GetList();
-    RECT                  bounds = list.GetBounds();
-    RECT                  cell   = {};
-    int                   row    = -1;
-    int                   item   = -1;
-    float                 font   = 0.0f;
-    float                 indent = 0.0f;
-    float                 arrow  = 0.0f;
-    float                 h      = 0.0f;
-    float                 x      = 0.0f;
-    std::wstring          lead;
-
-
-
-    if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left || m_text == nullptr || PtInRect (&bounds, ev.positionDip) == FALSE)
-    {
-        return false;
-    }
-
-    row = list.HitTestRow (ev.positionDip.x - bounds.left, ev.positionDip.y - bounds.top);
-
-    if (row < 0 || (size_t) row >= m_rows.size() || !list.GetCellTextRectPx (row, BlockDifferenceText::kName, cell))
-    {
-        return false;
-    }
-
-    item = m_rows[(size_t) row];
-
-    if (m_items[(size_t) item].children.empty())
-    {
-        return false;
-    }
-
-    font = list.GetFontDip() * (float) list.GetDpi() / (float) USER_DEFAULT_SCREEN_DPI;
-    lead = std::wstring ((size_t) m_items[(size_t) item].depth * kIndentSpaces, L' ');
-
-    m_text->MeasureString (lead.c_str(), font, DxuiTheme::GetUiFace(), indent, h);
-    m_text->MeasureString ((std::wstring (s_kpszSmallTriangleRight) + L"  ").c_str(), font, DxuiTheme::GetUiFace(), arrow, h);
-
-    x = (float) (ev.positionDip.x - bounds.left - cell.left);
-
-    if (x < indent || x > indent + arrow)
-    {
-        return false;
-    }
-
-    Toggle (item);
-
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  BlockDifferencesView::OnMouse
 //
 //  A click on a kind turns it off or on; a click on Dates or Location turns
@@ -468,10 +342,6 @@ bool BlockDifferencesView::OnMouse (const DxuiMouseEvent & ev)
                 m_onOptionsChanged();
             }
         }
-        else
-        {
-            isHandled = OnPress (ev);
-        }
     }
 
     if (!isHandled)
@@ -509,8 +379,6 @@ int BlockDifferencesView::GetTopHeightPx() const
 
 void BlockDifferencesView::PaintTop (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & top)
 {
-    m_text = &text;
-
     FlowPills (text);
 
     m_pills.Paint (painter, text, theme, m_scaler, top, L"The images are identical");

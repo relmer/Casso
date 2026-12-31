@@ -204,7 +204,7 @@ public:
 
         //  The program clears the keyboard after it prints the message, so a
         //  key pressed before that is lost.
-        machine.RunCycles (kClearKeyCycles);
+        machine.GetRunner().RunCycles (kClearKeyCycles);
         KeystrokeInjector::InjectKey (machine, ' ');
         GuestRun::RunUntil (machine, [&machine] () { return !Contains (ReadScreen (machine), "NOTHING HAPPENED"); }, kScreenCap, L"the message is cleared");
         RunUntilScreenHas (machine, "RIGHT JOYSTICK: PUSH IT RIGHT", L"Space runs the same step again");
@@ -306,7 +306,7 @@ private:
 
         //  For a short time after a reset the Joyport's switches aren't
         //  connected.
-        machine.RunCycles (SiriusJoyport::kReleaseCycles);
+        machine.GetRunner().RunCycles (SiriusJoyport::kReleaseCycles);
 
         for (size_t i = 0; i < program.size(); i++)
         {
@@ -375,7 +375,7 @@ private:
 
         while (spent < kStepCap && ReadScreen (machine) == run.screen)
         {
-            spent += machine.RunCycles (GuestRun::kSliceCycles);
+            spent += machine.GetRunner().RunCycles (GuestRun::kSliceCycles);
         }
     }
 

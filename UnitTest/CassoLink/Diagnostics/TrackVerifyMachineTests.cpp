@@ -38,8 +38,8 @@ public:
 
         AssertEveryTrackPasses (run, kFirst, kLastTrack);
 
-        rig.machine.RunCycles (kSpinDownCycles);
-        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off at the end");
+        rig.machine.GetRunner().RunCycles (kSpinDownCycles);
+        Assert::IsFalse (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the motor is off at the end");
     }
 
 

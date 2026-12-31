@@ -2,6 +2,7 @@
 
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/CharacterRomData.h"
+#include "Core/MemoryBus.h"
 
 
 
@@ -269,13 +270,38 @@ void Apple80ColTextMode::RenderRowRange (
     int          fbWidth,
     int          fbHeight)
 {
+    RenderScanlines (startRow * kCharHeight, endRow * kCharHeight, videoRam, framebuffer, fbWidth, fbHeight);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenderScanlines
+//
+//  As AppleTextMode::RenderScanlines, over 80 columns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple80ColTextMode::RenderScanlines (
+    int          firstLine,
+    int          endLine,
+    const Byte * videoRam,
+    uint32_t   * framebuffer,
+    int          fbWidth,
+    int          fbHeight)
+{
     Word pageBase = static_cast<Word> (0x0400);   // 80-col always uses page 1
 
 
 
-    for (int row = startRow; row < endRow; row++)
+    for (int row = firstLine / kCharHeight; row * kCharHeight < endLine; row++)
     {
         Word rowAddr = static_cast<Word> (pageBase + 128 * (row % 8) + 40 * (row / 8));
+        int  firstPy = std::max (firstLine - row * kCharHeight, 0);
+        int  endPy   = std::min (endLine - row * kCharHeight, kCharHeight);
 
         for (int col = 0; col < kTextCols; col++)
         {
@@ -317,7 +343,7 @@ void Apple80ColTextMode::RenderRowRange (
 
             showInverse = (inverse && !isIIeRom) || (flash && m_flashOn);
 
-            for (int py = 0; py < kCharHeight; py++)
+            for (int py = firstPy; py < endPy; py++)
             {
                 Byte glyphRow = m_charRom.GetGlyphRow (charCode, py, m_altCharSet);
 

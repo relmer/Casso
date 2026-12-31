@@ -52,8 +52,9 @@ public:
     static constexpr uint64_t  kApplyCap       = 5'000'000ULL;
     static constexpr time_t    kPreservedTime  = 1'000'000'000;
 
-    static constexpr const char    *  kImagePath     = "edit.dsk";
-    static constexpr const wchar_t *  kImagePathWide = L"edit.dsk";
+    //  The disk's full path, as Casso mounts a command-line disk.
+    static constexpr const char    *  kImagePath     = "C:\\work\\edit.dsk";
+    static constexpr const wchar_t *  kImagePathWide = L"C:\\work\\edit.dsk";
     static constexpr const char    *  kHostFile      = "C:\\build\\prog.bin";
     static constexpr const char    *  kPlacedName    = "PROG";
     static constexpr const char    *  kSavedName     = "NEWPROG";
@@ -69,7 +70,7 @@ public:
 
         const DiskImage * GetImage (int drive, InspectorDiskIdentity & outIdentity) override
         {
-            outIdentity.mediaId  = m_machine.GetDiskStore().GetMediaId (kSlot, drive);
+            outIdentity.mediaId  = m_machine.GetDiskStore().GetViewerMediaId (kSlot, drive);
             outIdentity.fileName = kImagePath;
 
             return m_machine.GetDiskStore().GetImage (kSlot, drive);
@@ -87,11 +88,11 @@ public:
 
 
 
-            motion.isTurning    = controller->IsMotorOn() && controller->GetActiveDrive() == drive;
-            motion.isWriting    = motion.isTurning && controller->IsQ7();
-            motion.slot         = controller->GetEngine (drive).GetSlot();
-            motion.angle        = controller->GetEngine (drive).GetAngle();
-            motion.writeNibbles = controller->GetEngine (drive).GetWriteNibbles();
+            motion.isTurning    = controller->GetLines().IsMotorOn() && controller->GetLines().GetActiveDrive() == drive;
+            motion.isWriting    = motion.isTurning && controller->GetLines().IsQ7();
+            motion.slot         = controller->GetDrive (drive).GetEngine().GetSlot();
+            motion.angle        = controller->GetDrive (drive).GetEngine().GetAngle();
+            motion.writeNibbles = controller->GetDrive (drive).GetEngine().GetWriteNibbles();
 
             return motion;
         }
@@ -318,7 +319,7 @@ public:
 
         request.kind      = InspectorRequestKind::Apply;
         request.drive     = kDrive;
-        request.mediaId   = guest.machine.GetDiskStore().GetMediaId (kSlot, kDrive);
+        request.mediaId   = guest.machine.GetDiskStore().GetViewerMediaId (kSlot, kDrive);
         request.applyKind = ApplyKind::Apply;
         request.applyMode = mode;
         request.writes    = MakeWrites (*DiskCopy::MakeFromImage (guest.GetDrive(), 1, kImagePath, 0, false), current, target, &request.spans);
@@ -585,7 +586,7 @@ public:
         request = MakeApply (guest, ApplyMode::WaitForStop, first, second);
 
         guest.sectors->StartWriteLoop (sector, GuestSectorRig::GetSector (first, sector));
-        (void) guest.machine.RunCycles (kPassCycles);
+        (void) guest.machine.GetRunner().RunCycles (kPassCycles);
 
         queue.Post (request);
         AssertWaits (queue, source);
@@ -627,7 +628,7 @@ public:
         }
 
         now = DiskCopy::MakeFromImage (guest.GetDrive(), 1, kImagePath, 0, false);
-        hr  = InspectorImageLoader::LoadBytes (guest.GetDrive().GetSourceBytes(), kImagePath, false, inserted, reason);
+        hr  = InspectorImageLoader::LoadBytes (guest.GetDrive().GetInsertedBytes(), kImagePath, false, inserted, reason);
         Assert::IsTrue (SUCCEEDED (hr), reason.c_str());
 
         DiskAnalyzer::Analyze (now,      DecodeSettings::MakeStandard(), a);

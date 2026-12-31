@@ -151,7 +151,32 @@ Error:
 
 int DxuiListHeader::HitTestFilterChevron (int xPx, int yPx, RECT & outChevron) const
 {
-    int               column  = HitTestHeaderColumn (xPx, yPx);
+    int  column = HitTestHeaderColumn (xPx, yPx);
+
+
+
+    if (column < 0 || !m_list.m_columns[(size_t) column].filterable)
+    {
+        return -1;
+    }
+
+    outChevron = GetFilterChevronRect ((size_t) column);
+
+    return (xPx >= outChevron.left && xPx < outChevron.right) ? column : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFilterChevronRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiListHeader::GetFilterChevronRect (size_t column) const
+{
     int               cap     = m_list.m_scrollbars.GetVisibleRowCapacity();
     bool              needBar = (m_list.m_grouping.GetLineCount() > cap) && (cap > 0);
     int               fullW   = (m_list.m_boundsDip.right - m_list.m_boundsDip.left) - (needBar ? m_list.GetScrollbarWidthPx() : 0);
@@ -162,17 +187,9 @@ int DxuiListHeader::HitTestFilterChevron (int xPx, int yPx, RECT & outChevron) c
 
 
 
-    if (column < 0 || !m_list.m_columns[(size_t) column].filterable)
-    {
-        return -1;
-    }
-
     m_list.m_columnSizing.ComputeColumnLayout ((float) fullW, colXPx, colWPx);
 
-    outChevron = RECT { colXPx[(size_t) column] + colWPx[(size_t) column] - width + shift, 0,
-                        colXPx[(size_t) column] + colWPx[(size_t) column] + shift, m_list.GetHeaderBarPx() };
-
-    return (xPx >= outChevron.left && xPx < outChevron.right) ? column : -1;
+    return RECT { colXPx[column] + colWPx[column] - width + shift, 0, colXPx[column] + colWPx[column] + shift, m_list.GetHeaderBarPx() };
 }
 
 
@@ -200,7 +217,8 @@ void DxuiListHeader::PaintHeader (
 {
     HRESULT  hr          = S_OK;
     float    headerH     = (float) m_list.GetHeaderBarPx();
-    float    cellPadR    = (float) m_list.m_scaler.ToPx (DxuiListView::s_kCellPadRightDip);
+    float    cellPadR    = (float) m_list.m_columnSizing.GetCellPadRightPx();
+    bool     sortAbove   = IsSortAboveTitle();
     float    hdrFontPx   = (float) m_list.m_scaler.ToPxf (m_list.m_fontDip);
     float    colOff      = m_list.m_hScrollEnabled ? -(float) m_list.m_leftPx : 0.0f;
     //  Explorer sets its titles and dividers in a band shorter than the bar.
@@ -219,9 +237,15 @@ void DxuiListHeader::PaintHeader (
         bool     dragged     = n == m_list.m_columns.size();
         size_t   c           = dragged ? (size_t) (std::max) (m_headerPressCol, 0) : n;
         bool     hasSort     = ((int) c == m_sortColumn) && m_list.m_columns[c].visible && (colWPx[c] > 0);
-        float    sortReserve = 0.0f;
+        float    filterW     = HasFunnel (c) ? m_list.m_scaler.ToPxf (s_kFilterGlyphDip) : 0.0f;
+        float    sortW       = (hasSort && !sortAbove) ? m_list.m_scaler.ToPxf (s_kSortGlyphDip) : 0.0f;
         float    titlePad    = (float) m_list.m_columnSizing.GetHeaderTitlePadPx (c);
-        float    titleW      = (float) colWPx[c] - titlePad - cellPadR - sortReserve;
+        bool     isHot       = (int) c == m_hoverCol || (int) c == m_openFilterCol || (int) c == m_focusedHeaderCol;
+        bool     hasFilter   = m_list.m_columns[c].filterable && (isHot || m_isFilterShown || m_list.m_columns[c].filtered) && !dragged;
+        //  A title ends left of the filter button while the button is there,
+        //  and so does a sort arrow at the right end.
+        float    endPad      = (hasFilter || (m_list.m_columns[c].filterable && hasSort && !sortAbove)) ? (std::max) (cellPadR, m_list.m_scaler.ToPxf ((float) s_kChevronDip)) : cellPadR + filterW;
+        float    titleW      = (float) colWPx[c] - titlePad - endPad - sortW;
         float    shift       = 0.0f;
 
         if (dragged && !(m_headerDragging && m_headerPressCol >= 0))
@@ -283,12 +307,10 @@ void DxuiListHeader::PaintHeader (
         }
 
         //  File Explorer's filter button, at the cell's right end while the
-        //  header is hovered or its menu is open, and always while the column
-        //  is filtered: a hairline at its left edge while hovered or open, and
-        //  a small chevron.
-        bool  isHot = (int) c == m_hoverCol || (int) c == m_openFilterCol;
-
-        if (m_list.m_columns[c].filterable && (isHot || m_list.m_columns[c].filtered) && !dragged)
+        //  header is hovered, has the keyboard, or has its menu open, and
+        //  always while the column is filtered: a hairline at its left edge
+        //  except when only filtered, and a small chevron.
+        if (hasFilter)
         {
             float     chevronW = (float) m_list.m_scaler.ToPxf ((float) s_kChevronDip);
             float     left     = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - chevronW;
@@ -304,26 +326,44 @@ void DxuiListHeader::PaintHeader (
                 painter.FillRect (std::floor (left), y, 1.0f, titleH, DxuiColor::ScaleAlpha (pal.hdrFg, 0.1f));
             }
 
-            painter.DrawLine (cx - halfW, cy - halfH, cx, cy + halfH, thick, ink);
-            painter.DrawLine (cx, cy + halfH, cx + halfW, cy - halfH, thick, ink);
+            //  Among chevrons that are always there, a funnel is the mark of a
+            //  filtered column.
+            if (m_isFilterShown && m_list.m_columns[c].filtered)
+            {
+                PaintFunnel (painter, cx, y + titleH / 2.0f, pal.hdrFg);
+            }
+            else
+            {
+                painter.DrawLine (cx - halfW, cy - halfH, cx, cy + halfH, thick, ink);
+                painter.DrawLine (cx, cy + halfH, cx + halfW, cy - halfH, thick, ink);
+            }
         }
 
         //  File Explorer's sort indicator: a small chevron centered over the
-        //  column title, pointing up for ascending and down for descending,
-        //  its top half a DIP below the header's top edge, as File Explorer
-        //  draws it.
+        //  column title, pointing up for ascending and down for descending.
+        //  A heading too short for it above the title has it at the right
+        //  end instead, left of any funnel or filter button.
         if (hasSort)
         {
             float  halfW = (float) m_list.m_scaler.ToPxf (3.0f);
             float  halfH = (float) m_list.m_scaler.ToPxf (1.5f);
             float  thick = (float) m_list.m_scaler.ToPxf (0.75f);
-            float  cx    = x + colOff + (float) colXPx[c] + shift + (float) colWPx[c] / 2.0f;
-            float  cy    = y + (float) m_list.m_scaler.ToPxf (s_kSortGlyphCenterDip);
+            float  right = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - endPad;
+            float  cx    = sortAbove ? x + colOff + (float) colXPx[c] + shift + (float) colWPx[c] / 2.0f : right - sortW / 2.0f;
+            float  cy    = sortAbove ? y + (float) m_list.m_scaler.ToPxf (s_kSortGlyphCenterDip) : y + titleH / 2.0f;
             float  tipY  = m_sortDescending ? (cy + halfH) : (cy - halfH);
             float  endY  = m_sortDescending ? (cy - halfH) : (cy + halfH);
 
             painter.DrawLine (cx - halfW, endY, cx, tipY, thick, DxuiColor::ScaleAlpha (pal.hdrFg, 0.7f));
             painter.DrawLine (cx, tipY, cx + halfW, endY, thick, DxuiColor::ScaleAlpha (pal.hdrFg, 0.7f));
+        }
+
+        //  A funnel at the right end of the heading, right of the title.
+        if (HasFunnel (c))
+        {
+            float  right = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - cellPadR;
+
+            PaintFunnel (painter, right - m_list.m_scaler.ToPxf (s_kFunnelHalfDip), y + titleH / 2.0f, pal.hdrFg);
         }
     }
 
@@ -331,11 +371,13 @@ void DxuiListHeader::PaintHeader (
     // can see where each column ends (and where the resize handle
     // lives). The separators scroll with the columns, so CPU-clip any
     // that fall outside the content viewport (IDxuiPainter has no clip).
+    //  An untitled column -- a gutter, a marker -- has no heading to set off,
+    //  so it draws none, and the header does not show an empty box over it.
     for (size_t c = 0; c < m_list.m_columns.size(); ++c)
     {
         float  sepX = 0.0f;
 
-        if (!m_list.m_columns[c].visible || colWPx[c] <= 0)
+        if (!m_list.m_columns[c].visible || colWPx[c] <= 0 || m_list.m_columns[c].title.empty())
         {
             continue;
         }
@@ -1227,9 +1269,9 @@ bool DxuiListHeader::OnKeyColumnResizeNav (const DxuiKeyEvent & ev)
 //  Default model (File-Explorer details view). Two sub-stops: body then
 //  header. Tab: body -> header -> release; Shift+Tab reverses. Body: arrows /
 //  Home / End / Page move the selection, Space/Enter activate the selected row.
-//  Header: Left/Right cycle the focused column, Space/Enter sort it. A list
-//  with its header hidden has the body stop alone. No column-resize sub-stops
-//  (see OnKeyColumnResizeNav).
+//  Header: Left/Right cycle the focused column, Space/Enter sort it, Alt+Down
+//  opens its filter. No
+//  column-resize sub-stops (see OnKeyColumnResizeNav).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1240,16 +1282,18 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
 
 
 
-    //  Space selects in a list that selects several, as Explorer's does;
-    //  Enter opens.
+    //  A hidden header is no stop. Space selects in a list that selects
+    //  several, as Explorer's does; Enter opens.
+    int   stops      = (m_list.IsHeaderShown() && m_list.m_isHeaderTabStop) ? 2 : 1;
     bool  isActivate = (ev.vk == VK_RETURN || (ev.vk == VK_SPACE && !m_list.m_multiSelect));
     bool  handled    = false;
-    int   stops      = m_list.m_showHeader ? 2 : 1;
+
+
 
     if (ev.vk == VK_TAB)
     {
-        m_kbColFocus = ev.shift ? ((m_kbColFocus < 0) ? (stops - 1)  : (m_kbColFocus - 1))
-                                : ((m_kbColFocus < 0) ? kBody        : (m_kbColFocus + 1));
+        m_kbColFocus = ev.shift ? ((m_kbColFocus < 0) ? (stops - 1) : (m_kbColFocus - 1))
+                                : ((m_kbColFocus < 0) ? kBody       : (m_kbColFocus + 1));
 
         // Off either end: release and let the host focus manager take over.
         if (m_kbColFocus < 0 || m_kbColFocus >= stops)
@@ -1291,9 +1335,16 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
             MoveHeaderFocus ((ev.vk == VK_RIGHT) ? 1 : -1);
             handled = true;
         }
-        else if (isActivate && m_focusedHeaderCol >= 0 && m_onSortColumn)
+        else if ((ev.vk == VK_RETURN || ev.vk == VK_SPACE) && m_focusedHeaderCol >= 0 && m_onSortColumn)
         {
+            //  On a heading, Space sorts as Enter does, as a header button's
+            //  press does.
             m_onSortColumn (m_focusedHeaderCol);
+            handled = true;
+        }
+        else if (ev.vk == VK_DOWN && ev.alt && m_onFilter && m_focusedHeaderCol >= 0 && m_list.m_columns[(size_t) m_focusedHeaderCol].filterable)
+        {
+            m_onFilter (m_focusedHeaderCol, GetFilterChevronRect ((size_t) m_focusedHeaderCol));
             handled = true;
         }
     }
@@ -1334,9 +1385,9 @@ void DxuiListHeader::ApplyBodyHeaderFocus()
 
     m_list.SetFocusedHeaderColumn (-1);    // body
 
-    if (m_list.GetSelectedRow() < 0 && m_list.GetRowCount() > 0)
+    if (m_list.GetSelectedRow() < 0)
     {
-        m_list.SetSelectedRow (0);
+        m_list.SelectSeedLine (0);
     }
 }
 
@@ -1384,4 +1435,78 @@ void DxuiListHeader::MoveHeaderFocus (int dir)
     }
 
     m_list.SetFocusedHeaderColumn (m_list.m_columnSizing.GetNthVisibleColumnIndex (next));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintFunnel
+//
+//  A wide top narrowing to a short stem, centered at a point.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListHeader::PaintFunnel (IDxuiPainter & painter, float cx, float cy, uint32_t ink) const
+{
+    float  thick = m_list.m_scaler.ToPxf (1.0f);
+    float  halfW = m_list.m_scaler.ToPxf (s_kFunnelHalfDip);
+    float  stemW = m_list.m_scaler.ToPxf (1.0f);
+    float  top   = cy - halfW;
+    float  foot  = cy + halfW;
+
+
+
+    painter.DrawLine (cx - halfW, top, cx + halfW, top, thick, ink);
+    painter.DrawLine (cx - halfW, top, cx - stemW, cy, thick, ink);
+    painter.DrawLine (cx + halfW, top, cx + stemW, cy, thick, ink);
+    painter.DrawLine (cx - stemW, cy, cx - stemW, foot, thick, ink);
+    painter.DrawLine (cx + stemW, cy, cx + stemW, foot, thick, ink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasFunnel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListHeader::HasFunnel (size_t column) const
+{
+    return column < m_list.m_columns.size() && m_list.m_columns[column].filtered && !m_list.m_columns[column].filterable;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSortAboveTitle
+//
+//  A header of the default height, or taller, has the chevron above the
+//  titles, as File Explorer's does. A shorter one has it there only while
+//  the space above a centered line is enough for it, with the space a line
+//  has above its capitals.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListHeader::IsSortAboveTitle() const
+{
+    float  headerPx = (float) m_list.GetHeaderBarPx();
+    float  lineH    = m_list.m_scaler.ToPxf (m_list.m_fontDip) * s_kTitleLineEm;
+
+
+
+    if (m_list.m_explorerDetails || m_list.m_headerHeightDip >= DxuiListView::s_kHeaderHeightDip)
+    {
+        return true;
+    }
+
+    return (headerPx - lineH) / 2.0f >= m_list.m_scaler.ToPxf (s_kSortAboveDip);
 }

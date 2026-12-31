@@ -1,6 +1,9 @@
 #include "Pch.h"
 
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Devices/Ay8910.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -59,6 +62,26 @@ namespace Ay8910TestNs
         }
 
 
+        TEST_METHOD (ResetSelectsNoRegister)
+        {
+            Byte      reg = 0;
+            Ay8910    ay (kClockHz);
+
+
+
+            ay.LatchAddress (Ay8910::kRegToneBFine);
+            ay.Reset();
+            ay.WriteData (0x42);
+
+            for (reg = 0; reg < Ay8910::kRegCount; reg++)
+            {
+                Assert::AreEqual<Byte> (0, ay.ReadRegister (reg), L"A write after a reset must have no register to change");
+            }
+
+            Assert::AreEqual<Byte> (0xFF, ay.ReadData());
+        }
+
+
         TEST_METHOD (LatchAndWriteDataRoutesToRegister)
         {
             Ay8910    ay (kClockHz);
@@ -73,6 +96,127 @@ namespace Ay8910TestNs
 
             ay.LatchAddress (Ay8910::kRegAmpA);
             Assert::AreEqual<Byte> (0x0C, ay.ReadData());
+        }
+
+
+        TEST_METHOD (ReadDataReturnsZeroInUnimplementedBits)
+        {
+            static constexpr Byte  kExpected[Ay8910::kRegCount] =
+            {
+                0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0xFF,
+                0x1F, 0x1F, 0x1F, 0xFF, 0xFF, 0x0F, 0xFF, 0xFF,
+            };
+
+            Ay8910    ay (kClockHz);
+
+
+
+            for (Byte r = 0; r < Ay8910::kRegCount; r++)
+            {
+                ay.LatchAddress (r);
+                ay.WriteData (0xFF);
+
+                Assert::AreEqual<Byte> (kExpected[r], ay.ReadData());
+                Assert::AreEqual<Byte> (0xFF, ay.ReadRegister (r),
+                                        L"The mask applies to the bus read, not to storage");
+            }
+        }
+
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  Ay8913ReadsItsMissingPorts
+        //
+        //  The writes and reads that mb-audit makes to detect an AY-3-8910, with
+        //  the ports set as outputs and then as inputs.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (Ay8913ReadsItsMissingPorts)
+        {
+            Ay8910    ay (kClockHz);
+
+
+
+            Assert::IsTrue (ay.GetVariant() == AyVariant::Ay8910, L"The AY-3-8910 is the default");
+            ay.SetVariant (AyVariant::Ay8913);
+
+            for (Byte mixer : { 0xFF, 0x3F })
+            {
+                Assert::AreEqual<Byte> (0x3F, WriteThenRead (ay, Ay8910::kRegMixer,   mixer));
+                Assert::AreEqual<Byte> (0x0E, WriteThenRead (ay, Ay8910::kRegIoPortA, 0x55));
+                Assert::AreEqual<Byte> (0x0F, WriteThenRead (ay, Ay8910::kRegIoPortB, 0x69));
+            }
+
+            ay.Reset();
+            Assert::IsTrue (ay.GetVariant() == AyVariant::Ay8913, L"A reset doesn't change the part");
+        }
+
+
+        TEST_METHOD (Ay8910ReadsBackItsPorts)
+        {
+            Ay8910    ay (kClockHz);
+
+
+
+            Assert::AreEqual<Byte> (0xFF, WriteThenRead (ay, Ay8910::kRegMixer,   0xFF));
+            Assert::AreEqual<Byte> (0x55, WriteThenRead (ay, Ay8910::kRegIoPortA, 0x55));
+            Assert::AreEqual<Byte> (0x69, WriteThenRead (ay, Ay8910::kRegIoPortB, 0x69));
+        }
+
+
+        TEST_METHOD (Ay8913DiffersOnlyInThePortBits)
+        {
+            Ay8910    ay8910 (kClockHz);
+            Ay8910    ay8913 (kClockHz);
+            Byte      reg   = 0;
+
+
+
+            ay8913.SetVariant (AyVariant::Ay8913);
+
+            for (reg = 0; reg < Ay8910::kRegIoPortA; reg++)
+            {
+                if (reg != Ay8910::kRegMixer)
+                {
+                    Assert::AreEqual (WriteThenRead (ay8910, reg, 0xFF), WriteThenRead (ay8913, reg, 0xFF));
+                }
+            }
+
+            ay8913.LatchAddress (0x20);
+            Assert::AreEqual<Byte> (0xFF, ay8913.ReadData());
+        }
+
+
+        TEST_METHOD (VariantDoesNotChangeTheSound)
+        {
+            Ay8910    ay8910 (kClockHz);
+            Ay8910    ay8913 (kClockHz);
+            int       i     = 0;
+
+
+
+            ay8913.SetVariant (AyVariant::Ay8913);
+
+            for (Ay8910 * ay : { &ay8910, &ay8913 })
+            {
+                ay->SetSampleRate (kSampleRate);
+                WriteThenRead (*ay, Ay8910::kRegToneAFine,   0x80);
+                WriteThenRead (*ay, Ay8910::kRegToneBFine,   0xC0);
+                WriteThenRead (*ay, Ay8910::kRegNoisePeriod, 0x05);
+                WriteThenRead (*ay, Ay8910::kRegMixer,       0xE4);
+                WriteThenRead (*ay, Ay8910::kRegAmpA,        0x0F);
+                WriteThenRead (*ay, Ay8910::kRegAmpB,        0x10);
+                WriteThenRead (*ay, Ay8910::kRegAmpC,        0x0A);
+                WriteThenRead (*ay, Ay8910::kRegEnvFine,     0x40);
+                WriteThenRead (*ay, Ay8910::kRegEnvShape,    0x0E);
+                WriteThenRead (*ay, Ay8910::kRegIoPortA,     0x55);
+            }
+
+            for (i = 0; i < 8000; i++)
+            {
+                Assert::AreEqual (ay8910.GenerateSample(), ay8913.GenerateSample());
+            }
         }
 
 
@@ -280,6 +424,46 @@ namespace Ay8910TestNs
         }
 
 
+        //  The generators are not in a saved state. A repeating envelope
+        //  goes on ramping in a chip the state is loaded into.
+        TEST_METHOD (ARepeatingEnvelopeGoesOnAfterAStateLoad)
+        {
+            Ay8910       saved  (kClockHz);
+            Ay8910       loaded (kClockHz);
+            StateWriter  writer;
+            int          maxLevel = 0;
+            int          ramps    = 0;
+            int          last     = 0;
+
+
+
+            saved.SetSampleRate  (kSampleRate);
+            loaded.SetSampleRate (kSampleRate);
+
+            saved.WriteRegister (Ay8910::kRegEnvFine, 0x04);
+            saved.WriteRegister (Ay8910::kRegEnvCoarse, 0x00);
+            saved.WriteRegister (Ay8910::kRegAmpA, Ay8910::kAmpUseEnvelope);
+            saved.WriteRegister (Ay8910::kRegEnvShape, 0x0C);
+            saved.SaveState (writer);
+
+            StateReader  reader (writer.GetBytes());
+
+            Assert::AreEqual (S_OK, loaded.LoadState (reader));
+
+            for (int i = 0; i < 4000; i++)
+            {
+                loaded.GenerateSample();
+
+                maxLevel = (std::max) (maxLevel, loaded.GetEnvLevel());
+                ramps   += (last == Ay8910::kMaxEnvLevel && loaded.GetEnvLevel() < 4) ? 1 : 0;
+                last     = loaded.GetEnvLevel();
+            }
+
+            Assert::AreEqual (Ay8910::kMaxEnvLevel, maxLevel);
+            Assert::IsTrue   (ramps >= 1, L"the sawtooth starts again from the bottom");
+        }
+
+
         TEST_METHOD (EnvelopeSawtoothUpRampsAndRepeats)
         {
             uint32_t  i        = 0;
@@ -383,6 +567,55 @@ namespace Ay8910TestNs
         }
 
 
+        //  The debugger's picture places a level stopped at its end by the
+        //  time since it stopped, so its steps are counted on while the level
+        //  stays, up to the picture's four ramps, and a write of R13 starts
+        //  them over.
+        TEST_METHOD (AHeldEnvelopeCountsItsStepsForThePicture)
+        {
+            Ay8910               ay (kClockHz);
+            DiagnosticsSoundPsg  before;
+            DiagnosticsSoundPsg  after;
+
+
+
+            ay.SetSampleRate (kSampleRate);
+
+            ay.WriteRegister (Ay8910::kRegEnvFine, 0x01);
+            ay.WriteRegister (Ay8910::kRegEnvCoarse, 0x00);
+            ay.WriteRegister (Ay8910::kRegAmpA, Ay8910::kAmpUseEnvelope);
+            ay.WriteRegister (Ay8910::kRegEnvShape, 0x0D);   // attack, then stays at 15
+
+            for (int i = 0; i < 4000 && !ay.IsEnvHolding(); i++)
+            {
+                ay.GenerateSample();
+            }
+
+            ay.AppendSoundBoard (before);
+            ay.GenerateSample();
+            ay.GenerateSample();
+            ay.AppendSoundBoard (after);
+
+            Assert::IsTrue   (before.isEnvelopeHeld);
+            Assert::AreEqual (1, before.envelopeRamps, L"the one ramp before the level stopped");
+            Assert::IsTrue   (after.envelopeHeldSteps > before.envelopeHeldSteps, L"the steps are counted on while the level stays");
+
+            for (int i = 0; i < 4000; i++)
+            {
+                ay.GenerateSample();
+            }
+
+            after = {};
+            ay.AppendSoundBoard (after);
+            Assert::AreEqual (Ay8910::kEnvHeldStepCap, after.envelopeHeldSteps, L"up to the picture's span");
+
+            ay.WriteRegister (Ay8910::kRegEnvShape, 0x0D);
+            after = {};
+            ay.AppendSoundBoard (after);
+            Assert::AreEqual (0, after.envelopeHeldSteps, L"a write of R13 starts them over");
+        }
+
+
         TEST_METHOD (OutputIsDeterministic)
         {
             uint32_t  i = 0;
@@ -422,6 +655,16 @@ namespace Ay8910TestNs
 
             Assert::AreEqual (0.0f, Ay8910::GetVolumeForLevel (0));
             Assert::AreEqual (1.0f, Ay8910::GetVolumeForLevel (Ay8910::kMaxEnvLevel));
+        }
+
+
+    private:
+        static Byte WriteThenRead (Ay8910 & ay, Byte reg, Byte value)
+        {
+            ay.LatchAddress (reg);
+            ay.WriteData (value);
+
+            return ay.ReadData();
         }
     };
 }

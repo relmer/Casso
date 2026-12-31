@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Core/ObserverSlots.h"
+
 #include "Devices/Floppy35/Floppy35Event.h"
 
 
@@ -32,7 +34,7 @@ public:
 //
 //  IFloppy35EventSource
 //
-//  A device that reports 3.5-inch mechanism events to one sink, or to none.
+//  A device that reports 3.5-inch mechanism events to a sink per ObserverSlot, or to none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -41,5 +43,5 @@ class IFloppy35EventSource
 public:
     virtual ~IFloppy35EventSource() = default;
 
-    virtual void SetFloppy35EventSink (IFloppy35EventSink * sink) = 0;
+    virtual void SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) = 0;
 };

@@ -27,16 +27,16 @@ WindowManager::WindowManager (GlobalUserPrefs & prefs, SavePrefsFn savePrefs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BuildPlacementKeyForMonitor
+//  BuildPlacementKey
 //
 //  Thin compatibility shim. Delegates to WindowPlacementProfile so the
 //  topology-hashing logic has exactly one home.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string WindowManager::BuildPlacementKeyForMonitor (HMONITOR activeMonitor)
+std::string WindowManager::BuildPlacementKey()
 {
-    return WindowPlacementProfile::BuildTopologyKey (activeMonitor);
+    return WindowPlacementProfile::BuildTopologyKey();
 }
 
 
@@ -66,7 +66,6 @@ std::string WindowManager::BuildPlacementKeyForMonitor (HMONITOR activeMonitor)
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WindowManager::TryLoadSavedWindowPlacement (
-    HMONITOR  activeMonitor,
     LONG    & outX,
     LONG    & outY,
     int     & outW,
@@ -80,20 +79,18 @@ bool WindowManager::TryLoadSavedWindowPlacement (
 
 
 
-    topologyKey = WindowPlacementProfile::BuildTopologyKey (activeMonitor);
-
     // Two ways to decline: no saved placement for this monitor topology, or
     // one that no longer lands on any monitor (DEFAULTTONULL, not
     // DEFAULTTONEAREST -- a window saved on a since-removed screen must NOT be
     // dragged onto a surviving one, it should fall back to the default place).
-    if (m_profile.TryLoad (topologyKey, bounds))
+    if (m_profile.TryLoadForMonitors (WindowPlacementProfile::GetMonitors(), bounds, topologyKey))
     {
         wr.left   = bounds.x;
         wr.top    = bounds.y;
         wr.right  = bounds.x + bounds.w;
         wr.bottom = bounds.y + bounds.h;
 
-        hMon = MonitorFromRect (&wr, MONITOR_DEFAULTTONULL);
+        hMon = DxuiDisplay::Get().MonitorFromRect (&wr, MONITOR_DEFAULTTONULL);
     }
 
     if (hMon != nullptr)
@@ -104,6 +101,9 @@ bool WindowManager::TryLoadSavedWindowPlacement (
         outH         = bounds.h;
         outMaximized = bounds.maximized;
     }
+
+    WindowTrace::LogRect ((hMon != nullptr) ? "restore.hit" : "restore.miss", "main",
+                          bounds.x, bounds.y, bounds.w, bounds.h, "key=" + topologyKey);
 
     return hMon != nullptr;
 }
@@ -165,42 +165,62 @@ void WindowManager::SaveWindowPlacement (HWND hwnd, bool fullscreen)
     // window now saves its NORMAL rect (GetWindowPlacement's, which is valid
     // while zoomed) with the flag set, and restore re-maximizes from there.
     bool  zoomed  = hwnd != nullptr && IsZoomed (hwnd);
+    //  THE VISIBLE RECT IS WHAT IS STORED. A window rect takes in the
+    //  invisible resize border, and the same stored numbers then mean a
+    //  filled screen half on one window and a margin on another.
     bool  savable = hwnd != nullptr
                     && !IsIconic (hwnd)
                     && !fullscreen
                     && (GetWindowLong (hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION
                     && GetWindowRect (hwnd, &wr);
 
+    if (savable)
+    {
+        wr = DxuiWindowFrame::GetVisibleRect (hwnd);
+    }
+
     if (savable && zoomed)
     {
         WINDOWPLACEMENT  wp = { sizeof (wp) };
 
+
+
         savable = GetWindowPlacement (hwnd, &wp);
-        wr      = wp.rcNormalPosition;
+        //  The normal position is a WINDOW rect, and a visible one is saved.
+        //  The border to remove is a restored window's. The maximized window's
+        //  is wider, and removing it shrank the window on every restore.
+        wr      = DxuiWindowFrame::RemoveBorder (wp.rcNormalPosition, DxuiWindowFrame::GetRestoredBorder (hwnd));
     }
 
     if (savable)
     {
         width   = wr.right - wr.left;
         height  = wr.bottom - wr.top;
-        hMon    = MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
-        savable = width > 0 && height > 0 && hMon != nullptr;
+        hMon    = DxuiDisplay::Get().MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
+        savable = WindowPlacementProfile::IsPlaceableRect (wr) && hMon != nullptr;
     }
 
     if (savable)
     {
-        topologyKey = WindowPlacementProfile::BuildTopologyKey (hMon);
+        topologyKey      = WindowPlacementProfile::BuildTopologyKey();
         bounds.x         = wr.left;
         bounds.y         = wr.top;
         bounds.w         = width;
         bounds.h         = height;
         bounds.maximized = zoomed;
 
+        WindowTrace::LogRect ("save", "main", wr, "key=" + topologyKey +
+                              (zoomed ? " maximized" : ""));
         m_profile.Save (topologyKey, bounds);
 
         if (m_savePrefs)
         {
             m_savePrefs();
         }
+    }
+    else
+    {
+        WindowTrace::LogWindow ("save.refused", "main", hwnd,
+                                fullscreen ? "fullscreen" : "not a windowed rect");
     }
 }

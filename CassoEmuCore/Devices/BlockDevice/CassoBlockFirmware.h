@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 #include "Core/MemoryBus.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/ICassoBlockUnit.h"
 
 
@@ -74,6 +76,8 @@ public:
     bool     IsEnabled () const { return !m_page.empty(); }
     void     SetClock  (const uint64_t * clock) { m_clock = clock; }
     void     Reset     ();
+    void     SaveState (StateWriter & writer) const;
+    void     LoadState (StateReader & reader);
 
     Byte  ReadSlotPage (Word address) const { return m_page[address & 0xFF]; }
     Byte  Read         (Word offset);
@@ -83,8 +87,8 @@ private:
     Byte              Run          ();
     Byte              RunSmartPort ();
     Byte              Transfer     (ICassoBlockUnit & unit, BlockDeviceOp op, uint32_t block, Word buffer);
-    Byte              ReadTo       (ICassoBlockUnit & unit, uint32_t block, Word buffer);
-    Byte              WriteFrom    (ICassoBlockUnit & unit, uint32_t block, Word buffer);
+    Byte              ReadTo       (ICassoBlockUnit & unit, uint32_t block, Word buffer, std::span<Byte> outBytes);
+    Byte              WriteFrom    (ICassoBlockUnit & unit, uint32_t block, Word buffer, std::span<Byte> outBytes);
     Byte              Status       (int index, Word buffer, Byte code);
     ICassoBlockUnit * GetUnit      () const;
     int               GetUnitCount () const;

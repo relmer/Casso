@@ -49,6 +49,7 @@ public:
 
     bool          IsDriveAttached     (int drive) const override { return !IsInDrive() || m_shared.IsDriveAttached (drive); }
     std::wstring  GetDriveName        (int drive) const override { return m_shared.GetDriveName (drive); }
+    int           FindDriveOf         (const std::wstring & path) const override { return m_findDrive ? m_findDrive (path) : -1; }
     int           GetWindowDrive      () const          override { return IsInDrive() ? m_drive : 0; }
     uint64_t      GetSourceGeneration () const          override { return m_generation; }
     std::wstring  GetMountDescription () const          override;

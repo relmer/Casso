@@ -10,6 +10,7 @@
 #include "Window/DxuiPopupHost.h"
 #include "Core/DxuiUnicodeSymbols.h"
 #include "Core/DxuiSystemSettings.h"
+#include "Core/DxuiDisplay.h"
 #include "Render/DxuiStroke.h"
 #include "Render/DxuiVectorIcon.h"
 
@@ -273,9 +274,9 @@ int DxuiPopupMenuLayout::GetHeightLimitPx (const RECT & anchor, DxuiPopupMenuAnc
 
     ClientToScreen (owner, &top);
     ClientToScreen (owner, &bottom);
-    monitor = MonitorFromPoint (bottom, MONITOR_DEFAULTTONEAREST);
+    monitor = DxuiDisplay::Get().MonitorFromPoint (bottom, MONITOR_DEFAULTTONEAREST);
 
-    if (monitor == nullptr || !GetMonitorInfoW (monitor, &info))
+    if (monitor == nullptr || !DxuiDisplay::Get().GetMonitorInfoW (monitor, &info))
     {
         return 0;
     }
@@ -320,8 +321,9 @@ void DxuiPopupMenuLayout::ScrollByRows (int rows)
         return;
     }
 
-    //  A submenu hangs from its row, which has just moved.
+    //  A submenu hangs from its row, which has just moved, as does a tip.
     m_menu.CloseChild();
+    m_menu.m_cutTip.Hide();
 
     m_scrollRow = row;
 
@@ -395,7 +397,7 @@ int DxuiPopupMenuLayout::MeasureRunPx (const std::wstring & run, float fontDip, 
 
 
 
-    hr = text.MeasureString (run.c_str(), fontDip, DxuiTheme::GetUiFace(), w, h);
+    hr = text.MeasureString (run.c_str(), fontDip, m_menu.GetFace(), w, h);
 
     if (FAILED (hr) || w <= 0.0f)
     {

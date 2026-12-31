@@ -2,27 +2,14 @@
 
 #include "Acia6551.h"
 #include "IAciaEndpoint.h"
+#include "Devices/Serial/SerialLineFormat.h"
 #include "Core/MachineConfig.h"
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  s_kBaudRates
-//
-//  Bits per second for control-register baud codes 1-15, from the 6551
-//  datasheet's baud-rate generator table. Code 0 is not in the table: it
-//  selects the crystal divided by 16 (GetBaudRate).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static constexpr double  s_kBaudRates[] =
-{
-    0.0,     50.0,    75.0,    109.92,  134.58,  150.0,   300.0,   600.0,
-    1200.0,  1800.0,  2400.0,  3600.0,  4800.0,  7200.0,  9600.0,  19200.0,
-};
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/Events/ICommEventSink.h"
+#include "Debugger/Reverse/InputJournal.h"
+#include "Shell/HostInputGate.h"
 
 
 
@@ -84,7 +71,39 @@ Byte Acia6551::Read (Word address)
         break;
     }
 
+    NoteLines();
+
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  Read's byte with RDRF and the IRQ latch left as they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Acia6551::TryPeekIo (Word address, Byte & value)
+{
+    Word  reg = static_cast<Word> (address - m_baseAddress);
+
+
+
+    switch (reg)
+    {
+    case kRegData:    value = m_rxData;  break;
+    case kRegStatus:  value = m_status;  break;
+    case kRegCommand: value = m_command; break;
+    case kRegControl: value = m_control; break;
+    default:          value = 0;         break;
+    }
+
+    return true;
 }
 
 
@@ -119,15 +138,21 @@ void Acia6551::Write (Word address, Byte value)
 
     case kRegCommand:
         WriteCommand (value);
+        NoteFormat();
+        EmitComm (IoEventKind::SerialSettings, 0);
         break;
 
     case kRegControl:
         m_control = value;
+        NoteFormat();
+        EmitComm (IoEventKind::SerialSettings, 0);
         break;
 
     default:
         break;
     }
+
+    NoteLines();
 }
 
 
@@ -265,33 +290,85 @@ void Acia6551::SetCpuClockHz (uint32_t hz)
 //  Tick
 //
 //  Advances the shift register and the receive delivery by `cycles` CPU
-//  cycles. An idle chip, with nothing shifting, nothing waiting to shift,
-//  nothing queued and no modem input change, returns after the first test.
+//  cycles, after polling a host link whose interval has run out. A connection
+//  closed since the last tick is logged first. An idle chip, with nothing
+//  shifting, nothing waiting to shift, nothing queued and no modem input
+//  change, returns after the first test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Acia6551::Tick (uint32_t cycles)
 {
-    HRESULT  hr          = S_OK;
+    bool    modemDirty = false;
+    size_t  queued     = 0;
+    size_t  arrived    = 0;
+    bool    idle       = false;
+
+
+
+    m_elapsedCycles += cycles;
+
+    if (m_closedPeer.has_value())
+    {
+        NoteClosedConnection (cycles);
+    }
+
+    if (m_isHostLink)
+    {
+        m_pollRemaining -= cycles;
+
+        if (m_pollRemaining <= 0)
+        {
+            PollHostLink (cycles);
+        }
+    }
+
+    modemDirty = m_modemInputDirty.load (memory_order_relaxed) || m_replayedLines.has_value();
+    queued     = m_rxQueue.GetCount();
+    arrived    = m_rxInbox.GetCount();
+    idle       = !m_tsrBusy && !m_tdrFull && queued == 0 && arrived == 0 && !m_rxActive && !modemDirty;
+
+    if (!idle)
+    {
+        AdvanceTransfers (cycles, modemDirty, arrived != 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::AdvanceTransfers
+//
+//  The part of Tick for a chip with a byte or a modem line in progress. This,
+//  NoteClosedConnection, and PollHostLink are never inlined: Tick runs after
+//  every instruction, and with their locals in it, an idle chip's tick set up
+//  a stack frame and a security cookie for nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Acia6551::AdvanceTransfers (uint32_t cycles, bool modemDirty, bool hasArrivals)
+{
     int64_t  fixedCycles = static_cast<int64_t> (cycles) << kFixedShift;
-    bool     modemDirty  = m_modemInputDirty.load (memory_order_relaxed);
-    size_t   queued      = m_rxQueue.GetCount();
-    bool     idle        = !m_tsrBusy && !m_tdrFull && queued == 0 && !m_rxActive && !modemDirty;
 
 
-
-    BAIL_OUT_IF (idle, S_OK);
 
     if (modemDirty)
     {
-        ApplyPendingModemInputs();
+        ApplyPendingModemInputs (cycles);
+    }
+
+    if (hasArrivals)
+    {
+        TakeHostBytes (cycles);
     }
 
     AdvanceTransmitter (fixedCycles);
     AdvanceReceiver    (fixedCycles);
 
-Error:
-    return;
+    NoteLines();
 }
 
 
@@ -304,12 +381,17 @@ Error:
 //
 //  Any change of attachment empties the receive queue and restores the modem
 //  inputs to true, which is what a disconnected 6551 reads. The current DTR
-//  and RTS states are then passed to the new attachment.
+//  and RTS states and the format are then passed to the new attachment, and
+//  a host link is polled at the next tick. The old attachment's connection
+//  closes with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Acia6551::SetEndpoint (IAciaEndpoint * endpoint)
 {
+    CloseConnection();
+
+    m_rxInbox.Clear();
     m_rxQueue.Clear();
     m_rxActive    = false;
     m_rxRemaining = 0;
@@ -318,11 +400,17 @@ void Acia6551::SetEndpoint (IAciaEndpoint * endpoint)
     m_pendingDsr.store (true);
     m_pendingDcd.store (true);
     m_modemInputDirty.store (false);
-    m_cts = true;
-    m_dsr = true;
-    m_dcd = true;
+    m_replayedLines.reset();
+    m_cts    = true;
+    m_dsr    = true;
+    m_dcd    = true;
+    m_status = static_cast<Byte> (m_status & ~(kStatusDsr | kStatusDcd));
 
-    m_endpoint = endpoint;
+    m_endpoint      = endpoint;
+    m_hasLoopback   = (endpoint != nullptr) && endpoint->IsLoopback();
+    m_isHostLink    = (endpoint != nullptr) && endpoint->IsHostLink();
+    m_pollRemaining = 0;
+    m_isFormatSent  = false;
 
     if (m_endpoint != nullptr)
     {
@@ -330,9 +418,148 @@ void Acia6551::SetEndpoint (IAciaEndpoint * endpoint)
         m_notifiedRts   = IsRtsOn();
         m_notifiedBreak = false;
         m_endpoint->OnModemControlChanged (m_notifiedDtr, m_notifiedRts);
+        NoteFormat();
+        m_endpoint->OnAttached();
     }
 
     TryLoadTransmitter();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DropConnection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::DropConnection()
+{
+    if (m_endpoint != nullptr)
+    {
+        m_endpoint->DropConnection();
+    }
+
+    CloseConnection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CloseConnection
+//
+//  The attachment's open connection, if any, is closed outside its poll. The
+//  next live tick logs it, since the journal takes input only during a tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::CloseConnection()
+{
+    if (m_connectedPeer.has_value())
+    {
+        m_closedPeer = std::exchange (m_connectedPeer, std::nullopt);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteClosedConnection
+//
+//  Behind live it waits, as the input an attachment brings in does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Acia6551::NoteClosedConnection (uint32_t cycles)
+{
+    std::string  peer;
+
+
+
+    if (m_inputGate != nullptr && m_inputGate->IsHeld())
+    {
+        return;
+    }
+
+    peer         = *std::exchange (m_closedPeer, std::nullopt);
+    m_tickCycles = cycles;
+
+    NoteHostConnection (false, peer);
+
+    m_tickCycles = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PollHostLink
+//
+//  Behind live the journal supplies what a host link would bring in, so the
+//  link is not polled; the gate is tested again an active interval later.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Acia6551::PollHostLink (uint32_t cycles)
+{
+    bool  isHeld = m_inputGate != nullptr && m_inputGate->IsHeld();
+    bool  isBusy = false;
+
+
+
+    if (!isHeld)
+    {
+        m_tickCycles = cycles;
+        isBusy       = m_endpoint->Poll (m_elapsedCycles);
+        m_tickCycles = 0;
+    }
+
+    m_pollRemaining = (isBusy || isHeld) ? kActivePollCycles : kIdlePollCycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteFormat
+//
+//  Passes the format to the attachment when it differs from the one last
+//  passed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::NoteFormat()
+{
+    HRESULT           hr       = S_OK;
+    SerialLineFormat  current  = GetLineFormat();
+    SerialLineFormat  previous = SerialLineFormat::FromRegisters (m_notedControl, m_notedCommand);
+    bool              isSame   = m_isFormatSent && previous == current;
+
+
+
+    BAIL_OUT_IF (m_endpoint == nullptr, S_OK);
+    BAIL_OUT_IF (isSame,                S_OK);
+
+    m_notedControl = m_control;
+    m_notedCommand = m_command;
+    m_isFormatSent = true;
+
+    m_endpoint->OnFormatChanged (current);
+
+Error:
+    return;
 }
 
 
@@ -347,7 +574,388 @@ void Acia6551::SetEndpoint (IAciaEndpoint * endpoint)
 
 void Acia6551::EnqueueReceivedBytes (const Byte * bytes, size_t count)
 {
-    m_rxQueue.Push (bytes, count);
+    m_rxInbox.Push (bytes, count);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EnqueueLoopedBackByte
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::EnqueueLoopedBackByte (Byte value)
+{
+    m_rxQueue.Push (&value, 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReceiveFromHostNow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::ReceiveFromHostNow (Byte value, Byte errors)
+{
+    m_rxQueue.PushEntry (value, errors);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyHostLinesNow
+//
+//  The lines change at once, raising the line-change interrupt as a change
+//  from a poll does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::ApplyHostLinesNow (bool cts, bool dsr, bool dcd)
+{
+    m_pendingCts.store (cts);
+    m_pendingDsr.store (dsr);
+    m_pendingDcd.store (dcd);
+    m_modemInputDirty.store (false);
+
+    ApplyModemInputs (GetPendingModemInputs());
+    NoteLines();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReceiveFromHost
+//
+//  Stamped with the cycle the instruction just run began at, as a byte
+//  taken by TakeHostBytes is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::ReceiveFromHost (Byte value, Byte errors)
+{
+    m_rxQueue.PushEntry (value, errors);
+
+    if (m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaByte, value, m_portIndex, errors);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetHostLines
+//
+//  Stored as the pending modem inputs, which Tick applies and journals after
+//  the poll.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::SetHostLines (bool cts, bool dsr, bool dcd)
+{
+    Byte  lines = MakeLineBits (cts, dsr, dcd);
+
+
+
+    if (lines != GetPendingModemInputs() || lines != GetModemInputs())
+    {
+        SetModemInputs (cts, dsr, dcd);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteHostConnection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::NoteHostConnection (bool isOpen, std::string_view peer)
+{
+    std::span<const Byte>  bytes ((const Byte *) peer.data(), peer.size());
+
+
+
+    m_connectedPeer = isOpen ? std::optional<std::string> (peer) : std::nullopt;
+
+    if (m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaConnection, isOpen ? 1 : 0, m_portIndex, 0, peer);
+    }
+
+    EmitComm (IoEventKind::SerialConnection, isOpen ? 1 : 0, 0, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetInputJournal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::SetInputJournal (InputJournal * journal, uint16_t portIndex)
+{
+    m_inputJournal = journal;
+    m_portIndex    = portIndex;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyInput
+//
+//  A journaled byte goes back into the receive queue where the emulation
+//  thread took it live, ahead of the receiver's tick, with the receive
+//  errors in the record's data. Journaled lines are applied by that tick, as
+//  they were live, so the instruction just before it reads the old ones. A
+//  connection is logged again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Acia6551::ApplyInput (const InputRecord & record)
+{
+    bool                   isMine    = record.detail == m_portIndex;
+    bool                   isApplied = false;
+    std::span<const Byte>  peer ((const Byte *) record.payload.data(), record.payload.size());
+
+
+
+    if (!isMine)
+    {
+        return false;
+    }
+
+    switch (record.kind)
+    {
+    case InputKind::AciaByte:
+        m_rxQueue.PushEntry (record.value, (Byte) record.data);
+        isApplied = true;
+        break;
+
+    case InputKind::SerialLines:
+        m_replayedLines = record.value;
+        isApplied       = true;
+        break;
+
+    case InputKind::AciaConnection:
+        EmitComm (IoEventKind::SerialConnection, record.value, 0, peer);
+        isApplied = true;
+        break;
+
+    default:
+        break;
+    }
+
+    return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UseCurrentAttachment
+//
+//  The lines the attachment has now are applied at the next live tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Acia6551::UseCurrentAttachment()
+{
+    bool  hasLoopback = m_endpoint != nullptr && m_endpoint->IsLoopback();
+    bool  isChanged   = hasLoopback != m_hasLoopback;
+
+
+
+    m_hasLoopback = hasLoopback;
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::SetCommEventSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::SetCommEventSink (ICommEventSink * sink)
+{
+    m_commSink   = sink;
+    m_notedLines = GetLineBits();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::GetLineBits
+//
+//  The lines on, as IoEventLog's kLine bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::GetLineBits() const
+{
+    Byte  bits = 0;
+
+
+
+    bits |= IsDtrOn()                  ? IoEventLog::kLineDtr : 0;
+    bits |= IsRtsOn()                  ? IoEventLog::kLineRts : 0;
+    bits |= m_cts                      ? IoEventLog::kLineCts : 0;
+    bits |= m_dsr                      ? IoEventLog::kLineDsr : 0;
+    bits |= m_dcd                      ? IoEventLog::kLineDcd : 0;
+    bits |= (m_status & kStatusIrq)    ? IoEventLog::kLineIrq : 0;
+
+    return bits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::NoteLines
+//
+//  A serial log entry for the lines, when they differ from the last one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::NoteLines()
+{
+    Byte  bits = 0;
+
+
+
+    if (m_commSink == nullptr)
+    {
+        return;
+    }
+
+    bits = GetLineBits();
+
+    if (bits != m_notedLines)
+    {
+        m_notedLines = bits;
+        EmitComm (IoEventKind::SerialLines, 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::EmitComm
+//
+//  A received byte's receive errors go in the entry's reg. A byte sent or
+//  received also goes to the traffic log.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::EmitComm (
+    IoEventKind              kind,
+    Byte                     value,
+    Byte                     errors,
+    std::span<const Byte>    bytes)
+{
+    IoEvent  event    = IoEvent();
+    bool     isSent   = kind == IoEventKind::SerialSent;
+    bool     isLogged = (isSent && !m_isOutputMuted) || kind == IoEventKind::SerialReceived;
+
+
+
+    if (isLogged && m_trafficLog)
+    {
+        m_trafficLog (isSent, value, m_elapsedCycles);
+    }
+
+    if (m_commSink == nullptr)
+    {
+        return;
+    }
+
+    event.kind    = kind;
+    event.address = m_baseAddress;
+    event.chip    = m_commPort;
+    event.value   = value;
+    event.reg     = errors;
+    event.control = m_control;
+    event.command = m_command;
+    event.lines   = GetLineBits();
+
+    m_commSink->OnCommEvent (event, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TakeHostBytes
+//
+//  Moves an attachment's bytes into the receive queue and, while the input
+//  journal is attached, journals each as made during the instruction just
+//  run. Behind live, when HostInputGate::IsHeld returns true, the journal
+//  supplies the bytes, so these wait.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::TakeHostBytes (uint32_t cycles)
+{
+    Byte  value = 0;
+
+
+
+    if (m_inputGate != nullptr && m_inputGate->IsHeld())
+    {
+        return;
+    }
+
+    while (m_rxInbox.TryPop (value))
+    {
+        m_rxQueue.Push (&value, 1);
+
+        if (m_inputJournal != nullptr)
+        {
+            m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::AciaByte, value, m_portIndex, 0);
+        }
+    }
 }
 
 
@@ -398,6 +1006,28 @@ int Acia6551::GetWordLengthBits() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetWordMask
+//
+//  The data bits of a character at the selected word length.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::GetWordMask() const
+{
+    constexpr int  kByteBits = 8;
+    int            wordBits  = GetWordLengthBits();
+
+
+
+    return (wordBits >= kByteBits) ? 0xFF : static_cast<Byte> ((1u << wordBits) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsRtsOn
 //
 //  RTS is asserted for every transmitter-control value but 00, and in echo
@@ -408,6 +1038,21 @@ int Acia6551::GetWordLengthBits() const
 bool Acia6551::IsRtsOn() const
 {
     return ((m_command & kCommandTicMask) != kCommandTicOff) || ((m_command & kCommandEcho) != 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLineFormat
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialLineFormat Acia6551::GetLineFormat() const
+{
+    return SerialLineFormat::FromRegisters (m_control, m_command);
 }
 
 
@@ -437,24 +1082,13 @@ double Acia6551::GetTransmitCharacterCycles() const
 //
 //  GetBaudRate
 //
-//  Code 0 runs at the crystal divided by 16: 115,200 baud on the 1.8432 MHz
-//  crystal the //c and the Super Serial Card use.
+//  SerialLineFormat's table; code 0 runs at the crystal divided by 16.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 double Acia6551::GetBaudRate (int code)
 {
-    constexpr double  kExternalDivisor = 16.0;
-    double            rate             = static_cast<double> (kCrystalHz) / kExternalDivisor;
-
-
-
-    if (code > 0 && code < static_cast<int> (size (s_kBaudRates)))
-    {
-        rate = s_kBaudRates[code];
-    }
-
-    return rate;
+    return SerialLineFormat::GetBaudRate (code);
 }
 
 
@@ -510,6 +1144,7 @@ void Acia6551::ResetState (bool hardware)
     }
 
     NotifyModemControl();
+    NoteFormat();
 }
 
 
@@ -731,11 +1366,13 @@ void Acia6551::TryLoadTransmitter()
 
     carry = (m_txRemaining < 0) ? m_txRemaining : 0;
 
-    m_tsr         = m_tdr;
+    m_tsr         = static_cast<Byte> (m_tdr & GetWordMask());
     m_tdrFull     = false;
     m_tsrBusy     = true;
     m_txRemaining = carry + GetCharacterFixedCycles (GetBaudRate (m_control & kControlBaudMask));
     m_status     |= kStatusTxEmpty;
+
+    EmitComm (IoEventKind::SerialSent, m_tsr);
 
     if (IsTxIrqEnabled())
     {
@@ -755,7 +1392,9 @@ Error:
 //  AdvanceTransmitter
 //
 //  Finishes the character in the shift register once its time has run out,
-//  passes it to the attachment, and loads the next one if it is waiting.
+//  passes it to the attachment, and loads the next one if it is waiting. A
+//  replay sends nothing: a byte goes back to the receiver where the port had a
+//  loopback plug at the time, whatever is attached now.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -780,7 +1419,12 @@ void Acia6551::AdvanceTransmitter (int64_t fixedCycles)
         sent      = m_tsr;
         m_tsrBusy = false;
 
-        if (m_endpoint != nullptr)
+        if (m_isOutputMuted && m_hasLoopback)
+        {
+            EnqueueLoopedBackByte (sent);
+        }
+
+        if (!m_isOutputMuted && m_endpoint != nullptr)
         {
             m_endpoint->OnByteTransmitted (sent);
         }
@@ -818,6 +1462,7 @@ void Acia6551::AdvanceReceiver (int64_t fixedCycles)
 {
     HRESULT  hr         = S_OK;
     Byte     value      = 0;
+    Byte     errors     = 0;
     size_t   queued     = m_rxQueue.GetCount();
     bool     dtrOn      = IsDtrOn();
     bool     startedNow = false;
@@ -841,9 +1486,9 @@ void Acia6551::AdvanceReceiver (int64_t fixedCycles)
 
     while (m_rxActive && m_rxRemaining <= 0)
     {
-        if (m_rxQueue.TryPop (value))
+        if (m_rxQueue.TryPop (value, errors))
         {
-            LandReceivedByte (value);
+            LandReceivedByte (value, errors);
         }
 
         if (m_rxQueue.GetCount() == 0)
@@ -870,32 +1515,33 @@ Error:
 //  LandReceivedByte
 //
 //  Moves one byte into the receive data register, masked to the word
-//  length. A byte landing over an unread one sets overrun and replaces it.
-//  In echo mode the byte is also sent back out when the shift register is
-//  idle.
+//  length. Its parity and framing errors replace the last byte's, as the
+//  6551 reports them per character. A byte landing over an unread one is
+//  dropped and sets overrun, so the register has the last valid byte. A byte
+//  with the PC's overrun error also sets overrun. In echo mode the byte is
+//  also sent back out when the shift register is idle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Acia6551::LandReceivedByte (Byte value)
+void Acia6551::LandReceivedByte (Byte value, Byte errors)
 {
-    constexpr int  kByteBits = 8;
-    int            wordBits  = GetWordLengthBits();
-    Byte           mask      = static_cast<Byte> ((1u << wordBits) - 1);
+    constexpr Byte  kCharError = kStatusParityError | kStatusFramingError;
+    Byte            mask       = GetWordMask();
 
 
-
-    if (wordBits >= kByteBits)
-    {
-        mask = 0xFF;
-    }
 
     if (m_status & kStatusRxFull)
     {
         m_status |= kStatusOverrun;
+        EmitComm (IoEventKind::SerialOverrun, static_cast<Byte> (value & mask));
+        return;
     }
 
     m_rxData  = static_cast<Byte> (value & mask);
-    m_status |= kStatusRxFull;
+    m_status  = static_cast<Byte> ((m_status & ~kCharError) | (errors & kCharError) | kStatusRxFull);
+    m_status |= errors & kRxErrorOverrun;
+
+    EmitComm (IoEventKind::SerialReceived, m_rxData, errors);
 
     if (IsRxIrqEnabled())
     {
@@ -907,6 +1553,8 @@ void Acia6551::LandReceivedByte (Byte value)
         m_tsr         = m_rxData;
         m_tsrBusy     = true;
         m_txRemaining = GetCharacterFixedCycles (GetBaudRate (m_control & kControlBaudMask));
+
+        EmitComm (IoEventKind::SerialSent, m_tsr);
     }
 }
 
@@ -918,23 +1566,120 @@ void Acia6551::LandReceivedByte (Byte value)
 //
 //  ApplyPendingModemInputs
 //
-//  Applies CTS, DSR and DCD stored by SetModemInputs. DSR and DCD read 0 in
-//  the status register while true; a change in either raises the interrupt
-//  under the same enables as the receiver's. CTS turning true lets a waiting
-//  byte start.
+//  Applies the lines stored by SetModemInputs and, while the input journal is
+//  attached, journals a change as made during the instruction just run. Behind
+//  live, when HostInputGate::IsHeld returns true, the journal supplies the
+//  lines, so these wait. Replayed lines that differ from the attachment's are
+//  marked as changed, so the first live tick applies the attachment's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Acia6551::ApplyPendingModemInputs()
+void Acia6551::ApplyPendingModemInputs (uint32_t cycles)
 {
-    bool  cts     = m_pendingCts.load();
-    bool  dsr     = m_pendingDsr.load();
-    bool  dcd     = m_pendingDcd.load();
+    HRESULT  hr    = S_OK;
+    Byte     lines = 0;
+
+
+
+    if (m_replayedLines.has_value())
+    {
+        ApplyModemInputs (*m_replayedLines);
+        m_replayedLines.reset();
+
+        if (GetPendingModemInputs() != GetModemInputs())
+        {
+            m_modemInputDirty.store (true);
+        }
+    }
+
+    BAIL_OUT_IF (m_inputGate != nullptr && m_inputGate->IsHeld(), S_OK);
+
+    m_modemInputDirty.store (false);
+    lines = GetPendingModemInputs();
+
+    BAIL_OUT_IF (lines == GetModemInputs(), S_OK);
+
+    ApplyModemInputs (lines);
+
+    if (m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::SerialLines, lines, m_portIndex, 0);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeLineBits
+//
+//  The modem lines in one byte, in the positions the serial log has them: a
+//  bit is 1 while the line is true.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::MakeLineBits (bool cts, bool dsr, bool dcd)
+{
+    return static_cast<Byte> ((cts ? IoEventLog::kLineCts : 0) | (dsr ? IoEventLog::kLineDsr : 0) | (dcd ? IoEventLog::kLineDcd : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetModemInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::GetModemInputs() const
+{
+    return MakeLineBits (m_cts, m_dsr, m_dcd);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPendingModemInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::GetPendingModemInputs() const
+{
+    return MakeLineBits (m_pendingCts.load(), m_pendingDsr.load(), m_pendingDcd.load());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyModemInputs
+//
+//  DSR and DCD read 0 in the status register while true; a change in either
+//  raises the interrupt under the same enables as the receiver's. CTS turning
+//  true lets a waiting byte start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::ApplyModemInputs (Byte lines)
+{
+    bool  cts     = (lines & IoEventLog::kLineCts) != 0;
+    bool  dsr     = (lines & IoEventLog::kLineDsr) != 0;
+    bool  dcd     = (lines & IoEventLog::kLineDcd) != 0;
     bool  changed = (dsr != m_dsr) || (dcd != m_dcd);
 
 
-
-    m_modemInputDirty.store (false);
 
     m_cts = cts;
     m_dsr = dsr;
@@ -1001,38 +1746,17 @@ Error:
 //
 //  GetCharacterFixedCycles
 //
-//  One character at `baud` in fixed-point CPU cycles: a start bit, the word,
-//  a parity bit when parity is enabled, and the stop bits. Two stop bits
-//  become one and a half with a 5-bit word and no parity. Counted in half
-//  bits so the half stop bit is exact.
+//  One character at `baud` in fixed-point CPU cycles, from the half bits the
+//  format has per character.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int64_t Acia6551::GetCharacterFixedCycles (double baud) const
 {
-    constexpr int  kMinWordBits      = 5;
-    int            wordBits          = GetWordLengthBits();
-    bool           parity            = (m_command & kCommandParityEnable) != 0;
-    bool           twoStop           = (m_control & kControlStopBits) != 0;
-    int            halfBits          = 2 * (1 + wordBits + (parity ? 1 : 0));
-    double         cycles            = 0.0;
+    int     halfBits = GetLineFormat().GetHalfBitsPerCharacter();
+    double  cycles   = static_cast<double> (m_cpuClockHz) * static_cast<double> (halfBits) / (2.0 * baud);
 
 
-
-    if (!twoStop)
-    {
-        halfBits += 2;
-    }
-    else if (wordBits == kMinWordBits && !parity)
-    {
-        halfBits += 3;
-    }
-    else
-    {
-        halfBits += 4;
-    }
-
-    cycles = static_cast<double> (m_cpuClockHz) * static_cast<double> (halfBits) / (2.0 * baud);
 
     return static_cast<int64_t> (llround (cycles * static_cast<double> (1LL << kFixedShift)));
 }
@@ -1087,4 +1811,299 @@ unique_ptr<MemoryDevice> Acia6551::Create (const DeviceConfig & config, MemoryBu
     base = static_cast<Word> (kSlotIoBase + config.slot * kSlotIoStride + kAciaRegOffset);
 
     return make_unique<Acia6551> (base);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Acia6551::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    std::vector<SerialByteQueue::Entry>  waiting;
+
+
+
+    m_rxQueue.CopyTo (waiting);
+
+    writer.WriteByte (m_status);
+    writer.WriteByte (m_command);
+    writer.WriteByte (m_control);
+    writer.WriteByte (m_rxData);
+
+    writer.WriteByte   (m_tdr);
+    writer.WriteBool   (m_tdrFull);
+    writer.WriteByte   (m_tsr);
+    writer.WriteBool   (m_tsrBusy);
+    writer.WriteUInt64 ((uint64_t) m_txRemaining);
+    writer.WriteBool   (m_rxActive);
+    writer.WriteUInt64 ((uint64_t) m_rxRemaining);
+    writer.WriteUInt32 ((uint32_t) waiting.size());
+
+    for (const SerialByteQueue::Entry & entry : waiting)
+    {
+        writer.WriteByte (entry.value);
+        writer.WriteByte (entry.errors);
+    }
+
+    writer.WriteBool (m_cts);
+    writer.WriteBool (m_dsr);
+    writer.WriteBool (m_dcd);
+    writer.WriteBool (m_hasLoopback);
+    writer.WriteBool (m_notifiedDtr);
+    writer.WriteBool (m_notifiedRts);
+    writer.WriteBool (m_notifiedBreak);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  The attachment is wiring, so the lines it has now are applied at the next
+//  live tick when they differ from the ones loaded. A loopback plug's lines
+//  follow the loaded DTR and RTS.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Acia6551::LoadState (StateReader & reader)
+{
+    constexpr uint16_t  kFirstWithTiming = 2;
+    constexpr uint16_t  kFirstWithPlug   = 3;
+    constexpr int       kPendingFlags    = 4;
+    constexpr uint32_t  kMaxWaiting      = 1u << 20;
+    HRESULT             hr               = S_OK;
+    uint16_t            version          = 0;
+    uint64_t            remaining        = 0;
+    uint32_t            count            = 0;
+    int                 i                = 0;
+    bool                flag             = false;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte (m_status);
+    reader.ReadByte (m_command);
+    reader.ReadByte (m_control);
+    reader.ReadByte (m_rxData);
+
+    //  A version 1 state has no transmitter or receiver in flight.
+    m_tdr         = 0;
+    m_tdrFull     = false;
+    m_tsr         = 0;
+    m_tsrBusy     = false;
+    m_txRemaining = 0;
+    m_rxActive    = false;
+    m_rxRemaining = 0;
+    m_rxQueue.Clear();
+    m_replayedLines.reset();
+    m_hasLoopback = m_endpoint != nullptr && m_endpoint->IsLoopback();
+
+    if (version >= kFirstWithTiming)
+    {
+        reader.ReadByte   (m_tdr);
+        reader.ReadBool   (m_tdrFull);
+        reader.ReadByte   (m_tsr);
+        reader.ReadBool   (m_tsrBusy);
+        reader.ReadUInt64 (remaining);
+        m_txRemaining = (int64_t) remaining;
+        reader.ReadBool   (m_rxActive);
+        reader.ReadUInt64 (remaining);
+        m_rxRemaining = (int64_t) remaining;
+        reader.ReadUInt32 (count);
+        CBREx (count <= kMaxWaiting, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        LoadWaitingBytes (reader, version, count);
+
+        reader.ReadBool (m_cts);
+        reader.ReadBool (m_dsr);
+        reader.ReadBool (m_dcd);
+
+        for (i = 0; version < kFirstWithPlug && i < kPendingFlags; i++)
+        {
+            reader.ReadBool (flag);
+        }
+
+        if (version >= kFirstWithPlug)
+        {
+            reader.ReadBool (m_hasLoopback);
+        }
+
+        reader.ReadBool (m_notifiedDtr);
+        reader.ReadBool (m_notifiedRts);
+        reader.ReadBool (m_notifiedBreak);
+    }
+
+    if (m_endpoint != nullptr && m_endpoint->IsLoopback())
+    {
+        m_endpoint->OnModemControlChanged (m_notifiedDtr, m_notifiedRts);
+    }
+
+    if (GetPendingModemInputs() != GetModemInputs())
+    {
+        m_modemInputDirty.store (true);
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadWaitingBytes
+//
+//  The bytes waiting to be received: a byte each before version 4, a byte
+//  and its receive errors from version 4 on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::LoadWaitingBytes (
+    StateReader  & reader,
+    uint16_t       version,
+    uint32_t       count)
+{
+    constexpr uint16_t  kFirstWithErrors = 4;
+    uint32_t            i                = 0;
+    Byte                value            = 0;
+    Byte                errors           = 0;
+
+
+
+    for (i = 0; i < count; i++)
+    {
+        reader.ReadByte (value);
+
+        if (version >= kFirstWithErrors)
+        {
+            reader.ReadByte (errors);
+        }
+
+        m_rxQueue.PushEntry (value, errors);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    AddDiagnostics (snapshot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::AddIoRegisters
+//
+//  A port that is a device by itself, as each of the //c's, under its
+//  title.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::AddIoRegisters (std::vector<DiagnosticsIoRegister> & registers) const
+{
+    AddRegisterDescriptions (registers, m_diagnosticsTitle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::AddRegisterDescriptions
+//
+//  The panel's labels for the registers. A write to the status register
+//  resets the chip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::AddRegisterDescriptions (std::vector<DiagnosticsIoRegister> & registers, const std::string & owner) const
+{
+    registers.push_back ({ (Word) (m_baseAddress + kRegData),    owner + ": 6551 data register; read the received byte, write a byte to send" });
+    registers.push_back ({ (Word) (m_baseAddress + kRegStatus),  owner + ": 6551 status register; a write resets the chip" });
+    registers.push_back ({ (Word) (m_baseAddress + kRegCommand), owner + ": 6551 command register: parity, echo, transmit interrupt and DTR" });
+    registers.push_back ({ (Word) (m_baseAddress + kRegControl), owner + ": 6551 control register: baud rate, word length and stop bits" });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddDiagnostics
+//
+//  The three registers as a guest read returns them, without the side
+//  effects of the read, decoded bit by bit and into the format they set; then the
+//  modem lines, what is waiting and what is on the connector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::AddDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  registers { "6551", {} };
+    DiagnosticsGroup  lines     { "Modem lines", {} };
+    DiagnosticsGroup  traffic   { "Traffic", {} };
+    std::string       attached  = "none";
+
+
+
+    if (m_endpoint != nullptr)
+    {
+        attached = m_endpoint->GetDescription();
+    }
+
+    registers.rows.push_back (MakeByteRow ("Status",  m_status,  { "IRQ", "DSR", "DCD", "TX EMPTY", "RX FULL", "OVERRUN", "FRAMING", "PARITY" }));
+    registers.rows.push_back (MakeByteRow ("Command", m_command, { "PMC1", "PMC0", "PME", "ECHO", "TIC1", "TIC0", "IRD", "DTR" }));
+    registers.rows.push_back (MakeByteRow ("Control", m_control, { "SBN", "WL1", "WL0", "RCS", "SBR3", "SBR2", "SBR1", "SBR0" }));
+    registers.rows.push_back (MakeTextRow ("Baud",        std::format ("{:g}", GetBaudRate (m_control & kControlBaudMask))));
+    registers.rows.push_back (MakeTextRow ("Word length", std::format ("{}", GetWordLengthBits())));
+    registers.rows.push_back (MakeTextRow ("Stop bits",   (m_control & kControlStopBits) ? "2" : "1"));
+    registers.rows.push_back (MakeHexRow  ("Received",    m_rxData, kByteDigits));
+
+    lines.rows.push_back (MakeFlagRow ("DTR", IsDtrOn()));
+    lines.rows.push_back (MakeFlagRow ("RTS", IsRtsOn()));
+    lines.rows.push_back (MakeFlagRow ("CTS", m_cts));
+    lines.rows.push_back (MakeFlagRow ("DSR", m_dsr));
+    lines.rows.push_back (MakeFlagRow ("DCD", m_dcd));
+
+    traffic.rows.push_back (MakeFlagRow ("Sending",       m_tsrBusy || m_tdrFull));
+    traffic.rows.push_back (MakeTextRow ("Bytes waiting", std::format ("{}", GetQueuedReceiveCount())));
+    traffic.rows.push_back (MakeTextRow ("Attachment",    attached));
+
+    snapshot.groups.push_back (std::move (registers));
+    snapshot.groups.push_back (std::move (lines));
+    snapshot.groups.push_back (std::move (traffic));
 }

@@ -23,7 +23,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  ControllersPageLayoutTests
 //
 //  The Controllers page's layout: its reported content height, which is what
-//  lets the Settings sheet scroll it, and the two players' rows, with the
+//  lets Machine configuration scroll it, and the two players' rows, with the
 //  warning under a player whose buttons the Joyport has taken. The players
 //  sit above the rest, so the page runs taller than the sheet, and a height
 //  that stops short of Reset profile leaves the bottom rows under the button
@@ -975,7 +975,7 @@ public:
         Assert::AreEqual (size_t (1), warnings.size());
         Assert::AreEqual (std::wstring (L"Button 1 is also assigned to PB0."), warnings[0]->GetText());
         Assert::IsTrue   (warnings[0]->GetSeverity() == DxuiInfoBar::Severity::Warning, L"as a warning");
-        Assert::IsTrue   (warnings[0]->GetIconGlyph() == s_kpszMdl2Warning, L"with the outlined warning glyph");
+        Assert::AreEqual (s_kpszMdl2Warning, warnings[0]->GetIconGlyph(), L"with the outlined warning glyph");
         Assert::IsTrue   (IsBetweenLabels (*warnings[0], page, L"PB1:", L"PB2:"), L"under PB1's rows");
         Assert::AreEqual (GetLowestVisibleBottom (page) + kPagePadPx - kTopPx, heightPx, L"the content height follows it");
         Assert::IsTrue   (revealed.has_value(), L"and it is scrolled to");
@@ -1179,7 +1179,7 @@ public:
     }
 
     //  The page's width reaches its rightmost control and its padding, which
-    //  is what the Settings sheet sizes its largest window to.
+    //  is what Machine configuration sizes its largest window to.
     TEST_METHOD (ContentWidth_ReachesTheRightmostControl)
     {
         ControllersPage        page;
@@ -1207,7 +1207,7 @@ public:
     }
 
     //  Whether a banner sits below one row label and above the next.
-    static bool IsBetweenLabels (const DxuiInfoBar  & banner,
+    static bool IsBetweenLabels (const DxuiInfoBar     & banner,
                                  const ControllersPage & page,
                                  const std::wstring    & above,
                                  const std::wstring    & below)

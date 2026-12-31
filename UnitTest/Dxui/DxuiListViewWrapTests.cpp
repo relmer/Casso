@@ -107,6 +107,34 @@ public:
 
 
 
+    //  At 9 px a glyph each line fits six words, so the text is five lines
+    //  by GDI's advances and four by DirectWrite's.
+    TEST_METHOD (AWrappedRowIsMeasuredInTheMetricsItIsDrawnIn)
+    {
+        for (bool isGdi : { false, true })
+        {
+            DxuiListView              list;
+            MockDxuiPainter           painter;
+            MockDxuiTextRenderer      text;
+            MockDxuiTheme             theme;
+            const RecordedTextCall *  drawn = nullptr;
+
+
+
+            text.SetGdiGlyphWidth  (9.0f);
+            list.SetGdiTextMetrics (isGdi);
+            ConfigureList (list, true);
+            list.SetRows  (MakeRows (MakeLongText()));
+            static_cast<IDxuiControl &> (list).Paint (painter, text, theme);
+
+            drawn = FindCall (text, L"word word");
+
+            Assert::IsNotNull (drawn);
+            Assert::AreEqual  ((isGdi ? 5.0f : 4.0f) * kLinePx, drawn->height, isGdi ? L"GDI" : L"DirectWrite");
+        }
+    }
+
+
     TEST_METHOD (AWrappedCellIsDrawnWholeAndItsRowGrowsByTheExtraLines)
     {
         DxuiListView              list;

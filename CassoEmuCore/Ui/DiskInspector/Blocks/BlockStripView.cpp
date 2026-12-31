@@ -356,7 +356,7 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    painter.PushClipRect ((float) area.left, (float) area.top, (float) (area.right - area.left), (float) (area.bottom - area.top));
+    painter.PushClip ((float) area.left, (float) area.top, (float) (area.right - area.left), (float) (area.bottom - area.top));
     hr = text.PushClipRect ((float) area.left, (float) area.top, (float) (area.right - area.left), (float) (area.bottom - area.top));
     IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -391,7 +391,7 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
-    painter.PopClipRect();
+    painter.PopClip();
 }
 
 

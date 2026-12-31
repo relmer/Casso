@@ -301,7 +301,7 @@ void DxuiListGroups::SetGroups (std::vector<DxuiListViewTypes::Group> groups)
     {
         for (const DxuiListViewTypes::Group & old : m_groups)
         {
-            if (old.label == group.label)
+            if (old.GetKey() == group.GetKey())
             {
                 group.collapsed = old.collapsed;
                 break;
@@ -705,9 +705,108 @@ bool DxuiListGroups::HitTestGroupChevron (int xPx, int group) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListGroups::TryGetGroupHeaderRectPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListGroups::TryGetGroupHeaderRectPx (int group, RECT & outRect) const
+{
+    int  line = GetLineOfGroup (group);
+    int  rowH = m_list.GetRowHeightPx();
+    int  top  = m_list.GetHeaderHeightPx() + (m_list.m_showHeader ? m_list.GetHeaderGapPx() : 0);
+
+
+
+    if (line < m_list.m_topRow || line >= m_list.m_topRow + m_list.m_scrollbars.GetShownRowCount())
+    {
+        return false;
+    }
+
+    top    += (line - m_list.m_topRow) * rowH - m_list.m_scrollbars.GetRowShiftPx();
+    outRect = RECT { 0, top, m_list.m_boundsDip.right - m_list.m_boundsDip.left, top + rowH };
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListGroups::TryGetGroupCheckRectPx
+//
+//  The box is where the label starts in a header with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListGroups::TryGetGroupCheckRectPx (int group, RECT & outRect) const
+{
+    int  boxPx  = m_list.GetCheckBoxPx();
+    int  colOff = m_list.m_hScrollEnabled ? -m_list.m_leftPx : 0;
+
+
+
+    if (!HasGroupCheck (group) || !TryGetGroupHeaderRectPx (group, outRect))
+    {
+        return false;
+    }
+
+    outRect.left   = colOff + m_list.m_scaler.ToPx (DxuiListView::s_kGroupLabelDip);
+    outRect.top   += (outRect.bottom - outRect.top - boxPx) / 2;
+    outRect.right  = outRect.left + boxPx;
+    outRect.bottom = outRect.top  + boxPx;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListGroups::HasGroupCheck
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListGroups::HasGroupCheck (int group) const
+{
+    return m_list.HasGroupLines() && group >= 0 && group < (int) m_groups.size() && m_groups[(size_t) group].check != DxuiListViewTypes::Cell::Check::None;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListGroups::ToggleGroupCheck
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListGroups::ToggleGroupCheck (int group)
+{
+    DxuiListViewTypes::Cell::Check  check = HasGroupCheck (group) ? m_groups[(size_t) group].check : DxuiListViewTypes::Cell::Check::None;
+    bool                            isOn  = check == DxuiListViewTypes::Cell::Check::On;
+
+
+
+    if ((isOn || check == DxuiListViewTypes::Cell::Check::Off) && m_list.m_onGroupCheckToggled)
+    {
+        m_list.m_onGroupCheckToggled (group, !isOn);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiListGroups::OnPress
 //
-//  The chevron, or a second click on the header, opens or closes the group;
+//  The check box toggles. The chevron, or a second click on the header, opens or closes the group;
 //  a click on the header otherwise selects its rows. List's headers are
 //  labels only, as Explorer's are: they select. Returns whether the press
 //  was on a group's header.
@@ -719,12 +818,22 @@ bool DxuiListGroups::OnPress (int lx, int ly)
     int      group = HitTestGroupHeader (lx, ly);
     int64_t  nowMs = 0;
     bool     twice = false;
+    RECT     check = {};
 
 
 
     if (group < 0)
     {
         return false;
+    }
+
+    if (TryGetGroupCheckRectPx (group, check) && PtInRect (&check, POINT { lx, ly }) != FALSE)
+    {
+        m_lastHeaderGroup   = -1;
+        m_list.m_focusGroup = group;
+        ToggleGroupCheck (group);
+
+        return true;
     }
 
     nowMs = (int64_t) GetTickCount64();
@@ -762,7 +871,15 @@ bool DxuiListGroups::OnPress (int lx, int ly)
     if (!m_list.m_flow.HasListGroups() && (twice || HitTestGroupChevron (lx, group)))
     {
         SetGroupCollapsed (group, !IsGroupCollapsed (group));
-        m_list.m_focusGroup = group;
+
+        if (m_list.m_multiSelect)
+        {
+            m_list.m_focusGroup = group;
+        }
+        else
+        {
+            SelectGroup (group);
+        }
     }
     else
     {
@@ -780,6 +897,9 @@ bool DxuiListGroups::OnPress (int lx, int ly)
 //
 //  SelectGroup
 //
+//  With one row selected at a time, the header is the selection: no row is
+//  selected, and the change is reported as row -1.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiListGroups::SelectGroup (int group)
@@ -795,15 +915,32 @@ void DxuiListGroups::SelectGroup (int group)
         return;
     }
 
-    first = m_groups[(size_t) group].firstRow;
-    end   = (group + 1 < (int) m_groups.size()) ? m_groups[(size_t) group + 1].firstRow : m_list.GetRowCount();
-
-    for (int r = first; r < end; r++)
+    if (!m_list.m_headerSelects)
     {
-        rows.push_back (r);
+        m_list.m_focusGroup = group;
+        return;
     }
 
-    m_list.SetSelectedRows (std::move (rows), first);
+    if (m_list.m_multiSelect)
+    {
+        first = m_groups[(size_t) group].firstRow;
+        end   = (group + 1 < (int) m_groups.size()) ? m_groups[(size_t) group + 1].firstRow : m_list.GetRowCount();
+
+        for (int r = first; r < end; r++)
+        {
+            rows.push_back (r);
+        }
+
+        first = rows.empty() ? -1 : first;
+
+        m_list.SetSelectedRows (std::move (rows), first);
+    }
+    else
+    {
+        first = -1;
+        m_list.SetSelectedRow (-1);
+    }
+
     m_list.m_focusGroup = group;
 
     if (m_list.m_onSelectionChanged)
@@ -839,7 +976,8 @@ void DxuiListGroups::PaintGroupHeader (IDxuiPainter & painter, IDxuiTextRenderer
     int          steps   = (int) (armHalf - thick * 0.5f);
     uint32_t     ink     = m_list.m_theme->ForegroundMuted();
     bool         focused = m_list.m_listFocused && group == m_list.m_focusGroup;
-    DxuiRowLook  look    = m_list.GetRowLook (false, focused, group == m_hoverGroup);
+    bool         chosen  = !m_list.m_multiSelect && group == m_list.m_focusGroup && (m_list.m_listFocused || m_list.m_alwaysShowSelection);
+    DxuiRowLook  look    = m_list.GetRowLook (chosen, focused, group == m_hoverGroup);
 
 
 
@@ -925,6 +1063,12 @@ void DxuiListGroups::PaintGroupHeader (IDxuiPainter & painter, IDxuiTextRenderer
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
         return;
+    }
+
+    if (HasGroupCheck (group))
+    {
+        m_list.m_rows.PaintCheckBox (painter, text, m_groups[(size_t) group].check, labelX, ry, rowH);
+        labelX += (float) m_list.GetCheckBoxSpanPx();
     }
 
     hr = text.DrawString (m_groups[(size_t) group].label.c_str(), labelX, ry, layoutW - (labelX - x), rowH,

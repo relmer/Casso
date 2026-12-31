@@ -1,0 +1,138 @@
+#include "Pch.h"
+
+#include "Cc65/Cc65ByteWriter.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65ByteWriter::Write8
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65ByteWriter::Write8 (Byte value)
+{
+    m_bytes.push_back (value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65ByteWriter::Write16
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65ByteWriter::Write16 (uint16_t value)
+{
+    Write8 ((Byte) (value & 0xFF));
+    Write8 ((Byte) (value >> 8));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65ByteWriter::Write32
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65ByteWriter::Write32 (uint32_t value)
+{
+    Write16 ((uint16_t) (value & 0xFFFF));
+    Write16 ((uint16_t) (value >> 16));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65ByteWriter::WriteVar
+//
+//  Seven bits in each byte, low bits first, with the high bit set when another
+//  byte follows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65ByteWriter::WriteVar (uint32_t value)
+{
+    do
+    {
+        Byte  chunk = (Byte) (value & 0x7F);
+
+        value >>= 7;
+
+        if (value != 0)
+        {
+            chunk |= 0x80;
+        }
+
+        Write8 (chunk);
+    }
+    while (value != 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65ByteWriter::WriteString
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65ByteWriter::WriteString (const std::string & text)
+{
+    WriteVar ((uint32_t) text.size());
+    m_bytes.insert (m_bytes.end(), text.begin(), text.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65ByteWriter::WriteBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65ByteWriter::WriteBytes (std::span<const Byte> bytes)
+{
+    m_bytes.insert (m_bytes.end(), bytes.begin(), bytes.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Cc65ByteWriter::Patch32
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cc65ByteWriter::Patch32 (size_t position, uint32_t value)
+{
+    constexpr size_t  kSize = 4;
+    size_t            i     = 0;
+
+
+
+    if (position + kSize <= m_bytes.size())
+    {
+        for (i = 0; i < kSize; i++)
+        {
+            m_bytes[position + i] = (Byte) ((value >> (8 * i)) & 0xFF);
+        }
+    }
+}

@@ -11,6 +11,7 @@
 #include "Config/IFileSystem.h"
 #include "Core/TextEncoding.h"
 #include "Update/ZipArchive.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 
 

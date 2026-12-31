@@ -59,6 +59,13 @@ public:
                               uint32_t argbTop,
                               uint32_t argbBottom) override;
 
+    void    FillHorizontalGradientRect (float xPx,
+                                        float yPx,
+                                        float widthPx,
+                                        float heightPx,
+                                        uint32_t argbLeft,
+                                        uint32_t argbRight) override;
+
     void    OutlineRect      (float xPx,
                               float yPx,
                               float widthPx,
@@ -123,10 +130,13 @@ public:
     void    SetClipRect    (const RECT * clipPx)    override;
     bool    GetClipRect    (RECT & clipPx) const    override;
     float   GetGlobalAlpha () const                 override { return m_globalAlpha; }
-    void    PushClipRect   (float xPx, float yPx, float widthPx, float heightPx) override;
-    void    PopClipRect    ()                       override { if (!m_clips.empty()) { m_clips.pop_back(); } }
+    void    PushClip       (float xPx, float yPx, float widthPx, float heightPx) override;
+    void    PopClip        ()                                                    override;
+    void    SetErase       (bool erase)                                          override { m_erase = erase; }
 
     int     GetPendingVertexCount () const { return (int) m_vertices.size(); }
+
+    static bool  TryClipRect (const D2D1_RECT_F & clip, float & x0, float & y0, float & x1, float & y1);
 
 private:
     static constexpr size_t  kInitialVertexCapacity = 1024;
@@ -226,12 +236,17 @@ private:
     void    NdcFromPixel    (float xPx, float yPx, float & outX, float & outY) const;
 
     static Vertex MakeVertex     (uint32_t argbColor, float alphaMultiplier = 1.0f);
-    static Vertex LerpVertex     (const Vertex & a, const Vertex & b, float t);
     static void   MakeEdgePlanes (const float px[4],
                                   const float py[4],
                                   float       nx[4],
                                   float       ny[4],
                                   float       offset[4]);
+    static Vertex LerpCorners    (const Vertex & topLeft,
+                                  const Vertex & topRight,
+                                  const Vertex & bottomLeft,
+                                  const Vertex & bottomRight,
+                                  float          u,
+                                  float          v);
 
 
     ID3D11Device                    * m_device  = nullptr;   // non-owning
@@ -242,6 +257,7 @@ private:
     ComPtr<ID3D11InputLayout>         m_layout;
     ComPtr<ID3D11Buffer>              m_vertexBuffer;
     ComPtr<ID3D11BlendState>          m_blendState;
+    ComPtr<ID3D11BlendState>          m_eraseBlendState;
     ComPtr<ID3D11RasterizerState>     m_rasterState;
     ComPtr<ID3D11DepthStencilState>   m_depthState;
 
@@ -249,6 +265,7 @@ private:
     int                               m_viewportWidthPx      = 0;
     int                               m_viewportHeightPx     = 0;
     bool                              m_betweenBeginEnd      = false;
+    bool                              m_erase                = false;
     float                             m_globalAlpha          = 1.0f;
     std::array<float, 3>              m_band                 = {};
     float                             m_originXPx            = 0.0f;
@@ -258,7 +275,7 @@ private:
     ID3D11RenderTargetView          * m_customTarget         = nullptr;   // non-owning, Begin to End
 
     std::vector<Vertex>               m_vertices;
-    std::vector<D2D1_RECT_F>          m_clips;     // pushed clips, in origin-applied pixels, each within the one before
+    std::vector<D2D1_RECT_F>          m_clips;                  // screen pixels, innermost last
 
     std::function<HRESULT()>          m_textFlush;
 };

@@ -2,10 +2,13 @@
 
 #include "Shell/MachineGamePortSink.h"
 
+#include "Debugger/Reverse/DivergenceGate.h"
+
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Shell/HostInputGate.h"
 
 
 
@@ -16,7 +19,9 @@
 //  MachineGamePortSink
 //
 //  getTargets is asked for the devices on every write, under the lifetime
-//  lock, so the sink never holds a pointer across a machine rebuild.
+//  lock, so the sink never holds a pointer across a machine rebuild. Writes
+//  pass through the input gate when one is set, which reverse execution holds
+//  while the machine is behind live.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,32 +39,161 @@ MachineGamePortSink::MachineGamePortSink (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetDivergenceGate
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineGamePortSink::SetDivergenceGate (
+    DivergenceGate         * divergenceGate,
+    std::function<void()>    onHeld)
+{
+    m_divergenceGate = divergenceGate;
+    m_onHeld         = std::move (onHeld);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TryApply
 //
-//  Returns false only when a machine rebuild holds the devices, in which case
-//  nothing is written and the mixer keeps the state pending. A machine with no
-//  game port accepts the state and writes nothing (FR-017).
+//  Returns false when a machine rebuild holds the devices, or while reverse
+//  execution has the machine behind live, in which case nothing is written
+//  and the mixer keeps the state pending until the machine is live again. A
+//  machine with no game port accepts the state and writes nothing (FR-017).
+//
+//  Behind live the refused state is held, line by line, until the guest reads
+//  a line it changes or the machine is live.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool MachineGamePortSink::TryApply (const GamePortState & target, const GamePortState * lastApplied)
 {
     std::shared_lock<std::shared_mutex>  lifetime (m_lifetimeLock, std::try_to_lock);
+    HostInputGate::Entry                 gate;
     GamePortTargets                      targets;
     bool                                 isAvailable = lifetime.owns_lock();
+    bool                                 isLive      = true;
 
 
 
     if (isAvailable)
     {
         targets = m_getTargets();
+        isLive  = m_inputGate == nullptr || m_inputGate->TryEnter (gate);
+    }
 
+    if (isAvailable && isLive)
+    {
         WritePaddles (targets, target, lastApplied);
         WriteButtons (targets, target, lastApplied);
         WriteJacks   (targets, target, lastApplied);
     }
+    else if (isAvailable)
+    {
+        JudgeBehindLive (targets, target, lastApplied);
+    }
 
-    return isAvailable;
+    return isAvailable && isLive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  JudgeBehindLive
+//
+//  The states compared see only the lines the machine reads, so a line it
+//  has no wire for, or one the Joyport stands in front of, is never held.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineGamePortSink::JudgeBehindLive (
+    const GamePortTargets  & targets,
+    const GamePortState    & target,
+    const GamePortState    * lastApplied)
+{
+    GamePortState  lastWritten;
+    GamePortState  wanted = target;
+
+
+
+    if (m_divergenceGate == nullptr)
+    {
+        return;
+    }
+
+    if (lastApplied != nullptr)
+    {
+        lastWritten = *lastApplied;
+    }
+
+    MaskUnread (targets, lastWritten);
+    MaskUnread (targets, wanted);
+
+    m_divergenceGate->JudgeGamePort (true, lastWritten, wanted);
+
+    if (m_onHeld)
+    {
+        m_onHeld();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MaskUnread
+//
+//  Puts every line the machine does not read at rest: the axes past the
+//  ones it has, PB2 on the //c (its mouse button's line), and the Joyport's
+//  switches while it is detached. While it is attached it answers the
+//  buttons in their place, and with nothing in its rear sockets the paddles
+//  too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineGamePortSink::MaskUnread (
+    const GamePortTargets  & targets,
+    GamePortState          & state)
+{
+    constexpr size_t  kShiftButton  = 2;
+    GamePortState     rest;
+    bool              hasPaddles    = targets.gamePort != nullptr || targets.iieSwitches != nullptr;
+    bool              hasButtons    = targets.gamePort != nullptr || targets.iieKeyboard != nullptr;
+    bool              isJoyportOn   = targets.joyport  != nullptr && targets.joyport->IsAttached();
+    bool              isMouseOnPb2  = targets.gamePort == nullptr && targets.iieKeyboard != nullptr && targets.iieKeyboard->HasMouseOnShiftLine();
+    bool              arePaddlesOut = isJoyportOn && !targets.joyport->ArePaddlesConnected();
+
+
+
+    for (size_t axis = 0; axis < state.paddle.size(); axis++)
+    {
+        if (!hasPaddles || arePaddlesOut || axis >= targets.axisCount)
+        {
+            state.paddle[axis] = rest.paddle[axis];
+        }
+    }
+
+    if (!hasButtons || isJoyportOn)
+    {
+        state.buttons.reset();
+    }
+    else if (isMouseOnPb2)
+    {
+        state.buttons.reset (kShiftButton);
+    }
+
+    if (!isJoyportOn)
+    {
+        state.jacks = rest.jacks;
+    }
 }
 
 

@@ -158,7 +158,7 @@ namespace DriveFaultModelTests
 
             for (step = 0; step < count; step++)
             {
-                phase = ((ctrl.GetQuarterTrack() / 2) + direction) & kPhaseMask;
+                phase = ((ctrl.GetLines().GetQuarterTrack() / 2) + direction) & kPhaseMask;
 
                 (void) ctrl.Read (static_cast<Word> (kSlot6Base + 1 + phase * 2));
                 (void) ctrl.Read (static_cast<Word> (kSlot6Base + phase * 2));
@@ -410,8 +410,8 @@ namespace DriveFaultModelTests
             faults.SetHeadOffset (kMarkedQt);
             ctrl->SetDriveFaults (0, faults);
 
-            Assert::AreEqual (0, ctrl->GetQuarterTrack(), L"the stepper stays at 0");
-            Assert::AreEqual (kMarkedQt, ctrl->GetEngine (0).GetCurrentTrack());
+            Assert::AreEqual (0, ctrl->GetLines().GetQuarterTrack(), L"the stepper stays at 0");
+            Assert::AreEqual (kMarkedQt, ctrl->GetDrive (0).GetEngine().GetCurrentTrack());
             Assert::AreEqual (kMarkedNibble, ReadNibble (*ctrl), L"the offset head reads quarter track 1");
         }
 
@@ -432,7 +432,7 @@ namespace DriveFaultModelTests
 
             StepHalfTracks (*ctrl, kHalfSteps);
 
-            Assert::AreEqual (kShortQt, ctrl->GetQuarterTrack());
+            Assert::AreEqual (kShortQt, ctrl->GetLines().GetQuarterTrack());
             Assert::AreEqual (kMarkedNibble, ReadNibble (*ctrl), L"the head stopped at quarter track 7");
 
             StepHalfTracks (*ctrl, 1);
@@ -458,11 +458,11 @@ namespace DriveFaultModelTests
             Assert::AreEqual (kPlainNibble, ReadNibble (*ctrl), L"on quarter track 8");
 
             StepHalfTracks (*ctrl, -1);
-            Assert::AreEqual (kOutQt - 2, ctrl->GetQuarterTrack());
+            Assert::AreEqual (kOutQt - 2, ctrl->GetLines().GetQuarterTrack());
             Assert::AreEqual (kPlainNibble, ReadNibble (*ctrl), L"after the reversal the head is on quarter track 8");
 
             StepHalfTracks (*ctrl, -1);
-            Assert::AreEqual (kOutQt - 2, ctrl->GetEngine (0).GetCurrentTrack(), L"the next inward step is half a track behind");
+            Assert::AreEqual (kOutQt - 2, ctrl->GetDrive (0).GetEngine().GetCurrentTrack(), L"the next inward step is half a track behind");
             Assert::AreEqual (kMarkedNibble, ReadNibble (*ctrl));
         }
 
@@ -515,7 +515,7 @@ namespace DriveFaultModelTests
 
 
             ctrl->SetExternalDisk (0, image.get());
-            start = ctrl->GetEngine (0).GetBitPosition();
+            start = ctrl->GetDrive (0).GetEngine().GetBitPosition();
 
             faults.AddBadSpot ({ 0, start + kSpotOffset, kSpotBits });
             faults.SetSeed (kSeed);
@@ -523,7 +523,7 @@ namespace DriveFaultModelTests
 
             for (cell = 0; cell < kSpotOffset + kSpotBits; cell++)
             {
-                pulse = ctrl->GetEngine (0).StepCell (false, 0);
+                pulse = ctrl->GetDrive (0).GetEngine().StepCell (false, 0);
 
                 if (cell < (size_t) Disk2NibbleEngine::kHeadWindowCells)
                 {
@@ -558,14 +558,14 @@ namespace DriveFaultModelTests
 
 
             ctrl->SetExternalDisk (0, image.get());
-            start = ctrl->GetEngine (0).GetBitPosition();
+            start = ctrl->GetDrive (0).GetEngine().GetBitPosition();
 
             faults.AddBadSpot ({ 0, start, kSpotBits });
             ctrl->SetDriveFaults (0, faults);
 
             for (bit = 0; bit < kWriteBits; bit++)
             {
-                (void) ctrl->GetEngine (0).StepCell (true, 0);
+                (void) ctrl->GetDrive (0).GetEngine().StepCell (true, 0);
             }
 
             slot = image->ResolveQuarterTrack (0);
@@ -594,16 +594,16 @@ namespace DriveFaultModelTests
             ctrl->SetDriveLag (false);
             ctrl->SetDriveFaults (0, faults);
 
-            Assert::AreEqual (faults.GetReadLagCells(), ctrl->GetEngine (0).GetReadLagCells());
-            Assert::AreEqual (0, ctrl->GetEngine (1).GetReadLagCells(), L"the other drive is nominal");
+            Assert::AreEqual (faults.GetReadLagCells(), ctrl->GetDrive (0).GetEngine().GetReadLagCells());
+            Assert::AreEqual (0, ctrl->GetDrive (1).GetEngine().GetReadLagCells(), L"the other drive is nominal");
 
             ctrl->SetDriveLag (true);
-            Assert::AreEqual (faults.GetReadLagCells(), ctrl->GetEngine (0).GetReadLagCells(), L"the speed fault replaces the drive lag");
+            Assert::AreEqual (faults.GetReadLagCells(), ctrl->GetDrive (0).GetEngine().GetReadLagCells(), L"the speed fault replaces the drive lag");
 
             (void) ctrl->Read (kMotorOn);
-            before = ctrl->GetEngine (0).GetBitPosition();
+            before = ctrl->GetDrive (0).GetEngine().GetBitPosition();
             ctrl->Tick (kCycles);
-            advanced = (ctrl->GetEngine (0).GetBitPosition() + kTrackBits - before) % kTrackBits;
+            advanced = (ctrl->GetDrive (0).GetEngine().GetBitPosition() + kTrackBits - before) % kTrackBits;
 
             Assert::IsTrue (advanced > kNominalBits, L"a fast drive passes more bits in the same time");
         }

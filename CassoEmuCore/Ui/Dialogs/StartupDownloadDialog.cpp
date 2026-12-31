@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/ThreadName.h"
 #include "StartupDownloadDialog.h"
 
 #include "DownloadBodyPanel.h"
@@ -131,6 +132,8 @@ void StartupDownloadDialog::WorkerThreadProc (DialogState * state, size_t index)
     HRESULT             hr    = S_OK;
 
 
+
+    ThreadName::Set (L"Casso ROM download");
 
     rt.status.store ((int) EntryStatus::Downloading, std::memory_order_relaxed);
     rt.startedWrite = true;
@@ -709,7 +712,6 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
     int            introLines       = 0;
     int            heightDip        = 0;
     HRESULT        hrCreate         = S_OK;
-    HRESULT        hrType           = S_OK;
 
 
 
@@ -725,15 +727,6 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
     std::wstring                           prevGroup;
 
 
-
-    //  At startup this dialog opens before the main window applies the
-    //  theme's face, so apply it here. A prompt's theme is the main window's,
-    //  whose face is already applied.
-    if (prompt == nullptr || prompt->theme == nullptr)
-    {
-        hrType = AssetBootstrap::ApplyThemeTypography (hInstance, theme);
-        IGNORE_RETURN_VALUE (hrType, S_OK);
-    }
 
     introLines = 1;
 

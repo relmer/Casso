@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/SscSwitches.h"
+#include "Ui/Settings/SscSettingsModel.h"
 
 
 
@@ -66,7 +67,9 @@ struct SscSwitchArt
 //
 //  The Super Serial Card's DIP switches as they look on the card: two blue
 //  banks of seven, SW1 and SW2, with white sliders. Clicking a switch flips
-//  it; the page stages the change, so the settings above follow it.
+//  it; the page stages the change, so the settings above follow it. A tip with
+//  the choices a switch selects from appears while the pointer rests on it, or
+//  while it has the keyboard focus, and follows a change of the switches.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,12 +82,14 @@ public:
     static constexpr int  kWidthDip  = 300;
     static constexpr int  kHeightDip = 80;
 
-    void                SetSwitches   (const SscSwitches & switches) { m_switches = switches; }
+    void                SetSwitches   (const SscSwitches & switches);
     void                SetOnToggle   (ToggleFn fn)                   { m_onToggle = std::move (fn); }
+    void                SetPopupHost  (DxuiHwndSource * host)         { m_tooltip.SetPopupHost (host); }
 
     void                Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
+    void                Tick              (int64_t nowMs) override;
     std::wstring        GetAccessibleName () const override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
 
@@ -101,13 +106,39 @@ public:
     bool          IsOn   (SscBank bank, int number) const { return m_switches.IsOn (bank, number); }
     void          Toggle (SscBank bank, int number) { if (m_onToggle) { m_onToggle (bank, number); } }
 
+    // The tip of the switch the keyboard is on, against the switch and up for
+    // as long as it takes to read; hidden when the focus moves off it.
+    void                 OnSwitchFocused (SscBank bank, int number, bool focused);
+    std::wstring         GetSwitchLabel  (SscBank bank, int number) const { return SscSettingsModel::GetSwitchLabel (m_switches, bank, number); }
+    const DxuiTooltip  & GetTooltip      () const { return m_tooltip; }
+
+    // Whether the tip needs ticks at frame rate, to open and fade on time.
+    bool                 WantsTick       () const { return m_tooltip.WantsTick(); }
+
+protected:
+    void  OnVisibilityChanged () override;
+
 private:
-    SscSwitchArt  BuildArt () const;
+    SscSwitchArt  BuildArt      () const;
+    int           GetTipIndexAt (const SscSwitchArt & art, float x, float y) const;
+    RECT          GetTipAnchor  (const SscSwitchArt & art, int index, bool isGroup) const;
+    static int    GetIndex      (SscBank bank, int number) { return (bank == SscBank::Sw1 ? 0 : SscSwitches::kSwitchesPerBank) + number - 1; }
+    void          RequestTip    (int index, bool isAtPointer);
+    void          HideTip       ();
 
     DxuiDpiScaler  m_scaler;
     SscSwitches    m_switches = SscSwitches::MakeDefault();
     ToggleFn       m_onToggle;
     int            m_hover    = -1;
+
+    // The switch whose tip is up or was requested, or -1; and the time of the
+    // last tick, which the tip's delays are measured from.
+    DxuiTooltip    m_tooltip;
+    int            m_tipIndex       = -1;
+    int            m_tipHover       = -1;   // the switch whose column the pointer is in
+    uint32_t       m_accentArgb     = 0;
+    bool           m_isTipAtPointer = false;
+    int64_t        m_nowMs          = 0;
 };
 
 
@@ -133,7 +164,7 @@ public:
     void                Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override { SetBounds (boundsPx); m_scaler = scaler; }
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnKey             (const DxuiKeyEvent & ev) override;
-    void                OnFocusChanged    (bool focused) override { m_focused = focused; }
+    void                OnFocusChanged    (bool focused) override;
     std::wstring        GetAccessibleName () const override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Checkbox; }
 

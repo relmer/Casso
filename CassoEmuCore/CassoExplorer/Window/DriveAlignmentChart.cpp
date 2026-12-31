@@ -381,12 +381,12 @@ void DriveAlignmentChart::PaintBands (IDxuiPainter & painter, const IDxuiTheme &
     width = GetErrorX (plot, kBands[lit].high) - left;
     color = DriveSpeedGauge::GetGlowColor (kBands[lit].health, theme);
 
-    painter.PushClipRect ((float) plot.left, top, (float) (plot.right - plot.left), height);
+    painter.PushClip ((float) plot.left, top, (float) (plot.right - plot.left), height);
 
     DxuiGlow::DrawHalo (painter, left, top, width, height, 0.0f, m_scaler.ToPxf (kGlowSpreadDip), color, kGlowStrength);
     painter.FillRect   (left, top, width, height, DriveTestTreeModel::Fade (color, theme.ControlBackground(), kLitPercent));
 
-    painter.PopClipRect();
+    painter.PopClip();
 }
 
 

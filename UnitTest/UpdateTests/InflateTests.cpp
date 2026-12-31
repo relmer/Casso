@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Update/Inflate.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

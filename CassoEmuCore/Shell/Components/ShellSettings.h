@@ -4,11 +4,15 @@
 
 #include "Config/GlobalUserPrefs.h"
 #include "Config/Win32FileSystem.h"
+#include "Ui/Settings/ISettingsWindows.h"
+#include "Ui/Settings/SettingsWindowOpener.h"
 
 
 
 class EmulatorShell;
+class IWindowCloak;
 class JsonValue;
+class MachineConfigSheet;
 class SettingsSheet;
 class ThemeManager;
 class UserConfigStore;
@@ -21,16 +25,16 @@ class UserConfigStore;
 //
 //  ShellSettings
 //
-//  The preferences and the Settings dialog: the global preferences and the
-//  store that keeps them and each machine's own, the UI thread's file
+//  The preferences and the two windows that edit them: the global preferences
+//  and the store that keeps them and each machine's own, the UI thread's file
 //  system they are read and written through, the theme catalog, and the
-//  modeless Settings sheet. What a preference DOES when it changes is the
-//  business of whichever part of the emulator it configures; this is where
-//  it is kept, saved and edited.
+//  modeless Settings and Machine configuration sheets. What a preference DOES
+//  when it changes is the business of whichever part of the emulator it
+//  configures; this is where it is kept, saved and edited.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ShellSettings
+class ShellSettings : private ISettingsWindows
 {
 public:
     explicit ShellSettings (EmulatorShell & shell);
@@ -82,7 +86,7 @@ public:
     void  RecordActiveMachineSelection ();
 
     // Writes the picked color mode into the machine's UI prefs, the same key
-    // the Settings panel saves on OK.
+    // Machine configuration saves on OK.
     void  PersistColorModeForMachine (int settingsColorModeIndex);
 
     // Activates the named theme in ThemeManager (which notifies the chrome
@@ -102,22 +106,40 @@ public:
     // like the other live toggles in Settings, and the settings folder.
     void  SetAudioDownloadConsent (const std::string & consent);
     void  SetRomRefreshConsent    (const std::string & consent);
+    void  SetAutoSaveMachineState (bool isEnabled);
     void  CheckForDownloads       ();
     void  OpenSettingsFolder      ();
 
     // The data folder, where the preferences files live.
     static std::wstring  GetSettingsFolder ();
 
-    // The Settings dialog, shown modeless so the emulator keeps running
-    // behind it. `showControllers` lands on the Controllers tab.
-    void              OpenSettings          (bool showControllers = false);
-    void              OpenCrtSettings       ();
-    SettingsSheet  *  GetSheet              () const { return m_settingsSheet.get(); }
+    // The Settings and Machine configuration windows, opened modeless so the
+    // emulator runs behind them. Both can be open.
+    SettingsWindowOpener &  GetWindowOpener () { return m_windowOpener; }
 
-    // Destroys a sheet that has closed, and says whether there was one.
-    // Called from the message loop, a safe point -- not from inside the
-    // sheet's own EndDialog handler.
-    bool              TryDestroyClosedSheet ();
+    // Null while its window is closed.
+    SettingsSheet       *  GetSheet              () const { return m_settingsSheet.get(); }
+    MachineConfigSheet  *  GetMachineConfigSheet () const { return m_machineConfigSheet.get(); }
+
+    // Destroys both windows if they are open and undoes their unsaved edits.
+    // For Casso closing.
+    void                   DestroyWindows          ();
+
+    // After any change of the active theme: each open window repaints in it,
+    // and Machine configuration's CRT effects page gets its defaults.
+    void                   OnThemeChanged          ();
+
+    // Offers a message to each open window for its dialog navigation keys;
+    // true when one of them handled it.
+    bool                   TryProcessDialogMessage (const MSG & msg);
+
+    // Whether either window is the active window.
+    bool                   IsSheetActive           () const;
+
+    // Destroys each sheet that has closed; true when there was one. Called
+    // from the message loop, a safe point -- not from inside the sheet's own
+    // EndDialog handler.
+    bool                   TryDestroyClosedSheet   ();
 
 private:
     EmulatorShell                      & m_shell;
@@ -127,7 +149,7 @@ private:
     Win32FileSystem                      m_uiFs;
 
     // ThemeManager + UserConfigStore + GlobalUserPrefs are owned here and
-    // handed to the SettingsSheet each time it opens (OpenSettings).
+    // handed to each sheet as it opens.
     std::unique_ptr<ThemeManager>        m_themeManager;
     std::unique_ptr<UserConfigStore>     m_userConfigStore;
     GlobalUserPrefs                      m_globalPrefs;
@@ -137,9 +159,31 @@ private:
     // SaveGlobalPrefs that SwitchMachine calls.
     std::atomic<bool>                    m_globalPrefsDirty = false;
 
-    // Heap-owned + null when closed; OpenSettings creates it and the close
-    // callback flags m_settingsSheetClosePending so the message loop destroys
+    // Heap-owned + null when closed; each sheet's Open creates it and the
+    // close callback sets its close-pending flag so the message loop destroys
     // it at a safe point (not from inside its own EndDialog handler).
     std::unique_ptr<SettingsSheet>       m_settingsSheet;
-    bool                                 m_settingsSheetClosePending = false;
+    std::unique_ptr<MachineConfigSheet>  m_machineConfigSheet;
+    bool                                 m_settingsSheetClosePending      = false;
+    bool                                 m_machineConfigSheetClosePending = false;
+
+    // Cloaks the Settings window while it is over the emulator's picture
+    // during a CRT preview in Machine configuration. Null while Settings is
+    // closed.
+    std::unique_ptr<IWindowCloak>        m_settingsCloak;
+
+    void  UpdateSettingsCloak (bool isPreviewActive, const RECT & pictureRect);
+
+    // ISettingsWindows, for m_windowOpener.
+    bool  IsWindowOpen           (PrefsWindow window) const override;
+    void  OpenNewWindow          (PrefsWindow window) override;
+    void  BringToFront           (PrefsWindow window) override;
+    void  SelectSettingsTab      (SettingsTab tab) override;
+    void  SelectMachineConfigTab (MachineConfigTab tab) override;
+    void  StartNewProfile        (const ControllerUnitKey & unit) override;
+
+    void  OpenSettings           ();
+    void  OpenMachineConfig      ();
+
+    SettingsWindowOpener                 m_windowOpener { *this };
 };

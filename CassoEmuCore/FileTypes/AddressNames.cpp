@@ -142,7 +142,7 @@ const AddressNameTables & AddressNames::Get (AddressNameOs os)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AddressNames::SetOptions (const AddressNameTables & tables, DisassemblyOptions & ioOptions)
+void AddressNames::SetOptions (const AddressNameTables & tables, DisassemblyContext & ioOptions)
 {
     ioOptions.symbols      = &tables.names;
     ioOptions.writeSymbols = &tables.writeNames;

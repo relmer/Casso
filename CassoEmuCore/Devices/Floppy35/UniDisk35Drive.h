@@ -2,6 +2,9 @@
 
 #include "Pch.h"
 
+class StateReader;
+class StateWriter;
+
 #include "Core/MemoryDevice.h"
 #include "Devices/Floppy35/DeviceCpu.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
@@ -62,6 +65,14 @@ public:
     DeviceCpu    & GetCpu       () { return m_cpu; }
     Iwm          & GetIwm       () { return m_iwm; }
 
+    //  The drive's CPU, RAM, IWM, gate array and mechanism, and the lines it
+    //  drives on the bus, written into and read from the owner's state
+    //  section. Its ROM is its firmware's. The CPU's cycles are saved
+    //  against hostNowNs, the host's time, and the IWM's and the idle loop's
+    //  stamps against the CPU's time.
+    HRESULT  SaveState (StateWriter & writer, uint64_t hostNowNs) const;
+    HRESULT  LoadState (StateReader & reader, uint64_t hostNowNs);
+
     // MemoryDevice: the drive CPU's whole map.
     Byte  Read     (Word address) override;
     void  Write    (Word address, Byte value) override;
@@ -89,7 +100,7 @@ public:
     uint64_t  GetQuietUntil () const override;
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override { m_mechanism.SetFloppy35EventSink (sink); }
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_mechanism.SetFloppy35EventSink (sink, slot); }
 
 private:
     static constexpr Byte      kEnBus      = 0x08;

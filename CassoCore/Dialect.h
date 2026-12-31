@@ -46,6 +46,7 @@ enum class DialectId
 {
     As65,           // Casso's original dialect; the inferred default
     Merlin,         // Glen Bredon's Merlin, in its absolute (non-relocatable) subset
+    Ca65,           // ca65, to an object file for ld65
 
     Count,          // sentinel: sizes dialect-indexed tables
 };

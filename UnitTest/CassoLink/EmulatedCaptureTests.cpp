@@ -40,6 +40,20 @@ public:
     static constexpr double  kRevolutionCycles = kSectorBits * NibbleFormat::kSectorsPerTrack * 4.0;
 
 
+    //  The assembler's cache has the program and the module, so no test's
+    //  time has their assembly in it.
+    TEST_CLASS_INITIALIZE (AssembleTheProgramAndModule)
+    {
+        std::vector<Byte>  bytes;
+        std::string        errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleProgram (bytes, errors));
+        AssertSucceeded (LinkProgram::BuildCaptureModule (bytes));
+    }
+
+
     //  35 tracks whose sectors are all the same length.
     static std::vector<TrackLayout>  MakeLayouts()
     {

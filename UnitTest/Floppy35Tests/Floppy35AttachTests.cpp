@@ -18,7 +18,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  An image dropped on a 3.5-inch drive on the desk or the drive bar, or
 //  chosen from its file dialog, is inserted through
-//  MachineHost::InsertFloppy35, and the error it returns is posted as a
+//  MachineStorage::InsertFloppy35, and the error it returns is posted as a
 //  notice. Its checks are the ones an image attached in the Machine tab
 //  takes when the machine is built.
 //
@@ -48,16 +48,16 @@ public:
         TestMachine  attached ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (1, kBigPath) }, attachedIo);
         TestMachine  dropped  ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (1, "") },      droppedIo);
 
-        Assert::AreEqual ((size_t) 1, attached.GetBlockMediaProblems().size(), L"the Machine tab's image isn't attached");
+        Assert::AreEqual ((size_t) 1, attached.GetStorage().GetBlockMediaProblems().size(), L"the Machine tab's image isn't attached");
 
-        hr = dropped.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kBigPath, diagnosis, error);
+        hr = dropped.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kBigPath, diagnosis, error);
         Assert::IsTrue (FAILED (hr), L"the dropped image isn't inserted");
         Assert::IsFalse (error.empty());
-        Assert::IsTrue (attached.GetBlockMediaProblems()[0].find (error) != std::wstring::npos,
-                        std::format (L"the same error: \"{}\" and \"{}\"", attached.GetBlockMediaProblems()[0], error).c_str());
+        Assert::IsTrue (attached.GetStorage().GetBlockMediaProblems()[0].text.find (error) != std::wstring::npos,
+                        std::format (L"the same error: \"{}\" and \"{}\"", attached.GetStorage().GetBlockMediaProblems()[0].text, error).c_str());
         Assert::IsTrue (error.find (L"at most 1600") != std::wstring::npos, L"the error states the drive's limit");
 
-        Assert::IsFalse (dropped.FindFloppy35 (kSlot, 0)->HasDisk(), L"the drive stays empty");
+        Assert::IsFalse (dropped.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk(), L"the drive stays empty");
         Assert::IsTrue  (droppedIo.files[kBigPath] == image, L"the file is as it was");
     }
 
@@ -75,10 +75,10 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (1, "") }, io);
 
-        hr = machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, "gone.po", diagnosis, error);
+        hr = machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, "gone.po", diagnosis, error);
         Assert::IsTrue  (FAILED (hr));
         Assert::IsFalse (error.empty(), L"an error for the notice");
-        Assert::IsFalse (machine.FindFloppy35 (kSlot, 0)->HasDisk());
+        Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
     }
 
 
@@ -96,10 +96,10 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (2, "") }, io);
 
-        AssertSucceeded (machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kDiskPath, diagnosis, error));
-        AssertSucceeded (machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 1, kDiskPath, diagnosis, error));
-        Assert::IsFalse (machine.FindFloppy35 (kSlot, 0)->HasDisk());
-        Assert::IsTrue  (machine.FindFloppy35 (kSlot, 1)->HasDisk());
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 0, kDiskPath, diagnosis, error));
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, kSlot, 1, kDiskPath, diagnosis, error));
+        Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
+        Assert::IsTrue  (machine.GetStorage().FindFloppy35 (kSlot, 1)->HasDisk());
     }
 
 
@@ -118,9 +118,25 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
 
-        Assert::AreEqual ((size_t) 0, machine.GetBlockMediaProblems().size());
-        Assert::IsFalse (machine.FindFloppy35 (kSlot, 0)->HasDisk());
-        Assert::IsTrue  (machine.FindFloppy35 (kSlot, 1)->HasDisk());
+        Assert::AreEqual ((size_t) 0, machine.GetStorage().GetBlockMediaProblems().size());
+        Assert::IsFalse (machine.GetStorage().FindFloppy35 (kSlot, 0)->HasDisk());
+        Assert::IsTrue  (machine.GetStorage().FindFloppy35 (kSlot, 1)->HasDisk());
+    }
+
+
+    //  THE LIST OF 3.5-INCH DRIVES has the card's drives. The fast floppy
+    //  loads and the storage panel read it.
+    TEST_METHOD (UniDiskCard_DrivesAreInTheDriveList)
+    {
+        FakeDiskFileIo  io;
+        TestMachine     machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { UniDiskCard (2, "") }, io);
+        auto          & drives  = machine.GetRefs().floppy35Drives;
+
+
+
+        Assert::AreEqual ((size_t) 2, drives.size());
+        Assert::IsTrue   (drives[0] == machine.GetStorage().FindFloppy35 (kSlot, 0));
+        Assert::IsTrue   (drives[1] == machine.GetStorage().FindFloppy35 (kSlot, 1));
     }
 
 

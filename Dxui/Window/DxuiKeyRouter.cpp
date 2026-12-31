@@ -2,6 +2,7 @@
 
 #include "Window/DxuiKeyRouter.h"
 #include "Core/DxuiFocusManager.h"
+#include "Core/DxuiInputState.h"
 #include "Core/IDxuiControl.h"
 #include "Widgets/DxuiPopupMenu.h"
 #include "Window/DxuiDialogController.h"
@@ -14,11 +15,11 @@
 //
 //  DxuiKeyRouter::OnKeyDown
 //
-//  A modal overlay swallows every key, handled or not, so dialog navigation
-//  can't reach the page behind it. An open context menu is where the
-//  keyboard is, as a Windows menu's is: arrows, Enter, Escape and mnemonics
-//  act on it, not the page. The Menu key and Shift+F10 open the menu of the
-//  control with the keyboard, when it has one.
+//  A filter that keeps a key, such as Escape canceling a drag under way,
+//  comes first. A modal overlay swallows every key, handled or not, so
+//  dialog navigation can't reach the page behind it. An open context menu
+//  is where the keyboard is, as a Windows menu's is. The Menu key and
+//  Shift+F10 open the menu of the control with the keyboard, when it has one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -31,7 +32,7 @@ DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
 
     m_host.BeginKeyBatch();
 
-    if (!m_host.RouteOverlayKey (vk))
+    if (!m_host.RouteFilteredKey (vk) && !m_host.RouteOverlayKey (vk))
     {
         menu = m_host.GetOpenContextMenu();
 
@@ -68,9 +69,9 @@ DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
 
 bool DxuiKeyRouter::IsContextMenuKey (WPARAM vk)
 {
-    bool  shift = (GetKeyState (VK_SHIFT)   & 0x8000) != 0;
-    bool  ctrl  = (GetKeyState (VK_CONTROL) & 0x8000) != 0;
-    bool  alt   = (GetKeyState (VK_MENU)    & 0x8000) != 0;
+    bool  shift = DxuiInputState::IsKeyDown (VK_SHIFT);
+    bool  ctrl  = DxuiInputState::IsKeyDown (VK_CONTROL);
+    bool  alt   = DxuiInputState::IsKeyDown (VK_MENU);
 
 
 
@@ -198,22 +199,16 @@ bool DxuiKeyRouter::ProcessDialogMessage (const MSG & msg)
 
 DxuiMessageResult DxuiKeyRouter::DispatchKey (DxuiKeyEventKind kind, WPARAM code)
 {
-    DxuiKeyEvent  ev;
+    DxuiKeyEvent  ev = DxuiInputState::MakeKeyEvent (kind, code);
 
 
-
-    ev.kind  = kind;
-    ev.vk    = code;
-    ev.shift = (GetKeyState (VK_SHIFT)   & 0x8000) != 0;
-    ev.ctrl  = (GetKeyState (VK_CONTROL) & 0x8000) != 0;
-    ev.alt   = (GetKeyState (VK_MENU)    & 0x8000) != 0;
 
     if (kind == DxuiKeyEventKind::Down && IsNavigationKey (code, ev.alt))
     {
         m_host.ShowFocusCue();
     }
 
-    return m_host.RouteKeyToControls (ev) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
+    return (m_host.RouteKeyToControls (ev) || RouteMappedKey (ev)) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
 }
 
 
@@ -233,9 +228,9 @@ DxuiMessageResult DxuiKeyRouter::DispatchKey (DxuiKeyEventKind kind, WPARAM code
 
 DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
 {
-    bool  shift = (GetKeyState (VK_SHIFT)   & 0x8000) != 0;
-    bool  ctrl  = (GetKeyState (VK_CONTROL) & 0x8000) != 0;
-    bool  alt   = (GetKeyState (VK_MENU)    & 0x8000) != 0;
+    bool  shift = DxuiInputState::IsKeyDown (VK_SHIFT);
+    bool  ctrl  = DxuiInputState::IsKeyDown (VK_CONTROL);
+    bool  alt   = DxuiInputState::IsKeyDown (VK_MENU);
 
 
 
@@ -250,4 +245,61 @@ DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
     }
 
     return m_dialog.HandleKey (vk, shift, ctrl, alt) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiKeyRouter::RouteMappedKey
+//
+//  Key-downs only: a map binds presses, and a release of a mapped key must
+//  not run its command a second time.
+//
+//  The first key of a two-key chord is kept until the next key-down. A
+//  second key that completes no chord is consumed with it, as Visual Studio
+//  consumes one, so it does not reach a control as a key of its own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiKeyRouter::RouteMappedKey (const DxuiKeyEvent & ev)
+{
+    int            commandId = 0;
+    bool           isHandled = false;
+    DxuiKeyMatch   match     = DxuiKeyMatch::None;
+    DxuiKeyStroke  stroke    = { ev.vk, ev.ctrl, ev.alt, ev.shift };
+
+
+
+    if (m_keyMap == nullptr || ev.kind != DxuiKeyEventKind::Down)
+    {
+        return false;
+    }
+
+    match = m_keyMap->Match (stroke, m_keyPrefix, commandId);
+
+    switch (match)
+    {
+    case DxuiKeyMatch::Command:
+        m_keyPrefix.reset();
+        isHandled = m_host.RunMappedCommand (commandId);
+        break;
+
+    case DxuiKeyMatch::Prefix:
+        m_keyPrefix = stroke;
+        isHandled   = true;
+        break;
+
+    case DxuiKeyMatch::Modifier:
+        break;
+
+    default:
+        isHandled = m_keyPrefix.has_value();
+        m_keyPrefix.reset();
+        break;
+    }
+
+    return isHandled;
 }

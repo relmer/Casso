@@ -153,6 +153,8 @@ HRESULT Win32TcpStream::Connect (const std::string & host, uint16_t port, std::s
     result   = ioctlsocket (client, FIONBIO, &nonBlock);
     CWR (result == 0);
 
+    SetNoDelay (client);
+
     {
         std::lock_guard<std::mutex>  guard (m_lock);
 
@@ -401,6 +403,51 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32TcpStream::SetNoDelay
+//
+//  Each write goes out at once, with no wait for an acknowledgment of the
+//  one before it. A socket that doesn't take the option works without it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32TcpStream::SetNoDelay (SOCKET client)
+{
+    BOOL  noDelay = TRUE;
+    int   result  = setsockopt (client, IPPROTO_TCP, TCP_NODELAY, (const char *) &noDelay, sizeof (noDelay));
+
+
+
+    IGNORE_RETURN_VALUE (result, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32TcpStream::IsNoDelay
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32TcpStream::IsNoDelay() const
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+    BOOL                         noDelay = FALSE;
+    int                          size    = sizeof (noDelay);
+    int                          result  = getsockopt (m_client, IPPROTO_TCP, TCP_NODELAY, (char *) &noDelay, &size);
+
+
+
+    return result == 0 && noDelay != FALSE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32TcpStream::RunListener
 //
 //  One client at a time; after it disconnects, the next. Accept fails once Close
@@ -431,6 +478,7 @@ void Win32TcpStream::RunListener()
             }
             else
             {
+                SetNoDelay (client);
                 m_client = client;
             }
         }

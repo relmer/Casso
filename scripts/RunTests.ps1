@@ -13,9 +13,10 @@
     check stops the run with an error when a test assembly is older than the newest
     source file that compiles into it.
 
-    A run without -Scenario is two suites, UnitTest.dll and MachineTests.dll,
-    whose tests run an emulated machine. A filter applies to both, and the
-    totals and the results CSV are for both together.
+    A run without -Scenario is three DLLs: UnitTest.dll and DebuggerUnitTest.dll,
+    which are the unit suite, and MachineTests.dll, whose tests run an emulated
+    machine. A filter applies to all of them, and the totals and the results CSV
+    are for all of them together.
 
 .PARAMETER Configuration
     The build configuration whose test DLL to run.
@@ -279,20 +280,28 @@ function Get-UnitTestFilesIn {
 }
 
 #  The sources that only MachineTests.vcxproj compiles. Helper sources are in
-#  both projects.
+#  more than one project.
 $unitProject  = Get-Content -LiteralPath (Join-Path $repoRoot 'UnitTest/UnitTest.vcxproj') -Raw
 $machineFiles = @(Get-UnitTestFilesIn 'MachineTests/MachineTests.vcxproj' 'ClCompile|ResourceCompile')
 $machineOnly  = @($machineFiles | Where-Object { -not $unitProject.Contains('Include="' + ($_ -replace '^UnitTest/', '' -replace '/', '\') + '"') })
 
-#  Each test DLL and the sources that compile into it. UnitTest's headers are
-#  left out here and checked separately below: an edit to a header that only one
-#  of the two DLLs includes rebuilds only that DLL.
+#  Each test DLL and the sources that compile into it. The unit suite is two
+#  DLLs, because a DLL has at most 65,535 exports and each test takes two.
+#  UnitTest's headers are left out here and checked separately below: an edit
+#  to a header that only one of the DLLs includes rebuilds only that DLL.
 $assemblies = @(
     @{
         Name    = 'UnitTest.dll'
         Sources = @{
             Projects = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'UnitTest/')
-            Exclude  = @('UnitTest/*.h') + $machineOnly
+            Exclude  = @('UnitTest/DebuggerTests/*', 'UnitTest/*.h') + $machineOnly
+        }
+    }
+    @{
+        Name    = 'DebuggerUnitTest.dll'
+        Sources = @{
+            Projects = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'DebuggerUnitTest/')
+            Files    = @(Get-UnitTestFilesIn 'DebuggerUnitTest/DebuggerUnitTest.vcxproj' 'ClCompile|ResourceCompile')
         }
     }
     @{

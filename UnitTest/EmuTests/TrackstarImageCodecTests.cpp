@@ -446,11 +446,120 @@ public:
 
 
 
-    //  A turn of zero cells written to a track. The track has no nibble left,
-    //  and is saved at the length it was loaded with.
+    //  A write on a whole track overlaps the half track to either side of it.
+    TEST_METHOD (GuestWrite_EightyTrackImageChangesOnlyTheTracksItOverlaps)
+    {
+        static constexpr int     kSlot        = Fixtures::kDriveTrack * 2;
+        static constexpr size_t  kStartOffset = 3;
+
+        Disk2NibbleEngine     drive;
+        DiskImage             mounted;
+        vector<Byte>          file   = MakeEightyTrackApp (MakeSixteenSectorApp (Fixtures::MakeSixteenSectorBytes()));
+        vector<Byte>          sector (NibbleFormat::kSectorByteSize, 0x3C);
+        vector<Byte>          saved;
+        vector<LocatedField>  fields;
+        size_t                start  = 0;
+        int                   track  = 0;
+
+        AssertSucceeded (TrackstarImageCodec::Load (file, mounted));
+
+        fields = Fixtures::LocateFields  (mounted, kSlot);
+        start  = Fixtures::GetWriteStart (mounted, kSlot, fields, Fixtures::kDos33Write.kind, Fixtures::kDriveSector);
+
+        Fixtures::InsertInDrive    (drive, mounted, Fixtures::kDriveTrack);
+        Fixtures::LatchGuestSector (drive, start + kStartOffset, Fixtures::kDos33Write, sector);
+        drive.SetWriteMode (false);
+
+        AssertSucceeded  (TrackstarImageCodec::Serialize (mounted, file, saved));
+        Assert::AreEqual (TrackstarImageCodec::kEightyTrackSize, saved.size());
+        Assert::AreEqual (ReadLength (file, kSlot), ReadLength (saved, kSlot), L"the written track is as long as the one it replaces");
+
+        for (track = 0; track < TrackstarImageCodec::kEightyTracks; track++)
+        {
+            size_t  offset = static_cast<size_t> (track) * kBlock;
+            bool    isSame = memcmp (&file[offset], &saved[offset], kBlock) == 0;
+            bool    isNear = std::abs (track - kSlot) <= 1;
+
+            Assert::AreEqual (!isNear, isSame, std::format (L"track entry {}", track).c_str());
+        }
+    }
+
+
+
+    //  The half tracks beside the written track are as the file has them, with
+    //  no write to them since the disk was inserted.
+    TEST_METHOD (GuestWrite_BesideLoadedHalfTracksErasesOnlyWhatItOverlaps)
+    {
+        static constexpr int     kSlot         = Fixtures::kDriveTrack * 2;
+        static constexpr int     kQuarterTrack = Fixtures::kDriveTrack * DiskImage::kQuarterTracksPerWholeTrack;
+        static constexpr int     kReach        = DiskImage::kQuarterTracksPerWholeTrack / 2;
+        static constexpr size_t  kStartOffset  = 3;
+
+        DiskImage             before;
+        DiskImage             mounted;
+        DiskImage             reloaded;
+        vector<Byte>          file    = MakeEightyTrackApp (MakeSixteenSectorApp (Fixtures::MakeSixteenSectorBytes()));
+        vector<Byte>          sector (NibbleFormat::kSectorByteSize, 0x3C);
+        vector<Byte>          saved;
+        vector<LocatedField>  fields;
+        size_t                start   = 0;
+        size_t                length  = Fixtures::GetWriteLength (Fixtures::kDos33Write, sector);
+        size_t                outside = 0;
+
+        AssertSucceeded (TrackstarImageCodec::Load (file, before));
+        AssertSucceeded (TrackstarImageCodec::Load (file, mounted));
+
+        fields = Fixtures::LocateFields  (before, kSlot);
+        start  = Fixtures::GetWriteStart (before, kSlot, fields, Fixtures::kDos33Write.kind, Fixtures::kDriveSector) + kStartOffset;
+
+        Fixtures::WriteAtQuarterTrack (mounted, kQuarterTrack, start, Fixtures::kDos33Write, sector);
+
+        AssertSucceeded (TrackstarImageCodec::Serialize (mounted, file, saved));
+        AssertSucceeded (TrackstarImageCodec::Load (saved, reloaded));
+        Fixtures::AssertEveryByteIsANibble (reloaded);
+
+        for (int quarterTrack = kQuarterTrack - kReach; quarterTrack <= kQuarterTrack + kReach; quarterTrack += 2 * kReach)
+        {
+            outside = Fixtures::AssertLosesOnlyWhatIsErased (before, mounted, &reloaded, quarterTrack, start, length, L"write at the whole track");
+
+            Assert::AreEqual ((size_t) NibbleFormat::kSectorsPerTrack - 1, outside, L"the write must erase part of one sector");
+        }
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackOfAnEightyTrackImageErasesOnlyWhatItOverlaps)
+    {
+        static constexpr int  kSlotsPerTrack = 2;
+
+        Fixtures::CheckTracksBesideHalfTrack (kTrackstar, MakeEightyTrackApp (MakeSixteenSectorApp (Fixtures::MakeSixteenSectorBytes())),
+                                              Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack, kSlotsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackOfAFortyTrackImageErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckTracksBesideHalfTrack (kTrackstar, MakeSixteenSectorApp (Fixtures::MakeSixteenSectorBytes()), Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_BesideAHalfTrackOfAnEightyTrackImageErasesOnlyWhatItOverlaps)
+    {
+        static constexpr int  kSlotsPerTrack = 2;
+
+        Fixtures::CheckHalfTrackBesideWholeTrack (kTrackstar, MakeEightyTrackApp (MakeSixteenSectorApp (Fixtures::MakeSixteenSectorBytes())),
+                                                  Fixtures::kDos33Write, kSlotsPerTrack);
+    }
+
+
+
+    //  A write at a half track for more than a turn. The whole tracks beside it
+    //  have no nibble left, and each is saved at the length it was loaded with.
     TEST_METHOD (Serialize_AnErasedTrackHasTheLengthItWasLoadedWith)
     {
-        static constexpr int  kTrack = Fixtures::kDriveTrack;
+        static constexpr int  kErasedTracks[] = { Fixtures::kDriveTrack, Fixtures::kDriveTrack + 1 };
 
         Disk2NibbleEngine  drive;
         DiskImage          mounted;
@@ -461,24 +570,28 @@ public:
 
         AssertSucceeded (TrackstarImageCodec::Load (file, mounted));
 
-        Fixtures::InsertInDrive (drive, mounted, kTrack);
+        Fixtures::InsertAt (drive, mounted, Fixtures::kHalfTrack);
         drive.SetWriteMode (true);
 
-        for (cell = 0; cell <= mounted.GetTrackBitCount (kTrack); cell++)
+        for (cell = 0; cell <= mounted.GetTrackBitCount (Fixtures::kDriveTrack); cell++)
         {
-            (void) drive.StepCell (true, 0);
+            (void) drive.StepCell (true, 1);
         }
 
         drive.SetWriteMode (false);
 
-        Assert::IsTrue (std::ranges::all_of (mounted.GetTrackBits (kTrack), [] (Byte value) { return value == 0; }), L"the whole track must be erased");
-
         AssertSucceeded (TrackstarImageCodec::Serialize (mounted, file, saved));
         Assert::IsTrue  (TrackstarImageCodec::IsTrackstarImage (saved), L"the saved file must be a Trackstar image");
         AssertSucceeded (TrackstarImageCodec::Load (saved, reloaded));
-
         Fixtures::AssertEveryByteIsANibble (reloaded);
-        Assert::AreEqual (ReadLength (file, kTrack), ReadLength (saved, kTrack), L"the stored length of the erased track");
+
+        for (int track : kErasedTracks)
+        {
+            const vector<Byte> &  bits = mounted.GetTrackBits (track);
+
+            Assert::IsTrue   (std::ranges::all_of (bits, [] (Byte value) { return value == 0; }), L"the whole track must be erased");
+            Assert::AreEqual (ReadLength (file, track), ReadLength (saved, track), std::format (L"the stored length of track {}", track).c_str());
+        }
     }
 
 

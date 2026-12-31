@@ -2,9 +2,13 @@
 
 #include "Pch.h"
 
-#include "Devices/BlockDevice/DriveTiming.h"
+class StateReader;
+class StateWriter;
+struct DiagnosticsGroup;
 
+#include "Devices/BlockDevice/DriveTiming.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockTransferStats.h"
 #include "Devices/BlockDevice/ICassoBlockUnit.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 
@@ -60,12 +64,14 @@ public:
     int       GetSlot     () const { return m_slot; }
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override { m_sink = sink; }
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_sinks.Set (slot, sink); }
 
     void  StartHandshake ();
     void  EndHandshake   ();
     void  WriteData      (Byte value);
     Byte  ReadData       ();
+    Byte  PeekData       () const;
+    void  TakeData       ();
 
     bool  IsBusy         () const { return m_busy && GetNow() >= m_readyCycle; }
     bool  IsPresent      () const { return true; }
@@ -73,6 +79,10 @@ public:
 
     BlockDeviceMedia        & GetMedia ()       override { return m_media; }
     const BlockDeviceMedia  & GetMedia () const { return m_media; }
+
+    //  The cylinder the head is over, which the next seek's time is counted from.
+    uint32_t  GetCylinder () const             { return m_timing.GetCylinder(); }
+    void      SetCylinder (uint32_t cylinder)  { m_timing.SetCylinder (cylinder); }
 
     void      SetClock             (const uint64_t * clock) { m_clock = clock; }
     uint64_t  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
@@ -83,8 +93,21 @@ public:
     // specifications: 60 s and 180 ms for the 5 MB drive, 120 s and 85 ms for
     // the 10 MB drive, at 3,600 RPM.
     void      SetRealTiming        (bool isOn, uint32_t cpuClockHz, uint64_t powerOnCycle);
-    void      RecordFastAccess     (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now) override;
+    void      RecordFastAccess     (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now) override;
     bool      IsRealTiming         () const { return m_realTiming; }
+
+    //  The handshake, the transfer under way, the cycle the drive is ready
+    //  at and the disk's written blocks, written into and read from the
+    //  card's state section.
+    HRESULT  SaveState (StateWriter & writer) const;
+    HRESULT  LoadState (StateReader & reader);
+
+    //  The last read or write, for the debugger's panel.
+    const BlockTransferStats & GetActivity () const { return m_activity; }
+
+    //  The protocol's state, for the debugger's hard disk panel.
+    //  Nothing is changed by reading it.
+    void  AddDiagnostics (DiagnosticsGroup & group) const;
 
 private:
     enum class Phase : Byte
@@ -95,30 +118,32 @@ private:
         WriteData,
     };
 
+    bool      IsSendingByte  () const;
     void      RunCommand     ();
     void      FinishWrite    ();
     uint64_t  GetSeekDelay   (uint32_t block);
     void      ApplyMechanics ();
     void      BuildIdBlock   (std::vector<Byte> & outBlock) const;
-    void      Emit           (BlockDeviceOp op, uint32_t block, Byte result);
+    void      Emit           (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data = {});
     uint64_t  GetNow         () const { return m_clock != nullptr ? *m_clock : 0; }
 
-    int                      m_slot         = 0;
-    uint32_t                 m_capacity     = 0;
-    BlockDeviceMedia         m_media;
-    IBlockDeviceEventSink  * m_sink         = nullptr;
-    const uint64_t         * m_clock        = nullptr;
-    Phase                    m_phase        = Phase::Idle;
-    Byte                     m_state        = kStateCommand;
-    bool                     m_presenting   = false;
-    bool                     m_busy         = false;
-    Byte                     m_hostByte     = 0;
-    uint32_t                 m_block        = 0;
-    std::vector<Byte>        m_buffer;
-    size_t                   m_index        = 0;
-    bool                     m_realTiming   = false;
-    uint32_t                 m_clockHz      = 0;
-    DriveTiming              m_timing;
-    uint64_t                 m_readyCycle   = 0;
-    std::atomic<uint64_t>    m_lastActivity { 0 };
+    int                                     m_slot         = 0;
+    uint32_t                                m_capacity     = 0;
+    BlockDeviceMedia                        m_media;
+    ObserverSlots<IBlockDeviceEventSink>    m_sinks;
+    const uint64_t                        * m_clock        = nullptr;
+    Phase                                   m_phase        = Phase::Idle;
+    Byte                                    m_state        = kStateCommand;
+    bool                                    m_presenting   = false;
+    bool                                    m_busy         = false;
+    Byte                                    m_hostByte     = 0;
+    uint32_t                                m_block        = 0;
+    std::vector<Byte>                       m_buffer;
+    size_t                                  m_index        = 0;
+    bool                                    m_realTiming   = false;
+    uint32_t                                m_clockHz      = 0;
+    DriveTiming                             m_timing;
+    uint64_t                                m_readyCycle   = 0;
+    std::atomic<uint64_t>                   m_lastActivity { 0 };
+    BlockTransferStats                      m_activity;
 };

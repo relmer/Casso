@@ -770,7 +770,7 @@ HRESULT OmfFile::Decode (std::span<const Byte> bytes, const FileFacts & facts, c
     size_t              at    = 0;
     size_t              count = 0;
     bool                read  = false;
-    DisassemblyOptions  names;
+    DisassemblyContext  names;
 
 
 

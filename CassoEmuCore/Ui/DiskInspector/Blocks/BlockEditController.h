@@ -48,6 +48,10 @@ public:
     bool  ConfirmUnsaved      ();
     bool  IsAsking            () const { return m_isAsking; }
 
+    //  A line for each image with unsaved edits, or empty when neither has
+    //  any.
+    std::wstring  BuildUnsavedText () const;
+
     //  Called once a frame: while comparing, the images are compared again
     //  once the pending edits stop changing.
     void  RecompareAfterEdits (int64_t nowMs);
@@ -92,7 +96,6 @@ private:
     BlockInspectorModel  & GetEditModel     () const;
     std::wstring           GetEditFileName  () const;
     std::wstring           GetFileName      (const BlockInspectorModel & model) const;
-    std::wstring           BuildUnsavedText () const;
 
     static constexpr int64_t  kRecompareDelayMs = 400;
 

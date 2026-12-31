@@ -112,8 +112,9 @@ void ExplorerPickerBar::Create()
 
         m_context.window.SetMouseHandler (m_name, [this] (const DxuiMouseEvent & ev) { return HandleNameMouse (ev); });
 
-        m_name->SetText     (request->defaultFileName);
-        m_name->SetOnChange ([this] (const std::wstring &) { Update(); });
+        m_name->SetMaxLength (MAX_PATH);
+        m_name->SetText      (request->defaultFileName);
+        m_name->SetOnChange  ([this] (const std::wstring &) { Update(); });
     }
 
     if (request->offerVerify)
@@ -499,7 +500,7 @@ void ExplorerPickerBar::SelectFilterForName()
         return;
     }
 
-    name   = m_name->GetText();
+    name   = ExplorerPickerMode::StripQuotes (m_name->GetText());
     active = m_context.pickerMode.GetActiveFilter();
 
     if (std::filesystem::path (name).extension().empty())

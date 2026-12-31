@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "MockDxuiControl.h"
+#include "MockDxuiPainter.h"
+#include "MockDxuiTextRenderer.h"
+#include "MockDxuiTheme.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -201,5 +204,54 @@ public:
 
         Assert::IsFalse (tip.OnMouse (Move (110, 20)));
         Assert::IsFalse (tip.GetTooltip().WantsTick());
+    }
+
+    //  An info tip's bounds are as tall as its row, and a label ends a few
+    //  DIP before the glyph. The focus ring is around the glyph, so that it
+    //  doesn't overlap the label.
+    TEST_METHOD (TheFocusRingIsAroundTheGlyphClearOfTheLabel)
+    {
+        constexpr float  kLabelGapDip = 4.0f;
+        constexpr RECT   kBounds      = { 100, 10, 160, 70 };
+
+
+
+        for (UINT dpi : { 96u, 192u })
+        {
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         theme;
+            DxuiDpiScaler         scaler;
+            DxuiInfoTip           tip;
+            RecordedPaintCall     ring;
+            int                   rings  = 0;
+            float                 center = 0.0f;
+            float                 glyph  = 0.0f;
+
+            scaler.SetDpi (dpi);
+            tip.SetVisible (true);
+            tip.Layout (kBounds, scaler);
+            tip.OnFocusChanged (true);
+            tip.Paint (painter, text, theme);
+
+            for (const RecordedPaintCall & call : painter.Calls())
+            {
+                if (call.kind == RecordedPaintKind::OutlineRoundedRect)
+                {
+                    ring = call;
+                    rings++;
+                }
+            }
+
+            center = (float) (kBounds.left + kBounds.right) * 0.5f;
+            glyph  = scaler.ToPxf (DxuiInfoTip::kGlyphDip);
+
+            Assert::AreEqual (1, rings);
+            Assert::IsTrue   (ring.x > center - glyph * 0.5f - scaler.ToPxf (kLabelGapDip), L"clear of the label before the glyph");
+            Assert::IsTrue   (ring.x < center - glyph * 0.5f, L"outside the glyph");
+            Assert::AreEqual (center, ring.x + ring.width * 0.5f, 0.01f, L"centered on the glyph");
+            Assert::AreEqual ((float) (kBounds.top + kBounds.bottom) * 0.5f, ring.y + ring.height * 0.5f, 0.01f);
+            Assert::AreEqual (ring.width, ring.height, 0.01f, L"square");
+        }
     }
 };

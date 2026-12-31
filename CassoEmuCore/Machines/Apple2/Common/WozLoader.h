@@ -2,8 +2,11 @@
 
 #include "Pch.h"
 
-#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/MountDiagnosis.h"
+#include "Machines/Apple2/Common/WozMetadata.h"
+
+class DiskImage;
+struct WozFileLayout;
 
 
 

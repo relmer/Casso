@@ -45,7 +45,7 @@ public:
 
         machine.GetRefs().iieKeyboard->SetOpenApple (true);
         machine.SoftReset();
-        machine.RunCycles (kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
         machine.GetRefs().iieKeyboard->SetOpenApple (false);
 
         Assert::AreEqual<Word> (kEmptyProgramEnd, ProgramEnd (machine),
@@ -61,7 +61,7 @@ public:
         PretendAProgramIsLoaded (machine);
 
         machine.SoftReset();
-        machine.RunCycles (kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         Assert::AreEqual<Word> (kFakeProgramEnd, ProgramEnd (machine),
             L"a plain reset is a warm start, and the program stays");
@@ -92,7 +92,7 @@ public:
 
         Assert::IsTrue (firstRead > 100'000,
             std::format (L"the //c read the buttons at cycle {}, before its drive check", firstRead).c_str());
-        Assert::IsTrue (firstRead < Disk2Controller::kMotorSpindownCycles,
+        Assert::IsTrue (firstRead < Disk2CardSequencer::kMotorSpindownCycles,
             std::format (L"the //c read the buttons at cycle {}, only after a spin-down it should not wait for",
                          firstRead).c_str());
         Assert::IsTrue (firstRead < Apple2eKeyboard::kResetHoldCycles,
@@ -112,7 +112,7 @@ public:
         machine.GetRefs().iieKeyboard->HoldAppleKeysThroughReset (true, false);
         machine.GetRefs().iieKeyboard->SetOpenApple (false);
         machine.SoftReset();
-        RunTickingTheHold (machine, kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         Assert::AreEqual<Word> (kEmptyProgramEnd, ProgramEnd (machine), L"cold start");
     }
@@ -127,15 +127,15 @@ public:
         BootToPrompt (held);
 
         plain.SoftReset();
-        RunTickingTheHold (plain, kIIcSettleCycles);
-        Assert::IsFalse (plain.GetRefs().diskController->IsMotorOn(),
+        plain.GetRunner().RunCycles (kIIcSettleCycles);
+        Assert::IsFalse (plain.GetRefs().diskController->GetLines().IsMotorOn(),
             L"a plain reset returns a //c to BASIC without touching the drive");
 
         held.GetRefs().iieKeyboard->HoldAppleKeysThroughReset (true, false);
         held.GetRefs().iieKeyboard->SetOpenApple (false);
         held.SoftReset();
-        RunTickingTheHold (held, kIIcSettleCycles);
-        Assert::IsTrue (held.GetRefs().diskController->IsMotorOn(),
+        held.GetRunner().RunCycles (kIIcSettleCycles);
+        Assert::IsTrue (held.GetRefs().diskController->GetLines().IsMotorOn(),
             L"with Open Apple held through the reset the //c reboots through its drive");
     }
 
@@ -181,7 +181,6 @@ private:
     static constexpr uint32_t  kBootCycles      = 5'000'000;
     static constexpr uint32_t  kSettleCycles    = 2'000'000;
     static constexpr uint32_t  kIIcSettleCycles = 3'000'000;   // past the spin-down wait and the read
-    static constexpr uint32_t  kTickCycles      = 1'000;
     static constexpr Word      kProgramEndLo    = 0x00AF;      // Applesoft PRGEND
     static constexpr Word      kEmptyProgramEnd = 0x0803;      // right after the empty program at $0801
     static constexpr Word      kFakeProgramEnd  = 0x2000;
@@ -215,7 +214,7 @@ private:
     static void BootToPrompt (MachineHost & machine)
     {
         machine.PowerCycle();
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
     }
 
 
@@ -223,18 +222,6 @@ private:
     {
         machine.GetMemoryBus().WriteByte (kProgramEndLo,     (Byte) (kFakeProgramEnd & 0xFF));
         machine.GetMemoryBus().WriteByte (kProgramEndLo + 1, (Byte) (kFakeProgramEnd >> 8));
-    }
-
-
-    //  Runs the machine the way the CPU thread does: a slice at a time, with
-    //  the reset hold counted down by the cycles each slice ran.
-    static void RunTickingTheHold (MachineHost & machine, uint32_t cycles)
-    {
-        for (uint32_t ran = 0; ran < cycles; ran += kTickCycles)
-        {
-            machine.RunCycles (kTickCycles);
-            machine.GetRefs().iieKeyboard->TickResetHold (kTickCycles);
-        }
     }
 
 
@@ -254,9 +241,9 @@ private:
 
         machine.GetRefs().iieKeyboard->SetOpenApple (true);
         machine.SoftReset();
-        machine.RunCycles (cycles);
+        machine.GetRunner().RunCycles (cycles);
         machine.GetRefs().iieKeyboard->SetOpenApple (false);
-        machine.RunCycles (kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         return ProgramEnd (machine) == kEmptyProgramEnd;
     }
@@ -273,11 +260,11 @@ private:
         observers.input = &sink;
 
         BootToPrompt (machine);
-        machine.AttachObservers (observers);
+        machine.GetObserverWiring().AttachObservers (observers);
 
         resetAt = machine.GetCpu()->GetTotalCycles();
         machine.SoftReset();
-        machine.RunCycles (kIIcSettleCycles);
+        machine.GetRunner().RunCycles (kIIcSettleCycles);
 
         Assert::IsFalse (sink.readAt.empty(), L"the //c firmware reads $C061 after a reset");
 

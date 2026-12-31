@@ -12,7 +12,7 @@
 //  ColorMode
 //
 //  Video output color treatment selected by the user. Wired from the
-//  View menu / Settings panel into VideoOutput so the framebuffer is
+//  View menu / Machine configuration into VideoOutput so the framebuffer is
 //  re-shaded on the next frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -44,6 +44,27 @@ enum class SpeedMode
     Authentic,
     Double,
     Maximum
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SpeedChooser
+//
+//  Who changed the speed: the user, from the menu, the settings or their
+//  saved preferences, or the emulator itself, raising it for a while to get
+//  through something slow and putting it back afterward. Recording history
+//  pauses only at a Maximum speed the user chose.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class SpeedChooser
+{
+    User,
+    Automatic
 };
 
 

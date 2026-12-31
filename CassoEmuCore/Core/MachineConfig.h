@@ -174,6 +174,8 @@ struct PortConfig
     bool                realTiming = false;   // a hard disk's spin-up and seek delays
     string              firmwarePath;         // a drive's own controller ROM, resolved by the loader; empty when missing
     vector<PortConfig>  chain;                // a //c disk port's SmartPort chain, in order
+
+    bool  operator== (const PortConfig &) const = default;
 };
 
 
@@ -214,6 +216,10 @@ static constexpr const char *  kpszSerialCardFirmware      = "SSC.rom";
 static constexpr const char *  kpszSerialLoopback = "serial-loopback";
 static constexpr const char *  kpszSerialFileOut  = "serial-file-out";
 static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
+
+// The //c's serial connectors, by their names in the machine's ports list.
+static constexpr const char *  kpszSerialPort1Name = "serial1";
+static constexpr const char *  kpszSerialPort2Name = "serial2";
 
 // The emulated ImageWriter II, as the device of a //c serial port, of a Super
 // Serial Card's connector or of a parallel card's connector. A parallel card
@@ -264,7 +270,7 @@ struct SlotConfig
     size_t          romSize         = 0;
     CapabilityFlag  capabilityFlag  = CapabilityFlag::Optional;
     string          lockReason;              // Optional: shown as tooltip when PlatformLocked.
-    bool            enabled         = true;   // false => user disabled this slot (Settings > Hardware); skip install.
+    bool            enabled         = true;   // false => user disabled this slot (Machine configuration); skip install.
 
     // What is plugged into the CARD's connectors, in port order. Absent (an
     // empty vector) means this machine's own default, which is what every
@@ -296,6 +302,8 @@ struct SlotConfig
     // Why a card or a drive the entry lists was not installed; empty when
     // everything was.
     string              deviceProblem;
+
+    bool  operator== (const SlotConfig &) const = default;
 };
 
 
@@ -340,7 +348,7 @@ enum class VideoStandard
 //
 //  HasEnabledSlotDevice is the question the UI actually asks -- "can this
 //  machine print?" -- and it deliberately ignores a slot the user disabled in
-//  Settings > Hardware, since a disabled card is not present as far as the
+//  Machine configuration, since a disabled card is not present as far as the
 //  guest or the UI is concerned.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -435,13 +443,17 @@ struct MachineConfig
     // boots only a Disk II card; 0 for none. JSON never sets it.
     int                         bootSlot          = 0;
 
+    // The cards of the machine a temporary one is a copy of, as
+    // MachineCards::Write has them. JSON never sets it.
+    string                      savedCards;
+
     // The clock the CPU runs at, which an accelerator raises above the
     // machine's.
     uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 
     // True when an enabled slot hosts the given device type -- e.g. a query for
     // "parallel-printer" tells the UI whether this machine can print. A slot the
-    // user disabled in Settings > Hardware does not count.
+    // user disabled in Machine configuration does not count.
     bool  HasEnabledSlotDevice (const string & device) const
     {
         for (const SlotConfig & entry : slots)
@@ -456,11 +468,10 @@ struct MachineConfig
     }
 
 
-    // The connector the ImageWriter II is attached to. When more than one
-    // lists it, the printer is attached to the first in build order: the
-    // enabled slots, in the order they are listed, then the //c's ports 1
+    // The connectors the ImageWriter II is attached to: the enabled cards
+    // that have it, by slot from lowest to highest, then the //c's ports 1
     // and 2.
-    PrinterConnection  FindPrinterConnection () const;
+    vector<PrinterConnection>  GetPrinterConnections () const;
 
 
     // The machine's own named connector, or nullptr when it has none by that
@@ -478,6 +489,12 @@ struct MachineConfig
 
         return nullptr;
     }
+
+
+    // Empties every hard disk and 3.5-inch drive the config lists. A second
+    // machine built from the running machine's config calls this, because only
+    // one drive in the process can have an image attached.
+    void  RemoveDiskImages ();
 
 
     // How many drive units are attached to the machine's main Disk ][ card
@@ -608,6 +625,20 @@ struct MachineConfig
     // the machine has no disk port, when the port has a chain of drives, or
     // when the machine has an internal-drive port, as the //c Plus does.
     bool  SetDiskPortAttached (bool attached);
+
+
+    // Changes made to the running machine from Settings with no power cycle:
+    // the device on a serial port, the ImageWriter II on a parallel card, a
+    // Super Serial Card's switches, and the Uthernet II's settings. A serial
+    // port is a Super Serial Card's slot or a //c's port 1 or 2. Each returns
+    // false when the machine has no such card or port.
+    bool  SetSerialDevice       (int port, const string & device, const string & path);
+    bool  SetParallelPrinter    (int slot, bool attached);
+    bool  SetSerialCardSwitches (int slot, const string & sw1, const string & sw2);
+    bool  SetNetworkCard        (int slot, const NetworkCardSettings & settings);
+
+private:
+    SlotConfig *  FindEnabledCard (int slot, const string & device);
 };
 
 
@@ -735,6 +766,12 @@ public:
     static HRESULT CollectRomFiles (const string           & jsonText,
                                     vector<string>         & outFiles,
                                     string                 & outError);
+
+    // A serial port entry's device. A serial-tcp, serial-modem or
+    // serial-com-port device and its host, port, listen, telnet, listenPort
+    // and comPort keys are converted to the SerialPortDevice string. The
+    // settings read entries the same way.
+    static string  ReadSerialDevice (const JsonValue & entry, const string & device);
 
 private:
     template <typename T>

@@ -64,8 +64,8 @@ public:
     //  for a test.
     RECT                 GetSeverityRect (int row) const;
 
-    DxuiInfoBar        & GetBanner       () { return m_banner; }
-    const DxuiInfoBar  & GetBanner       () const { return m_banner; }
+    DxuiInfoBar           & GetBanner       () { return m_banner; }
+    const DxuiInfoBar     & GetBanner       () const { return m_banner; }
 
     //  The infobar's text: the first finding and, when Repair
     //  isn't available, the reason.

@@ -123,6 +123,26 @@ public:
 
 
 
+    //  A declined install has its reason, and the update button is there again.
+    TEST_METHOD (Text_DeclinedInstallHasItsReason)
+    {
+        for (UpdateFailure failure : { UpdateFailure::DiskNotSaved, UpdateFailure::MachineNotLive, UpdateFailure::MachineNotStopped, UpdateFailure::InspectorEdits })
+        {
+            Assert::IsTrue (UpdateDialogModel::DescribeFailure (failure).find (L"so the update wasn't installed.") != std::wstring::npos);
+            Assert::IsTrue (UpdateDialogModel::SelectAfterFailure (UpdateButtonSet::UpdateNow, failure) == UpdateButtonSet::UpdateNow);
+        }
+    }
+
+
+
+    TEST_METHOD (Text_ALongInstallHasTheTimeItCanTake)
+    {
+        Assert::AreEqual (UpdateDialogModel::kpszInstalling,     UpdateDialogModel::GetInstallingText (std::chrono::seconds (9)));
+        Assert::AreEqual (UpdateDialogModel::kpszInstallingLong, UpdateDialogModel::GetInstallingText (std::chrono::seconds (10)));
+    }
+
+
+
     //  Every remark, dropped into the header, makes one well-formed sentence:
     //  lower-case start (it follows the dash), no punctuation of its own at
     //  the end, no stray spaces, and exactly one closing period.

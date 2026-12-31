@@ -47,4 +47,7 @@ public:
     int   GetDiskPortApple35Count () const override { return (0); }
 
     uint16_t  GetWozHardwareFlag () const override { return (WozCompatibility::kApple2); }
+
+    bool  IsExperimental () const override                          { return (false); }
+    void  PatchSystemRom (std::span<Byte> rom) const override       { UNREFERENCED_PARAMETER (rom); }
 };

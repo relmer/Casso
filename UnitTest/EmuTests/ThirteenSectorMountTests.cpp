@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Debugger/Reverse/ReplayDiskCopier.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/MountDiagnosis.h"
@@ -235,6 +236,34 @@ public:
         Assert::AreEqual (size_t (1), disk.written.size());
         Assert::AreNotEqual (string (kPath), disk.written[0]);
         Assert::IsTrue (image->IsDirty());
+    }
+
+
+    //  A replay loads a snapshot's tracks over the copy, so a disk that a .d13
+    //  can't store gets a copy too.
+    TEST_METHOD (SixteenSectorTrackWritten_IsCopiedForAReplay)
+    {
+        OneFile                  disk (MakeSectors());
+        MountDiagnosis           diagnosis;
+        ReplayDiskCopier         copier;
+        std::vector<ReplayDisk>  copies;
+        DiskImage                replayed;
+        DiskImage              * image  = nullptr;
+
+        AssertSucceeded (disk.store.Mount (kSlot, kDrive, kPath, diagnosis));
+
+        image = disk.store.GetImage (kSlot, kDrive);
+        CopySixteenSectorTrack (*image, kTrack);
+
+        AssertSucceeded (copier.Copy (disk.store, copies));
+
+        Assert::AreEqual (size_t (1), copies.size());
+        Assert::IsTrue (copies[0].format == DiskFormat::D13);
+
+        replayed.LoadFromBytes (copies[0].format, *copies[0].image, "");
+        Assert::IsTrue (replayed.IsLoaded());
+        Assert::AreEqual (image->GetTrackCount(), replayed.GetTrackCount());
+        Assert::IsTrue (ThirteenSectorCodec::IsThirteenSectorBoot (replayed));
     }
 
 

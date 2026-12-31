@@ -44,7 +44,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent += host.RunCycles (kSlice);
+            spent += host.GetRunner().RunCycles (kSlice);
 
             rows.clear();
             GuestSession::CollectRows (host, rows);
@@ -97,7 +97,7 @@ public:
 
         while (!isThere && spent < cycleCap)
         {
-            spent  += host.RunCycles (kSlice);
+            spent  += host.GetRunner().RunCycles (kSlice);
             isThere = GetHiResHash (host) == hash;
         }
 

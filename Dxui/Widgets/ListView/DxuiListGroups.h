@@ -35,6 +35,16 @@ public:
 
     int                         HitTestGroupHeader (int xPx, int yPx) const;
 
+    //  A header in view in Details, and its check box, relative to the list;
+    //  false out of view, in another view or for a header with no box.
+    bool                        TryGetGroupHeaderRectPx (int group, RECT & outRect) const;
+    bool                        TryGetGroupCheckRectPx  (int group, RECT & outRect) const;
+
+    //  Whether a header has a check box, and the box toggled. A fixed one
+    //  stays as it is.
+    bool                        HasGroupCheck           (int group) const;
+    void                        ToggleGroupCheck        (int group);
+
     void                      SelectGroup     (int group);
 
     //  A press on a group's header, and the header under the pointer.

@@ -1,14 +1,20 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
+#include "Devices/Disk/Store/DiskChangesInFlight.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
+#include "NoFileWriteNotes.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -39,10 +45,8 @@ public:
     {
         vector<string>  paths;
 
-        HRESULT RepointBayToFile (int slot, int drive, const string & newPath) override
+        HRESULT RepointBayToFile (int, int, const string & newPath, const ImageIdentity &) override
         {
-            (void) slot;
-            (void) drive;
             paths.push_back (newPath);
             return S_OK;
         }
@@ -55,8 +59,14 @@ public:
         DiskBayTable                      bays;
         BayFileAccess                     files   { hooks };
         FakeRepoint                       repoint;
-        DiskFlusher                       flusher { bays, hooks, files, repoint };
+        ChangeInbox                       inbox;
+        BayQuestionPoster                 poster    { bays, hooks };
+        WriteEndQueue                     writeEnds { bays, hooks };
+        DiskChangesInFlight               changes   { bays, hooks, writeEnds };
+        NoFileWriteNotes                  writeNotes;
+        DiskFlusher                       flusher { bays, hooks, files, inbox, poster, repoint, writeEnds, writeNotes, changes };
         FakeDiskFileIo                    fileIo;
+        InlineDiskIoQueue                 ioQueue;
         std::map<string, vector<Byte>>    written;
         vector<ChangePrompt>              reports;
         HRESULT                           sinkResult = S_OK;
@@ -64,6 +74,7 @@ public:
         Rig()
         {
             hooks.fileIo     = &fileIo;
+            hooks.ioQueue    = &ioQueue;
             hooks.timestamp  = [] () { return (time_t) 1700000000; };
             hooks.flushSink  = [this] (const string & path, const vector<Byte> & bytes) -> HRESULT
                                {
@@ -211,6 +222,35 @@ public:
         Assert::AreEqual (rig.written.begin()->first, rig.repoint.paths[0],
             L"and the bay moves onto that copy");
         Assert::AreEqual ((size_t) 1, rig.reports.size());
+    }
+
+
+    //  Two changes are on the list when a write ends, and the first one starts
+    //  a bypass, as a save does. The second one runs at the bypass's start.
+    TEST_METHOD (ABypassInAWaitingActionRunsTheActionsAfterIt)
+    {
+        Rig            rig;
+        bool           isWriting = true;
+        vector<string> order;
+
+
+
+        rig.hooks.isDriveWriting = [&isWriting] (int, int) { return isWriting; };
+
+        rig.writeEnds.Run (kSlot, kDrive, [&]
+        {
+            WriteEndBypass  bypass (rig.writeEnds, kSlot, kDrive);
+
+            order.push_back ("save");
+        });
+
+        rig.writeEnds.Run (kSlot, kDrive, [&] { order.push_back ("protect"); });
+        Assert::IsTrue (order.empty());
+
+        isWriting = false;
+        rig.writeEnds.RunReady();
+
+        Assert::IsTrue (order == vector<string> { "protect", "save" });
     }
 
 

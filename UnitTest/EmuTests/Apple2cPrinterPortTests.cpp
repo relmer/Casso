@@ -5,7 +5,7 @@
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/IAciaEndpoint.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 
@@ -34,11 +34,11 @@ public:
     //  printer port finished sending on.
     TEST_METHOD (AListingSentToThePrinterPort_IsPacedAtItsBaudRate)
     {
-        TestMachine    machine    ("Apple2c");
-        Acia6551     * port1      = nullptr;
-        Recorder       recorder;
-        uint64_t       minGap     = UINT64_MAX;
-        double         charCycles = 0.0;
+        TestMachine       machine    ("Apple2c");
+        ISerialChannel  * port1      = nullptr;
+        Recorder          recorder;
+        uint64_t          minGap     = UINT64_MAX;
+        double            charCycles = 0.0;
 
 
 
@@ -46,7 +46,7 @@ public:
         //  defaults. Control-Reset then ends the boot of the empty drive at
         //  Applesoft's prompt.
         machine.PowerCycle();
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
         machine.SoftReset();
         RunUntil (machine, [&machine] () { return HasRow (machine, "]"); }, L"Applesoft's prompt after Control-Reset");
 
@@ -122,7 +122,7 @@ private:
 
         while (!isMet && spent < kMostCycles)
         {
-            spent += machine.RunCycles (step);
+            spent += machine.GetRunner().RunCycles (step);
             isMet  = isDone();
         }
 
@@ -137,10 +137,10 @@ private:
         {
             machine.GetRefs().keyboard->PressKey ((Byte) key);
             RunUntil (machine, [&machine] () { return machine.GetRefs().keyboard->IsStrobeClear(); }, L"the key read", kKeyPollCycles);
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
         }
 
-        machine.RunCycles (2 * kStepCycles);
+        machine.GetRunner().RunCycles (2 * kStepCycles);
     }
 
 

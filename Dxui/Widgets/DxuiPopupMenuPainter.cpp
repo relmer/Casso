@@ -13,6 +13,7 @@
 #include "Core/DxuiSystemSettings.h"
 #include "Render/DxuiStroke.h"
 #include "Render/DxuiVectorIcon.h"
+#include "Core/DxuiTextElide.h"
 
 
 
@@ -200,25 +201,27 @@ void DxuiPopupMenuPainter::PaintRow (
     float                width,
     float                fontDip) const
 {
-    HRESULT                    hr        = S_OK;
-    const DxuiPopupMenuItem &  row       = m_menu.m_rows[(size_t) index];
-    int                        rowTopPx  = m_menu.m_layout.GetRowTopPx (index);
-    int                        rowH      = m_menu.m_layout.GetRowHeightPx (index);
-    int                        pad       = m_menu.m_metrics.leftPadPx;
-    int                        gutter    = m_menu.m_metrics.checkGutterPx;
-    int                        inset     = m_menu.m_metrics.separatorInsetPx;
-    int                        labelLeft = m_menu.m_layout.m_labelLeftPx;
-    int                        padTop    = (rowH - m_menu.m_metrics.lineHeightPx) / 2;
-    float                      y         = top + (float) (rowTopPx - m_menu.m_layout.GetScrollPx());
-    float                      labelW    = (float) (m_menu.m_layout.m_accelLeftPx - labelLeft);
-    float                      accelW    = width - (float) m_menu.m_layout.m_accelLeftPx - (float) m_menu.m_metrics.rightPadPx;
+    constexpr float            kTextContrast     = 4.5f;   // WCAG AA for text
+    constexpr float            kDisabledContrast = 3.0f;   // readable, and dimmer than enabled text
+    HRESULT                    hr                = S_OK;
+    const DxuiPopupMenuItem  & row               = m_menu.m_rows[(size_t) index];
+    int                        rowTopPx          = m_menu.m_layout.GetRowTopPx (index);
+    int                        rowH              = m_menu.m_layout.GetRowHeightPx (index);
+    int                        pad               = m_menu.m_metrics.leftPadPx;
+    int                        gutter            = m_menu.m_metrics.checkGutterPx;
+    int                        inset             = m_menu.m_metrics.separatorInsetPx;
+    int                        labelLeft         = m_menu.m_layout.m_labelLeftPx;
+    int                        padTop            = (rowH - m_menu.m_metrics.lineHeightPx) / 2;
+    float                      y                 = top + (float) (rowTopPx - m_menu.m_layout.GetScrollPx());
+    float                      labelW            = (float) (m_menu.m_layout.m_accelLeftPx - labelLeft);
+    float                      accelW            = width - (float) m_menu.m_layout.m_accelLeftPx - (float) m_menu.m_metrics.rightPadPx;
     std::wstring               stripped;
-    int                        mnIdx     = -1;
-    wchar_t                    mnCh      = 0;
-    bool                       enabled   = false;
-    bool                       hovered   = false;
-    uint32_t                   labelArgb = 0;
-    uint32_t                   accelArgb = 0;
+    int                        mnIdx             = -1;
+    wchar_t                    mnCh              = 0;
+    bool                       enabled           = false;
+    bool                       hovered           = false;
+    uint32_t                   labelArgb         = 0;
+    uint32_t                   accelArgb         = 0;
 
 
 
@@ -255,7 +258,7 @@ void DxuiPopupMenuPainter::PaintRow (
                               y + (float) padTop,
                               labelW,
                               (float) rowH,
-                              pal.accel,
+                              DxuiColor::ComputeInkForContrast (pal.accel, pal.bg, kTextContrast),
                               fontDip,
                               DxuiTheme::GetUiFace());
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -295,6 +298,31 @@ void DxuiPopupMenuPainter::PaintRow (
                                  pal.hover);
     }
 
+    //  An enabled row's text reads on whatever is behind it, the hover fill
+    //  among them. Disabled text is left as the theme has it, except on the
+    //  hover fill, which can be the disabled color's own hue: there it is
+    //  moved only as far as it must to be read, and stays dimmer than the
+    //  enabled text.
+    if (enabled)
+    {
+        uint32_t  under = hovered ? DxuiColor::Composite (pal.hover, pal.bg) : pal.bg;
+
+        labelArgb = DxuiColor::ComputeInkForContrast (labelArgb, under, kTextContrast);
+        accelArgb = DxuiColor::ComputeInkForContrast (accelArgb, under, kTextContrast);
+    }
+    else if (hovered)
+    {
+        uint32_t  under = DxuiColor::Composite (pal.hover, pal.bg);
+
+        labelArgb = DxuiColor::ComputeInkForContrast (labelArgb, under, kDisabledContrast);
+        accelArgb = labelArgb;
+    }
+
+    if (m_menu.IsRowCut (index))
+    {
+        stripped = DxuiTextElide::ToWidth (text, stripped, fontDip, m_menu.GetFace(), labelW, DxuiElide::Tail);
+    }
+
     hr = text.DrawString (stripped.c_str(),
                           left + (float) labelLeft,
                           y + (float) padTop,
@@ -302,7 +330,7 @@ void DxuiPopupMenuPainter::PaintRow (
                           (float) rowH,
                           labelArgb,
                           fontDip,
-                          DxuiTheme::GetUiFace());
+                          m_menu.GetFace());
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     //  A check box row draws its box in the gutter, checked or empty.
@@ -574,20 +602,24 @@ void DxuiPopupMenuPainter::PaintUnderline (
 
     if (!prefix.empty())
     {
-        hr = text.MeasureString (prefix.c_str(), fontDip, DxuiTheme::GetUiFace(), prefixW, fullH);
+        hr = text.MeasureString (prefix.c_str(), fontDip, m_menu.GetFace(), prefixW, fullH);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
     else
     {
         std::wstring  oneCh (1, stripped[(size_t) mnIdx]);
 
-        hr = text.MeasureString (oneCh.c_str(), fontDip, DxuiTheme::GetUiFace(), prefixW, fullH);
+        hr = text.MeasureString (oneCh.c_str(), fontDip, m_menu.GetFace(), prefixW, fullH);
         IGNORE_RETURN_VALUE (hr, S_OK);
         prefixW = 0.0f;
     }
 
-    hr = text.MeasureString (prefixCh.c_str(), fontDip, DxuiTheme::GetUiFace(), withChW, ignoredH);
+    hr = text.MeasureString (prefixCh.c_str(), fontDip, m_menu.GetFace(), withChW, ignoredH);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    painter.FillRect (labelX + prefixW, labelY + fullH, withChW - prefixW, DxuiPopupMenu::kUnderlineThicknessDip, ink);
+    painter.FillRect (labelX + prefixW,
+                      DxuiMenuBar::GetMnemonicUnderlineTop (labelY, fullH),
+                      withChW - prefixW,
+                      DxuiPopupMenu::kUnderlineThicknessDip,
+                      ink);
 }

@@ -219,7 +219,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
         {
             hr = text.PushClipRect (x, y + (float) slide.clipTop, (float) (m_list.m_boundsDip.right - m_list.m_boundsDip.left), (float) slide.clipH);
             IGNORE_RETURN_VALUE (hr, S_OK);
-            painter.PushClipRect (x, y + (float) slide.clipTop, (float) (m_list.m_boundsDip.right - m_list.m_boundsDip.left), (float) slide.clipH);
+            painter.PushClip (x, y + (float) slide.clipTop, (float) (m_list.m_boundsDip.right - m_list.m_boundsDip.left), (float) slide.clipH);
             clipped = true;
         }
 
@@ -429,7 +429,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
             //  starts.
             leftEnd = middle ? midX : rightX;
             name    = DxuiTextElide::ToWidth (text, cells[0].text, fontPx * s_kContentNameScale, DxuiTheme::kBodyFace, leftEnd - (float) label.left,
-                                              DxuiElide::Tail, 0, true);
+                                              DxuiElide::Tail, 0, m_list.m_gdiTextMetrics);
 
             //  A search's match in the name, boxed as File Explorer boxes it. A
             //  name cut short has its ellipsis left out of a box.
@@ -491,7 +491,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
                     aligned = midX + restW + gap <= leftEnd;
 
                     path = DxuiTextElide::ToWidth (text, cells[0].contentPath, fontPx, DxuiTheme::kBodyFace,
-                                                   (std::max) (0.0f, aligned ? midX - lineX - gap : leftEnd - lineX - restW - 2.0f * gap), DxuiElide::Tail, 0, true);
+                                                   (std::max) (0.0f, aligned ? midX - lineX - gap : leftEnd - lineX - restW - 2.0f * gap), DxuiElide::Tail, 0, m_list.m_gdiTextMetrics);
 
                     hr = text.MeasureString (path.c_str(), fontPx, DxuiTheme::kBodyFace, pathW, restH);
                     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -532,7 +532,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
         if (m_list.m_view == DxuiListViewTypes::View::Tiles)
         {
             std::vector<std::wstring>  name     = m_list.m_wrapCache.WrapToLines (text, cells[0].text, fontPx, DxuiTheme::kBodyFace,
-                                                                                   (float) (label.right - label.left), 2, true, true);
+                                                                                   (float) (label.right - label.left), 2, true, m_list.m_gdiTextMetrics);
             std::vector<const DxuiListViewTypes::Cell *>  details;
             float                                         top      = 0.0f;
             int                                           lineStep = m_list.m_items.GetTileLinePx();
@@ -585,7 +585,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
         {
             int                        lines = metrics.labelBelow ? DxuiListView::s_kItemNameMaxLines : 1;
             std::vector<std::wstring>  shown = m_list.m_wrapCache.WrapToLines (text, cells[0].text, fontPx, DxuiTheme::kBodyFace,
-                                                                                (float) (label.right - label.left), lines, true, metrics.labelBelow);
+                                                                                (float) (label.right - label.left), lines, true, metrics.labelBelow && m_list.m_gdiTextMetrics);
 
             if (!shown.empty() && shown.back().ends_with (L"\x2026") && !cells[0].text.ends_with (L"\x2026"))
             {
@@ -635,7 +635,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
     {
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
-        painter.PopClipRect();
+        painter.PopClip();
     }
 
     m_list.m_band.Paint (painter, pal, x, y);
@@ -758,7 +758,7 @@ void DxuiListItemPainter::PaintHomeItem (IDxuiTextRenderer & text, const DxuiLis
 
         nameEnd = (at == 1) ? left - m_list.m_scaler.ToPxf (30.0f) : nameEnd;
 
-        shown = DxuiTextElide::ToWidth (text, cells[at].text, fontPx, DxuiTheme::kBodyFace, end - left - fontPx, DxuiElide::Tail, 0, true);
+        shown = DxuiTextElide::ToWidth (text, cells[at].text, fontPx, DxuiTheme::kBodyFace, end - left - fontPx, DxuiElide::Tail, 0, m_list.m_gdiTextMetrics);
 
         hr = text.DrawString (shown.c_str(), left, (float) cell.top, end - left, (float) (cell.bottom - cell.top), pal.fg, fontPx, DxuiTheme::kBodyFace,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
@@ -792,7 +792,7 @@ void DxuiListItemPainter::PaintHomeItem (IDxuiTextRenderer & text, const DxuiLis
         }
     }
 
-    shown = DxuiTextElide::ToWidth (text, cells[0].text, fontPx, DxuiTheme::kBodyFace, nameEnd - textX, DxuiElide::Tail, 0, true);
+    shown = DxuiTextElide::ToWidth (text, cells[0].text, fontPx, DxuiTheme::kBodyFace, nameEnd - textX, DxuiElide::Tail, 0, m_list.m_gdiTextMetrics);
 
     if (shown != cells[0].text)
     {
@@ -806,7 +806,7 @@ void DxuiListItemPainter::PaintHomeItem (IDxuiTextRenderer & text, const DxuiLis
 
     if (!cells[0].tileLines.empty())
     {
-        shown = DxuiTextElide::ToWidth (text, cells[0].tileLines[0].text, fontPx, DxuiTheme::kBodyFace, nameEnd - textX, DxuiElide::Tail, 0, true);
+        shown = DxuiTextElide::ToWidth (text, cells[0].tileLines[0].text, fontPx, DxuiTheme::kBodyFace, nameEnd - textX, DxuiElide::Tail, 0, m_list.m_gdiTextMetrics);
 
         if (shown != cells[0].tileLines[0].text)
         {

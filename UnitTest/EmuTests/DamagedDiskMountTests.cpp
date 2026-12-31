@@ -264,6 +264,31 @@ public:
     }
 
 
+    //  The damage report built from a bay's status has the text built from
+    //  the image itself.
+    TEST_METHOD (TheReportFromTheBayStatusMatchesTheImage)
+    {
+        vector<Byte>     image   = MakeWoz (MakeSectors(), true);
+        DiskImageStore   store;
+        BayStatus        bay;
+        Byte          *  rec     = GetTrkRecord (image, 9);
+        HRESULT          hr      = S_OK;
+
+        rec[0] = 0xF0;
+        rec[1] = 0xFF;
+
+        hr = store.MountFromBytes (6, 1, "C:\\disks\\damaged.woz", DiskFormat::Woz, image);
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        bay = store.GetBayStatus (6, 1);
+
+        Assert::IsTrue (bay.writeProtect.IsDamaged(), L"the bay has the damage");
+        Assert::AreEqual (DamagedMountReport::FormatBody (*store.GetImage (6, 1), L"C:\\disks\\damaged.woz"),
+                          DamagedMountReport::FormatBody (bay.writeProtect, L"damaged.woz"),
+                          L"the same report text");
+    }
+
+
     TEST_METHOD (TrackListJoinsWholeTracksIntoRuns)
     {
         Assert::AreEqual (wstring (L"track 3"),                 DamagedMountReport::FormatTrackList ({ 12 }));
@@ -308,9 +333,9 @@ public:
         body = DamagedMountReport::FormatBody (disk, L"C:\\disks\\damaged.woz");
 
         Assert::IsTrue (body.find (L"\x2022 Unable to read track 5.\n") != wstring::npos);
-        Assert::IsTrue (body.find (L"Casso found problems in damaged.woz:\n\n") == 0);
+        Assert::IsTrue (body.find (L"Casso found problems in \"damaged.woz\":\n\n") == 0);
         Assert::IsTrue (body.find (L"C:\\disks") == wstring::npos, L"the report gives the file name, not the full path");
-        Assert::IsTrue (body.find (L"write-protected it for this session, because rewriting the file would hide the damage.") != wstring::npos);
+        Assert::IsTrue (body.find (L"Casso has write-protected the disk for this session, because making changes to the disk would replace damaged tracks with blank ones.") != wstring::npos);
         Assert::IsTrue (body.find (L"salvage") == wstring::npos, L"nothing has been salvaged yet");
     }
 
@@ -332,7 +357,8 @@ public:
 
         Assert::IsTrue (body.find (L"\x2022 The stored checksum does not match the contents.\n") != wstring::npos);
         Assert::IsTrue (body.find (L"\x2022 Unable to read track 4.\n") != wstring::npos);
-        Assert::IsTrue (body.find (L"Unreadable tracks read as blank.") != wstring::npos);
+        Assert::IsTrue (body.find (L"unreadable tracks read as blank.") != wstring::npos);
         Assert::IsTrue (body.find (L".\n\nCasso has loaded the disk so you can read the undamaged portions") != wstring::npos);
+        Assert::IsTrue (body.find (L"new checksum") == wstring::npos, L"the lost tracks are the reason given");
     }
 };

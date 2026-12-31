@@ -71,6 +71,7 @@ namespace DxuiContextMenuRoutingTestTypes
         HWND            GetMouseHwnd        () const override                 { return nullptr; }
         bool            RouteOverlayMouse   (const DxuiMouseEvent &) override { return false; }
         void            FocusPressedControl (POINT) override                  { }
+        bool            RouteFilteredMouse  (const DxuiMouseEvent &) override { return false; }
         void            HideFocusCue        () override                       { root.SetFocusCueVisible (false); }
         void            BeginMouseBatch     () override                       { }
         void            EndMouseBatch       () override                       { }
@@ -86,7 +87,9 @@ namespace DxuiContextMenuRoutingTestTypes
     {
     public:
         HWND             GetKeyHwnd         () const override                 { return nullptr; }
+        bool             RouteFilteredKey   (WPARAM) override                 { return false; }
         bool             RouteOverlayKey    (WPARAM) override                 { return false; }
+        bool             RunMappedCommand   (int)    override                 { return false; }
         bool             RouteOverlayChar   (wchar_t) override                { return false; }
         bool             RouteKeyToControls (const DxuiKeyEvent & ev) override { routed.push_back (ev.vk); return true; }
         void             BeginKeyBatch      () override                       { }
@@ -127,6 +130,10 @@ namespace DxuiContextMenuRoutingTestTypes
         void  Invalidate         () override               { }
         bool  OnDialogTabSwitch  (bool) override           { return false; }
         void  OnDialogKeyHandled (IDxuiControl *) override { }
+
+        std::wstring  GetDialogTitle() const override { return std::wstring(); }
+
+        void  CopyDialogText (const std::wstring &) override { }
     };
 
 

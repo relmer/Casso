@@ -26,6 +26,7 @@ std::string CommandLineHelp::BuildDisasmHelp (const std::string & banner, char f
         { lp + "out <file>",                 "Write the source to a file instead of standard output" },
         { lp + "as65",                       "Write as65 source. This is the default" },
         { lp + "merlin",                     "Write Merlin source" },
+        { lp + "ca65",                       "Write ca65 source" },
         { GetShortPrefix (flagPrefix) + "x", "Disassemble 65C02 code" },
         { lp + "entry <addr>",               "Another address where code starts" },
         { lp + "data <first>-<last>",        "Addresses that are data, both ends included" },
@@ -42,7 +43,7 @@ std::string CommandLineHelp::BuildDisasmHelp (const std::string & banner, char f
 
     text += "\nCode is followed from the first byte, and every other byte is data.\n";
     text += "The source assembles to the same bytes with `CassoCli as65`, or with\n";
-    text += "`CassoCli merlin` for Merlin source.\n";
+    text += "`CassoCli merlin` for Merlin source and `CassoCli cl65` for ca65 source.\n";
 
     text += "\nOptions:\n";
 
@@ -63,6 +64,7 @@ std::string CommandLineHelp::BuildDisasmHelp (const std::string & banner, char f
     text += "  CassoCli disk get mydisk.dsk PROG " + lp + "out prog.bin\n";
     text += "  CassoCli disasm prog.bin " + lp + "org 6000 " + lp + "out prog.a65\n";
     text += "  CassoCli disasm prog.bin " + lp + "org 6000 " + lp + "entry 6040 " + lp + "label COUT=FDED\n";
+    text += "  CassoCli disasm prog.bin " + lp + "org 6000 " + lp + "ca65 " + lp + "out prog.s\n";
 
     text += "\nExit status:\n";
     text += "  0  The source was written\n";

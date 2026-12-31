@@ -30,7 +30,9 @@ public:
     HRESULT  DrawFramebuffer (const uint32_t * srcBgraPixels, int srcWidthPx, int srcHeightPx, float destXDip, float destYDip, float destWidthDip, float destHeightDip, bool sharp);
     HRESULT  DrawIconBitmap  (const uint32_t * srcBgraPremul, int srcWidthPx, int srcHeightPx, float destXDip, float destYDip, float destWidthDip, float destHeightDip);
 
-    void  ReleaseBitmaps () { m_framebufferBitmaps.clear(); m_iconBitmaps.clear(); }
+    // Everything made from the device or the Direct2D factory: the renderer is
+    // shutting down or its device is being replaced.
+    void  ReleaseDeviceResources () { m_framebufferBitmaps.clear(); m_iconBitmaps.clear(); m_iconGeometry.clear(); m_svgIcons.clear(); }
 
     //  `src` resampled to `width` by `height`, each pixel the mean of the
     //  source pixels under it. On an axis whose blend flag is set, each pixel

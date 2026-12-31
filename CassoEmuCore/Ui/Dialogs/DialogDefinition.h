@@ -21,6 +21,7 @@
 
 
 
+class IDialogBodyExtra;
 class IDxuiPainter;
 class IDxuiTextRenderer;
 struct CassoTheme;
@@ -152,6 +153,10 @@ struct DialogDefinition
     // A picture above the body. Takes the place of an app icon when both are
     // set, since the two occupy the same spot.
     std::optional<DialogImage> image;
+
+    // A control above or below the body's text, the whole body's width, or
+    // null for none.
+    std::shared_ptr<IDialogBodyExtra> bodyExtra;
 
     // When set, a window-close gesture (title-bar X, Alt+F4, Escape)
     // returns this result code instead of the cancel button's. Use to

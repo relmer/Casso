@@ -231,6 +231,35 @@ public:
 
 
 
+    //  The percent and the time left are over the blocks that are read, and
+    //  over the whole disk once the skipped ones are read too.
+    TEST_METHOD (A35InchDiskWithFreeBlocksSkipped_HasItsPercentAndTimeLeftOverTheRest)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.status.Begin();
+        rig.status.BeginBlockDisk (3, 1600);
+        rig.status.SkipBlocks (3, 1500);
+        rig.now += 10.0;
+        rig.status.MarkBlocks (3, 25, 0);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (800, snapshot.drives[2].GetSizeKb());
+        Assert::AreEqual (25, snapshot.drives[2].percent);
+        Assert::AreEqual (30.0, snapshot.drives[2].secondsLeft, 0.001);
+
+        rig.status.SkipBlocks (3, 0);
+        rig.status.MarkBlocks (3, 160, 0);
+
+        Assert::AreEqual (10, rig.status.GetSnapshot().drives[2].percent);
+    }
+
+
+
     TEST_METHOD (ACaptureOnItsOwn_TakesTheTimeFromItsStart)
     {
         Rig               rig;

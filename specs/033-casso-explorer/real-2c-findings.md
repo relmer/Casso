@@ -577,6 +577,58 @@ it, and a DOS disk in drive 1.
   once and the status is redrawn before a frame is captured; and no
   scenario test ran Write track.
 
+### 35. A half track's write destroyed the track beside it (2026-12-27)
+
+- **Symptom:** Hard Hat Mack was written raw to drive 2 and captured back,
+  and the capture stopped at the monitor prompt.
+- **Evidence:** the capture's track 34 had 213 of the original's 245 pieces,
+  and every other track matched. With track 33's data in place of track 34,
+  which is the same in the original, the capture booted.
+- **Cause:** the image has tracks 33 to 34.25 as one wide track, and at 34.5 a
+  read of its edge, with a few misread bytes. One misread sector start was
+  enough for the edge to be written as data, over track 34.
+- **Fix:** `e8462fed0`. A half track with at most a quarter of its sector
+  starts misread, each by at most 4 of 16 bytes, isn't written. Tracks 33 and
+  34 are then written as one wide track at 33.5.
+- **Open, the wide track:** the game reads positions 33 and 33.5. Drive 2's
+  copy, written once at 33.5, reads with no errors at 33.25 and 33.5, but with
+  errors at 33 in both drives, and neither capture boots on an emulated //e.
+- **Not a test on a //c:** the game doesn't boot on a //c from any copy. On an
+  emulated //c the original image stops at "Check Disk Drive", as the floppies
+  did on the real one. Its boot sector has the ROM load all 16 sectors of track
+  0. The //c's ROM has a count of 256, which drops by one for each other sector
+  it finds and each 256 bytes it skips, and doesn't start again for each sector.
+  It ran out at sector 5. DOS 3.3 loads one sector this way. The boot checks of the
+  captures ran on an emulated //e, so they missed it.
+- **Evidence, the wide track:** with that track written in drive 1, 33 to 34
+  read with few or no errors. The erases go from 32.5 up to 34.5, and the head
+  then steps back to 33.5. With the erases in the other order, 33 to 33.75 read
+  with no errors and 34 didn't read, both times it was written. The direction
+  of the last step moves the track, so drive 2's copy is probably too far in.
+  The other order isn't a fix, since Archon's loader reads the far side as well.
+- **Why the emulator missed it:** its head changes a quarter track to each
+  side, so a write at 34.5 doesn't change track 34.
+
+### 37. Trimming a track removed a sector's first byte (2026-12-27)
+
+- **Symptom:** The Coveted Mirror's side A was written raw to drive 2, and six
+  sectors, on tracks 5, 11, 12, 13, 28, and 32, failed their checksum on every
+  read. The other sectors matched the original.
+- **Evidence:** each of the six is missing its first data byte, `$AD`. In the
+  bytes sent to the drive it is missing too, so the drive wrote what it was
+  sent.
+- **Cause:** a turn of drive 2 is a little shorter than these tracks, so bytes
+  between sectors are removed to make them fit. This disk has two extra zero
+  bits after each data prolog, `D5 AA AD`, as sync bytes do. The prolog's
+  `$AD` followed by data starting with `$AD` was taken for filler, and one
+  was removed.
+- **Fix:** `ba1399e59`. The bytes of a data prolog don't count as sync bytes.
+  Written again, side A read back with every sector matching the original.
+  Side B, written after the fix, matches too. The owner booted the floppy on
+  the real //c and played the game.
+- **Why the emulator missed it:** its drive turns slowly enough that the tracks
+  fit without trimming.
+
 ## Link errors
 
 The cable's noise so far has been on the control lines (item 8). No data
@@ -611,6 +663,21 @@ proof there were none. The link's handling of data errors, from the code:
 - **Fix:** pending. Send the request again when no reply arrives. Every
   operation can be repeated safely: a sector written twice with the same
   data, or a track formatted twice, ends the same.
+
+### 36. A damaged request passed its check (2026-12-27)
+
+- **Symptom:** a capture of Karateka ended at track 22 with a read error.
+- **Evidence:** the request was for position 88, `$58`. The Apple replied at
+  once with no such drive or track, for track 54, which is `$D8` to `$DB`: the
+  same position with its top bit set.
+- **Cause:** a request's check is the exclusive-or of its bytes, so the same
+  bit damaged in two bytes passes. What damaged them isn't known. It is one
+  request in about 1,400.
+- **Fix:** `5f500c347`. The Status has the track of the request received. When
+  it isn't the track requested, the capture sends the request again.
+- **Limit:** a raw write's request has the same check, and its position isn't
+  compared. A CRC on every request would find both.
+- **Why the emulator missed it:** no byte is damaged on the emulated line.
 
 ### 16. The typed bootstrap has no checksum
 

@@ -101,10 +101,10 @@ namespace TestCpu65C02Tests
     //
     //  StoreTargetReads
     //
-    //  A store writes its target and never reads it, in every addressing mode
-    //  that can address I/O space. A read of the W5100's data register
-    //  advances its address pointer, so each byte a guest stores is written
-    //  one address further on.
+    //  Which stores read their target before they write it. A read of an I/O
+    //  location can change a device: a read of the W5100's data register
+    //  advances its address pointer, so a guest has to use an absolute store
+    //  there. See Cpu::IndexAddress for the abs,X and abs,Y reads.
     //
     ////////////////////////////////////////////////////////////////////////////
 
@@ -146,20 +146,20 @@ namespace TestCpu65C02Tests
         }
 
 
-        TEST_METHOD (StoresNeverReadTheirTarget)
+        TEST_METHOD (OnlyAbsoluteIndexedStoresReadTheirTarget)
         {
             const std::vector<Case>  cases =
             {
                 { L"STA abs",      { 0x8D, 0xB7, 0xC0 }, 0 },
-                { L"STA abs,X",    { 0x9D, 0xB0, 0xC0 }, 0 },
-                { L"STA abs,Y",    { 0x99, 0xB0, 0xC0 }, 0 },
+                { L"STA abs,X",    { 0x9D, 0xB0, 0xC0 }, 1 },
+                { L"STA abs,Y",    { 0x99, 0xB0, 0xC0 }, 1 },
                 { L"STA (zp,X)",   { 0x81, 0x10 },       0 },
                 { L"STA (zp),Y",   { 0x91, 0x10 },       0 },
                 { L"STA (zp)",     { 0x92, 0x20 },       0 },
                 { L"STX abs",      { 0x8E, 0xB7, 0xC0 }, 0 },
                 { L"STY abs",      { 0x8C, 0xB7, 0xC0 }, 0 },
                 { L"STZ abs",      { 0x9C, 0xB7, 0xC0 }, 0 },
-                { L"STZ abs,X",    { 0x9E, 0xB0, 0xC0 }, 0 },
+                { L"STZ abs,X",    { 0x9E, 0xB0, 0xC0 }, 1 },
                 { L"LDA (zp),Y",   { 0xB1, 0x10 },       1 },
                 { L"LDA abs",      { 0xAD, 0xB7, 0xC0 }, 1 },
             };

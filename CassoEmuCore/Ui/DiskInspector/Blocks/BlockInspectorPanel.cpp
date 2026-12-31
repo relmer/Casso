@@ -2169,13 +2169,6 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
         return false;
     }
 
-    //  A press on a Contents row's arrow opens or closes the row.
-    if (m_contents.OnPress (ev))
-    {
-        NotifyChanged();
-        return true;
-    }
-
     return RouteMouse (ev);
 }
 

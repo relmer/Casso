@@ -42,7 +42,7 @@ DataFolderResult DataFolderResolver::Resolve (const DataFolderInputs & inputs)
     if (hasOverride)
     {
         result.rule   = DataFolderRule::ProfileOverride;
-        result.folder = fs::path (inputs.profileOverride);
+        result.folder = fs::path (inputs.profileOverride).make_preferred();
     }
     else if (isOfficial)
     {

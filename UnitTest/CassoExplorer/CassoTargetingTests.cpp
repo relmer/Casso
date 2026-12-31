@@ -6,6 +6,7 @@
 #include "CassoExplorer/Model/CassoTargeting.h"
 #include "Config/UserConfigStore.h"
 #include "Core/JsonParser.h"
+#include "Core/MachineConfig.h"
 #include "CassoExplorer/Window/Managers/ExplorerCassoTarget.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;

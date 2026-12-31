@@ -36,6 +36,7 @@ class MockFileReader : public FileReader
 public:
     std::unordered_map<std::string, std::string>  files;
     std::vector<std::string>                      requests;
+    uint32_t                                      modified = 0;     // the time of every file
 
 
 
@@ -53,6 +54,8 @@ public:
         {
             result.success  = true;
             result.contents = found->second;
+            result.size     = (uint32_t) found->second.size();
+            result.modified = modified;
         }
         else
         {

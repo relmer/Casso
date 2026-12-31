@@ -335,7 +335,7 @@ private:
 
         while (!isMet && spent < kStepCap)
         {
-            spent += host.StepOne();
+            spent += host.GetRunner().StepOne();
             isMet  = isDone();
         }
 

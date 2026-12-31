@@ -79,6 +79,9 @@ HRESULT CassoLinkSession::Start (const CassoLinkSettings & settings)
     m_settings           = settings;
     m_connector.m_port   = TextEncoding::NarrowToWide (settings.port);
 
+    m_connector.m_isFastSpeedOff    = false;
+    m_connector.m_isFastSpeedProven = false;
+
     m_virtualDrives.SetImage (1, TextEncoding::WideToNarrow (settings.virtualDrives.drive1));
     m_virtualDrives.SetImage (2, TextEncoding::WideToNarrow (settings.virtualDrives.drive2));
     m_stopping           = false;
@@ -169,9 +172,33 @@ void CassoLinkSession::Cancel()
     if (m_running && m_host)
     {
         m_canceled = true;
-        m_fullSend.RequestCancel();
         m_host->Cancel();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::CheckCanceled
+//
+//  Called between an operation's requests. The host ends a request on a Cancel
+//  sent while it runs, and drops one from before the request.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkSession::CheckCanceled() const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    CBREx (!m_canceled, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
+Error:
+    return hr;
 }
 
 
@@ -738,6 +765,9 @@ HRESULT CassoLinkSessionTypes::DriveSource::ReadSectors (std::span<const size_t>
             continue;
         }
 
+        hr = m_session.CheckCanceled();
+        CHR (hr);
+
         hr = m_session.m_host->ReadSectors ((Byte) m_drive, (Byte) track, physicals, data, status);
         CHR (hr);
 
@@ -794,6 +824,9 @@ HRESULT CassoLinkSessionTypes::DriveSource::WriteSectors (std::span<const size_t
         {
             continue;
         }
+
+        hr = m_session.CheckCanceled();
+        CHR (hr);
 
         hr = m_session.m_host->WriteSectors ((Byte) m_drive, (Byte) track, physicals, trackData, status);
         CHR (hr);
@@ -898,6 +931,8 @@ void CassoLinkSession::Run (std::stop_token stop)
     HRESULT                         logged  = S_OK;
     bool                            lost    = false;
     bool                            summary = false;
+    bool                            isQuiet = false;
+    DWORD                           quietMs = 0;
     std::optional<std::string>      note;
     std::string                     text;
     const char                    * status  = nullptr;
@@ -996,10 +1031,24 @@ void CassoLinkSession::Run (std::stop_token stop)
                 hr = m_host->SendSessionScreen (false, (Byte) FullSendTone::None, {});
             }
 
-            m_connector.m_lostReason = FAILED (hr)                          ? DescribeLineFailure (hr)
-                         : (m_host->GetSilenceMs() > kSilenceMs) ? std::format ("no packet in {} seconds", kSilenceMs / 1000)
-                         : m_connector.IsPeerGone()                          ? std::string ("DSR went off, the computer's DTR on most cables")
-                                                                 : std::string();
+            quietMs = CassoLinkHost::kReplyMs + CassoLinkHost::kMostResyncs * CassoLinkHost::kResyncMs;
+
+            //  An older program sends a Ready each second, so its silence
+            //  alone is the test.
+            if (SUCCEEDED (hr) && m_host->HasStreamRules())
+            {
+                hr = m_host->CheckIdleLink (isQuiet);
+            }
+            else
+            {
+                quietMs = kSilenceMs;
+                isQuiet = m_host->GetSilenceMs() > kSilenceMs;
+            }
+
+            m_connector.m_lostReason = FAILED (hr)              ? DescribeLineFailure (hr)
+                                     : isQuiet                  ? std::format ("no packet in {} seconds", quietMs / 1000)
+                                     : m_connector.IsPeerGone() ? std::string ("DSR went off, the computer's DTR on most cables")
+                                                                : std::string();
 
             if (!m_connector.m_lostReason.empty())
             {
@@ -1015,7 +1064,9 @@ void CassoLinkSession::Run (std::stop_token stop)
         operation->state = LinkOperationState::Running;
         m_sink.OnProgress (operation);
 
+        m_host->StartThroughput (m_connector.GetLineBaud());
         hr = Execute (*operation);
+        m_sink.OnThroughput (std::format ("Throughput: {}: {}", DescribeOperation (*operation), m_host->GetThroughput().Describe()));
 
         {
             std::lock_guard<std::mutex>  lock (m_connector.m_lock);
@@ -1048,6 +1099,7 @@ void CassoLinkSession::Run (std::stop_token stop)
         //  A failure after which the stream is closed, such as an unplugged
         //  USB adapter, is a lost line whatever its code.
         lost = IsLineLost (hr) || (FAILED (hr) && !m_connector.IsLineOpen());
+        m_connector.NoteOperation (lost, operation->kind != LinkOperationKind::Enumerate && operation->kind != LinkOperationKind::CheckLinkDisk);
 
         if (!lost && operation->kind != LinkOperationKind::Enumerate && operation->kind != LinkOperationKind::CheckLinkDisk)
         {
@@ -1080,6 +1132,12 @@ void CassoLinkSession::Run (std::stop_token stop)
                 logged = m_host->SendDriveNote ((Byte) operation->drive, *note);
                 IGNORE_RETURN_VALUE (logged, S_OK);
             }
+        }
+
+        if (!lost)
+        {
+            logged = m_host->FinishOperation();
+            IGNORE_RETURN_VALUE (logged, S_OK);
         }
 
         if (lost)
@@ -1875,6 +1933,9 @@ HRESULT CassoLinkSession::RunKrunch (LinkOperation & operation)
     operation.krunchPlanned = true;
 
     BAIL_OUT_IF (moves.empty(), S_OK);
+
+    hr = CheckCanceled();
+    CHR (hr);
 
     crc = CassoLinkCodec::ComputeCrc (directory);
     hr  = m_host->Krunch ((Byte) operation.drive, crc, [&] (Byte percent, Byte filesMoved)

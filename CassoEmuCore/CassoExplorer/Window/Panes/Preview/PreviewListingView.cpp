@@ -48,6 +48,7 @@ void PreviewListingView::Create()
 
 
     list->SetAccessibleName (L"Preview");
+    list->SetGdiTextMetrics (true);
     m_list = list;
 
     m_context.window.SetMouseHandler (m_list, [this] (const DxuiMouseEvent & ev) { return HandleListMouse (ev); });
@@ -92,9 +93,11 @@ void PreviewListingView::Configure()
         //  A double-click on an array's row opens or closes it.
         if (m_isVariables)
         {
-            ToggleArray (row, !IsArrayOpen (row), false);
+            ToggleArray (row, !IsArrayOpen (row));
         }
     });
+
+    m_list->SetOnTreeToggled ([this] (int row, bool isExpanded) { ToggleArray (row, isExpanded); });
 
     //  A VAR file's variables sort on a click on a column's title.
     m_list->SetOnSortColumn ([this] (int column)
@@ -345,8 +348,8 @@ void PreviewListingView::Fill (const PreviewContent & preview, bool columns)
 //  PreviewListingView::FillVariables
 //
 //  Each simple variable is a row. Each array is a row too, its element count
-//  in the Length column, with an expand mark before its name; its elements
-//  follow it, indented, while it is open. Arrays start closed. While a search
+//  in the Length column, and its elements are under it in the list's tree
+//  while it is open. Arrays start closed. While a search
 //  filters the rows, every array is open, so each match is in view.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -354,12 +357,13 @@ void PreviewListingView::Fill (const PreviewContent & preview, bool columns)
 void PreviewListingView::FillVariables (const PreviewContent & preview, bool reset)
 {
     using Column = ApplesoftVariables::Column;
+    using Twisty = DxuiListView::Cell::Twisty;
 
     std::vector<std::vector<DxuiListView::Cell>>  rows;
     std::vector<ApplesoftVariables::Section>      sections;
     std::wstring                                  lower = m_varFilter;
 
-    auto  matchesIn = [&lower] (const std::wstring & text, int offset)
+    auto  matchesIn = [&lower] (const std::wstring & text)
     {
         std::vector<std::pair<int, int>>  ranges;
         std::wstring                      hay = text;
@@ -368,10 +372,20 @@ void PreviewListingView::FillVariables (const PreviewContent & preview, bool res
 
         for (size_t at = lower.empty() ? std::wstring::npos : hay.find (lower); at != std::wstring::npos; at = hay.find (lower, at + lower.size()))
         {
-            ranges.emplace_back ((int) at + offset, (int) (at + lower.size()) + offset);
+            ranges.emplace_back ((int) at, (int) (at + lower.size()));
         }
 
         return ranges;
+    };
+
+    auto  makeName = [&matchesIn] (const std::wstring & text, int depth, Twisty twisty)
+    {
+        DxuiListView::Cell  cell { text, false, matchesIn (text) };
+
+        cell.treeDepth = depth;
+        cell.twisty    = twisty;
+
+        return cell;
     };
 
 
@@ -415,10 +429,10 @@ void PreviewListingView::FillVariables (const PreviewContent & preview, bool res
             {
                 const VariableRow &  row = preview.variables[index];
 
-                rows.push_back ({ { s_kpszVarIndent + row.name, false, matchesIn (row.name, (int) wcslen (s_kpszVarIndent)) },
+                rows.push_back ({ makeName (row.name, 0, Twisty::None),
                                   { row.type,   true },
                                   { row.length, true },
-                                  { row.value,  false, matchesIn (row.value, 0) } });
+                                  { row.value,  false, matchesIn (row.value) } });
                 m_varLines.push_back ({ -1, false, row.name, row.type, row.length, row.value });
             }
 
@@ -430,7 +444,7 @@ void PreviewListingView::FillVariables (const PreviewContent & preview, bool res
         std::wstring           type  = preview.variables[section.rows.front()].type;
         bool                   open  = !m_varFilter.empty() || m_varExpanded.contains (array.name);
 
-        rows.push_back ({ { std::wstring (open ? s_kpszSmallTriangleDown : s_kpszSmallTriangleRight) + L" " + title, false, matchesIn (title, 2) },
+        rows.push_back ({ makeName (title, 0, open ? Twisty::Expanded : Twisty::Collapsed),
                           { type,                           true },
                           { std::to_wstring (array.count),  true },
                           { L"" } });
@@ -440,10 +454,10 @@ void PreviewListingView::FillVariables (const PreviewContent & preview, bool res
         {
             const VariableRow &  row = preview.variables[index];
 
-            rows.push_back ({ { s_kpszElementIndent + row.name, false, matchesIn (row.name, (int) wcslen (s_kpszElementIndent)) },
+            rows.push_back ({ makeName (row.name, 1, Twisty::None),
                               { row.type,   true },
                               { row.length, true },
-                              { row.value,  false, matchesIn (row.value, 0) } });
+                              { row.value,  false, matchesIn (row.value) } });
             m_varLines.push_back ({ section.array, false, row.name, row.type, row.length, row.value });
         }
     }
@@ -466,13 +480,12 @@ void PreviewListingView::FillVariables (const PreviewContent & preview, bool res
 //
 //  PreviewListingView::ToggleArray
 //
-//  Opens or closes the array on a row, or the array an element row is in
-//  when `toParent` is set, then selects that array's row. Returns
+//  Opens or closes the array on a row, then selects that array's row. Returns
 //  whether the row was an array's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PreviewListingView::ToggleArray (int row, bool open, bool toParent)
+bool PreviewListingView::ToggleArray (int row, bool open)
 {
     HRESULT        hr     = S_OK;
     bool           result = false;
@@ -482,7 +495,7 @@ bool PreviewListingView::ToggleArray (int row, bool open, bool toParent)
 
 
     BAIL_OUT_IF (row < 0 || row >= (int) m_varLines.size(), S_OK);
-    BAIL_OUT_IF (!m_varLines[(size_t) row].header && !toParent, S_OK);
+    BAIL_OUT_IF (!m_varLines[(size_t) row].header, S_OK);
 
     array = m_varLines[(size_t) row].array;
     BAIL_OUT_IF (array < 0, S_OK);
@@ -540,9 +553,8 @@ bool PreviewListingView::IsArrayOpen (int row) const
 //
 //  PreviewListingView::HandleVariablesMouse
 //
-//  A press on an array's expand mark opens or closes it, and a right-click
-//  opens the menu for the rows it is on, selecting the row first when it is
-//  not already.
+//  A right-click opens the menu for the rows it is on, selecting the row first
+//  when it is not already.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -550,8 +562,6 @@ bool PreviewListingView::HandleVariablesMouse (const DxuiMouseEvent & ev)
 {
     DxuiMouseEvent  local = ExplorerLayout::ToLocal (ev, m_list->GetBounds());
     int             row   = m_list->HitTestRow (0, local.positionDip.y);
-    RECT            cell  = {};
-    bool            mark  = false;
 
 
 
@@ -565,17 +575,6 @@ bool PreviewListingView::HandleVariablesMouse (const DxuiMouseEvent & ev)
     if (row < 0 || row >= (int) m_varLines.size())
     {
         return false;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && m_varLines[(size_t) row].header && m_list->GetCellTextRectPx (row, 0, cell))
-    {
-        mark = local.positionDip.x >= cell.left && local.positionDip.x < cell.left + 2 * GetCharWidthPx();
-    }
-
-    if (mark)
-    {
-        m_context.input.SetFocusPane (ExplorerPane::Preview);
-        return ToggleArray (row, !IsArrayOpen (row), false);
     }
 
     if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right)
@@ -600,15 +599,13 @@ bool PreviewListingView::HandleVariablesMouse (const DxuiMouseEvent & ev)
 //
 //  PreviewListingView::HandleVariablesKey
 //
-//  Right opens the selected array and Left closes it, or moves from an element
-//  to its array, as a tree's keys do. Ctrl+C copies the selected rows.
+//  Ctrl+C copies the selected rows. The list handles the rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool PreviewListingView::HandleVariablesKey (const DxuiKeyEvent & ev)
 {
-    int   row    = m_list->GetSelectedRow();
-    bool  header = row >= 0 && row < (int) m_varLines.size() && m_varLines[(size_t) row].header;
+    int  row = m_list->GetSelectedRow();
 
 
 
@@ -621,16 +618,6 @@ bool PreviewListingView::HandleVariablesKey (const DxuiKeyEvent & ev)
     {
         CopyVariables (VarPart::Row);
         return true;
-    }
-
-    if (!ev.ctrl && ev.vk == VK_RIGHT && header && !IsArrayOpen (row))
-    {
-        return ToggleArray (row, true, false);
-    }
-
-    if (!ev.ctrl && ev.vk == VK_LEFT && (header ? IsArrayOpen (row) : m_varLines[(size_t) row].array >= 0))
-    {
-        return ToggleArray (row, false, !header);
     }
 
     return false;
@@ -840,39 +827,6 @@ Error:
     {
         m_valueTip.Hide();
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PreviewListingView::GetCharWidthPx
-//
-//  The width of one character in the list's fixed-width face.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int PreviewListingView::GetCharWidthPx() const
-{
-    HRESULT              hr     = S_OK;
-    IDxuiTextRenderer  * text   = m_context.window.GetTextRenderer();
-    float                width  = 0.0f;
-    float                height = 0.0f;
-    int                  result = m_context.scaler.ToPx (s_kFallbackCharDip);
-
-
-
-    BAIL_OUT_IF (text == nullptr, S_OK);
-
-    hr = text->MeasureString (s_kpszWidthSample, (float) m_context.scaler.ToPxf (m_list->GetFontDip()), DxuiTheme::kMonoFace, width, height);
-    BAIL_OUT_IF (FAILED (hr) || width <= 0.0f, S_OK);
-
-    result = (int) std::ceil (width / (float) wcslen (s_kpszWidthSample));
-
-Error:
-    return result;
 }
 
 

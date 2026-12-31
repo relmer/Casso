@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "ImageArtifactSink.h"
+#include "Core/PathResolver.h"
 #include "Seams/IIntentChannel.h"
 
 #include "Machines/Apple2/Common/AssembledFilePlacement.h"
@@ -9,6 +10,7 @@
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "Devices/Disk/DiskCommandResult.h"
 
 
 
@@ -183,8 +185,8 @@ HRESULT ImageArtifactSink::ApplyStartupProgram (const CommandLineOptions        
     if (!runnable)
     {
         m_diagnostics += DiskCommandResult::FormatFailure (options.imagePath, onDisk,
-                             "would not run at boot: a booting DOS 3.3 RUNs its greeting, "
-                             "so a binary named as one leaves the disk booting and the program never running") + "\n";
+                             "would not run at boot: DOS 3.3 starts its greeting program with RUN, "
+                             "so a binary set as the greeting program never runs") + "\n";
     }
 
     CBR (runnable);
@@ -254,7 +256,8 @@ HRESULT ImageArtifactSink::WriteBinary (const AssemblyResult & result,
     //  by an undelivered courtesy would be worse than the problem it solves.
     if (m_intentChannel != nullptr && options.changeIntent != ExternalChangeIntent::Unstated)
     {
-        m_intentChannel->StateIntent (options.imagePath, options.changeIntent);
+        m_intentChannel->StateIntent (PathResolver::MakeAbsolutePath (options.imagePath, m_fileIo.GetWorkingDirectory()),
+                                      options.changeIntent);
     }
 
 Error:

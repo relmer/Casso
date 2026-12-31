@@ -2,6 +2,7 @@
 
 #include "Update/ZipArchive.h"
 #include "TestZipBuilder.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

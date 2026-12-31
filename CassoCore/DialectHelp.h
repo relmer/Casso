@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CommandLineParser.h"
 #include "Dialect.h"
 
 
@@ -54,6 +55,25 @@ public:
     //  generating it here is what keeps the page and the parser in step.
     static std::string  ComposeFlagLines (DialectId dialect, char flagPrefix);
 
+    //  ca65's long options, from the table its parser reads.
+    static std::string  ComposeCa65LongOptionLines (char flagPrefix);
+
+    //  The options of the ld65 command, by category.
+    static std::string  ComposeLd65OptionLines (char flagPrefix);
+
+    //  The operations of the ar65 command.
+    static std::string  ComposeAr65OperationLines();
+
+    //  The options of the od65 command.
+    static std::string  ComposeOd65OptionLines (char flagPrefix);
+
+    //  The options of the cl65 command, by category.
+    static std::string  ComposeCl65OptionLines (char flagPrefix);
+
 private:
-    static std::string  PadTo            (const std::string & text, size_t width);
+    static std::string  ComposeLinkOptionLines (std::span<const CommandLineParser::Ld65Option> options,
+                                                char                                           flagPrefix,
+                                                size_t                                         descriptionColumn,
+                                                size_t                                         longColumn);
+    static std::string  PadTo                  (const std::string & text, size_t width);
 };

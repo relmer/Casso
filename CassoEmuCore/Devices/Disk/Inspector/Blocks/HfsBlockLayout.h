@@ -36,6 +36,18 @@ public:
 
     using Block = std::array<Byte, kBlockBytes>;
 
+    //  Where the bitmap and the allocation blocks are, from the master
+    //  directory block. The size of an allocation block is in bytes.
+    struct Allocation
+    {
+        uint32_t  bitmapBlock = 0;
+        uint32_t  firstBlock  = 0;
+        uint32_t  count       = 0;
+        uint32_t  bytes       = 0;
+    };
+
+    static Allocation  GetAllocation (const BlockImage & image);
+
     static void  Walk     (const BlockImage & image, BlockMap & outMap, const BlockMapProgress & progress = {});
     static void  Annotate (const BlockMap & map, uint32_t block, BlockBytes bytes, vector<BlockField> & outFields);
 

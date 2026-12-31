@@ -81,6 +81,7 @@ void BlockContentsView::Create (DxuiPanel & host, BlockInspectorModel * model, c
     m_list->SetColumns                 (std::move (columns));
     m_list->SetOnSelectionChanged      ([this] (int row) { OnRowSelected (row); });
     m_list->SetOnActivateRow           ([this] (int row) { OnRowActivated (row); });
+    m_list->SetOnTreeToggled           ([this] (int row, bool) { OnRowActivated (row); });
 
     ExplorerTextStyles::Apply (*m_list, ExplorerTextStyles::kProse);
 }
@@ -297,8 +298,8 @@ void BlockContentsView::OnRowSelected (int row)
 //
 //  BlockContentsView::OnRowActivated
 //
-//  A double-click or Enter opens a row that is closed and closes one that
-//  is open. During a search every row is drawn open, so no row is opened
+//  A double-click, Enter, or the list's chevron or arrow keys open a row that
+//  is closed and close one that is open. During a search every row is drawn open, so no row is opened
 //  or closed then.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -485,125 +486,3 @@ void BlockContentsView::Toggle (int item)
         ShowRows();
     }
 }
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockContentsView::Choose
-//
-//  A row selected as a click selects it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockContentsView::Choose (int item)
-{
-    SelectItem (item);
-
-    if (m_onSelect)
-    {
-        m_onSelect (item);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockContentsView::OnPress
-//
-//  The chevron's box is the tree step just left of the name's text.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockContentsView::OnPress (const DxuiMouseEvent & ev)
-{
-    RECT  bounds = m_list->GetBounds();
-    RECT  cell   = {};
-    int   row    = -1;
-    int   item   = -1;
-    int   x      = 0;
-
-
-
-    if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left || m_text == nullptr || !m_list->IsVisible() || !m_tree.GetQuery().empty()
-        || PtInRect (&bounds, ev.positionDip) == FALSE)
-    {
-        return false;
-    }
-
-    row = m_list->HitTestRow (ev.positionDip.x - bounds.left, ev.positionDip.y - bounds.top);
-
-    if (row < 0 || (size_t) row >= m_tree.GetRows().size() || !m_list->GetCellTextRectPx (row, BlockContentsTree::kName, cell))
-    {
-        return false;
-    }
-
-    item = m_tree.GetRows()[(size_t) row];
-
-    if (!m_tree.IsExpandable (item))
-    {
-        return false;
-    }
-
-    x = ev.positionDip.x - bounds.left;
-
-    if (x < cell.left - m_list->GetTreeStepPx() || x >= cell.left)
-    {
-        return false;
-    }
-
-    Toggle (item);
-
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockContentsView::OnArrowKey
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockContentsView::OnArrowKey (const DxuiKeyEvent & ev)
-{
-    const BlockContentsItem  * it = m_tree.IsItem (m_selected) ? &m_tree.GetItem (m_selected) : nullptr;
-
-
-
-    if (ev.kind != DxuiKeyEventKind::Down || ev.alt || ev.ctrl || it == nullptr || !m_tree.GetQuery().empty() || (ev.vk != VK_LEFT && ev.vk != VK_RIGHT))
-    {
-        return false;
-    }
-
-    if (ev.vk == VK_RIGHT && !it->isExpanded && m_tree.IsExpandable (m_selected))
-    {
-        Toggle (m_selected);
-    }
-    else if (ev.vk == VK_RIGHT && it->isExpanded && !it->children.empty())
-    {
-        Choose (it->children[0]);
-    }
-    else if (ev.vk == VK_LEFT && it->isExpanded)
-    {
-        Toggle (m_selected);
-    }
-    else if (ev.vk == VK_LEFT && it->parent >= 0)
-    {
-        Choose (it->parent);
-    }
-
-    return true;
-}
-
-
-
-
-

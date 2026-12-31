@@ -2,9 +2,9 @@
 
 #include "Pch.h"
 #include "Video/VideoOutput.h"
-#include "Core/MemoryBus.h"
 
 class CharacterRomData;
+class MemoryBus;
 
 
 
@@ -31,6 +31,14 @@ public:
         uint32_t * framebuffer,
         int fbWidth,
         int fbHeight) override;
+
+    void RenderScanlines (
+        int          firstLine,
+        int          endLine,
+        const Byte * videoRam,
+        uint32_t   * framebuffer,
+        int          fbWidth,
+        int          fbHeight) override;
 
     // Render only rows [startRow, endRow). Used by the composed
     // mixed-mode path to redraw the bottom 4 text rows on top of a

@@ -4,6 +4,7 @@
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/MachineDefinitions.h"
 #include "Core/UnicodeSymbols.h"
+#include "Machines/MachineDefinition.h"
 
 
 

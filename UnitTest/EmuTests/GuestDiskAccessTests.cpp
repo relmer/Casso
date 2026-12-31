@@ -56,7 +56,7 @@ public:
         GuestRun::RunUntil (machine, [&machine] () { return machine.GetMemoryBus().ReadByte (GuestProgramRig::kSignatureAddress) == GuestProgramRig::kSignatureFirst; },
                             GuestProgramRig::kBootCap, L"DOS runs the greeting", kStartSlice);
 
-        const DiskAccessLog &  log = machine.GetRefs().diskController->GetAccessLog (kDrive);
+        const DiskAccessLog &  log = machine.GetRefs().diskController->GetDrive (kDrive).GetAccessLog();
 
         TraceRwts (machine, log, readsBefore, tracedReads, tracedWrites);
 
@@ -116,7 +116,7 @@ private:
                 }
             }
 
-            cycles += machine.StepOne();
+            cycles += machine.GetRunner().StepOne();
             steps++;
 
             if (!hasBefore && log.GetGeneration() != generation)

@@ -62,15 +62,30 @@ struct MachineRefs
     class PrinterByteRing *       printerRing      = nullptr;
     class UthernetCard *          uthernet         = nullptr;
 
+    // The //e family's no-slot clock, owned by the MMU; null when the machine
+    // has none.
+    class NoSlotClock *           noSlotClock      = nullptr;
+
+    // Every ThunderClock card in a slot.
+    std::vector<class ThunderClockCard *>         thunderClocks;
+
+    // Every memory expansion card in a slot, and the //c's built-in one.
+    std::vector<class MemoryExpansionCard *>      memoryExpansions;
+
     // The $C800-$CFFF expansion space the slot cards share, created with the
     // first card that has expansion ROM. A bus device on the ][ and ][+; on
     // the //e the CxxxRomRouter calls it.
     class ExpansionRomBus *       expansionRomBus  = nullptr;
 
-    // Every 6551 the machine has, the //c's built-in ports and any Super
-    // Serial Card's, ticked once per instruction so their character timing
+    // Every serial port the machine has, the //c's built-in ports and any
+    // Super Serial Card's, ticked once per instruction so their character timing
     // follows the CPU clock.
-    std::vector<class Acia6551 *> serialChips;
+    std::vector<class ISerialChannel *> serialChips;
+
+    // Every parallel printer card and every Super Serial Card in a slot.
+    // `superSerialCard` is the first of the second.
+    std::vector<class PrinterCard *>     printerCards;
+    std::vector<class SuperSerialCard *> superSerialCards;
 
     // Every Mockingboard in a slot. `mockingboard` is the first of them.
     std::vector<class MockingboardCard *>         mockingboards;
@@ -96,6 +111,11 @@ struct MachineRefs
     std::vector<class Apple35ControllerCard *>    apple35Cards;
     std::vector<class LironCard *>                lironCards;
     std::vector<class SiderCard *>                siderCards;
+    // The cards and ports with separate processors, caught up together
+    // (MachineRunner::CatchUpCards), and the ones whose drives a replay
+    // copies (MachineStorage::GetReplayMedia), in the order they were built.
+    std::vector<class ICatchUpDevice *>           catchUpDevices;
+    std::vector<class IReplayMediaSource *>       replayMediaSources;
     class Apple2cSmartPort                      * apple2cSmartPort    = nullptr;
     class Apple2cPlusDiskPort                   * apple2cPlusDiskPort = nullptr;
     class MigChip                               * migChip             = nullptr;
@@ -105,6 +125,7 @@ struct MachineRefs
     // it is -- everything downstream reads this rather than casting its way
     // back down the device vector looking for it.
     class LanguageCard *          languageCard     = nullptr;
+    class GsIoPage *              gsIoPage         = nullptr;    // Apple2eGs only
 
     // The //e-and-later halves of the two devices above: the same
     // objects as `softSwitches` / `keyboard` when the machine has the
@@ -118,7 +139,7 @@ struct MachineRefs
     class Apple2eSoftSwitchBank * iieSoftSwitches  = nullptr;
     class Apple2eKeyboard *       iieKeyboard      = nullptr;
 
-    // Video modes, addressed by name. All five exist on every machine --
+    // Video modes, addressed by name. Every mode exists on every machine --
     // SelectVideoMode switches between them per frame from soft-switch
     // state and cannot afford to construct one mid-render -- so these are
     // non-null together, from CreateVideoModes until teardown.
@@ -133,5 +154,6 @@ struct MachineRefs
     class AppleLoResMode *        loRes            = nullptr;
     class AppleHiResMode *        hiRes            = nullptr;
     class AppleDoubleHiResMode *  doubleHiRes      = nullptr;
+    class AppleDoubleLoResMode *  doubleLoRes      = nullptr;
     class Apple80ColTextMode *    text80           = nullptr;
 };

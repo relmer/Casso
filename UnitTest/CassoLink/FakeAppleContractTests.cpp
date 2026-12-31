@@ -226,4 +226,169 @@ public:
                    { L"Read it back",         [&] (CassoLinkHost & host) { std::vector<Byte> data; return host.ReadSectors (2, 20, s_one, data, status); } },
                    { L"Read CRCs",            [&] (CassoLinkHost & host) { std::vector<Word> crcs; std::vector<bool> read; return host.ReadCrcs (1, kTrack, s_sectors, crcs, read, status); } } });
     }
+
+
+
+    //  FakeApple alone with the stream rules, driven a byte at a time. The
+    //  contract for these is the protocol's, in place of a program's replies.
+    struct StreamLine
+    {
+        static constexpr DWORD  kReplyMs = 1000;
+        static constexpr DWORD  kQuietMs = 5000;   // longer than an older program's timed Ready
+
+        FakeApple                             apple;
+        std::shared_ptr<InProcessByteStream>  appleEnd;
+        std::shared_ptr<InProcessByteStream>  pcEnd;
+        std::vector<Byte>                     received;
+
+        StreamLine()
+        {
+            InProcessByteStream::CreateVirtualPair (appleEnd, pcEnd);
+            apple.streamRules = true;
+            apple.drives[0].assign (143360, (Byte) 0x11);
+            apple.Attach (appleEnd);
+        }
+
+        ~StreamLine()
+        {
+            apple.Detach();
+        }
+
+        void  SendRaw (const std::vector<Byte> & bytes)
+        {
+            AssertSucceeded (pcEnd->Write (bytes.data(), bytes.size()));
+        }
+
+        void  Send (Byte command, const std::vector<Byte> & payload)
+        {
+            std::vector<Byte>  plain;
+            std::vector<Byte>  wire;
+
+
+
+            AssertSucceeded (CassoLinkCodec::Encode (command, payload, plain));
+            CassoLinkCodec::EscapeStream (plain, wire);
+            SendRaw (wire);
+        }
+
+        //  The next packet's command, or 0 when none is whole in time.
+        Byte  Receive (DWORD timeoutMs = kReplyMs)
+        {
+            CassoLinkPacket  packet;
+            Byte             chunk[4096] = {};
+            size_t           got         = 0;
+            size_t           consumed    = 0;
+            bool             complete    = false;
+            uint64_t         until       = pcEnd->GetTickMs() + timeoutMs;
+
+
+
+            while (!complete)
+            {
+                AssertSucceeded (CassoLinkCodec::Decode (received, consumed, packet, complete));
+                received.erase (received.begin(), received.begin() + (ptrdiff_t) consumed);
+
+                if (complete)
+                {
+                    return packet.command;
+                }
+
+                if (pcEnd->GetTickMs() >= until)
+                {
+                    break;
+                }
+
+                AssertSucceeded (pcEnd->Read (chunk, sizeof (chunk), (DWORD) (until - pcEnd->GetTickMs()), got));
+                received.insert (received.end(), chunk, chunk + got);
+            }
+
+            return 0;
+        }
+    };
+
+
+
+    TEST_METHOD (WithTheStreamRules_OneReadyFollowsEachCommand)
+    {
+        StreamLine  line;
+
+
+
+        Assert::AreEqual ((Byte) 0, line.Receive (StreamLine::kQuietMs), L"a program already running sends nothing on a new line");
+
+        line.Send (CassoLinkCodec::kHello, {});
+        Assert::AreEqual (CassoLinkCodec::kReady, line.Receive(), L"after a Hello");
+        Assert::AreEqual ((Byte) 0, line.Receive (StreamLine::kQuietMs), L"no second Ready");
+
+        //  Its command and its text are escaped.
+        line.Send (CassoLinkCodec::kLabel, { 0xDC, 0xDD, 0xDE, 0xDF });
+        Assert::AreEqual (CassoLinkCodec::kReady, line.Receive(), L"after a Label");
+        Assert::IsTrue (line.apple.WaitForLabel ("\xDC\xDD\xDE\xDF"));
+
+        line.SendRaw ({ CassoLinkCodec::kStreamHeartbeat, CassoLinkCodec::kStreamCancel, CassoLinkCodec::kStreamHeartbeat });
+        Assert::AreEqual ((Byte) 0, line.Receive (StreamLine::kQuietMs), L"no Ready after a heartbeat or a Cancel with no operation");
+    }
+
+
+
+    TEST_METHOD (WithTheStreamRules_AResyncDropsAPartialPacket)
+    {
+        StreamLine  line;
+
+
+
+        line.SendRaw ({ CassoLinkCodec::kStart, 200, 0, CassoLinkCodec::kStreamEscape, CassoLinkCodec::kStreamResync });
+        Assert::AreEqual (CassoLinkCodec::kReady, line.Receive());
+
+        line.Send (CassoLinkCodec::kLabel, { 'A' });
+        Assert::AreEqual (CassoLinkCodec::kReady, line.Receive());
+        Assert::IsTrue (line.apple.WaitForLabel ("A"), L"the next packet is read whole");
+    }
+
+
+
+    //  A damaged packet has no reply, and a resync at the wait for a sector
+    //  ends the write with a Ready and no Status, as a Cancel does.
+    TEST_METHOD (WithTheStreamRules_AWriteEndsOnAResyncOrACancel)
+    {
+        for (Byte end : { CassoLinkCodec::kStreamResync, CassoLinkCodec::kStreamCancel })
+        {
+            StreamLine  line;
+
+            line.SendRaw ({ CassoLinkCodec::kStart, 0, 0, CassoLinkCodec::kReadSectors, 0 });
+            Assert::AreEqual ((Byte) 0, line.Receive (StreamLine::kQuietMs), L"after a damaged packet");
+
+            line.Send (CassoLinkCodec::kWriteSectors, { 1, 5, 1, 0, 0, 0 });
+            Assert::AreEqual (CassoLinkCodec::kAcknowledge, line.Receive());
+
+            line.SendRaw ({ CassoLinkCodec::kStreamHeartbeat, end });
+            Assert::AreEqual (CassoLinkCodec::kReady, line.Receive());
+            Assert::AreEqual (0, line.apple.sectorsWritten.load());
+        }
+    }
+
+
+
+    TEST_METHOD (WithoutTheStreamRules_TheReadyIsRepeated)
+    {
+        FakeApple                             apple;
+        std::shared_ptr<InProcessByteStream>  appleEnd;
+        std::shared_ptr<InProcessByteStream>  pcEnd;
+        Byte                                  chunk[256] = {};
+        size_t                                got        = 0;
+
+
+
+        InProcessByteStream::CreateVirtualPair (appleEnd, pcEnd);
+        apple.streamRules = false;
+        apple.Attach (appleEnd);
+
+        for (int ready = 0; ready < 3; ready++)
+        {
+            AssertSucceeded (pcEnd->Read (chunk, sizeof (chunk), 5000, got));
+            Assert::IsTrue (got > 0, L"a Ready with nothing sent");
+        }
+
+        apple.Detach();
+    }
 };

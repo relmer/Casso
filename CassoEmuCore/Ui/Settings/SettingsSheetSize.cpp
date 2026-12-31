@@ -18,10 +18,13 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SIZE SettingsSheetSize::GetInitialSizeDip (const GlobalUserPrefs & prefs, const SIZE & designDip, const SIZE & minDip)
+SIZE SettingsSheetSize::GetInitialSizeDip (const GlobalUserPrefs & prefs, PrefsWindow window, const SIZE & designDip, const SIZE & minDip)
 {
-    bool  isRemembered = prefs.settingsWidthDip > 0 && prefs.settingsHeightDip > 0;
-    SIZE  sizeDip      = isRemembered ? SIZE { prefs.settingsWidthDip, prefs.settingsHeightDip } : designDip;
+    bool  isMachineConfig = window == PrefsWindow::MachineConfig;
+    int   widthDip        = isMachineConfig ? prefs.machineConfigWidthDip  : prefs.settingsWidthDip;
+    int   heightDip       = isMachineConfig ? prefs.machineConfigHeightDip : prefs.settingsHeightDip;
+    bool  isRemembered    = widthDip > 0 && heightDip > 0;
+    SIZE  sizeDip         = isRemembered ? SIZE { widthDip, heightDip } : designDip;
 
 
 
@@ -38,14 +41,17 @@ SIZE SettingsSheetSize::GetInitialSizeDip (const GlobalUserPrefs & prefs, const 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SettingsSheetSize::TryStoreSizeDip (GlobalUserPrefs & prefs, const SIZE & sizeDip)
+bool SettingsSheetSize::TryStoreSizeDip (GlobalUserPrefs & prefs, PrefsWindow window, const SIZE & sizeDip)
 {
-    bool  isSame = prefs.settingsWidthDip == sizeDip.cx && prefs.settingsHeightDip == sizeDip.cy;
+    bool    isMachineConfig = window == PrefsWindow::MachineConfig;
+    int   & widthDip        = isMachineConfig ? prefs.machineConfigWidthDip  : prefs.settingsWidthDip;
+    int   & heightDip       = isMachineConfig ? prefs.machineConfigHeightDip : prefs.settingsHeightDip;
+    bool    isSame          = widthDip == sizeDip.cx && heightDip == sizeDip.cy;
 
 
 
-    prefs.settingsWidthDip  = sizeDip.cx;
-    prefs.settingsHeightDip = sizeDip.cy;
+    widthDip  = sizeDip.cx;
+    heightDip = sizeDip.cy;
 
     return !isSame;
 }

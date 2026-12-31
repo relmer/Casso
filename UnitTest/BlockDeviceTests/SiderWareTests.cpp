@@ -78,7 +78,7 @@ public:
             }
 
             machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::DiskOnly, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, io);
-            Assert::IsTrue (machine->GetBlockMediaProblems().empty(), L"every drive is on the card");
+            Assert::IsTrue (machine->GetStorage().GetBlockMediaProblems().empty(), L"every drive is on the card");
         }
 
         void  AddDrive (PortConfig & port, const char * path, const char * device, const std::vector<Byte> & image)

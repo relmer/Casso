@@ -1405,7 +1405,7 @@ void BlockMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     m_isDark  = DiskInspectorPalette::IsDarkSurface (theme.Background());
     m_palette = DiskInspectorPalette::Resolve (theme);
 
-    painter.PushClipRect ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
+    painter.PushClip ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
     hr = text.PushClipRect ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
     IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -1413,7 +1413,7 @@ void BlockMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
-    painter.PopClipRect();
+    painter.PopClip();
 }
 
 
@@ -2260,14 +2260,14 @@ void BlockMapView::PaintCurrentBlock (IDxuiPainter & painter, const RECT & grid,
 
 
 
-    painter.PushClipRect ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
+    painter.PushClip ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
     InspectorMarquee::PaintShimmer (painter, x, y, w, h, now, box);
-    painter.PopClipRect();
+    painter.PopClip();
 
-    painter.PushClipRect (grid.left - margin, grid.top - margin, (grid.right - grid.left) + 2.0f * margin, (grid.bottom - grid.top) + 2.0f * margin);
-    painter.OutlineRect  (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline + 2.0f, edge);
-    painter.OutlineRect  (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline, ink);
-    painter.PopClipRect  ();
+    painter.PushClip    (grid.left - margin, grid.top - margin, (grid.right - grid.left) + 2.0f * margin, (grid.bottom - grid.top) + 2.0f * margin);
+    painter.OutlineRect (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline + 2.0f, edge);
+    painter.OutlineRect (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline, ink);
+    painter.PopClip     ();
 }
 
 

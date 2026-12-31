@@ -41,7 +41,7 @@ DATAGAP    = 40                 ; nibbles to the data prologue at most
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 3, 6    ; 13-sector, version 6
+        .byte 'C', 'M', 3, 8    ; 13-sector, version 8
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -89,9 +89,10 @@ wtshow: jsr nseek
 wtlink: lda #p_ERRLINK
         sta p_err
         jmp p_opdone
-wtgot:  lda #>NBUF
+wtgot:  jsr p_motoron           ; stopped if the PC was gone during nask
+        lda #>NBUF
         ldy #0
-        jsr p_play
+        jsr p_slowplay
         lda #1                  ; the one stream of one, for the bar's end
         sta p_count
         sta p_index
@@ -129,6 +130,7 @@ rtmask: lsr rbits+1
         sta rtries
         php                     ; no interrupt while the fields pass
         sei
+        jsr p_slow
 rtloop: jsr rdaddr
         bcc rthit
         jsr p_missed
@@ -165,7 +167,8 @@ rtgot:  lda #3
         beq rtend
 rtnext: dec rtries
         bne rtloop
-rtend:  plp
+rtend:  jsr p_fast
+        plp
 rtsend: ldx #0
 rsloop: stx rsec
         lda rstate,x
@@ -387,35 +390,60 @@ nstrack: lda nhalf
         jmp p_stepto
 
 ; getnib: the host's Nibble data into NBUF, nlen bytes, then PEND after them
-; for the player. C is set on a timeout, a packet that isn't Nibble data or a
-; failed CRC. At 115,200 baud a byte comes every 89 cycles, too few for the
-; CRC as well, so the bytes are stored as they arrive and checked after.
+; for the player. C is set on a failed CRC, and in the cassette build on a
+; timeout. Any other packet is dropped. At 115,200 baud a byte comes every 89
+; cycles, too few for the CRC as well, so the bytes are stored as they arrive
+; and checked after.
 getnib: jsr p_getenvt
+        ifdef p_CASSETTE
         bcs gnlost
         cmp #CMDCANCEL
         bne gncmd
         jmp p_cancel
-gncmd:  cmp #CMDNIBDATA
+gncmd:
+        endif
+        cmp #CMDNIBDATA
         beq gnread
+        ifndef p_CASSETTE
+        jmp getnib
+        endif
 gnlost: sec
         rts
 gnread: jsr gnstart
         beq gnpart
-gnpage: jsr p_getbtq            ; the whole pages
+gnpage:
+        ifdef p_W5100
+        stx gnleft
+        jsr gnptr
+        lda #0
+        jsr p_getrun
+        ldx gnleft
+        else
+        jsr p_getbtq            ; the whole pages
         bcs gnlost
         sta (nsrc),y
         iny
         bne gnpage
+        endif
         inc nsrc+1
         dex
         bne gnpage
-gnpart: cpy nlen                ; then the rest
+gnpart:
+        ifdef p_W5100
+        lda nlen                ; then the rest
+        beq gnend
+        jsr gnptr
+        lda nlen
+        jsr p_getrun
+        else
+        cpy nlen                ; then the rest
         beq gnend
         jsr p_getbtq
         bcs gnlost
         sta (nsrc),y
         iny
         jmp gnpart
+        endif
 gnend:  lda #p_PEND
         sta (nsrc),y
         jsr p_getbtq
@@ -453,6 +481,16 @@ gncheck: lda p_crclo
         clc
         rts
 
+        ifdef p_W5100
+; gnptr: getrun's page at nsrc.
+gnptr:  lda nsrc
+        sta p_ptr
+        lda nsrc+1
+        sta p_ptr+1
+        rts
+gnleft: .byte 0                 ; the pages left, across getrun
+        endif
+
 ; gnstart: nsrc at NBUF, Y 0, and X the stream's whole pages, Z set for none.
 gnstart: lda #<NBUF
         sta nsrc
@@ -472,7 +510,9 @@ naloop: ldx #0
         jsr p_sendack
         jsr getnib
         bcc nagot
+        ifdef p_CASSETTE
         jsr p_drain
+        endif
         dec ntry
         beq nafail
         lda #p_NAK

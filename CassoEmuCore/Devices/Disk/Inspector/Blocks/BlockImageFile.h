@@ -99,6 +99,9 @@ public:
     //  or last committed.
     bool     IsFileUnchanged ();
 
+    //  That size and time.
+    const FileStamp  & GetStamp () const { return m_stamp; }
+
     //  Whether a Disk Copy 4.2 image's stored data checksum matches its data;
     //  true for any other container.
     HRESULT  IsDataChecksumValid (bool & outValid);

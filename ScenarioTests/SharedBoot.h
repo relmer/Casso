@@ -101,7 +101,7 @@ public:
 
         while (!keyboard->IsStrobeClear() && spent < cycleCap)
         {
-            spent += host.RunCycles (kLookCycles);
+            spent += host.GetRunner().RunCycles (kLookCycles);
         }
 
         Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (keyboard->IsStrobeClear(), std::format (L"the guest reads the key ${:02X} within {} cycles", key, cycleCap).c_str());
@@ -133,7 +133,7 @@ public:
             }
             else
             {
-                host.RunCycles (kSliceCycles);
+                host.GetRunner().RunCycles (kSliceCycles);
             }
 
             spent += host.GetCpu()->GetTotalCycles() - before;

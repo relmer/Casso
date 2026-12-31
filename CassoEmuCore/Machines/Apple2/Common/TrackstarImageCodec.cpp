@@ -417,6 +417,25 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackstarImageCodec::HasWriteBetweenTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TrackstarImageCodec::HasWriteBetweenTracks (const DiskImage & img, const vector<Byte> & sourceBytes)
+{
+    int  trackCount = (sourceBytes.size() == kEightyTrackSize) ? kEightyTracks : kFortyTracks;
+
+
+
+    return img.HasWriteOutsideTracks (trackCount, GetQuarterTracksPerEntry (trackCount));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackstarImageCodec::GetDescription
 //
 //  The description from the first track block, trailing spaces removed.

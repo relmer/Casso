@@ -278,6 +278,14 @@ void InspectorTableView::ShowRows()
             cell.isHeading = cell.isStrong && &text == &row.cells[0];
             cell.isOpen    = cell.isHeading && !m_collapsed.contains (row.cells[0].substr (s_kHeadingIndent.size()));
 
+            if (line.empty())
+            {
+                cell.treeDepth = row.treeDepth;
+                cell.twisty    = !row.isExpandable ? DxuiListView::Cell::Twisty::None
+                               : row.isExpanded    ? DxuiListView::Cell::Twisty::Expanded
+                                                   : DxuiListView::Cell::Twisty::Collapsed;
+            }
+
             //  While comparing, values that differ between the images are in
             //  the difference color.
             cell.argb = (row.isDifferent && !line.empty()) ? (m_context.palette.colors.difference | 0xFF000000u) : 0;

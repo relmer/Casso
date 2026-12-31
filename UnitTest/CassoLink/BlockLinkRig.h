@@ -111,7 +111,7 @@ struct BlockLinkRig
 
         while (machine.GetCpu()->ReadByte (kBootedAt) != kBooted && spent < kBootCycles)
         {
-            machine.RunCycles (SteppedByteStream::kStepCycles);
+            machine.GetRunner().RunCycles (SteppedByteStream::kStepCycles);
             spent += SteppedByteStream::kStepCycles;
         }
 
@@ -120,8 +120,7 @@ struct BlockLinkRig
 
     static void  AttachVideoTiming (TestMachine & machine)
     {
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
     }
 
 
@@ -133,7 +132,7 @@ struct BlockLinkRig
 
 
         InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (kPort, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (kPort, machineEnd));
 
         stream = std::make_shared<SteppedByteStream> (*machine, pcEnd);
         host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
@@ -294,7 +293,7 @@ struct UniDiskLinkRig : BlockLinkRig
         machine = std::make_unique<TestMachine> ("Apple2c", diskPort, io);
         AttachVideoTiming (*machine);
         machine->PowerCycle();
-        machine->RunCycles (kResetCycles);
+        machine->GetRunner().RunCycles (kResetCycles);
         StartProgram();
     }
 
@@ -395,7 +394,7 @@ struct SiderLinkRig : BlockLinkRig
         else
         {
             machine->PowerCycle();
-            machine->RunCycles (kResetCycles);
+            machine->GetRunner().RunCycles (kResetCycles);
         }
 
         StartProgram();

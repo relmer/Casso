@@ -111,8 +111,13 @@ public:
     // IDxuiControl. boundsDip is the FULL band rect (left..right x top..bottom)
     // rather than a center anchor: the strip fills the whole band and anchors
     // its two groups to the left and right edges.
-    void  Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
-    void  Paint  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    void  Layout    (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
+    void  Paint     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+
+    //  The strip's bounds are under the pointer, and a part's tip is the
+    //  strip's, anchored on the strip.
+    bool  IsHitAt   (POINT pointPx) const override { RECT bounds = GetBounds(); return IsVisible() && PtInRect (&bounds, pointPx) != FALSE; }
+    bool  TryGetTip (POINT pointPx, DxuiTip & tip) const override;
 
 private:
     // Metrics (dp at 96 DPI; scaled per-DPI in Layout).
@@ -206,11 +211,11 @@ private:
     std::wstring          m_machineName;
     mutable std::wstring  m_resetTip;
     static constexpr wchar_t  kTipEighty[] =
-        L"80/40 column switch. Pressed in selects 80-column startup;\n"
-        L"software reads it at $C060. Takes effect when a disk boots.";
+        L"80/40 column switch. Pressed in selects 80-column startup.\n"
+        L"Software reads it at $C060. Takes effect when a disk boots.";
     static constexpr wchar_t  kTipKeyboard[] =
-        L"Keyboard layout switch. Pressed in selects the Dvorak layout;\n"
-        L"out is the standard QWERTY layout.";
+        L"Keyboard layout switch. Pressed in selects the Dvorak layout.\n"
+        L"Out is the standard QWERTY layout.";
 
     float  MeasureLabel (const wchar_t * text, float fontPx) const;
 

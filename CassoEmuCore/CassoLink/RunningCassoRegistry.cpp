@@ -6,6 +6,7 @@
 #include "Core/JsonValue.h"
 #include "Core/JsonWriter.h"
 #include "Core/PathResolver.h"
+#include "Devices/SerialPortDevice.h"
 #include "Seams/IProcessProbe.h"
 
 
@@ -50,11 +51,12 @@ std::wstring RunningCassoRegistry::GetDefaultFolder()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT RunningCassoRegistry::Publish (DWORD pid, int serialPort, const std::string & machine, uint16_t tcpPort, bool onCard)
+HRESULT RunningCassoRegistry::Publish (DWORD pid, int serialPort, const std::string & machine, uint16_t tcpPort, bool onCard, uint32_t listenAddress)
 {
     HRESULT       hr      = S_OK;
     RunningCasso  running;
     bool          alive   = false;
+    std::string   address = (listenAddress == 0) ? "127.0.0.1" : SerialPortDevice::FormatIpv4 (listenAddress);
 
 
 
@@ -65,7 +67,7 @@ HRESULT RunningCassoRegistry::Publish (DWORD pid, int serialPort, const std::str
     running.machine    = machine;
     running.serialPort = serialPort;
     running.onCard     = onCard;
-    running.address    = std::format ("127.0.0.1:{}", tcpPort);
+    running.address    = std::format ("{}:{}", address, tcpPort);
 
     hr = m_fileSystem.WriteAllText (MakePath (pid, serialPort), ToJson (running));
     CHR (hr);

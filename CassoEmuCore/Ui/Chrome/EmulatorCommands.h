@@ -10,7 +10,9 @@
 
 
 
+class IKeyboardLayoutInfo;
 class PrinterStatusLed;
+class ShortcutSet;
 class VolumeFlyout;
 struct ToolbarRow;
 
@@ -39,7 +41,6 @@ struct EmulatorMenuEntry
     WORD            commandId;
     MainMenuId      menu;
     const wchar_t * label;
-    const wchar_t * accelerator;
     bool            checkable     = false;
     bool            isInDriveMenu = false;
 };
@@ -70,7 +71,7 @@ struct StorageDriveMenu
 //  to item list, the toolbar's actions, and the status bar's cells.
 //
 //  A command shown on both surfaces has one declaration: the menu reads its
-//  mnemonic label and accelerator, the toolbar its short label, glyph and
+//  mnemonic label and shortcut, the toolbar its short label, glyph and
 //  tip. What changes with state -- the fullscreen verb, the mute verb, the
 //  machine a reset acts on, the printer card's presence -- is written onto
 //  the command by the setters here, so both surfaces read the same word.
@@ -153,7 +154,14 @@ public:
     // has to answer for the commands it customizes.
     void  SetLabelQuery   (LabelFn fn)      { m_labelQuery = std::move (fn); }
 
+    // Receives the hint text when a toolbar button that needs Ctrl is used
+    // without it.
+    void  SetHintFn       (std::function<void (const std::wstring & text)> fn) { m_onHint = std::move (fn); }
+
     void  Dispatch        (WORD commandId) const;
+
+    // Sets each command's shortcut text, which the menus and tooltips show.
+    void  SetShortcutText (const ShortcutSet & shortcuts, const IKeyboardLayoutInfo & layout);
 
     // State the toolbar's words follow.
     void  SetMachineDisplayName (const std::wstring & displayName);
@@ -289,6 +297,8 @@ private:
     CheckFn     m_isEnabled;
     CheckFn     m_isVisible;
     LabelFn     m_labelQuery;
+
+    std::function<void (const std::wstring & text)>  m_onHint;
 
     // Shared with every surface's item list, so a rebuilt list's previous
     // rows live on for as long as a menu on screen still holds them.

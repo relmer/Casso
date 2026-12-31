@@ -79,7 +79,7 @@ public:
         }
 
         rig.host->AddDrive (std::make_unique<UniDisk35Drive>());
-        rig.host->SetHostClock (&rig.cycles, kAppleCpuClock);
+        rig.host->SetHostClock (&rig.cycles, &rig.cycles, kAppleCpuClock);
         rig.port->AttachFloppies (rig.one, rig.two);
     }
 

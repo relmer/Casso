@@ -2,6 +2,9 @@
 
 #include "Core/DxuiPanel.h"
 #include "Core/DxuiThread.h"
+#include "Core/DxuiTip.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Render/IDxuiPainter.h"
 
 
 
@@ -235,6 +238,75 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DetachChild
+//
+//  Takes an owned child out of this panel and hands its ownership back,
+//  unparented, so it can be attached to another panel, in this window or
+//  another, without being rebuilt (R-023). Controls hold no device resources,
+//  so nothing about the old window travels with it; the new panel lays it
+//  out at its own DPI on its next layout. Null for a child this panel does
+//  not own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<IDxuiControl> DxuiPanel::DetachChild (IDxuiControl * child)
+{
+    std::unique_ptr<IDxuiControl>  detached;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    for (auto it = m_children.begin(); it != m_children.end(); ++it)
+    {
+        if (it->raw == child && it->owned != nullptr)
+        {
+            detached = std::move (it->owned);
+            m_children.erase (it);
+            detached->SetParent (nullptr);
+
+            if (m_raised == child)
+            {
+                m_raised = nullptr;
+            }
+
+            MarkDirty();
+            break;
+        }
+    }
+
+    return detached;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachChild
+//
+//  Takes ownership of a control, detached from another panel or new, and
+//  returns the observer pointer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * DxuiPanel::AttachChild (std::unique_ptr<IDxuiControl> child)
+{
+    IDxuiControl  * raw = child.get();
+
+
+
+    AppendChild (std::move (child));
+    return raw;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Clear
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -396,8 +468,12 @@ void DxuiPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 //
 //  Paint
 //
-//  Fan out to visible children in insertion order (back-to-front so
-//  later siblings paint on top).
+//  Two passes over the visible children, in insertion order. The first
+//  paints each one, inside its clip, back to front, so later siblings paint
+//  on top. The second runs each one's PaintAfterSiblings, with no child clip,
+//  so a control's chrome lies over every neighbor whatever the child order.
+//  A clip pushed per child for the second pass would double the clip work of
+//  a window with many children, and the pass exists to draw past them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -407,9 +483,9 @@ void DxuiPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 
     for (auto & slot : m_children)
     {
-        if (slot.raw->IsVisible())
+        if (slot.raw->IsVisible() && slot.raw != m_raised && std::find (m_topLayer.begin(), m_topLayer.end(), slot.raw) == m_topLayer.end())
         {
-            slot.raw->Paint (painter, text, theme);
+            PaintChild (slot.raw, painter, text, theme);
 
 #if defined (DXUI_DEBUG_BOUNDS)
             //
@@ -430,6 +506,127 @@ void DxuiPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 #endif
         }
     }
+
+    for (auto & slot : m_children)
+    {
+        if (slot.raw->IsVisible() && slot.raw != m_raised && std::find (m_topLayer.begin(), m_topLayer.end(), slot.raw) == m_topLayer.end())
+        {
+            slot.raw->PaintAfterSiblings (painter, text, theme);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintTopLayer
+//
+//  The children Paint passed over, in the order they were given, then the
+//  PaintAfterSiblings of each, as Paint runs it; then the raised child and
+//  its own. One removed since it was given is no longer a child and is
+//  skipped, never touched.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPanel::PaintTopLayer (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    for (IDxuiControl * child : m_topLayer)
+    {
+        bool  isChild = std::any_of (m_children.begin(), m_children.end(), [child] (const ChildSlot & slot) { return slot.raw == child; });
+
+        if (isChild && child->IsVisible())
+        {
+            PaintChild (child, painter, text, theme);
+        }
+    }
+
+    for (IDxuiControl * child : m_topLayer)
+    {
+        bool  isChild = std::any_of (m_children.begin(), m_children.end(), [child] (const ChildSlot & slot) { return slot.raw == child; });
+
+        if (isChild && child->IsVisible())
+        {
+            child->PaintAfterSiblings (painter, text, theme);
+        }
+    }
+
+    if (m_raised != nullptr && m_raised->IsVisible())
+    {
+        PaintChild (m_raised, painter, text, theme);
+        m_raised->PaintAfterSiblings (painter, text, theme);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintChild
+//
+//  One child, inside its clip when it has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPanel::PaintChild (IDxuiControl * child, IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    HRESULT  hr      = S_OK;
+    RECT     clip    = {};
+    bool     clipped = TryGetChildClip (child, clip);
+    float    width   = 0.0f;
+    float    height  = 0.0f;
+
+
+
+    if (!clipped)
+    {
+        child->Paint (painter, text, theme);
+        return;
+    }
+
+    width  = (float) (std::max) (0L, clip.right  - clip.left);
+    height = (float) (std::max) (0L, clip.bottom - clip.top);
+
+    painter.PushClip ((float) clip.left, (float) clip.top, width, height);
+    hr = text.PushClipRect ((float) clip.left, (float) clip.top, width, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    child->Paint (painter, text, theme);
+
+    hr = text.PopClipRect();
+    IGNORE_RETURN_VALUE (hr, S_OK);
+    painter.PopClip();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetChildClip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPanel::TryGetChildClip (const IDxuiControl * child, RECT & clip) const
+{
+    auto  found = m_childClips.find (child);
+
+
+
+    if (found == m_childClips.end())
+    {
+        return false;
+    }
+
+    clip = found->second;
+    return true;
 }
 
 
@@ -468,6 +665,136 @@ bool DxuiPanel::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return consumed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindChildAt
+//
+//  The front child under a point, in the order the panel paints them,
+//  backward: the raised child, the top layer from its last, then the rest
+//  from the last added. A child under the point is found whether or not it
+//  has a tip, so it covers the children behind it. A child that takes local
+//  points has the point moved to its top-left in `childPx`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const IDxuiControl * DxuiPanel::FindChildAt (POINT pointPx, POINT & childPx) const
+{
+    std::vector<const IDxuiControl *>  order;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    order.reserve (m_children.size() + 1);
+
+    if (m_raised != nullptr)
+    {
+        order.push_back (m_raised);
+    }
+
+    for (auto it = m_topLayer.rbegin(); it != m_topLayer.rend(); ++it)
+    {
+        order.push_back (*it);
+    }
+
+    for (auto it = m_children.rbegin(); it != m_children.rend(); ++it)
+    {
+        if (it->raw != m_raised && std::find (m_topLayer.begin(), m_topLayer.end(), it->raw) == m_topLayer.end())
+        {
+            order.push_back (it->raw);
+        }
+    }
+
+    for (const IDxuiControl * child : order)
+    {
+        RECT  bounds = {};
+
+        if (child == nullptr || !child->IsVisible())
+        {
+            continue;
+        }
+
+        bounds  = child->GetBounds();
+        childPx = child->UsesLocalPoints() ? POINT { pointPx.x - bounds.left, pointPx.y - bounds.top } : pointPx;
+
+        //  The point first: which window a child is in costs more to find.
+        if (child->IsHitAt (childPx) && IsChildHitTestable (*child))
+        {
+            return child;
+        }
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsHitAt
+//
+//  Under a child, or anywhere in its bounds while the panel has tip text or a
+//  tip function. The panel doesn't paint a background, so elsewhere the
+//  control behind it is visible and is under the pointer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPanel::IsHitAt (POINT pointPx) const
+{
+    POINT  childPx = {};
+
+
+
+    if (!IsVisible())
+    {
+        return false;
+    }
+
+    return FindChildAt (pointPx, childPx) != nullptr || (HasTip() && PtInRect (&m_boundsDip, pointPx) != FALSE);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetTip
+//
+//  The tip of the front child under the point, and only that child's: a
+//  child behind it is covered, whatever tip it has. With no tip there, the
+//  panel's tip text or function. A child that takes local points has its
+//  anchor moved back into the panel's pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPanel::TryGetTip (POINT pointPx, DxuiTip & tip) const
+{
+    POINT                  childPx = {};
+    const IDxuiControl   * child   = FindChildAt (pointPx, childPx);
+    RECT                   bounds  = (child != nullptr) ? child->GetBounds() : RECT {};
+
+
+
+    if (child != nullptr && child->TryGetTip (childPx, tip))
+    {
+        if (child->UsesLocalPoints())
+        {
+            OffsetRect (&tip.anchor, bounds.left, bounds.top);
+        }
+
+        return true;
+    }
+
+    return IDxuiControl::TryGetTip (pointPx, tip);
 }
 
 

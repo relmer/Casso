@@ -14,9 +14,10 @@ class EmulatorShell;
 //
 //  ShellNetworkCard
 //
-//  The Uthernet II's infobar: a port the running guest cannot listen on,
-//  because the machine's serial connector or another program on the PC has
-//  it, or because Windows Firewall would block it. The infobar is up until
+//  The infobar for a port the running guest cannot listen on, through the
+//  Uthernet II because the machine's serial connector or another program on
+//  the PC has it, or through that card or a serial port because Windows
+//  Firewall would block it. The infobar is up until
 //  the port opens or the user closes it, and a different problem raises it
 //  again. A port the firewall would block is deferred rather than opened, so
 //  no Windows Firewall prompt appears for it. The infobar's Allow admits it.

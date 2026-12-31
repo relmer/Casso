@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DiagnosticFormatter.h"
+#include "AssemblerTypes.h"
 
 
 
@@ -23,6 +24,8 @@
 //  Column 0 is omitted rather than printed. An editor jumping to column 0 lands
 //  somewhere arbitrary, which is worse than being given only the line.
 //
+//  Each note is one more line, in the same format.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string DiagnosticFormatter::Format (const AssemblyError    & diagnostic,
@@ -43,6 +46,11 @@ std::string DiagnosticFormatter::Format (const AssemblyError    & diagnostic,
     else
     {
         result = std::format ("{}:{}: {}: {}", file, diagnostic.lineNumber, label, diagnostic.message);
+    }
+
+    for (const AssemblyNote & note : diagnostic.notes)
+    {
+        result += std::format ("\n{}:{}:{}: note: {}", note.file.empty() ? fallbackFile : note.file, note.lineNumber, note.column, note.message);
     }
 
     return result;

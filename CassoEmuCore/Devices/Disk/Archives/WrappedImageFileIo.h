@@ -40,19 +40,20 @@ public:
     HRESULT              Load         (std::wstring & outError);
     const std::string &  GetInnerName () const { return m_innerName; }
 
-    HRESULT  ReadAllBytes           (const std::string & path, std::vector<Byte> & outBytes) override;
-    HRESULT  WriteAllBytes          (const std::string & path, const std::vector<Byte> & bytes) override;
-    HRESULT  WriteAt                (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override;
-    HRESULT  ReadAt                 (const std::string & path, uint64_t offset, std::span<Byte> outBytes) override;
-    HRESULT  Stat                   (const std::string & path, FileStamp & outStamp) override;
-    bool     Exists                 (const std::string & path) override { return path == m_imagePath; }
-    HRESULT  Remove                 (const std::string & path) override { (void) path; return S_OK; }
-    HRESULT  ListFiles              (const std::string & folder, std::vector<std::string> & outNames) override { (void) folder; outNames.clear(); return E_NOTIMPL; }
-    HRESULT  ReplaceAtomically      (const std::string & tempPath, const std::string & targetPath) override { (void) tempPath; return targetPath == m_imagePath ? S_OK : E_NOTIMPL; }
-    HRESULT  FlushToStorage         (const std::string & path) override;
-    HRESULT  CopyFileMetadata       (const std::string & fromPath, const std::string & toPath) override { (void) fromPath; (void) toPath; return S_OK; }
-    HRESULT  RenameWithoutReplacing (const std::string & tempPath, const std::string & targetPath) override { (void) tempPath; (void) targetPath; return E_NOTIMPL; }
-    bool     IsHeldByAnotherProcess (const std::string & path) override { (void) path; return m_host.IsHeldByAnotherProcess (m_path.GetHost()); }
+    HRESULT      ReadAllBytes           (const std::string & path, std::vector<Byte> & outBytes) override;
+    HRESULT      WriteAllBytes          (const std::string & path, const std::vector<Byte> & bytes) override;
+    HRESULT      WriteAt                (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override;
+    HRESULT      ReadAt                 (const std::string & path, uint64_t offset, std::span<Byte> outBytes) override;
+    HRESULT      Stat                   (const std::string & path, FileStamp & outStamp) override;
+    bool         Exists                 (const std::string & path) override { return path == m_imagePath; }
+    HRESULT      Remove                 (const std::string & path) override { (void) path; return S_OK; }
+    HRESULT      ListFiles              (const std::string & folder, std::vector<std::string> & outNames) override { (void) folder; outNames.clear(); return E_NOTIMPL; }
+    HRESULT      ReplaceAtomically      (const std::string & tempPath, const std::string & targetPath) override { (void) tempPath; return targetPath == m_imagePath ? S_OK : E_NOTIMPL; }
+    HRESULT      FlushToStorage         (const std::string & path) override;
+    HRESULT      CopyFileMetadata       (const std::string & fromPath, const std::string & toPath) override { (void) fromPath; (void) toPath; return S_OK; }
+    HRESULT      RenameWithoutReplacing (const std::string & tempPath, const std::string & targetPath) override { (void) tempPath; (void) targetPath; return E_NOTIMPL; }
+    bool         IsHeldByAnotherProcess (const std::string & path) override { (void) path; return m_host.IsHeldByAnotherProcess (m_path.GetHost()); }
+    std::string  GetWorkingDirectory    () const override { return m_host.GetWorkingDirectory(); }
 
     HRESULT  WritePayloadToStandardOutput (const std::vector<Byte> & bytes) override { return m_host.WritePayloadToStandardOutput (bytes); }
 

@@ -361,13 +361,14 @@ void SettingsApplyAdapter::ApplyParallelPrinter (int slot, bool attached)
 //
 //  Through the CPU-thread command queue, like write-protect: the switches are
 //  read by the card on that thread, and SW2-6 connects or disconnects its
-//  interrupt there. The payload is the two banks' text, separated by '|'.
+//  interrupt there. The payload is the card's slot and the two banks' text,
+//  separated by '|'.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsApplyAdapter::ApplySerialCardSwitches (const std::string & sw1, const std::string & sw2)
+void SettingsApplyAdapter::ApplySerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2)
 {
-    m_shell.PostCommand (IDM_SSC_SWITCHES, sw1 + "|" + sw2);
+    m_shell.PostCommand (IDM_SSC_SWITCHES, std::format ("{}|{}|{}", slot, sw1, sw2));
 }
 
 

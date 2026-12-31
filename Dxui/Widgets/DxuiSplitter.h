@@ -58,6 +58,7 @@ public:
     bool                TryGetHoverState  (uint64_t & outState) const override { outState = ((uint64_t) m_hovered << 1) | (uint64_t) m_dragging; return true; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
     std::wstring        GetAccessibleName () const override { return L"Splitter"; }
+    void                OnFocusChanged    (bool isFocused) override { m_isFocused = isFocused; }
 
     //  The seam's lines, a whole number of pixels wide, and where the first of
     //  them starts across a sash, on a whole pixel, so a divider elsewhere in
@@ -82,6 +83,7 @@ private:
     int            m_minSecondDip  = 0;
     bool           m_dragging      = false;
     bool           m_hovered       = false;
+    bool           m_isFocused     = false;
     int            m_dragOffsetPx  = 0;
     MovedFn        m_onMoved;
     DxuiDpiScaler  m_scaler;

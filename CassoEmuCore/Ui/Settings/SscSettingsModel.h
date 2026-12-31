@@ -104,10 +104,31 @@ public:
     // that has none.
     static wstring             GetInfoTip     (SscSetting setting);
 
+    // The setting a switch selects in the current mode: "Baud rate".
+    static wstring             GetSwitchLabel (const SscSwitches & switches, SscBank bank, int number);
+
+    // A switch's hover label, the same for every switch of a group: the
+    // switches and their setting, then a table of the choices, each with its
+    // switch positions, tab-separated. The current choice has a check mark,
+    // and is line `currentLine` from the top.
+    struct SwitchTip
+    {
+        wstring  text;
+        int      currentLine = 0;
+    };
+
+    static SwitchTip           GetSwitchTip   (const SscSwitches & switches, SscBank bank, int number);
+
+    // Whether two switches select the same setting in the current mode.
+    static bool                IsSameGroup    (const SscSwitches & switches, SscBank bankA, int numberA, SscBank bankB, int numberB);
+
     // Whether a setting is a switch that is off or on, shown as a toggle
     // whose on state is its second choice.
     static bool                IsOnOff        (SscSetting setting);
 
 private:
     static const SettingDef *  FindSetting    (SscSetting setting);
+    static const SettingDef *  FindSwitch     (SscMode mode, SscBank bank, int number);
+    static wstring             GetSwitchId    (SscBank bank, int number);
+    static wstring             MakeTipRow     (bool isCurrent, const vector<wstring> & positions, const wstring & label);
 };

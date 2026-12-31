@@ -191,10 +191,10 @@ public:
         {
             for (int frame = 0; frame < kWaitFrames; frame++)
             {
-                rig.machine.RunCycles (kFrameCycles);
+                rig.machine.GetRunner().RunCycles (kFrameCycles);
             }
 
-            isMotorOn = rig.machine.GetRefs().diskController->IsMotorOn();
+            isMotorOn = rig.machine.GetRefs().diskController->GetLines().IsMotorOn();
             spinning  = rig.machine.GetCpu()->ReadByte (kSpinningAddress);
         }, run);
 

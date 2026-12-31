@@ -2,6 +2,7 @@
 
 #include "Config/NetworkCardSettings.h"
 #include "Core/JsonParser.h"
+#include "Core/JsonValue.h"
 #include "Core/JsonWriter.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;

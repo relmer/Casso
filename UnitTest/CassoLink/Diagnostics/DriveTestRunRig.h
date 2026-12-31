@@ -150,8 +150,8 @@ struct DriveTestRunRig
             Assert::AreEqual (expectedRpm, rpm, kToleranceRpm, L"each reading is within 0.5 RPM");
         }
 
-        rig.machine.RunCycles (kSpinDownCycles);
-        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off after Stop");
+        rig.machine.GetRunner().RunCycles (kSpinDownCycles);
+        Assert::IsFalse (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the motor is off after Stop");
     }
 
 
@@ -693,9 +693,9 @@ struct DriveTestRunRig
 
 
 
-        while (rig.machine.GetRefs().diskController->IsMotorOn() && spent < mostCycles)
+        while (rig.machine.GetRefs().diskController->GetLines().IsMotorOn() && spent < mostCycles)
         {
-            rig.machine.RunCycles (SteppedByteStream::kStepCycles);
+            rig.machine.GetRunner().RunCycles (SteppedByteStream::kStepCycles);
             spent += SteppedByteStream::kStepCycles;
         }
 
@@ -796,7 +796,7 @@ struct DriveTestRunRig
 
         spent = RunUntilMotorOff (rig, kFinishCycles);
         Logger::WriteMessage (std::format ("the Apple finished {:.0f} ms after the drop\n", (double) spent / CassoLinkHost::kCpuCyclesPerMs).c_str());
-        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the Apple finishes the test with no PC");
+        Assert::IsFalse (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the Apple finishes the test with no PC");
 
         rig.Reconnect();
         ReadResultsArea (rig, dropped);
@@ -870,8 +870,8 @@ struct DriveTestRunRig
 
         Assert::IsTrue (SUCCEEDED (hr) || hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED), L"the test ends with a Status");
 
-        rig.machine.RunCycles (kSpinDownCycles);
-        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off after Stop");
+        rig.machine.GetRunner().RunCycles (kSpinDownCycles);
+        Assert::IsFalse (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the motor is off after Stop");
 
         AssertDiskReads (rig);
     }

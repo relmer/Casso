@@ -65,6 +65,7 @@ public:
 
 private:
     void  NoteInput         ();
+    bool  TryListBarKey     (const DxuiKeyEvent & ev);
     bool  TryToolbarMenuKey (const DxuiKeyEvent & ev);
 
     ExplorerContext  & m_context;
@@ -77,6 +78,7 @@ private:
     int                m_toolbarFocus     = 0;
     int                m_commandBarFocus  = 0;
     int                m_pickerButton     = 0;         // the picker bar's focused button, left to right
+    int                m_listBar          = 0;         // the focused infobar above the list, top to bottom
     bool               m_dropsMenuSpace   = false;     // the next character is from a Space pressed in a toolbar's menu
     float              m_iconWheelNotches = 0.0f;   // a touchpad's part notches of Ctrl with the wheel, until they make one
     float              m_zoomWheelNotches = 0.0f;   // the same over the preview, which zooms it

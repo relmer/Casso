@@ -47,7 +47,7 @@ public:
             list.SetRows              (std::move (rows));
             list.Layout               (RECT { 0, 0, 400, 600 }, scaler);
             list.SetClock             ([this] () { return now; });
-            list.SetOnCheckToggled    ([this] (int row) { toggled.push_back (row); });
+            list.SetOnCheckToggled    ([this] (int row, size_t, bool) { toggled.push_back (row); });
         }
 
         void  Press (WPARAM vk)

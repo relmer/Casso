@@ -2,8 +2,11 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Core/ThreadOwnership.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/BlockDevice/ISasiController.h"
 #include "Devices/BlockDevice/XebecS1410.h"
 #include "Machines/Apple2/Common/IExpansionRomCard.h"
@@ -11,6 +14,7 @@
 
 class MemoryBus;
 struct DeviceConfig;
+struct DiagnosticsGroup;
 
 
 
@@ -43,7 +47,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class SiderCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource
+class SiderCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource, public IMachineState, public IReplayMediaSource
 {
 public:
     static constexpr size_t  kRomSize   = 0x800;
@@ -73,13 +77,22 @@ public:
 
     // IExpansionRomCard
     Byte  OnSlotPageAccess       (Word address, bool isWrite, Byte value) override;
+    Byte  PeekSlotPage           (Word address) const override;
     bool  IsExpansionRomSelected () const override { return m_selected; }
     Byte  ReadExpansionRom       (Word address) override;
+    Byte  PeekExpansionRom       (Word address) const override;
     void  DeselectExpansionRom   () override { m_selected = false; }
     bool  UsesStrobePage         () const override { return true; }
+    int   GetSlot                () const override { return m_slot; }
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override;
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override;
+
+    // IMachineState and IReplayMediaSource: the card's latches and each
+    // drive, with its disk's writes.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
 
     //  Exactly kRomSize bytes, or the card has no firmware.
     HRESULT  SetFirmware (std::vector<Byte> firmware);
@@ -95,16 +108,26 @@ public:
     //  20 MB drive. The card starts with a 20 MB drive on the first port and
     //  no second drive.
     void            SetDriveModel  (const std::string & device, size_t port = 0);
-    XebecS1410    & GetDrive       (size_t port = 0) { return *m_drives[port]; }
+
+    //  The disk store's token, which guards the drives. GetDrive runs on the
+    //  thread with the token only, and the window reads the published
+    //  DriveStatus.
+    void            SetThreadOwnership (const ThreadOwnership & ownership) { m_ownership.Set (ownership); }
+    XebecS1410    & GetDrive           (size_t port = 0) { ASSERT_THREAD_OWNERSHIP (m_ownership.Get()); return *m_drives[port]; }
+
     bool            HasDrive       (size_t port) const { return port < kPortCount && m_drives[port] != nullptr; }
     void            AddSecondDrive ();
     SlotRomPage   & GetSlotPage    () { return m_slotPage; }
     Byte            GetStatus      () const;
+    void            AddDiagnostics (DiagnosticsGroup & group) const;
 
     //  A controller in place of a port's drive, for a test.
     void            SetController  (ISasiController & controller, size_t port = 0) { m_controllers[port] = &controller; }
 
 private:
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'I', 'D', 'R');
+    static constexpr uint16_t  kStateVersion = 1;
+
     static constexpr Word  kSlotIoBase   = 0xC080;
     static constexpr Word  kSlotIoStride = 0x10;
     static constexpr Word  kExpansionAt  = 0xC800;
@@ -116,16 +139,17 @@ private:
     ISasiController   & GetActive        () const;
     void                ResetControllers ();
 
-    int                                                  m_slot        = 0;
-    Word                                                 m_ioStart     = 0;
-    Word                                                 m_ioEnd       = 0;
-    MemoryBus                                          & m_bus;
-    SlotRomPage                                          m_slotPage;
-    std::array<std::unique_ptr<XebecS1410>, kPortCount>  m_drives;
-    std::array<ISasiController *, kPortCount>            m_controllers {};
-    IBlockDeviceEventSink                              * m_sink        = nullptr;
-    std::vector<Byte>                                    m_rom;
-    Byte                                                 m_dataOut     = 0;
-    Byte                                                 m_control     = 0;
-    bool                                                 m_selected    = false;
+    ThreadOwnershipLink                                    m_ownership;
+    int                                                    m_slot        = 0;
+    Word                                                   m_ioStart     = 0;
+    Word                                                   m_ioEnd       = 0;
+    MemoryBus                                            & m_bus;
+    SlotRomPage                                            m_slotPage;
+    std::array<std::unique_ptr<XebecS1410>, kPortCount>    m_drives;
+    std::array<ISasiController *, kPortCount>              m_controllers {};
+    ObserverSlots<IBlockDeviceEventSink>                   m_sinks;
+    std::vector<Byte>                                      m_rom;
+    Byte                                                   m_dataOut     = 0;
+    Byte                                                   m_control     = 0;
+    bool                                                   m_selected    = false;
 };

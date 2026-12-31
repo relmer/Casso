@@ -65,7 +65,8 @@ Microcode::Microcode (Instruction    instruction,
     pDestinationRegister (pDestinationRegister),
     operation            (operation),
     globalAddressingMode (GlobalAddressingMode::SingleByteNoOperand),
-    baseCycles           (0)
+    baseCycles           (0),
+    isJump               (IsJump (operation))
 
 {
     switch (instruction.asBits.group)
@@ -131,7 +132,28 @@ Microcode::Microcode (Instruction                            instruction,
     pDestinationRegister (pDestinationRegister),
     operation            (operation),
     globalAddressingMode (addressingMode),
-    baseCycles           (0)
+    baseCycles           (0),
+    isJump               (IsJump (operation))
 
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsJump
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Microcode::IsJump (Operation operation)
+{
+    return operation == Jump
+        || operation == JumpSubroutine
+        || operation == ReturnFromSubroutine
+        || operation == ReturnFromInterrupt
+        || operation == Break
+        || operation == BreakCmos;
 }

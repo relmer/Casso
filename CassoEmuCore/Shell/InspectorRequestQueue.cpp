@@ -307,6 +307,7 @@ bool InspectorRequestQueue::TryApply (uint64_t id, const InspectorRequest & requ
     InspectorDiskIdentity     identity;
     const DiskImage         * current   = source.GetImage (request.drive, identity);
     DiskImage               * image     = source.GetImageForEdit (request.drive);
+    DiskImage               * edited    = nullptr;
     InspectorDriveMotion      motion    = source.GetMotion (request.drive);
     InspectorSaveResult       save;
     vector<int>               slots;
@@ -403,27 +404,36 @@ bool InspectorRequestQueue::TryApply (uint64_t id, const InspectorRequest & requ
         }
         else
         {
+            for (int slot : slots)
+            {
+                outReply.after.push_back (TrackCopy::MakeFromImage (*image, slot));
+                outReply.countsAfter.push_back ({ slot, image->GetGuestWriteCount (slot) });
+            }
+
             save = source.SaveDrive (request.drive);
 
             if (FAILED (save.hr))
             {
+                edited = FindImageForEdit (source, request.drive, identity.mediaId);
+
                 for (const std::shared_ptr<const TrackCopy> & copy : outReply.before)
                 {
-                    RestoreRecord (*image, *copy);
+                    if (edited != nullptr)
+                    {
+                        RestoreRecord (*edited, *copy);
+                    }
                 }
 
+                outReply.after.clear();
+                outReply.countsAfter.clear();
                 outReply.reason = L"Not saved: the file could not be written. " + save.reason;
             }
             else
             {
-                for (int slot : slots)
-                {
-                    outReply.after.push_back (TrackCopy::MakeFromImage (*image, slot));
-                    outReply.countsAfter.push_back ({ slot, image->GetGuestWriteCount (slot) });
-                }
-
                 outReply.applyOutcome = save.isPreservedCopy ? ApplyOutcome::AppliedToPreservedCopy : ApplyOutcome::Applied;
                 outReply.savedPath    = save.path;
+
+                source.OnDiskEdited();
             }
         }
 
@@ -485,7 +495,7 @@ InspectorReply InspectorRequestQueue::Answer (uint64_t id, const InspectorReques
 
         if (reply.sourceBytes == nullptr)
         {
-            reply.sourceBytes = std::make_shared<const vector<Byte>> (image->GetSourceBytes());
+            reply.sourceBytes = std::make_shared<const vector<Byte>> (image->GetInsertedBytes());
         }
     }
     else if (request.kind == InspectorRequestKind::CopyTracks)
@@ -522,11 +532,36 @@ InspectorReply InspectorRequestQueue::Answer (uint64_t id, const InspectorReques
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorRequestQueue::FindImageForEdit
+//
+//  The image of the disk with `mediaId`, or null when another disk is in the
+//  drive. An insert or an eject can end during a save, and a disk that is out
+//  of the drive is freed, so an image from before a save isn't used after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskImage * InspectorRequestQueue::FindImageForEdit (IInspectorDiskSource & source, int drive, uint64_t mediaId)
+{
+    InspectorDiskIdentity    identity;
+    const DiskImage        * current   = source.GetImage (drive, identity);
+    bool                     isSame    = current != nullptr && identity.mediaId == mediaId;
+
+
+
+    return isSame ? source.GetImageForEdit (drive) : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorRequestQueue::AnswerStamp
 //
 //  The request's format stamp put in the drive's disk and the disk saved,
 //  with the drive's usual save. When the save fails, the disk's metadata is
-//  restored and the reply has the reason.
+//  restored, if the disk is in the drive, and the reply has the reason.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -563,10 +598,23 @@ void InspectorRequestQueue::AnswerStamp (const InspectorRequest & request, IInsp
     save              = source.SaveDrive (request.drive);
     isSaved           = SUCCEEDED (save.hr);
     inOutReply.reason = L"Not saved: the file could not be written. " + save.reason;
-    CBRF (isSaved, image->SetWozMetadata (before));
+
+    if (!isSaved)
+    {
+        image = FindImageForEdit (source, request.drive, inOutReply.mediaId);
+    }
+
+    if (!isSaved && image != nullptr)
+    {
+        image->SetWozMetadata (before);
+    }
+
+    CBR (isSaved);
 
     inOutReply.reason.clear();
     inOutReply.savedPath = save.path;
+
+    source.OnDiskEdited();
 
 Error:
     return;

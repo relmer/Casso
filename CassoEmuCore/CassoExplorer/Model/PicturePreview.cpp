@@ -8,6 +8,7 @@
 #include "Machines/Apple2/Common/AppleLoResMode.h"
 #include "Machines/Apple2/Common/NtscColorTable.h"
 #include "Video/MonochromeTint.h"
+#include "Devices/Printer/RgbaImage.h"
 
 
 

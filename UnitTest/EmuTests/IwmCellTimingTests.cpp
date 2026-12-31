@@ -55,15 +55,15 @@ public:
         cycles = enableCycle;
         controller->Read (kMotorOn);
 
-        start     = controller->GetEngine (0).GetBitPosition();
-        trackBits = controller->GetEngine (0).GetCurrentTrackBits();
+        start     = controller->GetDrive (0).GetEngine().GetBitPosition();
+        trackBits = controller->GetDrive (0).GetEngine().GetCurrentTrackBits();
 
         for (uint64_t n = 1; n <= kCells * Disk2NibbleEngine::kCyclesPerBit && late == 0; n++)
         {
             cycles++;
             controller->Tick (1);
 
-            if (controller->GetEngine (0).GetBitPosition() != (start + n / Disk2NibbleEngine::kCyclesPerBit) % trackBits)
+            if (controller->GetDrive (0).GetEngine().GetBitPosition() != (start + n / Disk2NibbleEngine::kCyclesPerBit) % trackBits)
             {
                 late = n;
             }

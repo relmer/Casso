@@ -148,11 +148,12 @@ public:
     virtual void     PushTextSkew  (float tanX, float yPivotDip) { (void) tanX; (void) yPivotDip; }
     virtual void     PopTextSkew   ()                            {}
 
-    // Rotate subsequently-drawn text by degrees (clockwise on screen) about
-    // a point. Defaulted to a no-op for mocks; PopTextRotation undoes the
-    // most recent push. Not nestable, and not combined with PushTextSkew.
-    virtual void     PushTextRotation (float degrees, float xPivotDip, float yPivotDip) { (void) degrees; (void) xPivotDip; (void) yPivotDip; }
-    virtual void     PopTextRotation  ()                                                {}
+    // Rotate subsequently-drawn text clockwise by `degrees` about a point, so
+    // a label laid out as if level reads down the side of a vertical strip.
+    // Defaulted to a no-op for mocks; PopTextRotation undoes the most recent
+    // push. Not nestable, with itself or with a skew.
+    virtual void     PushTextRotation (float degrees, float cxDip, float cyDip) { (void) degrees; (void) cxDip; (void) cyDip; }
+    virtual void     PopTextRotation  ()                                        {}
 
     // Draw color-font glyphs (emoji) as their monochrome outlines in the brush
     // color until the matching pop. A shadow pass wants the glyph's SHAPE in
@@ -367,6 +368,22 @@ public:
         UNREFERENCED_PARAMETER (maxWidthDip);
 
         return MeasureString (text, fontSizeDip, fontFamily, outWidthDip, outHeightDip);
+    }
+
+    // Word-wrapped measurement in a given weight, for wrapped text drawn
+    // bold: a bold line is wider and can wrap where the regular face does
+    // not. The default forwards to the regular wrapped measure.
+    virtual HRESULT  MeasureStringWrappedWeighted (const wchar_t  * text,
+                                                   float            fontSizeDip,
+                                                   const wchar_t  * fontFamily,
+                                                   DxuiFontWeight   weight,
+                                                   float            maxWidthDip,
+                                                   float          & outWidthDip,
+                                                   float          & outHeightDip)
+    {
+        UNREFERENCED_PARAMETER (weight);
+
+        return MeasureStringWrapped (text, fontSizeDip, fontFamily, maxWidthDip, outWidthDip, outHeightDip);
     }
 
     // A string's width by GDI's whole-pixel advances, as the shell's own

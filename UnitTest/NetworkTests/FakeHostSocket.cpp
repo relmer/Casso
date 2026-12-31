@@ -139,6 +139,8 @@ HRESULT FakeHostSocket::Accept (
 
 
 
+    m_network.NoteCall();
+
     outWouldBlock = m_state->pendingAccepts.empty();
     BAIL_OUT_IF (outWouldBlock, S_OK);
 
@@ -194,6 +196,8 @@ HRESULT FakeHostSocket::Send (
 
 
 
+    m_network.NoteCall();
+
     outSent = 0;
 
     CBREx (!m_state->resetByPeer, HRESULT_FROM_WIN32 (WSAECONNRESET));
@@ -232,6 +236,8 @@ HRESULT FakeHostSocket::Receive (
 
 
 
+    m_network.NoteCall();
+
     outReceived = 0;
     outEof      = false;
 
@@ -247,6 +253,11 @@ HRESULT FakeHostSocket::Receive (
 
     outReceived = count;
     outEof      = (count == 0 && m_state->inboundEof);
+
+    if (m_state->resetAfterRead && m_state->inbound.empty())
+    {
+        m_state->resetByPeer = true;
+    }
 
 Error:
     return hr;
@@ -357,6 +368,8 @@ HRESULT FakeHostSocket::Poll (HostSocketReadiness & outReadiness)
     const FakeSocketState  & state = *m_state;
 
 
+
+    m_network.NoteCall();
 
     outReadiness = {};
 

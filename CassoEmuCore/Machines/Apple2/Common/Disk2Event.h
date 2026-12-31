@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 #include "Audio/IDriveAudioEventSink.h"
+#include "Devices/BlockDevice/BlockDeviceEvent.h"
+#include "Devices/Floppy35/Floppy35Event.h"
 
 
 
@@ -55,7 +57,7 @@ enum class Disk2EventType : uint8_t
     HeadBump            = 5,
     AddrMark            = 6,
     DataRead            = 7,
-    DataWrite           = 8,    // declared but never fires in v1 (A-010)
+    DataWrite           = 8,
     DriveSelect         = 9,
     DiskInserted        = 10,
     DiskEjected         = 11,
@@ -68,6 +70,19 @@ enum class Disk2EventType : uint8_t
     AudioSilent         = 16,
     AudioLoopStarted    = 17,
     AudioLoopStopped    = 18,
+
+    // Controller-side, added after the audio events
+    ReadStall           = 19,   // payload.bump.atQt is the head's quarter track
+    AddrChecksumError   = 20,   // payload.addrMark, as the field decoded
+    DataChecksumError   = 21,   // payload.dataMark
+    DataCutOff          = 22,   // payload.addrMark: the address field the data field followed, -1 for none
+    DataNoAddress       = 23,   // payload.dataMark, its track, sector and volume -1
+    WriteProtected      = 24,   // no payload
+
+    // Other drives, in the disk log with the Disk II's events
+    BlockDrive          = 25,   // payload.block: a hard disk's, ProFile's, or SmartPort device's
+    Floppy35            = 26,   // payload.floppy35
+    FileChanged         = 27,   // payload.file, and the image file's path in the row's bytes
 };
 
 
@@ -85,7 +100,7 @@ enum class Disk2EventType : uint8_t
 //      offset 0  : EventCategory   category   (uint8_t)
 //      offset 1  : Disk2EventType type       (uint8_t)
 //      offset 2  : int8_t          drive      (0-based; -1 == n/a)
-//      offset 3  : uint8_t         reserved   (alignment padding)
+//      offset 3  : uint8_t         slot       (the card's; 0 == n/a)
 //      offset 4  : uint32_t        reserved2  (alignment padding for cycle)
 //      offset 8  : uint64_t        cycle      (CPU cycle snapshot)
 //      offset 16 : payload union              (12 bytes max)
@@ -156,6 +171,33 @@ struct Disk2Event
         int                 drive;    // 4 bytes
     };
 
+    struct BlockPayload
+    {
+        uint32_t            block;    // the first
+        uint16_t            count;
+        uint8_t             unit;
+        BlockDeviceKind     kind;
+        BlockDeviceOp       op;
+        uint8_t             result;   // the device's error code, 0 for success
+    };
+
+    struct Floppy35Payload
+    {
+        Floppy35Op          op;
+        uint8_t             track;
+        uint8_t             side;
+        uint8_t             sector;
+    };
+
+    struct FilePayload
+    {
+        uint64_t            modified;   // the file's time, a FILETIME, or 0
+        uint8_t             action;     // a ChangeAction
+        Disk2EventType      drive;      // Floppy35 or BlockDrive, or any other type for a 5.25-inch drive
+        BlockDeviceKind     kind;       // for a BlockDrive
+        uint8_t             unit;       // for a BlockDrive
+    };
+
     union Payload
     {
         StepPayload         step;
@@ -165,15 +207,21 @@ struct Disk2Event
         DrivePayload        drive;
         LostPayload         lost;
         AudioPayload        audio;
+        BlockPayload        block;
+        Floppy35Payload     floppy35;
+        FilePayload         file;
     };
 
     EventCategory           category;
     Disk2EventType          type;
     int8_t                  drive;
-    uint8_t                 reserved;
+    uint8_t                 slot;
     uint32_t                reserved2;
     uint64_t                cycle;
     Payload                 payload;
+
+    //  Whether the event is from a drive other than a Disk II's.
+    bool  IsOtherDrive () const { return type == Disk2EventType::BlockDrive || type == Disk2EventType::Floppy35; }
 };
 
 static_assert (sizeof (Disk2Event) <= 32,
