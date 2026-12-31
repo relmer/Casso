@@ -300,6 +300,28 @@ public:
             L"A different button address coalesces independently and must emit");
     }
 
+    TEST_METHOD (ButtonRead_ShiftReportsTheByteTheGuestRead)
+    {
+        MemoryBus           bus;
+        RecordingInputSink  sink;
+        Apple2eKeyboard     kbd (&bus);
+
+        kbd.SetInputEventSink (&sink);
+
+        kbd.Read (0xC063);
+        kbd.Read (0xC063);
+
+        Assert::AreEqual (1, sink.buttonReadCount);
+        Assert::AreEqual (static_cast<uint8_t> (0x80), sink.lastValue, L"Shift up reads bit 7 set");
+
+        kbd.SetShift (true);
+        kbd.Read (0xC063);
+        kbd.Read (0xC063);
+
+        Assert::AreEqual (2, sink.buttonReadCount, L"pressing Shift is one new edge");
+        Assert::AreEqual (static_cast<uint8_t> (0x00), sink.lastValue, L"Shift down reads bit 7 clear");
+    }
+
     TEST_METHOD (PaddleTrigger_FiresOnEveryStrobe)
     {
         Apple2eSoftSwitchBank  bank;

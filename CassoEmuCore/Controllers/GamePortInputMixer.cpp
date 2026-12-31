@@ -348,9 +348,10 @@ void GamePortInputMixer::ScheduleApply()
 //
 //  ComputeTargetLocked
 //
-//  Buttons OR across every source, so releasing one never releases a button
-//  another source still holds. Each axis comes from its own owner alone, or
-//  rests at center when that owner does not drive it.
+//  Buttons and Shift OR across every source, so a release by one source never
+//  releases a button another source is pressing. Each axis comes from the
+//  owner of that axis alone, or rests at center when the owner does not drive
+//  it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -363,7 +364,8 @@ GamePortState GamePortInputMixer::ComputeTargetLocked() const
 
     for (const GamePortContribution & contribution : m_contributions)
     {
-        state.buttons |= contribution.buttons;
+        state.buttons     |= contribution.buttons;
+        state.isShiftDown  = state.isShiftDown || contribution.isShiftDown;
     }
 
     for (axis = 0; axis < m_owners.size(); axis++)
