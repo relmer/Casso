@@ -135,6 +135,9 @@ public:
     // Displays the staged text interlace switch, on a machine that has one.
     void  SyncInterlace ();
 
+    // Displays the staged Apple II emulation setting.
+    void  SyncApple2Emulation ();
+
     // Display name of the machine selected in the dropdown (e.g. "Apple ]["),
     // without the running and unsaved marks. Empty if none.
     std::wstring GetSelectedMachineDisplayName () const

@@ -50,7 +50,10 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Keyboard map, Apple key rows, every machine with them | The symbol alone, with no words after it | asked for by the owner, 2026-12-26 |
 | Keyboard map, Joystick mode on a /// | X / Z: Buttons 0 and 1 (no "either Alt fires too") | approved 2026-12-26 |
 | Keyboard map | The F12 row (Reset) is absent on the //e, //c, and //c Plus | no new text |
-| Status bar machine name, in Apple II emulation | Apple /// (Apple II mode); the same after Apple /// Plus | approved 2026-12-28 |
+| Status bar emulation cell, on the Apple /// and Apple /// Plus only | Apple II: Off; Apple II: Applesoft BASIC; Apple II: Integer BASIC. It replaces "(Apple II mode)" after the machine's name | awaiting approval |
+| Status bar emulation cell, when a boot of the emulation disk started the mode | Apple II: On | awaiting approval |
+| Status bar emulation cell, tooltip | Apple II emulation (a change restarts the machine) | awaiting approval |
+| Status bar emulation cell, menu | Off, Applesoft BASIC, Integer BASIC | awaiting approval |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
 
 ## Messages

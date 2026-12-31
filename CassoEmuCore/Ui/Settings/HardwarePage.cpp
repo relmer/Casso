@@ -33,14 +33,6 @@ static constexpr size_t  s_kCpuRow           = 0;
 static constexpr size_t  s_kClockRow         = 1;
 static constexpr size_t  s_kMemoryRow        = 2;
 
-//  The Apple II emulation dropdown's rows.
-static constexpr Apple2EmulationLanguage  s_kEmulationChoices[] =
-{
-    Apple2EmulationLanguage::None,
-    Apple2EmulationLanguage::Applesoft,
-    Apple2EmulationLanguage::IntegerBasic,
-};
-
 // Label of the synthetic Hardware-tree node for the //c mouse peripheral.
 // Not backed by a HardwareEntry, so the tree's toggle handler matches this
 // label to route it to SetMouseConnected instead of SetHardwareEnabled.
@@ -1299,6 +1291,7 @@ void HardwarePage::RebuildBanked (SettingsPanelState & state)
     const SettingsUiPrefs           & prefs   = state.GetPrefs();
     bool                              show    = state.HasMemoryChoice();
     std::vector<std::wstring>         sizes;
+    std::vector<std::wstring>         languages;
     int                               current = 0;
 
 
@@ -1334,9 +1327,14 @@ void HardwarePage::RebuildBanked (SettingsPanelState & state)
         statePtr->SetProFilePlacement ((SettingsProFilePlacement) choice);
     });
 
-    m_emulationDropdown.SetItems    ({ L"Off", L"Applesoft BASIC", L"Integer BASIC" });
-    m_emulationDropdown.SetSelected ((int) std::distance (std::begin (s_kEmulationChoices), std::ranges::find (s_kEmulationChoices, prefs.apple2Emulation)));
-    m_emulationDropdown.SetSelect   ([this] (int choice) { ChooseApple2Emulation (choice); });
+    for (Apple2EmulationLanguage language : Apple2EmulationLanguages::kChoices)
+    {
+        languages.push_back (Apple2EmulationLanguages::GetLabel (language));
+    }
+
+    m_emulationDropdown.SetItems  (languages);
+    m_emulationDropdown.SetSelect ([this] (int choice) { ChooseApple2Emulation (choice); });
+    SyncApple2Emulation();
 
     if (show != m_showBanked)
     {
@@ -1386,6 +1384,29 @@ void HardwarePage::SyncInterlace()
     if (m_state != nullptr && m_state->IsTextInterlaceAvailable())
     {
         m_interlace.SetChecked (*m_state->GetPrefs().textInterlace);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SyncApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SyncApple2Emulation()
+{
+    const Apple2EmulationLanguage  * choice = nullptr;
+
+
+
+    if (m_state != nullptr)
+    {
+        choice = std::ranges::find (Apple2EmulationLanguages::kChoices, m_state->GetPrefs().apple2Emulation);
+        m_emulationDropdown.SetSelected ((int) std::distance (std::begin (Apple2EmulationLanguages::kChoices), choice));
     }
 }
 
@@ -1451,12 +1472,12 @@ void HardwarePage::ChooseApple2Emulation (int choice)
 
 
 
-    if (m_state == nullptr || choice < 0 || choice >= (int) std::size (s_kEmulationChoices))
+    if (m_state == nullptr || choice < 0 || choice >= (int) std::size (Apple2EmulationLanguages::kChoices))
     {
         return;
     }
 
-    language = s_kEmulationChoices[(size_t) choice];
+    language = Apple2EmulationLanguages::kChoices[(size_t) choice];
 
     if (language != Apple2EmulationLanguage::None && m_onEmulationDiskNeeded && !m_onEmulationDiskNeeded())
     {

@@ -1753,6 +1753,9 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
 
             // The desk's interlace switch is saved as it is clicked.
             FollowTextInterlace (fresh.textInterlace.value_or (false));
+
+            // The status bar saves this one as it is picked.
+            FollowApple2Emulation (fresh.apple2Emulation);
         }
     }
 
@@ -1785,6 +1788,32 @@ bool SettingsPanelState::FollowTextInterlace (bool isOn)
     {
         m_current.prefs.textInterlace  = isOn;
         m_original.prefs.textInterlace = isOn;
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::FollowApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::FollowApple2Emulation (Apple2EmulationLanguage language)
+{
+    bool  isChanged = m_current.prefs.apple2Emulation == m_original.prefs.apple2Emulation
+                   && m_current.prefs.apple2Emulation != language;
+
+
+
+    if (isChanged)
+    {
+        m_current.prefs.apple2Emulation  = language;
+        m_original.prefs.apple2Emulation = language;
     }
 
     return isChanged;

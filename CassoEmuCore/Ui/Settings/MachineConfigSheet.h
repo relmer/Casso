@@ -303,6 +303,7 @@ private:
     // Updates the Text interlace check box after a click on the switch on the
     // desk's machine while the sheet is open.
     void           FollowInterlaceSwitch ();
+    void           FollowApple2Emulation ();
 
     void           UpdateSerialTabVisibility (bool isPick = false);
 
@@ -326,7 +327,6 @@ private:
 
     // True when the Apple II Emulation disk is downloaded, after an offer to
     // download it when it isn't. A failed download is reported here.
-    bool           EnsureApple2EmulationDisk ();
 
     void           SetSerialCardEnabled   (bool enabled);
 

@@ -6,6 +6,7 @@
 #include "Core/MachineConfig.h"
 #include "Core/UnicodeSymbols.h"
 #include "InputGlyphIcons.h"
+#include "Machines/Apple3/Apple2EmulationLanguage.h"
 #include "Shell/Input/EmulatorShortcuts.h"
 #include "Shell/Input/IKeyboardLayoutInfo.h"
 #include "Shell/Input/ShortcutSet.h"
@@ -219,20 +220,21 @@ static constexpr ToolbarRow  s_kToolbarRows[] =
     { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr,  0,  0, true  },
 };
 
-// The machine, speed and zoom cells have no glyph, so they are labeled at
-// every width. The monitor color cell has one, and its priority of -1 keeps
-// the color's label beside it.
+// The machine, speed, emulation, and zoom cells have no glyph, so they are
+// labeled at every width. The monitor color cell has one, and with its priority
+// of -1 the color's label is always beside it.
 static constexpr ToolbarRow  s_kStatusRows[] =
 {
-    { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, 5, false },
-    { IDM_MACHINE_CONFIGURATION,    DxuiToolbar::Kind::Command,  0, s_kGlyphConfigure, nullptr,    nullptr,                        0, 0, false },
-    { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, 6, false },
-    { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, 7, false },
-    { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       1, 1, false },
-    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, s_kGlyphMonitor, nullptr,     L"Monitor color",              -1, 4, false },
-    { EmulatorCommands::kIdTheme,   DxuiToolbar::Kind::DropDown, 5, s_kGlyphColor,  nullptr,      L"Theme",                       3, 3, false },
-    { EmulatorCommands::kIdVolume,  DxuiToolbar::Kind::Flyout,   6, s_kGlyphVolume, L"Volume",    L"Mute",                        0, 9, true  },
-    { EmulatorCommands::kIdZoom,    DxuiToolbar::Kind::DropDown, 7, nullptr,        nullptr,      L"Zoom",                       -1, 8, true  },
+    { EmulatorCommands::kIdMachine,   DxuiToolbar::Kind::DropDown, 0, nullptr,           nullptr,       L"Machine",                    -1, 5, false },
+    { IDM_MACHINE_CONFIGURATION,      DxuiToolbar::Kind::Command,  0, s_kGlyphConfigure, nullptr,       nullptr,                        0, 0, false },
+    { EmulatorCommands::kIdSpeed,     DxuiToolbar::Kind::DropDown, 1, nullptr,           nullptr,       L"Speed",                      -1, 6, false },
+    { EmulatorCommands::kIdEmulation, DxuiToolbar::Kind::DropDown, 2, nullptr,           nullptr,       L"Apple II emulation",         -1, 2, false },
+    { EmulatorCommands::kIdPaddle,    DxuiToolbar::Kind::DropDown, 3, nullptr,           L"Controller", L"Joystick and paddle source", -1, 7, false },
+    { EmulatorCommands::kIdMouse,     DxuiToolbar::Kind::Toggle,   4, s_kGlyphMouse,     L"Mouse",      L"Mouse",                       1, 1, false },
+    { EmulatorCommands::kIdColor,     DxuiToolbar::Kind::DropDown, 5, s_kGlyphMonitor,   nullptr,       L"Monitor color",              -1, 4, false },
+    { EmulatorCommands::kIdTheme,     DxuiToolbar::Kind::DropDown, 6, s_kGlyphColor,     nullptr,       L"Theme",                       3, 3, false },
+    { EmulatorCommands::kIdVolume,    DxuiToolbar::Kind::Flyout,   7, s_kGlyphVolume,    L"Volume",     L"Mute",                        0, 9, true  },
+    { EmulatorCommands::kIdZoom,      DxuiToolbar::Kind::DropDown, 8, nullptr,           nullptr,       L"Zoom",                       -1, 8, true  },
 };
 
 // The speed picker's rows: the command each dispatches and its multiple of the
@@ -420,6 +422,24 @@ EmulatorCommands::EmulatorCommands()
         m_speedRows.push_back (std::move (cmd));
     }
 
+    for (Apple2EmulationLanguage language : Apple2EmulationLanguages::kChoices)
+    {
+        std::shared_ptr<DxuiCommand>  cmd = std::make_shared<DxuiCommand>();
+
+        cmd->id        = (int) language;
+        cmd->label     = Apple2EmulationLanguages::GetLabel (language);
+        cmd->isChecked = [this, language] () { return IsEmulationActive (language); };
+        cmd->dispatch  = [this, language] ()
+        {
+            if (m_onApple2EmulationPicked && !IsEmulationActive (language))
+            {
+                m_onApple2EmulationPicked (language);
+            }
+        };
+
+        m_emulationRows.push_back (std::move (cmd));
+    }
+
     RebuildActionTips();
 }
 
@@ -442,6 +462,7 @@ void EmulatorCommands::BindStatusFaces()
     std::shared_ptr<DxuiCommand>  machine   = FindMutable (kIdMachine);
     std::shared_ptr<DxuiCommand>  configure = FindMutable (IDM_MACHINE_CONFIGURATION);
     std::shared_ptr<DxuiCommand>  speed     = FindMutable (kIdSpeed);
+    std::shared_ptr<DxuiCommand>  emulation = FindMutable (kIdEmulation);
     std::shared_ptr<DxuiCommand>  color     = FindMutable (kIdColor);
     std::shared_ptr<DxuiCommand>  theme     = FindMutable (kIdTheme);
     std::shared_ptr<DxuiCommand>  zoom      = FindMutable (kIdZoom);
@@ -451,7 +472,7 @@ void EmulatorCommands::BindStatusFaces()
     if (machine != nullptr)
     {
         machine->tip       = machine->label;
-        machine->labelText = [this] () { return GetMachineLabel(); };
+        machine->labelText = [this] () { return m_machineName.empty() ? std::wstring (L"Machine") : m_machineName; };
     }
 
     // The menu row's label is "Configuration...", under the Machine menu, so
@@ -466,6 +487,12 @@ void EmulatorCommands::BindStatusFaces()
     {
         speed->tip       = speed->label;
         speed->labelText = [this, cell = speed.get()] () { cell->tip = GetSpeedTip(); return GetSpeedLabel(); };
+    }
+
+    if (emulation != nullptr)
+    {
+        emulation->tip       = L"Apple II emulation (a change restarts the machine)";
+        emulation->labelText = [this] () { return GetEmulationLabel(); };
     }
 
     if (color != nullptr)
@@ -715,22 +742,54 @@ std::wstring EmulatorCommands::GetMonitorColorLabel() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorCommands::GetMachineLabel
+//  EmulatorCommands::IsEmulationActive
+//
+//  Whether the machine is running as `language` starts it. A machine whose
+//  mode differs from its setting has no active language, so any pick
+//  restarts it: one that booted the emulation disk with the setting off, or
+//  one whose emulation disk was missing when it started.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring EmulatorCommands::GetMachineLabel() const
+bool EmulatorCommands::IsEmulationActive (Apple2EmulationLanguage language) const
 {
-    std::wstring  label = m_machineName.empty() ? std::wstring (L"Machine") : m_machineName;
+    bool  isPicked = m_apple2Emulation && m_apple2Emulation() == language;
 
 
 
-    if (m_isApple2Mode && m_isApple2Mode())
+    return isPicked && IsApple2Mode() == (language != Apple2EmulationLanguage::None);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetEmulationLabel
+//
+//  The mode the machine is in now. It is "On" for emulation that a boot of
+//  the emulation disk started, since the setting has no language then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::GetEmulationLabel() const
+{
+    Apple2EmulationLanguage  language = m_apple2Emulation ? m_apple2Emulation().value_or (Apple2EmulationLanguage::None) : Apple2EmulationLanguage::None;
+    const wchar_t          * state    = Apple2EmulationLanguages::GetLabel (language);
+
+
+
+    if (!IsApple2Mode())
     {
-        label += L" (Apple II mode)";
+        state = Apple2EmulationLanguages::GetLabel (Apple2EmulationLanguage::None);
+    }
+    else if (language == Apple2EmulationLanguage::None)
+    {
+        state = L"On";
     }
 
-    return label;
+    return std::format (L"Apple II: {}", state);
 }
 
 
@@ -754,9 +813,10 @@ std::wstring EmulatorCommands::GetStatusFaceKey() const
 
     for (const ToolbarRow & row : s_kStatusRows)
     {
-        std::shared_ptr<const DxuiCommand>  cmd = Find (row.id);
+        std::shared_ptr<const DxuiCommand>  cmd       = Find (row.id);
+        bool                                isPresent = row.id != kIdEmulation || HasApple2Emulation();
 
-        if (cmd != nullptr)
+        if (cmd != nullptr && isPresent)
         {
             key += cmd->GetShortText();
             key += L'\n';
@@ -1273,6 +1333,30 @@ std::vector<DxuiPopupMenuItem> EmulatorCommands::GetSpeedItems() const
 
 
     for (const std::shared_ptr<DxuiCommand> & cmd : m_speedRows)
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (cmd));
+    }
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetEmulationItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EmulatorCommands::GetEmulationItems() const
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    for (const std::shared_ptr<DxuiCommand> & cmd : m_emulationRows)
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (cmd));
     }
@@ -1993,6 +2077,10 @@ void EmulatorCommands::BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume)
         {
             e.iconOnly = true;
         }
+        else if (id == kIdEmulation)
+        {
+            e.isPresent = [this] () { return HasApple2Emulation(); };
+        }
     }
 
     bar.SetLabelCollapse   (true);
@@ -2006,12 +2094,13 @@ void EmulatorCommands::BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume)
     bar.SetEntries         (std::move (entries));
     bar.SetFlyoutControl   (kIdVolume, &volume, VolumeFlyout::kPanelDp);
     bar.SetInlineIcon      (s_kchSlotCard, &s_kSlotCardIcon);
-    bar.SetDropDownItems   (kIdMachine, GetMachineItems());
-    bar.SetDropDownItems   (kIdSpeed,   GetSpeedItems());
-    bar.SetDropDownItems   (kIdTheme,   GetThemeItems());
-    bar.SetDropDownItems   (kIdColor,   GetMonitorItems());
-    bar.SetDropDownItems   (kIdPaddle,  GetPaddlePickerItems());
-    bar.SetDropDownItems   (kIdZoom,    GetZoomItems());
+    bar.SetDropDownItems   (kIdMachine,   GetMachineItems());
+    bar.SetDropDownItems   (kIdSpeed,     GetSpeedItems());
+    bar.SetDropDownItems   (kIdEmulation, GetEmulationItems());
+    bar.SetDropDownItems   (kIdTheme,     GetThemeItems());
+    bar.SetDropDownItems   (kIdColor,     GetMonitorItems());
+    bar.SetDropDownItems   (kIdPaddle,    GetPaddlePickerItems());
+    bar.SetDropDownItems   (kIdZoom,      GetZoomItems());
 }
 
 

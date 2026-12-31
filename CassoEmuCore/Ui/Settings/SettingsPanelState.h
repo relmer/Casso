@@ -443,6 +443,10 @@ public:
     HRESULT    SetMemory                (const std::string & memory);
     HRESULT    SetExternalDrives        (int count);
     void       SetApple2Emulation       (Apple2EmulationLanguage language) { m_current.prefs.apple2Emulation = language; }
+
+    // Takes the setting the status bar saved while the sheet is open, unless
+    // the sheet has an unsaved change to it. True when the value changed.
+    bool       FollowApple2Emulation    (Apple2EmulationLanguage language);
     void       SetProFilePlacement      (SettingsProFilePlacement placement) { m_current.prefs.proFilePlacement = placement; }
     bool       HasProFileCard           () const;
 

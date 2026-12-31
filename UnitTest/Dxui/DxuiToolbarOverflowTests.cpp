@@ -66,4 +66,33 @@ public:
         Assert::IsFalse (bar.IsInSeeMore (3));
         Assert::IsTrue  (bar.IsInSeeMore (DxuiToolbar::kSeeMoreId), L"an empty menu shows no button");
     }
+
+
+    //  An absent entry adds nothing to the strip's width, and it isn't in See
+    //  more, so the See more button is hidden too.
+    TEST_METHOD (AnAbsentEntryIsNeitherOnTheStripNorInSeeMore)
+    {
+        DxuiToolbar                      bar;
+        DxuiDpiScaler                    scaler;
+        std::vector<DxuiToolbar::Entry>  entries   = MakeEntries (3);
+        bool                             isPresent = false;
+        int                              shortPx   = 0;
+
+
+
+        entries[1].isPresent = [&isPresent] () { return isPresent; };
+
+        scaler.SetDpi (96);
+        bar.SetEntries   (std::move (entries));
+        bar.PlanForWidth (4000, scaler);
+        shortPx = bar.GetPlannedWidthPx();
+
+        Assert::IsFalse (bar.IsInSeeMore (2));
+        Assert::IsTrue  (bar.IsInSeeMore (DxuiToolbar::kSeeMoreId), L"no button for an absent entry");
+
+        isPresent = true;
+        bar.PlanForWidth (4000, scaler);
+
+        Assert::IsTrue (bar.GetPlannedWidthPx() > shortPx);
+    }
 };

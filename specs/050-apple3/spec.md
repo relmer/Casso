@@ -717,7 +717,9 @@ and check that the mark moves.
   Emulation disk image (FR-031c), and the memory and registers MUST match
   those after a boot of that disk. Picking a language while the disk is not
   downloaded MUST offer the download; a machine whose disk is missing starts
-  as an Apple ///.
+  as an Apple ///. On an Apple /// the status bar MUST have a cell after the
+  speed cell with the current mode as its text and a menu of the same
+  options; a pick there MUST save the setting and restart the machine.
 
 **Apple /// Plus**
 

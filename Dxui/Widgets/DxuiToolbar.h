@@ -247,6 +247,10 @@ public:
         //  menu the command is a plain row.
         bool                   needsCtrl = false;
         std::function<void()>  onWithoutCtrl;
+
+        //  Called at each layout when set. While it returns false the entry is
+        //  neither on the strip nor in the See more menu.
+        std::function<bool()>  isPresent;
     };
 
     DxuiToolbar  ();
@@ -637,7 +641,8 @@ private:
         bool   pressed     = false;
         bool   labeled     = true;
         bool   planLabeled = true;    // the width plan keeps the label
-        bool   hidden      = false;   // in the See more menu rather than on the strip
+        bool   hidden      = false;   // not on the strip: in the See more menu, or absent
+        bool   absent      = false;   // on neither
         int    shrinkPx    = 0;       // a custom entry's width less this, to fit; negative for one that fills
     };
 

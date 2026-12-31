@@ -164,7 +164,7 @@ bool DxuiToolbar::IsInSeeMore (int commandId) const
 
 
 
-    return slot != nullptr && slot->hidden;
+    return slot != nullptr && slot->hidden && !slot->absent;
 }
 
 
@@ -202,9 +202,9 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
             continue;
         }
 
-        slot.hidden   = slot.entry.seeMoreOnly;
+        slot.hidden   = slot.entry.seeMoreOnly || slot.absent;
         slot.shrinkPx = 0;
-        any           = any || slot.hidden;
+        any           = any || (slot.hidden && !slot.absent);
     }
 
     if (moreSlot == nullptr)
@@ -1687,7 +1687,7 @@ void DxuiToolbar::PlanLabels (int clientWidthPx)
 
         slot.planLabeled = true;
 
-        if (!m_labelCollapse || isMore || slot.entry.seeMoreOnly)
+        if (!m_labelCollapse || isMore || slot.entry.seeMoreOnly || slot.absent)
         {
             continue;
         }
@@ -1774,6 +1774,7 @@ int DxuiToolbar::PlanForWidth (int clientWidthPx, const DxuiDpiScaler & scaler)
     for (Slot & slot : m_slots)
     {
         slot.shrinkPx = 0;
+        slot.absent   = slot.entry.isPresent && !slot.entry.isPresent();
     }
 
     PlanLabels  (clientWidthPx);
@@ -2702,7 +2703,7 @@ void DxuiToolbar::OpenSeeMore()
         std::vector<DxuiPopupMenuItem> &  into   = slot.entry.seeMoreOnly ? pinned : overflow;
         auto                              picker = m_pickers.end();
 
-        if (!slot.hidden || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
+        if (!slot.hidden || slot.absent || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
         {
             continue;
         }
@@ -3390,7 +3391,7 @@ bool DxuiToolbar::IsSparkling (const Slot & slot) const
 
     if (isMore)
     {
-        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden; });
+        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden && !other.absent; });
     }
 
     return slot.entry.sparkles;

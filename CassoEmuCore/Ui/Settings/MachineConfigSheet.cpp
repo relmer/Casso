@@ -535,7 +535,7 @@ HRESULT MachineConfigSheet::OpenModeless (
     m_portsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
 
     m_hardwarePage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_hardwarePage); });
-    m_hardwarePage->SetOnEmulationDiskNeeded ([this] () { return EnsureApple2EmulationDisk(); });
+    m_hardwarePage->SetOnEmulationDiskNeeded ([this] () { return AssetBootstrap::OfferApple2EmulationDisk (GetHwnd(), &m_emuShell->GetChrome().GetTheme()); });
 
     // Pull the running machine into the pages.
     hr = m_stages.Open (runningId);
@@ -803,6 +803,7 @@ void MachineConfigSheet::OnDialogTick()
     UpdateTickInterval();
     OfferCardFirmware();
     FollowInterlaceSwitch();
+    FollowApple2Emulation();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
     // staged card behind the Network page, and the connectors the printer
@@ -1674,6 +1675,39 @@ void MachineConfigSheet::FollowInterlaceSwitch()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FollowApple2Emulation
+//
+//  The status bar changes the setting while the sheet is open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfigSheet::FollowApple2Emulation()
+{
+    std::shared_lock<std::shared_mutex>  lifetime;
+
+
+
+    if (m_emuShell == nullptr || m_hardwarePage == nullptr || !m_state.HasMemoryChoice())
+    {
+        return;
+    }
+
+    lifetime = std::shared_lock<std::shared_mutex> (m_emuShell->GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+    if (lifetime.owns_lock() &&
+        m_emuShell->GetMachine().GetConfig().machineId == m_state.GetMachineName() &&
+        m_state.FollowApple2Emulation (m_emuShell->GetMachine().GetConfig().apple2Emulation))
+    {
+        m_hardwarePage->SyncApple2Emulation();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OfferCardFirmware
 //
 //  On the tick after a card is put in a slot, so the drop-down the card was
@@ -1759,53 +1793,6 @@ bool MachineConfigSheet::DownloadSerialFirmware (const std::wstring & intro)
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
 
     return downloaded;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  EnsureApple2EmulationDisk
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool MachineConfigSheet::EnsureApple2EmulationDisk()
-{
-    HRESULT       hr     = S_OK;
-    int           answer = IDOK;
-    std::wstring  path;
-    std::string   error;
-    std::wstring  message;
-
-
-
-    if (AssetBootstrap::IsStockBootDiskCached (AssetBootstrap::StockBootDisk::Apple2EmulationDisk))
-    {
-        return true;
-    }
-
-    answer = DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(),
-                             L"Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now?",
-                             L"Apple II emulation", MB_OKCANCEL | MB_ICONQUESTION, { L"Download", L"Cancel" });
-
-    if (answer != IDOK)
-    {
-        return false;
-    }
-
-    hr = AssetBootstrap::EnsureStockBootDisk (AssetBootstrap::StockBootDisk::Apple2EmulationDisk, path, error);
-
-    if (FAILED (hr))
-    {
-        message = L"The Apple II Emulation disk could not be downloaded. " + TextEncoding::NarrowToWide (error);
-
-        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), message.c_str(),
-                        L"Apple II emulation", MB_OK | MB_ICONWARNING);
-    }
-
-    return SUCCEEDED (hr);
 }
 
 
