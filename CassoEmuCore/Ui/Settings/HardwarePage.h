@@ -82,7 +82,7 @@ public:
 
     void  Rebuild    ();
 
-    // Updates the Memory line after a change to the auxiliary card.
+    // Updates the Memory line after a change to the auxiliary card or the Z-RAM.
     void  ShowMemoryTotal ();
 
     // The running machine's cards where they differ from the ones in
@@ -114,6 +114,7 @@ public:
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     DxuiComboBox                    & GetZRamDropdown       ()       { return m_zramDropdown; }
     DxuiComboBox                    & GetZRamSizeDropdown   ()       { return m_zramSizeDropdown; }
+    const std::wstring              & GetMemoryTotalText    () const;
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }

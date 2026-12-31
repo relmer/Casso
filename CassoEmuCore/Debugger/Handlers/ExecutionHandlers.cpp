@@ -675,7 +675,7 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
         BuildAddresses (data);
     }
 
-    ProfileNames::Set (data, session.GetSymbols());
+    ProfileNames::Set (data, session.GetSymbols (DebugProcessor::M6502));
 }
 
 
@@ -1661,6 +1661,8 @@ void ExecutionHandlers::RunReverse (DebugSession & session, const DebugCommand &
         return;
     }
 
+    session.SetReverseProcessor (session.GetProcessor());
+
     if (requester != nullptr)
     {
         isTaken = requester (reverse, argument);
@@ -1670,6 +1672,7 @@ void ExecutionHandlers::RunReverse (DebugSession & session, const DebugCommand &
 
     if (!isTaken)
     {
+        (void) session.TakeReverseProcessor();
         reply.SetError (CommandStatus::NotAvailable, "no recorded history",
                         "Reverse execution is off. Turn recording on in the debugger's options.");
     }

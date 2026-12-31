@@ -83,6 +83,8 @@ public:
     // doesn't change the bank.
     void  SetAuxBanks    (std::span<const Byte> banks);
     void  SelectAuxBank  (Byte bank);
+    Byte  GetAuxBank     () const          { return m_auxBank; }
+    bool  HasAuxBank     (Byte bank) const { return std::ranges::contains (m_bankNumbers, bank); }
 
     // The bank-select register at $C073, which is on only after
     // EnableAuxBankRegister. The soft switch bank decodes it.
@@ -94,11 +96,10 @@ public:
     void     SaveAuxBanks (StateWriter & writer) const;
     HRESULT  LoadAuxBanks (StateReader & reader);
 
-    // For the debugger: the selected bank, whether the board has it, and the
+    // For the debugger: whether the board has the selected bank, and the
     // memory of it, null for a bank the board doesn't have. The language card's
     // window of bank 0 is in the language card, and of any other bank is its
     // last LanguageCard::kAuxRamSize bytes.
-    Byte          GetAuxBank         () const { return m_auxBank; }
     bool          IsAuxBankInstalled () const { return m_auxBank == 0 || m_auxRead == m_auxWrite; }
     Byte        * GetSelectedAuxRam  ()       { return IsAuxBankInstalled() ? m_auxRead : nullptr; }
     const Byte  * GetSelectedAuxRam  () const { return IsAuxBankInstalled() ? m_auxRead : nullptr; }

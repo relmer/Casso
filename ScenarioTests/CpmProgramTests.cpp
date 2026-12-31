@@ -6,6 +6,10 @@
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
+#include "Debugger/CpmSymbols.h"
+#include "Debugger/MachineDebugTarget.h"
+#include "Debugger/SymbolTable.h"
+#include "Shell/MachineZ80Calls.h"
 
 
 
@@ -46,6 +50,75 @@ public:
 
 
         CopyAndCompare (machine, kZRamDisk, "CPAM60US.COM");
+    }
+
+
+
+
+
+    //  The debugger finds the BIOS in the CP/M on each disk while it waits for a
+    //  key.
+    TEST_METHOD (TheBiosIsFoundOnEachCard)
+    {
+        for (bool isZRam : { false, true })
+        {
+            TestMachine          machine (isZRam ? "Apple2c" : "Apple2e", isZRam ? WithZRam : WithSoftCard);
+            MachineDebugTarget   target  (machine);
+            SymbolTable          symbols;
+            std::optional<Word>  bios;
+            SymbolInfo           entry;
+
+
+
+            Boot (machine, isZRam ? kZRamDisk : kSoftCardDisk);
+            bios = CpmSymbols::FindBios ([&target] (Word address, Byte & value) { return target.TryPeekZ80 (address, value); });
+            Assert::IsTrue (bios.has_value());
+
+            CpmSymbols::Fill (symbols, bios);
+            Assert::IsTrue   (symbols.TryFindSymbolIn (SymbolTableId::Main, "CONOUT", entry));
+            Assert::AreEqual ((int) (*bios + 0x0C), (int) entry.address);
+            Assert::AreEqual (isZRam ? 0xDB00 : 0xDA00, (int) *bios);
+        }
+    }
+
+
+
+
+
+    //  At the prompt, CP/M's command processor has called the BDOS for a line, and
+    //  the BDOS has changed to another stack and called the BIOS for a key.
+    TEST_METHOD (TheCallsWhileCpmWaitsForAKey)
+    {
+        static constexpr Word    kBdos  = 0x0005;
+        static constexpr size_t  kMost  = 20;
+
+        for (bool isZRam : { false, true })
+        {
+            TestMachine                             machine (isZRam ? "Apple2c" : "Apple2e", isZRam ? WithZRam : WithSoftCard);
+            MachineZ80Calls                         calls;
+            size_t                                  bdos  = 0;
+            std::vector<CallStackFrame>             frames;
+            std::vector<CallStackRecorder::Break>   breaks;
+            const wchar_t                         * card  = isZRam ? L"Z-RAM" : L"SoftCard";
+
+
+
+            calls.Attach (machine);
+            calls.Begin  (machine, CallBreakKind::PowerOn);
+            Boot (machine, isZRam ? kZRamDisk : kSoftCardDisk);
+            machine.GetRunner().RunCycles (kCyclesPerSecond);
+            calls.Settle (machine);
+
+            frames = calls.GetRecord().frames;
+            breaks = calls.GetRecord().breaks;
+            bdos   = (size_t) (std::ranges::find (frames, kBdos, &CallStackFrame::target) - frames.begin());
+
+            Assert::IsTrue (frames.size() < kMost,     card);
+            Assert::IsTrue (bdos + 1 < frames.size(),  card);
+            Assert::IsTrue (bdos > 0,                  card);
+            Assert::IsTrue (std::ranges::any_of (breaks, [bdos] (const CallStackRecorder::Break & each) { return each.info.kind == CallBreakKind::Txs && each.depth == bdos + 1; }), card);
+            Assert::IsTrue (frames[bdos + 1].stackLevel > frames[0].stackLevel, card);
+        }
     }
 
 

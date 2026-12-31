@@ -959,8 +959,9 @@ HRESULT SettingsJson::ExtractMachineInfo (
     if (totalRamBytes != 0)
     {
         outInfo.ramSummary     = FormatSize (totalRamBytes) + " RAM";
+        outInfo.ramKB          = (int) (totalRamBytes / 1024);
         outInfo.mainRamSummary = FormatSize (totalRamBytes - auxRamBytes) + " RAM";
-        outInfo.mainRamKB      = (totalRamBytes - auxRamBytes) / 1024;
+        outInfo.mainRamKB      = (int) ((totalRamBytes - auxRamBytes) / 1024);
     }
 
 Error:

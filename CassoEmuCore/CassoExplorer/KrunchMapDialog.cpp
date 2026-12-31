@@ -676,7 +676,7 @@ std::wstring KrunchMapDialog::DescribeStatus (const LinkOperation & operation, b
 
     if (!operation.krunchTaken)
     {
-        return L"Waiting for the Apple to start the krunch.";
+        return L"Waiting for the computer to start the krunch.";
     }
 
     if (stopping)

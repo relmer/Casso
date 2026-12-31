@@ -47,27 +47,30 @@ void DebugProject::CaptureItems (DebugSession & session)
     stepFilters.clear();
     dataBlocks.clear();
 
-    for (const DebugSession::SymbolLoad & load : session.GetFiles().GetSymbolLoads())
+    for (DebugProcessor processor : { DebugProcessor::M6502, DebugProcessor::Z80 })
     {
-        if (load.level == level && !load.isCompanion)
+        for (const DebugSession::SymbolLoad & load : session.GetFiles (processor).GetSymbolLoads())
         {
-            symbolFiles.push_back ({ load.table, load.path, load.offset });
+            if (load.level == level && !load.isCompanion)
+            {
+                symbolFiles.push_back ({ load.table, load.path, load.offset, false, processor });
+            }
+        }
+
+        for (const DebugSession::AddedSymbol & added : session.GetFiles (processor).GetAddedSymbols())
+        {
+            if (added.level == level)
+            {
+                symbols.push_back ({ added.table, added.name, added.address, processor });
+            }
         }
     }
 
     for (const SymbolFile & file : missing)
     {
-        if (std::ranges::none_of (symbolFiles, [&file] (const SymbolFile & each) { return each.table == file.table; }))
+        if (std::ranges::none_of (symbolFiles, [&file] (const SymbolFile & each) { return each.table == file.table && each.processor == file.processor; }))
         {
             symbolFiles.push_back (file);
-        }
-    }
-
-    for (const DebugSession::AddedSymbol & added : session.GetFiles().GetAddedSymbols())
-    {
-        if (added.level == level)
-        {
-            symbols.push_back ({ added.table, added.name, added.address });
         }
     }
 
@@ -143,10 +146,13 @@ void DebugProject::CaptureSettings (DebugSession & session, const ExecutionHandl
 {
     settings.clear();
 
-    for (int table = 0; table < SymbolTable::kTableCount; table++)
+    for (DebugProcessor processor : { DebugProcessor::M6502, DebugProcessor::Z80 })
     {
-        settings.push_back (std::format ("SYM{} {}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName ((SymbolTableId) table)),
-                                         session.GetSymbols().IsEnabled ((SymbolTableId) table) ? "ON" : "OFF"));
+        for (int table = 0; table < SymbolTable::kTableCount && (processor == DebugProcessor::M6502 || session.GetTarget().HasZ80()); table++)
+        {
+            settings.push_back (std::format ("{}SYM{} {}", DebugProcessorText::GetPrefix (processor), SymbolTable::ToUpper (ReplyJson::GetSymbolTableName ((SymbolTableId) table)),
+                                             session.GetSymbols (processor).IsEnabled ((SymbolTableId) table) ? "ON" : "OFF"));
+        }
     }
 
     if (!session.GetHostFiles().GetCurrentDirectory().empty())
@@ -182,7 +188,11 @@ void DebugProject::ApplySettings (DebugSession & session, std::vector<std::strin
 {
     for (const std::string & line : settings)
     {
-        if (!BrkHandlers::IsUnavailable (session, line))
+        bool  isOtherMachines = line.starts_with (DebugProcessorText::GetPrefix (DebugProcessor::Z80)) && !session.GetTarget().HasZ80();
+
+
+
+        if (!isOtherMachines && !BrkHandlers::IsUnavailable (session, line))
         {
             (void) TryRun (session, line, failures);
         }
@@ -199,15 +209,19 @@ void DebugProject::ApplySettings (DebugSession & session, std::vector<std::strin
 //
 //  DebugProject::TryRun
 //
-//  A second breakpoint like one the level has is dropped with no failure.
+//  A second breakpoint like one the level has is dropped with no failure. A
+//  line with no processor's prefix is the 6502's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugProject::TryRun (DebugSession & session, const std::string & line, std::vector<std::string> & failures)
 {
-    Reply  reply = session.ExecuteLine (line, CommandMode::AppleWin);
+    std::optional<DebugProcessor>  outer = session.SetScriptProcessor (DebugProcessor::M6502);
+    Reply                          reply = session.ExecuteLine (line, CommandMode::AppleWin);
 
 
+
+    session.SetScriptProcessor (outer);
 
     if (reply.status != CommandStatus::Ok && reply.error.label != "breakpoint already set")
     {
@@ -245,7 +259,7 @@ void DebugProject::ApplyItems (DebugSession & session, std::vector<std::string> 
 
     for (const Symbol & symbol : symbols)
     {
-        (void) TryRun (session, std::format ("SYM{} {} = {}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (symbol.table)), symbol.name,
+        (void) TryRun (session, std::format ("{}SYM{} {} = {}", DebugProcessorText::GetPrefix (symbol.processor), SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (symbol.table)), symbol.name,
                                              AppleWinText::FormatAddress (symbol.address)), failures);
     }
 
@@ -346,22 +360,23 @@ int DebugProject::GetHighestId (const std::vector<Item> & items)
 
 void DebugProject::ApplySymbolFile (DebugSession & session, SymbolFile & file, std::vector<std::string> & failures)
 {
-    std::optional<DebugSession::SymbolLoad>  now  = session.GetFiles().GetTableLoad (file.table);
-    std::string                              path = TextEncoding::WideToNarrow (file.path);
+    DebugProgramFiles                        & files = session.GetFiles (file.processor);
+    std::optional<DebugSession::SymbolLoad>    now   = files.GetTableLoad (file.table);
+    std::string                                path  = TextEncoding::WideToNarrow (file.path);
 
 
 
     if (now.has_value() && now->path == file.path && now->offset == file.offset)
     {
         //  The same file at two levels.
-        session.GetFiles().NoteSymbolLoad (file.table, file.path, file.offset, session.GetLevels().GetSymbolLevel());
+        files.NoteSymbolLoad (file.table, file.path, file.offset, session.GetLevels().GetSymbolLevel());
         file.isMissing = false;
         return;
     }
 
     if (!SymbolHandlers::IsBasicListing (path, std::string()))
     {
-        file.isMissing = !TryRun (session, std::format ("SYM{} LOAD \"{}\",{:04X}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (file.table)), path, file.offset), failures);
+        file.isMissing = !TryRun (session, std::format ("{}SYM{} LOAD \"{}\",{:04X}", DebugProcessorText::GetPrefix (file.processor), SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (file.table)), path, file.offset), failures);
     }
 }
 
@@ -677,7 +692,8 @@ void DebugProject::RemoveItems (DebugSession & session, ProjectLevel level, std:
 
     session.GetStepFilter().ClearLevel (level);
     session.GetDataBlocks().ClearLevel (level);
-    RemoveSymbols (session, level, failures);
+    RemoveSymbols (session, DebugProcessor::M6502, level, failures);
+    RemoveSymbols (session, DebugProcessor::Z80,   level, failures);
     session.OnStopConditionsChanged();
 }
 
@@ -695,11 +711,12 @@ void DebugProject::RemoveItems (DebugSession & session, ProjectLevel level, std:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, std::vector<std::string> & failures)
+void DebugProject::RemoveSymbols (DebugSession & session, DebugProcessor processor, ProjectLevel level, std::vector<std::string> & failures)
 {
-    DebugProgramFiles                       & files = session.GetFiles();
-    std::vector<DebugSession::AddedSymbol>    added = files.GetAddedSymbols();
-    std::vector<DebugSession::SymbolLoad>     loads = files.GetSymbolLoads();
+    DebugProgramFiles                       & files   = session.GetFiles (processor);
+    SymbolTable                             & symbols = session.GetSymbols (processor);
+    std::vector<DebugSession::AddedSymbol>    added   = files.GetAddedSymbols();
+    std::vector<DebugSession::SymbolLoad>     loads   = files.GetSymbolLoads();
 
 
 
@@ -713,7 +730,7 @@ void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, st
         {
             if (!now.has_value() || !now->isCompanion)
             {
-                (void) session.GetSymbols().TryRemove (symbol.table, symbol.name);
+                (void) symbols.TryRemove (symbol.table, symbol.name);
             }
 
             files.ForgetAddedSymbol (symbol.table, symbol.name);
@@ -739,7 +756,7 @@ void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, st
             continue;
         }
 
-        session.GetSymbols().Clear (load.table);
+        symbols.Clear (load.table);
 
         if (files.GetDebugFileTable() == load.table)
         {
@@ -750,7 +767,7 @@ void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, st
 
         if (now.has_value())
         {
-            SymbolFile  outer { now->table, now->path, now->offset };
+            SymbolFile  outer { now->table, now->path, now->offset, false, processor };
 
             files.ForgetSymbolLoad (*now);
             session.GetLevels().BeginRestore (now->level);
@@ -762,7 +779,7 @@ void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, st
         {
             if (symbol.level != level && symbol.table == load.table)
             {
-                session.GetSymbols().Add (symbol.table, symbol.name, symbol.address);
+                symbols.Add (symbol.table, symbol.name, symbol.address);
             }
         }
     }
@@ -933,6 +950,45 @@ JsonValue DebugProject::LinesToJson (const std::vector<std::string> & lines)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugProject::AddProcessor
+//
+//  An entry with no processor is the 6502's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProject::AddProcessor (Members & entry, DebugProcessor processor)
+{
+    if (processor == DebugProcessor::Z80)
+    {
+        entry.emplace_back ("cpu", JsonValue (std::string (ReplyJson::kpszZ80Cpu)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProject::ReadProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor DebugProject::ReadProcessor (const JsonValue & entry)
+{
+    std::string  cpu;
+
+
+
+    return (entry.HasString ("cpu", cpu) && cpu == ReplyJson::kpszZ80Cpu) ? DebugProcessor::Z80 : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugProject::LinesFromJson
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -981,16 +1037,26 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
 
     for (const SymbolFile & file : symbolFiles)
     {
-        files.push_back (JsonValue (Members { { "table",  JsonValue (std::string (ReplyJson::GetSymbolTableName (file.table))) },
-                                              { "path",   JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))) },
-                                              { "offset", JsonValue ((double) file.offset) } }));
+        Members  entry = { { "table",  JsonValue (std::string (ReplyJson::GetSymbolTableName (file.table))) },
+                           { "path",   JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))) },
+                           { "offset", JsonValue ((double) file.offset) } };
+
+
+
+        AddProcessor (entry, file.processor);
+        files.push_back (JsonValue (std::move (entry)));
     }
 
     for (const Symbol & symbol : symbols)
     {
-        added.push_back (JsonValue (Members { { "table",   JsonValue (std::string (ReplyJson::GetSymbolTableName (symbol.table))) },
-                                              { "name",    JsonValue (symbol.name) },
-                                              { "address", JsonValue ((double) symbol.address) } }));
+        Members  entry = { { "table",   JsonValue (std::string (ReplyJson::GetSymbolTableName (symbol.table))) },
+                           { "name",    JsonValue (symbol.name) },
+                           { "address", JsonValue ((double) symbol.address) } };
+
+
+
+        AddProcessor (entry, symbol.processor);
+        added.push_back (JsonValue (std::move (entry)));
     }
 
     for (const StartupCommand & command : startupCommands)
@@ -1187,6 +1253,7 @@ void DebugProject::ReadItems (const JsonValue & object, const std::wstring & dir
             entry.HasString ("table",  table);
             entry.HasString ("path",   path);
             entry.HasInt    ("offset", file.offset);
+            file.processor = ReadProcessor (entry);
 
             if (SymbolTable::TryGetTableId (table, file.table) && !path.empty())
             {
@@ -1209,6 +1276,7 @@ void DebugProject::ReadItems (const JsonValue & object, const std::wstring & dir
 
             entry.HasString ("table", table);
             entry.HasString ("name",  symbol.name);
+            symbol.processor = ReadProcessor (entry);
 
             if (SymbolTable::TryGetTableId (table, symbol.table) && !symbol.name.empty() && entry.HasInt ("address", address) && address >= 0 && address <= 0xFFFF)
             {

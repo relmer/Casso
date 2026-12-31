@@ -386,6 +386,26 @@ namespace LogGrouperTests
         }
 
 
+        //  The AY's two port registers make no sound, and an update of only
+        //  those had an empty Event.
+        TEST_METHOD (AnUpdateOfTheAysPortsHasAnEvent)
+        {
+            DxuiListView           list;
+            IoLogPane              pane (&list, [] (const DebugLogRequest &) {}, false);
+            std::vector<IoLogRow>  rows;
+
+
+
+            rows.push_back (MakeIo (1, { .cycle = 50, .kind = IoEventKind::AyWrite, .slot = 4, .reg = 14, .value = 0x00 }));
+            rows.push_back (MakeIo (2, { .cycle = 90, .kind = IoEventKind::AyWrite, .slot = 4, .reg = 15, .value = 0xFF }));
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Port A $00, port B $FF"), GetColumn (pane, IoLogPane::kEvent)[1]);
+        }
+
+
         TEST_METHOD (AnInterruptIsOneRowFromItsRequestToItsEnd)
         {
             DxuiListView   list;

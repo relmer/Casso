@@ -634,6 +634,12 @@ namespace DebuggerTests
             ParseFails ("HISTORY SAVE t.txt LAST MARKS",       ParseStatus::Invalid);
             ParseFails ("HISTORY SAVE t.txt 1:2 COUNT 5",      ParseStatus::Invalid);
             ParseFails ("HISTORY SAVE t.txt SKIP $400, LAST",  ParseStatus::Invalid);
+
+            Assert::IsTrue  (ParseOk ("HISTORY SAVE t.txt CPU z80 LAST").command.traceSkip.processor  == DebugProcessor::Z80);
+            Assert::IsTrue  (ParseOk ("HISTORY SAVE t.txt LAST CPU 6502").command.traceSkip.processor == DebugProcessor::M6502);
+            Assert::IsFalse (ParseOk ("HISTORY SAVE t.txt LAST").command.traceSkip.processor.has_value());
+            ParseFails ("HISTORY SAVE t.txt CPU",              ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE t.txt CPU LAST",         ParseStatus::Invalid);
         }
 
 

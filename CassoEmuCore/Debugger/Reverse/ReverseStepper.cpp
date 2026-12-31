@@ -2,6 +2,8 @@
 
 #include "Debugger/Reverse/ReverseStepper.h"
 #include "Debugger/DebugMemoryView.h"
+#include "Debugger/DebugZ80.h"
+#include "IZ80DebugInfo.h"
 #include "Debugger/Reverse/HistorySpan.h"
 #include "Debugger/Reverse/IReverseSeeker.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
@@ -9,6 +11,7 @@
 #include "Debugger/Reverse/Replayer.h"
 #include "Debugger/Reverse/ReplayStepTable.h"
 #include "Debugger/Reverse/ReverseSeeker.h"
+#include "Debugger/Reverse/Z80CallSearch.h"
 #include "Shell/MachineHost.h"
 
 
@@ -47,7 +50,7 @@ ReverseStepper::ReverseStepper (
 //
 //  ReverseStepper::Release
 //
-//  Frees the stack-pointer buffer and the caller links.
+//  Frees the stack-level buffer and the caller links.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -55,7 +58,7 @@ void ReverseStepper::Release()
 {
     DiscardCallerLinks();
 
-    m_stackPointers = std::vector<Byte>();
+    m_stackLevels = std::vector<ReplayStackLevel>();
 }
 
 
@@ -85,7 +88,8 @@ void ReverseStepper::DiscardCallerLinks()
 //  ReverseStepper::StepBack
 //
 //  To the instruction before this one. The first step into a stretch builds
-//  its table.
+//  its table. Where both processors run, it is the one before for the current
+//  processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -94,6 +98,7 @@ HRESULT ReverseStepper::StepBack (ReverseResult & result)
     HRESULT     hr       = S_OK;
     uint64_t    position = m_machine.GetRunner().GetPosition();
     uint64_t    oldest   = GetOldestPosition();
+    uint64_t    target   = position - 1;
     ReplayStep  step;
 
 
@@ -107,8 +112,14 @@ HRESULT ReverseStepper::StepBack (ReverseResult & result)
 
     m_isCut = false;
 
-    hr = GetStep (position - 1, step);
+    hr = GetStep (target, step);
     CHR (hr);
+
+    if (!m_isCut && IsParallelMachine())
+    {
+        hr = FindParallelStep (oldest, step, target);
+        CHR (hr);
+    }
 
     if (m_isCut)
     {
@@ -116,8 +127,10 @@ HRESULT ReverseStepper::StepBack (ReverseResult & result)
         BAIL_OUT_IF (true, S_OK);
     }
 
-    hr = m_seeker.LandAt (position - 1, ReverseOutcome::Moved, result);
+    hr = m_seeker.LandAt (target, ReverseOutcome::Moved, result);
     CHR (hr);
+
+    result.processor = GetNextProcessor();
 
 Error:
     return hr;
@@ -129,16 +142,122 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReverseStepper::FindParallelStep
+//
+//  The newest instruction of the current processor at or before target. Few of
+//  the other's instructions fit in the time of one, so with more than
+//  kMaxOthers of them the current processor was stopped, and the step is to
+//  target.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseStepper::FindParallelStep (
+    uint64_t           oldest,
+    const ReplayStep & newest,
+    uint64_t         & target)
+{
+    constexpr uint64_t  kMaxOthers = 64;
+    HRESULT             hr         = S_OK;
+    DebugProcessor      processor  = GetProcessor();
+    ReplayStep          step       = newest;
+    uint64_t            q          = target;
+
+
+
+    while (step.processor != processor && q > oldest && target - q < kMaxOthers)
+    {
+        q--;
+
+        hr = GetStep (q, step);
+        CHR (hr);
+
+        BAIL_OUT_IF (m_isCut, S_OK);
+    }
+
+    if (step.processor == processor)
+    {
+        target = q;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStepper::GetProcessor
+//
+//  The processor a step is for: the debugger's current one, or the one whose
+//  instruction is next when none has been set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor ReverseStepper::GetProcessor() const
+{
+    bool  hasZ80 = DebugZ80::Find (m_machine).cpu != nullptr;
+
+
+
+    return hasZ80 ? m_processor.value_or (GetNextProcessor()) : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStepper::GetNextProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor ReverseStepper::GetNextProcessor() const
+{
+    return DebugZ80::Find (m_machine).isNext ? DebugProcessor::Z80 : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStepper::IsParallelMachine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReverseStepper::IsParallelMachine() const
+{
+    DebugZ80  z80 = DebugZ80::Find (m_machine);
+
+
+
+    return z80.cpu != nullptr && !z80.isExclusive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReverseStepper::StepBackOver
 //
 //  To the instruction before this one at the same stack depth: when the one
-//  before was a return, back over the whole call to its JSR.
+//  before was a return, back over the whole call to its JSR. The other
+//  processor's instructions are passed over. With none of the current
+//  processor's earlier in history, it is one instruction back.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ReverseStepper::StepBackOver (ReverseResult & result)
 {
     HRESULT   hr      = S_OK;
+    uint64_t  current = m_machine.GetRunner().GetPosition();
     bool      isFound = false;
     uint64_t  target  = 0;
 
@@ -147,8 +266,16 @@ HRESULT ReverseStepper::StepBackOver (ReverseResult & result)
     m_isCut     = false;
     m_isStopped = false;
 
-    hr = FindStepOverTarget (m_machine.GetRunner().GetPosition(), m_machine.GetCpu()->GetSP(), isFound, target);
-    CHR (hr);
+    if (GetProcessor() == DebugProcessor::Z80)
+    {
+        hr = FindZ80Target (current, false, isFound, target);
+        CHR (hr);
+    }
+    else
+    {
+        hr = FindStepOverTarget (current, m_machine.GetCpu()->GetSP(), isFound, target);
+        CHR (hr);
+    }
 
     hr = Land (isFound, target, result);
     CHR (hr);
@@ -178,13 +305,14 @@ HRESULT ReverseStepper::StepBackOut (ReverseResult & result)
     HRESULT   hr      = S_OK;
     uint64_t  current = m_machine.GetRunner().GetPosition();
     int       spNow   = m_machine.GetCpu()->GetSP();
+    bool      isZ80   = GetProcessor() == DebugProcessor::Z80;
     bool      isDone  = false;
     bool      isFound = false;
     uint64_t  target  = 0;
 
 
 
-    if (HasNoCaller())
+    if (!isZ80 && HasNoCaller())
     {
         ReverseSeeker::FillResult (m_machine, result);
         result.outcome = ReverseOutcome::NoCaller;
@@ -194,13 +322,21 @@ HRESULT ReverseStepper::StepBackOut (ReverseResult & result)
     m_isCut     = false;
     m_isStopped = false;
 
-    hr = StepOutByRecord (isDone, result);
-    CHR (hr);
+    if (isZ80)
+    {
+        hr = FindZ80Target (current, true, isFound, target);
+        CHR (hr);
+    }
+    else
+    {
+        hr = StepOutByRecord (isDone, result);
+        CHR (hr);
 
-    BAIL_OUT_IF (isDone, S_OK);
+        BAIL_OUT_IF (isDone, S_OK);
 
-    hr = FindStepOutTarget (current, spNow, isFound, target);
-    CHR (hr);
+        hr = FindStepOutTarget (current, spNow, isFound, target);
+        CHR (hr);
+    }
 
     hr = Land (isFound, target, result);
     CHR (hr);
@@ -240,6 +376,8 @@ HRESULT ReverseStepper::Land (bool isFound, uint64_t target, ReverseResult & res
 
     hr = m_seeker.LandAt (isFound ? target : GetOldestPosition(), outcome, result);
     CHR (hr);
+
+    result.processor = GetNextProcessor();
 
 Error:
     return hr;
@@ -485,9 +623,8 @@ Error:
 //  ReverseStepper::ReplayStackLevels
 //
 //  The stack pointer each instruction from the start of the stretch that
-//  has end - 1 up to end began with, into m_stackPointers: a replay from
-//  the stretch's keyframe that stores one byte per instruction and nothing
-//  else.
+//  has end - 1 up to end began with, into m_stackLevels: a replay from
+//  the stretch's keyframe.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -512,14 +649,14 @@ HRESULT ReverseStepper::ReplayStackLevels (
     isFound = TryFindStretch (end - 1, outStretch);
     CBRAEx (isFound, E_INVALIDARG);
 
-    m_stackPointers.clear();
+    m_stackLevels.clear();
 
     hr = m_replayer.RestoreKeyframe (outStretch.keyframe);
     CHR (hr);
 
     target.position = end;
 
-    hr = m_replayer.RunTo (target, outStretch.end, nullptr, report, nullptr, &m_stackPointers);
+    hr = m_replayer.RunTo (target, outStretch.end, nullptr, report, nullptr, &m_stackLevels);
     CHR (hr);
 
     if (report.isDiverged)
@@ -529,8 +666,57 @@ HRESULT ReverseStepper::ReplayStackLevels (
         BAIL_OUT_IF (true, S_OK);
     }
 
-    count = m_stackPointers.size();
+    count = m_stackLevels.size();
     CBRA (count == end - outStretch.start);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStepper::FindPrevious
+//
+//  Moves the walk to the newest instruction of its processor before where it
+//  is, replaying one stretch at a time. outFound is false at the start of
+//  history, after a cut, and when the user stopped the search.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseStepper::FindPrevious (
+    StackWalk  & walk,
+    bool       & outFound)
+{
+    HRESULT   hr     = S_OK;
+    uint64_t  oldest = GetOldestPosition();
+
+
+
+    outFound = false;
+
+    while (!outFound && walk.position > oldest)
+    {
+        if (!walk.isLoaded || walk.position == walk.stretch.start)
+        {
+            m_isStopped = (walk.isLoaded || walk.isFirstAsked) && m_seeker.IsStopDue (walk.from, walk.position);
+            BAIL_OUT_IF (m_isStopped, S_OK);
+
+            hr = ReplayStackLevels (walk.position, walk.stretch);
+            CHR (hr);
+
+            BAIL_OUT_IF (m_isCut, S_OK);
+
+            walk.isLoaded = true;
+        }
+
+        walk.position--;
+        walk.level = m_stackLevels[static_cast<size_t> (walk.position - walk.stretch.start)];
+        outFound   = walk.level.processor == walk.processor;
+    }
 
 Error:
     return hr;
@@ -558,61 +744,46 @@ HRESULT ReverseStepper::FindStepOverTarget (
     bool      & outFound,
     uint64_t  & outTarget)
 {
-    constexpr int  kRtsRise     = 2;
-    constexpr int  kRtiRise     = 3;
-    HRESULT        hr           = S_OK;
-    int            rise         = 0;
-    uint64_t       oldest       = GetOldestPosition();
-    uint64_t       q            = 0;
-    bool           isReturn     = false;
-    Stretch        stretch;
+    constexpr int  kRtsRise  = 2;
+    constexpr int  kRtiRise  = 3;
+    HRESULT        hr        = S_OK;
+    int            rise      = 0;
+    bool           isEarlier = false;
+    StackWalk      walk      { current, current, DebugProcessor::M6502 };
 
 
 
     outFound = false;
 
-    BAIL_OUT_IF (current <= oldest, S_OK);
-
-    hr = ReplayStackLevels (current, stretch);
+    hr = FindPrevious (walk, isEarlier);
     CHR (hr);
 
     BAIL_OUT_IF (m_isCut, S_OK);
 
-    //  An RTS raises the stack pointer by two and an RTI by three. A
-    //  larger rise is a TXS that reset the stack, which is one instruction
-    //  to step back over and no return to search for the call of.
-    rise     = spNow - static_cast<int> (m_stackPointers.back());
-    isReturn = rise == kRtsRise || rise == kRtiRise;
-
-    if (!isReturn)
+    if (!isEarlier)
     {
-        outFound  = true;
-        outTarget = current - 1;
+        outFound  = walk.position < current;
+        outTarget = m_isStopped ? walk.position : current - 1;
         BAIL_OUT_IF (true, S_OK);
     }
 
-    for (q = current - 1; q > oldest && !outFound; q--)
+    //  An RTS raises the stack pointer by two and an RTI by three. A
+    //  larger rise is a TXS that reset the stack, which is one instruction
+    //  to step back over and no return to search for the call of.
+    rise     = spNow - static_cast<int> (walk.level.sp);
+    outFound = rise != kRtsRise && rise != kRtiRise;
+
+    while (!outFound && isEarlier)
     {
-        // The stretch is used up: on to the one before it.
-        if (q == stretch.start)
-        {
-            if (m_seeker.IsStopDue (current, q))
-            {
-                outFound    = true;
-                outTarget   = q;
-                m_isStopped = true;
-                break;
-            }
+        hr = FindPrevious (walk, isEarlier);
+        CHR (hr);
 
-            hr = ReplayStackLevels (q, stretch);
-            CHR (hr);
+        BAIL_OUT_IF (m_isCut, S_OK);
 
-            BAIL_OUT_IF (m_isCut, S_OK);
-        }
-
-        outFound  = static_cast<int> (m_stackPointers[static_cast<size_t> (q - 1 - stretch.start)]) >= spNow;
-        outTarget = q - 1;
+        outFound = m_isStopped || (isEarlier && static_cast<int> (walk.level.sp) >= spNow);
     }
+
+    outTarget = walk.position;
 
 Error:
     return hr;
@@ -644,51 +815,118 @@ HRESULT ReverseStepper::FindStepOutTarget (
     constexpr int  kCallDepth      = 2;
     constexpr int  kInterruptDepth = 3;
     HRESULT        hr              = S_OK;
-    uint64_t       oldest          = GetOldestPosition();
     int            spNext          = spNow;
     int            ceiling         = spNow;
-    int            sp              = 0;
     int            pushed          = 0;
-    uint64_t       q               = current;
+    bool           isEarlier       = true;
     bool           isStopDue       = false;
-    Stretch        stretch;
+    StackWalk      walk            { current, current, DebugProcessor::M6502, true };
 
 
 
     outFound = false;
 
-    while (q > oldest && !outFound)
+    while (!outFound && isEarlier)
     {
-        if (m_seeker.IsStopDue (current, q))
-        {
-            outFound    = true;
-            outTarget   = q;
-            m_isStopped = true;
-            break;
-        }
-
-        hr = ReplayStackLevels (q, stretch);
+        hr = FindPrevious (walk, isEarlier);
         CHR (hr);
 
         BAIL_OUT_IF (m_isCut, S_OK);
 
-        for (; q > stretch.start && !outFound; q--)
+        if (isEarlier)
         {
-            sp     = m_stackPointers[static_cast<size_t> (q - 1 - stretch.start)];
-            pushed = sp - spNext;
-
-            if ((pushed == kCallDepth || pushed == kInterruptDepth) && spNext >= ceiling)
-            {
-                outFound  = true;
-                outTarget = q - 1;
-            }
-
-            spNext  = sp;
-            ceiling = std::max (ceiling, spNext);
+            pushed   = static_cast<int> (walk.level.sp) - spNext;
+            outFound = (pushed == kCallDepth || pushed == kInterruptDepth) && spNext >= ceiling;
+            spNext   = walk.level.sp;
+            ceiling  = std::max (ceiling, spNext);
         }
     }
 
-    isStopDue = m_seeker.IsStopDue (current, q);
+    outFound  = outFound || m_isStopped;
+    outTarget = walk.position;
+    isStopDue = m_seeker.IsStopDue (current, walk.position);
+    IGNORE_RETURN_VALUE (isStopDue, false);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStepper::FindZ80Target
+//
+//  Where a step back over or out of Z80 code lands.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ReverseStepper::FindZ80Target (
+    uint64_t    current,
+    bool        isOut,
+    bool      & outFound,
+    uint64_t  & outTarget)
+{
+    HRESULT                hr        = S_OK;
+    Z80Registers           registers = DebugZ80::Find (m_machine).cpu->GetRegisters();
+    Z80CallSearch::Result  found     = Z80CallSearch::Result::Search;
+    bool                   isEarlier = true;
+    bool                   isStopDue = false;
+    uint64_t               first     = current;
+    uint64_t               previous  = current;
+    Z80CallSearch          search;
+    StackWalk              walk      { current, current, DebugProcessor::Z80, isOut };
+
+
+
+    outFound = false;
+
+    if (isOut)
+    {
+        search.BeginOut (registers.sp);
+    }
+    else
+    {
+        search.BeginOver (registers.pc, registers.sp);
+    }
+
+    while (!outFound && isEarlier)
+    {
+        previous = walk.position;
+
+        hr = FindPrevious (walk, isEarlier);
+        CHR (hr);
+
+        BAIL_OUT_IF (m_isCut, S_OK);
+
+        if (isEarlier)
+        {
+            first    = (first == current) ? walk.position : first;
+            found    = search.TakeEarlier (walk.level);
+            outFound = found != Z80CallSearch::Result::Search;
+        }
+    }
+
+    outTarget = (found == Z80CallSearch::Result::First) ? first : (found == Z80CallSearch::Result::Previous) ? previous : walk.position;
+
+    if (m_isStopped)
+    {
+        outFound = true;
+    }
+    else if (!outFound && search.IsInBlock())
+    {
+        outFound  = true;
+        outTarget = previous;
+    }
+    else if (!outFound && !isOut && first == current && walk.position < current)
+    {
+        outFound  = true;
+        outTarget = current - 1;
+    }
+
+    isStopDue = isOut && m_seeker.IsStopDue (current, walk.position);
     IGNORE_RETURN_VALUE (isStopDue, false);
 
 Error:
@@ -773,6 +1011,13 @@ HRESULT ReverseStepper::StepOutByRecord (
         BAIL_OUT_IF (true, S_OK);
     }
 
+    //  Z80 instructions can come before it at the same cycle.
+    while (GetNextProcessor() == DebugProcessor::Z80 && m_machine.GetCpu()->GetHistoryCycles() == link.cycle && !m_span.IsLive())
+    {
+        hr = m_seeker.SeekToPosition (m_machine.GetRunner().GetPosition() + 1, result);
+        CHR (hr);
+    }
+
     if (!IsAtCallerLink (link))
     {
         DiscardCallerLinks();
@@ -786,8 +1031,9 @@ HRESULT ReverseStepper::StepOutByRecord (
 
     m_callerDepth   = count - 1;
     m_callerLanding = m_machine.GetRunner().GetPosition();
-    result.outcome  = ReverseOutcome::Moved;
-    outIsDone       = true;
+    result.outcome   = ReverseOutcome::Moved;
+    result.processor = DebugProcessor::M6502;
+    outIsDone        = true;
 
 Error:
     return hr;

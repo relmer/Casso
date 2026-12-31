@@ -24,6 +24,10 @@ public:
     virtual Byte     ReadMemory           (Word address) = 0;
     virtual void     WriteMemory          (Word address, Byte value) = 0;
 
+    // The byte in memory with no access to a device, for the debugger. It is 0
+    // where the address isn't memory.
+    virtual Byte     PeekMemory           (Word address) = 0;
+
     // The full 16-bit port address, as the Z80 puts it on the address bus.
     virtual Byte     ReadPort             (Word port) = 0;
     virtual void     WritePort            (Word port, Byte value) = 0;

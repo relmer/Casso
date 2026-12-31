@@ -31,6 +31,10 @@ public:
 
     void  SetMarkdown   (const std::string & markdown);
     void  SetOnOpenLink (OpenLinkFn fn) { m_view.SetOnOpenLink (std::move (fn)); }
+
+    //  Scrolls to a heading, by its ReleaseNotesView::GetHeadingKey, once the
+    //  page has been measured. An empty key does nothing.
+    void  ShowHeading   (const std::string & key) { m_heading = key; }
     bool  SyncHeight    ();
 
     //  The page's height: an estimate until a paint measures it.
@@ -44,6 +48,7 @@ private:
     DxuiScrollPanel   m_scroll;
     ReleaseNotesView  m_view;
     DxuiDpiScaler     m_scaler;
+    std::string       m_heading;
     int               m_placedHeightPx = 0;
     bool              m_isLaidOut      = false;
 };

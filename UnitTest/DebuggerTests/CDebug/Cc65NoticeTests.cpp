@@ -26,8 +26,9 @@ namespace DebuggerTests
         TEST_METHOD (TextIsTheApprovedWording)
         {
             std::string  approved = "bounce.dbg is a cc65 debug file. cc65 debug files have no types "
-                                    "and no reliable locations for local variables. Source lines, breakpoints, "
-                                    "stepping, and the names of functions and globals work. For full C debugging, build with llvm-mos.";
+                                    "and no reliable locations for local variables, so C values aren't shown. "
+                                    "You can step and set breakpoints by source line, and use functions and globals by name. "
+                                    "For full C debugging, build with llvm-mos.";
 
 
 

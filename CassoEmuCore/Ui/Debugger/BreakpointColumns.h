@@ -43,6 +43,7 @@ public:
         Address,
         Data,
         KeptFor,
+        Cpu,
         Count,
     };
 
@@ -99,10 +100,10 @@ public:
     //  ties kept in the engine's order.
     static std::vector<size_t>  GetOrder    (const DebuggerViewSnapshot & snapshot, Column column, bool descending);
 
-    //  Which columns show: Name always, Condition, Hit count, Kind, Trigger
-    //  and Keep for by default. The saved open views have a token for
-    //  any choice other than the default; a missing or
-    //  unreadable token is the default.
+    //  The visible columns: Name always, and by default Condition, Hit count,
+    //  Kind, Trigger, "Keep for" and CPU. CPU is only on a machine with a Z80.
+    //  The saved open views have a token for any choice other than the
+    //  default; a missing or unreadable token is the default.
     using Shown = std::array<bool, kCount>;
 
     static Shown        GetDefaultShown ();
@@ -125,13 +126,17 @@ public:
     //  breakpoint has that address, as Go to disassembly uses it.
     static bool  HasRoutine        (const BreakpointInfo & info);
 
+    //  Whether a breakpoint is for one processor, which the CPU column has.
+    static bool  HasProcessor      (const BreakpointInfo & info);
+
 private:
-    //  Not "bpcols", "bpcols2" or "bpcols3": their bits followed the columns'
+    //  Not "bpcols" to "bpcols4": their bits followed the columns'
     //  earlier orders. "bpcols" had Labels between Condition and Hit count and
     //  Filter after Hit count, and no Kind (MigrateShown); "bpcols2" had
     //  Kind but no Trigger (MigrateKindShown); "bpcols3" had no Keep for,
-    //  which shows for it.
-    static constexpr const char *  kpszToken        = "bpcols4";
+    //  and "bpcols4" had no CPU. Both columns are visible for such a token.
+    static constexpr const char *  kpszToken        = "bpcols5";
+    static constexpr const char *  kpszKeptForToken = "bpcols4";
     static constexpr const char *  kpszTriggerToken = "bpcols3";
     static constexpr const char *  kpszKindToken    = "bpcols2";
     static constexpr const char *  kpszOldToken     = "bpcols";

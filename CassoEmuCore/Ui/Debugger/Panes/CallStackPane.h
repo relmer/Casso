@@ -42,6 +42,7 @@ class CallStackPane
 public:
     using RunFn         = std::function<void (const DebuggerActionBuilder & build)>;
     using ShowFn        = std::function<void (Word address)>;
+    using ShowCodeFn    = std::function<void (Word address, DebugProcessor processor)>;
     using SelectFrameFn = std::function<void (size_t frame)>;
     using ShowSourceFn  = std::function<void (int file, int line)>;
 
@@ -59,9 +60,10 @@ public:
         bool                 isNote    = false;
         bool                 isReturn  = false;
         Word                 address   = 0;
+        DebugProcessor       processor = DebugProcessor::M6502;   // the one whose code address is in
         std::optional<Word>  basicLine;
         std::optional<Word>  routineAddress;
-        std::optional<Byte>  stackLevel;   // the stack pointer before the call pushed its return address
+        std::optional<Word>  returnMemory;   // where the return address is, as the 6502 addresses it
         std::string          routineSymbol;
 
         //  An unverified frame's: why the call may already be over.
@@ -73,7 +75,7 @@ public:
         int                    sourceLine = 0;
     };
 
-    CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowFn showCode, ShowFn showBasicLine);
+    CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowCodeFn showCode, ShowFn showBasicLine);
 
     DxuiListView *  GetList       () const { return m_list; }
 
@@ -99,6 +101,7 @@ public:
     static std::vector<DxuiListView::Cell>  GetCells (const Row & row, const DebuggerTextColors::Set & colors);
 
     static std::vector<Row>  GetRows             (const CallStackData & data);
+    static Row               GetFrameRow         (const CallStackFrame & frame, DebugProcessor processor);
     static std::vector<Row>  GetBasicRows        (const std::vector<BasicFrame> & frames);
     static std::vector<Row>  GetCRows            (const std::vector<CFrame> & frames);
     static std::wstring      GetUnrecordedNote   (Word pc);
@@ -116,7 +119,7 @@ private:
     DxuiListView             * m_list       = nullptr;
     DxuiButton               * m_modeButton = nullptr;
     RunFn                      m_run;
-    ShowFn                     m_showCode;
+    ShowCodeFn                 m_showCode;
     ShowFn                     m_showBasicLine;
     SelectFrameFn              m_selectCFrame;
     ShowSourceFn               m_showSource;

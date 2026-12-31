@@ -4,6 +4,7 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryBus.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/HostTimeInput.h"
 #include "Machines/Apple2/Common/Z80Card.h"
 
@@ -45,7 +46,7 @@ class Oki6242;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ZRam : public IIoAccessObserver, public IMachineState
+class ZRam : public IIoAccessObserver, public IMachineState, public IDiagnosticsProvider
 {
 public:
     // Saved in the machine document as these numbers.
@@ -102,6 +103,13 @@ public:
     static constexpr uint32_t      kStateTag     = IMachineState::MakeTag ('Z', 'R', 'A', 'M');
     static constexpr uint16_t      kStateVersion = 1;
 
+    // IDiagnosticsProvider: the memory and its bank register, and the Z80 and
+    // the clock of a model that has them.
+    std::string                    GetDiagnosticsId    () const override { return "z-ram"; }
+    std::string                    GetDiagnosticsTitle () const override { return "Z-RAM"; }
+    void                           GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+    void                           AddIoRegisters      (std::vector<DiagnosticsIoRegister> & registers) const override;
+
     // Null for a model with no clock.
     Oki6242                      * GetClock           () { return m_clock.get(); }
 
@@ -109,6 +117,7 @@ public:
     Z80Card                      * GetZ80Card         () { return m_z80.get(); }
 
 private:
+    static const char            * GetModelName       (Model model);
     HostTime                       ReadHostTime       ();
     void                           LogClockRead       (Word address);
 

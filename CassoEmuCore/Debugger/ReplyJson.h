@@ -22,6 +22,10 @@ class JsonValue;
 class ReplyJson
 {
 public:
+    //  The value of the cpu key in a reply or a saved item for the Z80. One for
+    //  the 6502 doesn't have the key.
+    static constexpr const char  * kpszZ80Cpu = "z80";
+
     static std::string  WriteReply          (const Reply & reply, std::optional<int64_t> id);
 
     //  The same, marked `"running":true` when the command left a run going, so
@@ -55,6 +59,8 @@ private:
     static JsonValue    MakeNumber          (int64_t value);
     static JsonValue    MakeString          (const std::string & value);
     static JsonValue    MakeRegisters       (const Cpu6502Registers & registers);
+    static JsonValue    MakeZ80Registers    (const Z80Registers & registers);
+    static JsonValue    AddProcessor        (JsonValue data, DebugProcessor processor);
     static void         AddSoftRegisters    (const CSoftRegisters::Bytes & bytes, Members & members);
     static JsonValue    MakeStopFrames      (const std::vector<StopFrame> & frames);
     static JsonValue    MakeData            (const ReplyData & data);

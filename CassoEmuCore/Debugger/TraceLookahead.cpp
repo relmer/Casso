@@ -2,6 +2,8 @@
 
 #include "Debugger/TraceLookahead.h"
 #include "Disassembler.h"
+#include "Z80/Z80Disassembler.h"
+#include "Z80/Z80Registers.h"
 
 
 
@@ -186,4 +188,143 @@ bool TraceLookahead::IsEnd (const std::string & mnemonic)
     }
 
     return std::find (std::begin (kEnds), std::end (kEnds), mnemonic) != std::end (kEnds);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceLookahead::FindNextZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DisassembledInstruction> TraceLookahead::FindNextZ80 (const Z80Registers & registers, const PeekFn & peek, size_t count)
+{
+    std::vector<DisassembledInstruction>  next;
+    std::optional<Word>                   address       = registers.pc;
+    bool                                  areFlagsKnown = true;
+
+
+
+    while (address.has_value() && next.size() < count)
+    {
+        std::array<Byte, Z80Disassembler::kMaxInstructionBytes>  bytes  = {};
+        Z80Instruction                                           instruction;
+        bool                                                     isRead = true;
+
+
+
+        for (size_t i = 0; i < bytes.size(); i++)
+        {
+            isRead = peek ((Word) (*address + i), bytes[i]) && isRead;
+        }
+
+        if (!isRead || !Z80Disassembler::TryDecode (*address, bytes, instruction))
+        {
+            break;
+        }
+
+        next.push_back (instruction.line);
+        address = FindAfterZ80 (instruction, (Byte) registers.af, areFlagsKnown);
+    }
+
+    return next;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceLookahead::FindAfterZ80
+//
+//  A block instruction repeats an unknown number of times, and DJNZ's count can
+//  have changed, so the walk ends at both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> TraceLookahead::FindAfterZ80 (const Z80Instruction & instruction, Byte flags, bool & areFlagsKnown)
+{
+    static constexpr Byte            kDjnz = 0x10;
+    const DisassembledInstruction  & line  = instruction.line;
+    Word                             after = (Word) (line.address + line.bytes.size());
+
+
+
+    switch (instruction.kind)
+    {
+    case Z80FlowKind::Plain:
+        areFlagsKnown = areFlagsKnown && DoesKeepZ80Flags (line);
+        return after;
+
+    case Z80FlowKind::Jump:
+    case Z80FlowKind::Call:
+    case Z80FlowKind::Restart:
+        return line.hasTarget ? std::optional<Word> (line.target) : std::nullopt;
+
+    case Z80FlowKind::ConditionalJump:
+    case Z80FlowKind::ConditionalCall:
+        if (!areFlagsKnown || !line.hasTarget || line.bytes[0] == kDjnz)
+        {
+            return std::nullopt;
+        }
+
+        return IsZ80Taken (line.bytes[0], flags) ? line.target : after;
+
+    case Z80FlowKind::ConditionalReturn:
+        return (areFlagsKnown && !IsZ80Taken (line.bytes[0], flags)) ? std::optional<Word> (after) : std::nullopt;
+
+    default:
+        return std::nullopt;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceLookahead::IsZ80Taken
+//
+//  The condition is in bits 3 to 5 of the opcode: NZ, Z, NC, C, PO, PE, P, and M.
+//  A JR has only the first four, with bit 5 set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceLookahead::IsZ80Taken (Byte opcode, Byte flags)
+{
+    static constexpr Byte  kFlags[]    = { 0x40, 0x01, 0x04, 0x80 };   // zero, carry, parity, sign
+    bool                   isJr        = opcode < 0x40;
+    Byte                   condition   = (Byte) ((opcode >> 3) & (isJr ? 3 : 7));
+    bool                   isSetWanted = (condition & 1) != 0;
+
+
+
+    return ((flags & kFlags[condition >> 1]) != 0) == isSetWanted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceLookahead::DoesKeepZ80Flags
+//
+//  The instructions that never change the flags. LD does only from I and R.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceLookahead::DoesKeepZ80Flags (const DisassembledInstruction & line)
+{
+    static constexpr std::string_view  kKeepers[] = { "LD", "PUSH", "NOP", "NOP*", "EXX", "DI", "EI", "IM", "OUT", "SET", "RES" };
+    bool                               isFromIr   = line.mnemonic == "LD" && (line.operand == "A,I" || line.operand == "A,R");
+
+
+
+    return !isFromIr && std::ranges::contains (kKeepers, line.mnemonic);
 }

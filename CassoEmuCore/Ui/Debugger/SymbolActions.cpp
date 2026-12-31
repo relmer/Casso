@@ -124,7 +124,7 @@ DebuggerAction SymbolActions::GetClearData (Word first, Word last, CommandMode m
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction SymbolActions::GetAddSymbol (const std::string & name, Word address, CommandMode mode)
+DebuggerAction SymbolActions::GetAddSymbol (const std::string & name, Word address, CommandMode mode, std::optional<DebugProcessor> processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::AddSymbol, std::format ("SYM {} = {:04X}", name, address), mode);
 
@@ -133,6 +133,7 @@ DebuggerAction SymbolActions::GetAddSymbol (const std::string & name, Word addre
     action.command.text  = name;
     action.command.a1    = address;
     action.command.hasA1 = true;
+    action.processor = processor;
     return action;
 }
 
@@ -146,7 +147,7 @@ DebuggerAction SymbolActions::GetAddSymbol (const std::string & name, Word addre
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction SymbolActions::GetEnableSymbols (const std::string & table, bool enable, CommandMode mode)
+DebuggerAction SymbolActions::GetEnableSymbols (const std::string & table, bool enable, CommandMode mode, std::optional<DebugProcessor> processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::EnableSymbols, std::format ("SYM{} {}", table, enable ? "ON" : "OFF"), mode);
 
@@ -154,6 +155,7 @@ DebuggerAction SymbolActions::GetEnableSymbols (const std::string & table, bool 
 
     action.command.count       = enable ? 1 : 0;
     action.command.symbolTable = table;
+    action.processor = processor;
     return action;
 }
 
@@ -167,13 +169,14 @@ DebuggerAction SymbolActions::GetEnableSymbols (const std::string & table, bool 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction SymbolActions::GetClearSymbols (const std::string & table, CommandMode mode)
+DebuggerAction SymbolActions::GetClearSymbols (const std::string & table, CommandMode mode, std::optional<DebugProcessor> processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::ClearSymbols, std::format ("SYM{} CLEAR", table), mode);
 
 
 
     action.command.symbolTable = table;
+    action.processor = processor;
     return action;
 }
 
@@ -187,7 +190,7 @@ DebuggerAction SymbolActions::GetClearSymbols (const std::string & table, Comman
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction SymbolActions::GetSaveSymbols (const std::string & table, const std::string & path, CommandMode mode)
+DebuggerAction SymbolActions::GetSaveSymbols (const std::string & table, const std::string & path, CommandMode mode, std::optional<DebugProcessor> processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::SaveSymbols, std::format ("SYM{} SAVE \"{}\"", table, path), mode);
 
@@ -195,6 +198,7 @@ DebuggerAction SymbolActions::GetSaveSymbols (const std::string & table, const s
 
     action.command.text        = std::format ("\"{}\"", path);
     action.command.symbolTable = table;
+    action.processor = processor;
     return action;
 }
 
@@ -208,7 +212,7 @@ DebuggerAction SymbolActions::GetSaveSymbols (const std::string & table, const s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction SymbolActions::GetRemoveSymbol (const std::string & table, const std::string & name, CommandMode mode)
+DebuggerAction SymbolActions::GetRemoveSymbol (const std::string & table, const std::string & name, CommandMode mode, std::optional<DebugProcessor> processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::RemoveSymbol, std::format ("SYM{} ! {}", table, name), mode);
 
@@ -216,5 +220,6 @@ DebuggerAction SymbolActions::GetRemoveSymbol (const std::string & table, const 
 
     action.command.text        = name;
     action.command.symbolTable = table;
+    action.processor = processor;
     return action;
 }

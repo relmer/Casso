@@ -930,6 +930,11 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetRowIcon (const CatalogRow 
         return icons.GetForPath (BrowserRowPaths::JoinPath (at.path, row.name), row.isDirectory);
     }
 
+    if (row.hostPath == TreeModel::kDriveTestId)
+    {
+        return icons.GetForKind (IShellIcons::Kind::DiskReads);
+    }
+
     //  A root's rows are its known folders and drives, with their own icons.
     if (at.kind == Location::Kind::Root && !row.hostPath.empty())
     {
@@ -993,6 +998,7 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetLocationIcon (const Locati
         case Location::Kind::Root:
             return icons.GetForKind ((at.path == TreeModel::kCassoRootId)     ? IShellIcons::Kind::Casso
                                    : (at.path == TreeModel::kCassoLinkRootId) ? IShellIcons::Kind::AppleMachine
+                                   : (at.path == TreeModel::kDriveTestId)     ? IShellIcons::Kind::DiskReads
                                                                               : IShellIcons::Kind::ThisPc);
         default:                            return nullptr;
     }
@@ -1134,6 +1140,7 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetNodeIcon (const TreeNode &
         case TreeNode::Kind::CassoLinkConnection:     return icons.GetForKind (node.offline ? IShellIcons::Kind::AppleMachineOffline : IShellIcons::Kind::AppleMachine);
         case TreeNode::Kind::CassoLinkRoot: return icons.GetForKind (IShellIcons::Kind::AppleMachine);
         case TreeNode::Kind::AddLink:       return icons.GetForKind (IShellIcons::Kind::AppleMachine);
+        case TreeNode::Kind::DriveTest:     return icons.GetForKind (IShellIcons::Kind::DiskReads);
         case TreeNode::Kind::AppleDrive:    return icons.GetForKind (IShellIcons::Kind::DiskImage);
         //  Every remaining node is a drive or a host folder; a disk image node
         //  has Casso's floppy, and a tape recording the cassette.

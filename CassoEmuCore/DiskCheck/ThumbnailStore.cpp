@@ -324,7 +324,7 @@ bool ThumbnailStore::IsHashName (const std::wstring & file)
 
 bool ThumbnailStore::IsCurrent (const ThumbnailRecord & record, bool isUserSet)
 {
-    bool  isSameResult = record.version == ThumbnailRecord::kVersionNoZ80s && record.reason != BootProbe::kpszNoZ80;
+    bool  isSameResult = record.version == ThumbnailRecord::kVersionNoZ80s && record.reason != BootProbe::kpszNoZ80Before;
 
 
 

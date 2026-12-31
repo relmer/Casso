@@ -62,6 +62,7 @@ public:
         for (int address = 0; address < 0x10000; address++)
         {
             uses[Z80AddressMap::ToApple ((Word) address)]++;
+            Assert::AreEqual (address, (int) Z80AddressMap::ToZ80 (Z80AddressMap::ToApple ((Word) address)));
         }
 
         Assert::IsTrue (std::all_of (uses.begin(), uses.end(), [] (int count) { return count == 1; }));

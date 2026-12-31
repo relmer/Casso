@@ -22,7 +22,7 @@ std::vector<MachineKeyRow> MachineKeyRows::Build (const MachineKeyFacts & machin
 
 
 
-    rows.push_back ({ L"Backspace", L"Left arrow, the Apple's backspace" });
+    rows.push_back ({ L"Backspace", L"Left arrow, backspace on an Apple II" });
 
     if (machine.hasGamePort)
     {

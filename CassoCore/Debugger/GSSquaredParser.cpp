@@ -7,6 +7,7 @@
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/NumberSyntaxContext.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -791,6 +792,8 @@ void GSSquaredParser::ParseRegister (Line & line)
 {
     static constexpr const char * kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
     DebugCommand                  command      = MakeCommand (DebugVerb::SetRegister, "r");
+    std::string                   registers    = "A, X, Y, P, S, and PC";
+    bool                          isKnown      = false;
     std::string                   joined;
     std::string                   name;
     std::string                   value;
@@ -804,6 +807,11 @@ void GSSquaredParser::ParseRegister (Line & line)
         joined += (joined.empty() ? "" : " ") + line.tokens[i];
     }
 
+    if (line.context.IsZ80())
+    {
+        registers = Z80RegisterNames::kpszList;
+    }
+
     std::replace (joined.begin(), joined.end(), '=', ' ');
     split = joined.find_first_of (" \t");
     name  = ToUpper (joined.substr (0, split));
@@ -811,13 +819,15 @@ void GSSquaredParser::ParseRegister (Line & line)
 
     if (name.empty())
     {
-        SetInvalid (line, "r takes a register and a value. The registers are A, X, Y, P, S, and PC.");
+        SetInvalid (line, std::format ("r takes a register and a value. The registers are {}.", registers));
         return;
     }
 
-    if (std::find (std::begin (kRegisters), std::end (kRegisters), name) == std::end (kRegisters))
+    isKnown = line.context.IsZ80() ? Z80RegisterNames::GetMost (name) != 0 : std::ranges::find (kRegisters, name) != std::end (kRegisters);
+
+    if (!isKnown)
     {
-        SetInvalid (line, std::format ("{} is not a register. The registers are A, X, Y, P, S, and PC.", name));
+        SetInvalid (line, std::format ("{} is not a register. The registers are {}.", name, registers));
         return;
     }
 

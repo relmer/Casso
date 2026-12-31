@@ -261,6 +261,7 @@ static constexpr AppleWinCommand s_kAppleWinCommands[] =
 
     // Casso engine commands
     { "MODE",        V::ShowMode,                 F::Engine,      A::Headless,     nullptr,     nullptr },
+    { "CPU",         V::ShowProcessor,            F::Engine,      A::Headless,     nullptr,     nullptr },
     { "PAUSE",       V::Pause,                    F::Engine,      A::Headless,     nullptr,     nullptr },
     { "BUDGET",      V::SetBudget,                F::Engine,      A::Headless,     nullptr,     nullptr },
     { "SWITCHES",    V::ShowSwitches,             F::Engine,      A::Headless,     nullptr,     nullptr },

@@ -433,9 +433,12 @@ std::vector<std::wstring> DebuggerController::GetAllowedFolders (const ChannelCl
         folders.push_back (GetFolder (session.GetFiles().GetDebugFilePath()));
     }
 
-    for (const DebugSession::SymbolLoad & load : session.GetFiles().GetSymbolLoads())
+    for (DebugProcessor processor : { DebugProcessor::M6502, DebugProcessor::Z80 })
     {
-        folders.push_back (GetFolder (load.path));
+        for (const DebugSession::SymbolLoad & load : session.GetFiles (processor).GetSymbolLoads())
+        {
+            folders.push_back (GetFolder (load.path));
+        }
     }
 
     std::erase_if (folders, [] (const std::wstring & folder) { return folder.empty(); });

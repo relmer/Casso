@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/DebugSession.h"
+#include "Debugger/CpmSymbols.h"
 
 #include "Disassembler.h"
 #include "Debugger/AppleWinFormatter.h"
@@ -21,6 +22,7 @@
 #include "Debugger/RomSymbols.h"
 #include "Debugger/RunStopHook.h"
 #include "Debugger/WinDbgFormatter.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -58,7 +60,9 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_target.SetStopConditions               (this);
     m_target.SetRunObserver                  (this);
     m_target.SetWatchSink                    (&m_parts->watchpoints);
-    m_parts->watchpoints.SetContext          (this);
+    m_parts->watchpoints.SetContext          (&m_parts->context6502);
+    m_parts->watchpoints.SetZ80Context       (&m_parts->contextZ80);
+    m_parts->breakpoints.SetZ80Context       (&m_parts->contextZ80);
     m_parts->watchpoints.SetValueBreakpoints (&m_parts->breakpoints);
     m_parts->watchpoints.SetTarget           (&m_target);
     m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
@@ -66,6 +70,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
     RefreshHookFilter();
     LoadRomSymbols();
+    UpdateProcessor();
 }
 
 
@@ -94,6 +99,47 @@ void DebugSession::LoadRomSymbols()
     IGNORE_RETURN_VALUE (hr, S_OK);
     hr = m_parts->symbols.LoadFrom (SymbolTableId::ProDos, RomSymbols::GetProDos(), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::UpdateCpmSymbols
+//
+//  Page zero's symbols are the same in every CP/M, and the BIOS entries are
+//  added while a BIOS is in memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::UpdateCpmSymbols()
+{
+    bool                 hasZ80 = m_target.HasZ80();
+    std::optional<Word>  bios;
+
+
+
+    if (!hasZ80)
+    {
+        if (m_hasCpmSymbols)
+        {
+            m_parts->symbolsZ80.Clear (SymbolTableId::Main);
+        }
+
+        m_hasCpmSymbols = false;
+        return;
+    }
+
+    bios = CpmSymbols::FindBios ([this] (Word address, Byte & value) { return m_target.TryPeekZ80 (address, value); });
+
+    if (!m_hasCpmSymbols || bios != m_cpmBios)
+    {
+        CpmSymbols::Fill (m_parts->symbolsZ80, bios);
+        m_hasCpmSymbols = true;
+        m_cpmBios       = bios;
+    }
 }
 
 
@@ -176,11 +222,15 @@ void DebugSession::SetDebugFileCheck (std::vector<ProgramCheck::Entry> entries)
 
 void DebugSession::SetLabelCheck (SymbolTableId table)
 {
-    m_parts->files.SetLabelCheck (table);
+    DebugProgramFiles  & files = GetFiles (GetProcessor());
+
+
+
+    files.SetLabelCheck (table);
 
     if (m_state == RunState::Paused)
     {
-        m_parts->files.CheckProgram();
+        files.CheckProgram();
     }
 }
 
@@ -202,6 +252,7 @@ DebugSession::~DebugSession()
     m_target.SetRunObserver        (nullptr);
     m_target.SetHookInstalled      (false);
     m_target.SetOpcodeWatch        (nullptr, nullptr);
+    m_target.SetZ80Watcher         (nullptr);
 }
 
 
@@ -219,8 +270,7 @@ DebugSession::~DebugSession()
 
 Reply DebugSession::Execute (const DebugCommand & command)
 {
-    Reply     reply;
-    uint64_t  failuresBefore = m_parts->hostFiles.GetHostAccessFailures();
+    Reply  reply;
 
 
 
@@ -234,10 +284,104 @@ Reply DebugSession::Execute (const DebugCommand & command)
         return reply;
     }
 
-    if (!command.space.empty())
+    return ExecuteForProcessor (command, reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteForProcessor
+//
+//  A command with a bank prefix is for the prefix's processor, and any other
+//  for the current one. While that is the Z80, a memory command with no prefix
+//  uses the Z80's addresses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & reply)
+{
+    std::optional<DebugProcessor>  prefix      = FindSpaceProcessor (command.space);
+    DebugProcessor                 processor   = prefix.value_or (GetProcessor());
+    bool                           isZ80       = processor == DebugProcessor::Z80;
+    bool                           is6502Stop  = Is6502StopVerb (command.verb);
+    bool                           isMemory    = IsMemoryVerb (command.verb);
+    bool                           isMain      = command.space == DebugMemorySpace::kpszMain && IsBreakpointVerb (command.verb);
+    bool                           isMark      = command.verb == DebugVerb::AddWatch || command.verb == DebugVerb::AddBookmark;
+    bool                           isPlain     = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
+    std::optional<DebugProcessor>  outer;
+    DebugCommand                   inner       = command;
+    RunKind                        kind        = RunKind::Go;
+    bool                           isRun       = TryGetRunKind (command.verb, kind);
+    bool                           isWriteFind = command.verb == DebugVerb::FindHistory && command.writeAddress.has_value();
+
+
+
+    if (isZ80 && !m_target.HasZ80())
     {
-        return ExecuteInSpace (command, reply);
+        SetError (reply, CommandStatus::Error, "no Z80", "This machine doesn't have a Z80 card.");
+        return reply;
     }
+
+    if (isZ80 && Is6502Verb (command.verb))
+    {
+        SetError (reply, CommandStatus::Error, "6502 only",
+                  std::format ("{} works only with the 6502. Use {} 6502 to change the current processor.",
+                               command.sourceName, CommandModeHelp::GetTypedName (GetLineMode(), "CPU")));
+        return reply;
+    }
+
+    //  CP/M may have started since the last stop.
+    if (isZ80)
+    {
+        UpdateCpmSymbols();
+    }
+
+    outer = m_lineProcessor;
+
+    if (prefix.has_value() || is6502Stop)
+    {
+        SetLineProcessor (is6502Stop ? DebugProcessor::M6502 : prefix);
+    }
+
+    if (isMemory && (isZ80 || !command.space.empty()))
+    {
+        inner.space = isZ80 ? DebugMemorySpace::kpszZ80 : command.space;
+        reply       = ExecuteInSpace (inner, reply);
+        SetDataProcessor (reply, processor);
+    }
+    else if (command.space.empty() || isMain || (isPlain && (isRun || isWriteFind || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb) || IsSymbolVerb (command.verb) || isMark)))
+    {
+        reply = ExecuteInView (command, reply);
+    }
+    else
+    {
+        SetError (reply, CommandStatus::Error, "illegal address", std::format ("A bank prefix works only in memory commands, not {}.", command.sourceName));
+    }
+
+    SetLineProcessor (outer);
+    return reply;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteInView
+//
+//  The command, with the memory the target has selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Reply DebugSession::ExecuteInView (const DebugCommand & command, Reply & reply)
+{
+    uint64_t  failuresBefore = m_parts->hostFiles.GetHostAccessFailures();
+
+
 
     //  A step moves a stopped machine from where it stands, so a running one
     //  has nothing to step from. During a debugger run the run's own refusal
@@ -268,11 +412,16 @@ Reply DebugSession::Execute (const DebugCommand & command)
     }
 
     //  Behind live the change would discard recorded history: the host asks
-    //  the user first, and runs the command again on a yes.
+    //  the user first, and runs the command again on a yes. The question
+    //  and its result are on screen, so only a channel client has a reply.
     if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
     {
-        SetError (reply, CommandStatus::Error, "history kept",
-                  "This change discards the history after this point. Answer the question in the Casso window to make the change.");
+        if (IsClientLine())
+        {
+            SetError (reply, CommandStatus::Error, "answer needed",
+                      "This change discards the history after this point. Answer the question in Casso to make the change.");
+        }
+
         return reply;
     }
 
@@ -287,6 +436,13 @@ Reply DebugSession::Execute (const DebugCommand & command)
             {
                 ResolveDiskCalls();
                 m_parts->basicMonitor.TakeValues (*this);
+            }
+
+            //  A command during a run can start the trace, the stopwatch or
+            //  the keys, which need every instruction from here on.
+            if (IsInDebuggerRun())
+            {
+                RefreshHookFilter();
             }
 
             return reply;
@@ -638,6 +794,9 @@ void DebugSession::OnMachineChanged (const std::string & machineName, bool isPau
         OnStopConditionsChanged();
     }
 
+    m_processor = DebugProcessor::M6502;
+    UpdateProcessor();
+
     m_sink.OnMachineChanged (machineName);
 }
 
@@ -659,6 +818,7 @@ void DebugSession::OnReset (bool isPowerCycle)
     m_parts->stops.OnReset();
     UpdateHookInstalled();
     m_parts->callRecords.OnReset (isPowerCycle);
+    UpdateProcessor();
     m_sink.OnReset (isPowerCycle);
 }
 
@@ -691,15 +851,21 @@ void DebugSession::OnUserPaused()
     }
 
     m_state = RunState::Paused;
+    UpdateProcessor();
     UpdateHookInstalled();
     m_parts->callRecords.Settle();
 
     stop.reason    = StopReason::Pause;
     stop.registers = m_target.GetRegisters();
     stop.pc        = stop.registers.pc;
+    SetStopProcessor (stop);
 
-    m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
-    stop.frames = CSessionWatches::GetStopFrames (*this);
+    if (stop.processor == DebugProcessor::M6502)
+    {
+        m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
+        stop.frames = CSessionWatches::GetStopFrames (*this);
+    }
+
     NoteLastStop (stop);
     m_sink.OnStopped (stop);
 }
@@ -747,7 +913,7 @@ void DebugSession::AttachSymbol (StopEvent & stop) const
 
 
 
-    if ((isCode || isMemory) && m_parts->symbols.TryFindRoutineName (isCode ? stop.pc : stop.breakpoint->address, name))
+    if ((isCode || isMemory) && GetSymbols (stop.breakpoint->processor).TryFindRoutineName (isCode ? stop.pc : stop.breakpoint->address, name))
     {
         stop.breakpoint->symbol = name;
     }
@@ -847,16 +1013,26 @@ void DebugSession::OnStopped (const StopEvent & stop)
         return;
     }
 
+    SetStopProcessor          (event);
     m_parts->stops.ReportStop (event);
     m_parts->files.CheckProgram();
+    m_parts->filesZ80.CheckProgram();
+    UpdateCpmSymbols();
     event.notes = m_parts->files.TakeNotices();
-    m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
+
+    if (event.processor == DebugProcessor::M6502)
+    {
+        m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
+    }
+
     AttachSymbol                    (event);
+
     NoteLastStop                    (event);
-    m_parts->callRecords.NoteStopPc (event.pc);
+    m_parts->callRecords.NoteStopPc (event.registers.pc);
 
     m_parts->stops.OnStopped();
     m_state = RunState::Paused;
+    m_processor = event.processor;
 
     m_parts->callRecords.OnStopped();
     m_parts->stops.ClearTemporary (event);
@@ -867,7 +1043,11 @@ void DebugSession::OnStopped (const StopEvent & stop)
         m_instructionObserver->OnRunStopped (*this, event);
     }
 
-    event.frames = CSessionWatches::GetStopFrames (*this);
+    if (event.processor == DebugProcessor::M6502)
+    {
+        event.frames = CSessionWatches::GetStopFrames (*this);
+    }
+
     m_sink.OnStopped (event);
 }
 
@@ -903,11 +1083,13 @@ void DebugSession::PauseForNextStep()
 
 bool DebugSession::StartStep (const DebugCommand & step)
 {
-    Reply  next;
+    Reply                          next;
+    std::optional<DebugProcessor>  outer = SetLineProcessor (m_stepProcessor);
 
 
 
-    ExecuteRun (step, next);
+    ExecuteRun       (step, next);
+    SetLineProcessor (outer);
     return next.status == CommandStatus::Ok;
 }
 
@@ -1037,11 +1219,31 @@ void DebugSession::ResolveDiskCalls()
 
 bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
 {
+    return TryGetRegister (GetProcessor(), name, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryGetRegister (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryGetRegister (DebugProcessor processor, const std::string & name, Word & value) const
+{
     Cpu6502Registers                   registers = m_target.GetRegisters();
     std::shared_ptr<const CDebugInfo>  info      = m_parts->files.GetCDebugInfo();
     bool                               isKnown   = true;
 
 
+
+    if (processor == DebugProcessor::Z80)
+    {
+        return Z80RegisterNames::TryGet (m_target.GetZ80Registers(), name, value);
+    }
 
     if      (name == "A")  { value = registers.a;  }
     else if (name == "X")  { value = registers.x;  }
@@ -1066,7 +1268,22 @@ bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
 
 bool DebugSession::TryPeek (Word address, Byte & value) const
 {
-    return m_target.TryPeek (address, value);
+    return TryPeek (GetProcessor(), address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPeek (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPeek (DebugProcessor processor, Word address, Byte & value) const
+{
+    return (processor == DebugProcessor::Z80) ? m_target.TryPeekZ80 (address, value) : m_target.TryPeek (address, value);
 }
 
 
@@ -1081,7 +1298,29 @@ bool DebugSession::TryPeek (Word address, Byte & value) const
 
 bool DebugSession::TryPeekIo (Word address, Byte & value) const
 {
-    return m_target.TryPeekIo (address, value);
+    return TryPeekIo (GetProcessor(), address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPeekIo (processor)
+//
+//  On a SoftCard or a Z-RAM the Z80 accesses the 6502's switches, at its
+//  addresses for them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPeekIo (DebugProcessor processor, Word address, Byte & value) const
+{
+    Word  apple = address;
+
+
+
+    return (processor == DebugProcessor::M6502 || m_target.TryGet6502Address (address, apple)) && m_target.TryPeekIo (apple, value);
 }
 
 
@@ -1120,6 +1359,21 @@ NumberSyntax DebugSession::GetNumberSyntax() const
 
 bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) const
 {
+    return TryResolveSymbol (GetProcessor(), name, address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryResolveSymbol (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryResolveSymbol (DebugProcessor processor, const std::string & name, Word & address) const
+{
     size_t         index = 0;
     SymbolTableId  table = SymbolTableId::Main;
     Byte           mask  = 0;
@@ -1134,7 +1388,7 @@ bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) c
 
     if (TryGetFlagMask (name, mask))
     {
-        if (!TryGetRegister ("P", p))
+        if (!TryGetRegister (processor, "P", p))
         {
             return false;
         }
@@ -1145,7 +1399,7 @@ bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) c
 
     if (name.size() < 2 || name[0] != '@' || name.find_first_not_of ("0123456789", 1) != std::string::npos)
     {
-        return m_parts->symbols.TryResolve (name, address, table);
+        return GetSymbols (processor).TryResolve (name, address, table);
     }
 
     auto [end, error] = std::from_chars (name.data() + 1, name.data() + name.size(), index);
@@ -1268,6 +1522,21 @@ HRESULT DebugSession::EvaluateC (const std::string & text, int32_t & value, std:
 
 uint64_t DebugSession::GetSymbolRevision (const std::string & name) const
 {
+    return GetSymbolRevision (GetProcessor(), name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetSymbolRevision (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DebugSession::GetSymbolRevision (DebugProcessor processor, const std::string & name) const
+{
     Byte  mask = 0;
 
 
@@ -1277,7 +1546,7 @@ uint64_t DebugSession::GetSymbolRevision (const std::string & name) const
         return 0;
     }
 
-    return m_parts->symbols.GetRevision();
+    return GetSymbols (processor).GetRevision();
 }
 
 
@@ -1310,6 +1579,11 @@ bool DebugSession::TryExecuteEngineCommand (const DebugCommand & command, Reply 
 
     case DebugVerb::ShowMode:
         reply.data = ModeData { m_mode };
+        return true;
+
+    case DebugVerb::ShowProcessor:
+    case DebugVerb::SetProcessor:
+        ExecuteProcessor (command, reply);
         return true;
 
     case DebugVerb::SetBudget:
@@ -1455,7 +1729,7 @@ void DebugSession::ExecuteRun (const DebugCommand & command, Reply & reply)
 
     if (command.mode == CommandMode::Monitor && request.kind == RunKind::StepInto)
     {
-        reply.data = MonitorRun::GetStepLine (m_target);
+        reply.data = MonitorRun::GetStepLine (m_target, GetProcessor());
     }
 
     FillRunRequest (command, isStep, request, reply);
@@ -1553,29 +1827,49 @@ void DebugSession::SetRunStart (
     bool                  isStep,
     MonitorRun::Pushed  & outReturn)
 {
-    Cpu6502Registers  registers = {};
-
-
-
     if (request.kind == RunKind::Go && command.hasA3 && !command.hasA2)
     {
-        if (command.mode == CommandMode::Monitor)
+        if (command.mode == CommandMode::Monitor && GetProcessor() == DebugProcessor::M6502)
         {
             outReturn = MonitorRun::Push (m_target, m_parts->stops);
             RefreshHookFilter();
         }
 
-        registers    = m_target.GetRegisters();
-        registers.pc = command.a3;
-        m_target.SetRegisters (registers);
+        SetProcessorPc (command.a3);
     }
 
     if (isStep && command.hasA1)
     {
-        registers    = m_target.GetRegisters();
-        registers.pc = command.a1;
-        m_target.SetRegisters (registers);
+        SetProcessorPc (command.a1);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetProcessorPc
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetProcessorPc (Word pc)
+{
+    Cpu6502Registers  registers = m_target.GetRegisters();
+    Z80Registers      z80       = m_target.GetZ80Registers();
+
+
+
+    if (GetProcessor() == DebugProcessor::Z80)
+    {
+        z80.pc = pc;
+        m_target.SetZ80Registers (z80);
+        return;
+    }
+
+    registers.pc = pc;
+    m_target.SetRegisters (registers);
 }
 
 
@@ -1589,7 +1883,8 @@ void DebugSession::SetRunStart (
 //  The run's stop address, skip range, count, budget, line table and step
 //  filter. The Monitor's T traces until a stop or the budget: no count is no
 //  end. A step out looks up its frame, and adds a notice when there is no
-//  frame to step out to.
+//  frame to step out to. The source lines, the filter and the frames are the
+//  6502's.
 //  A count of steps CountedStepRunner runs one at a time goes to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1600,6 +1895,11 @@ void DebugSession::FillRunRequest (
     RunRequest          & request,
     Reply               & reply)
 {
+    bool  isZ80 = GetProcessor() == DebugProcessor::Z80;
+
+
+
+    request.processor  = GetProcessor();
     request.fullSpeed  = command.verb == DebugVerb::GoFullSpeed;
     request.hasUntilPc = command.hasA1 && request.kind == RunKind::RunTo;
     request.untilPc    = command.a1;
@@ -1608,12 +1908,14 @@ void DebugSession::FillRunRequest (
     request.skipLast   = command.a3;
     request.count      = (command.count != 0) ? command.count : (request.kind == RunKind::Trace) ? UINT32_MAX : 1;
     request.budget     = command.budget.has_value() ? command.budget : m_budget;
-    request.lineTable  = isStep ? m_parts->files.GetSteppingLineTable() : nullptr;
-    request.stepFilter = (isStep && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
+    request.lineTable  = (isStep && !isZ80) ? m_parts->files.GetSteppingLineTable() : nullptr;
+    request.stepFilter = (isStep && !isZ80 && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
 
     m_runNotice.clear();
 
-    if (request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
+    m_stepProcessor = request.processor;
+
+    if (!isZ80 && request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
     {
         m_parts->callRecords.SetStepOutFrame (request, m_runNotice);
 
@@ -1652,7 +1954,7 @@ CallStackData DebugSession::GetCallStack()
         m_parts->files.GetRoutineEntries (entries);
     }
 
-    return m_parts->callRecords.GetCallStack (m_parts->symbols, hasFile ? &entries : nullptr);
+    return m_parts->callRecords.GetCallStack (GetProcessor(), { m_parts->symbols, m_parts->symbolsZ80, hasFile ? &entries : nullptr });
 }
 
 
@@ -1802,6 +2104,7 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.bookmarks        = m_parts->bookmarks;
     out.dataBlocks       = m_parts->dataBlocks;
     out.mode             = m_mode;
+    out.processor        = GetProcessor();
     out.assemblyAddress  = m_parts->interpreter.GetAssemblyAddress();
     out.cycleMarker      = m_cycleMarker;
     out.lastStopReason     = m_lastStopReason;
@@ -1832,7 +2135,13 @@ void DebugSession::TakeView (DebugSessionView & out)
         out.symbols = std::make_shared<const SymbolTable> (m_parts->symbols);
     }
 
-    m_parts->files.TakeView (out);
+    if (out.symbolsZ80 == nullptr || out.symbolsZ80->GetRevision() != m_parts->symbolsZ80.GetRevision())
+    {
+        out.symbolsZ80 = std::make_shared<const SymbolTable> (m_parts->symbolsZ80);
+    }
+
+    m_parts->files.TakeView    (out);
+    m_parts->filesZ80.TakeView (out);
 }
 
 
@@ -1890,6 +2199,7 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_parts->bookmarks        = view.bookmarks;
     m_parts->dataBlocks       = view.dataBlocks;
     m_mode             = view.mode;
+    m_processor        = view.processor;
     m_cycleMarker      = view.cycleMarker;
     m_lastStopReason     = view.lastStopReason;
     m_lastStopBreakpoint = view.lastStopBreakpoint;
@@ -1916,7 +2226,13 @@ void DebugSession::InstallView (const DebugSessionView & view)
         m_parts->symbols = *view.symbols;
     }
 
-    m_parts->files.InstallView (view);
+    if (view.symbolsZ80 != nullptr && view.symbolsZ80->GetRevision() != m_parts->symbolsZ80.GetRevision())
+    {
+        m_parts->symbolsZ80 = *view.symbolsZ80;
+    }
+
+    m_parts->files.InstallView    (view);
+    m_parts->filesZ80.InstallView (view);
 }
 
 
@@ -1960,14 +2276,19 @@ void DebugSession::UpdateHookInstalled()
 //
 //  DebugSession::RefreshHookFilter
 //
-//  Every instruction during a run the debugger started or while profiling
-//  is on; otherwise the ones DebugStopMonitor::BuildHookFilter marks.
+//  Every instruction while profiling is on, or during a run the debugger
+//  started while the observer needs each one; otherwise the ones
+//  DebugStopMonitor::BuildHookFilter marks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugSession::RefreshHookFilter()
 {
-    m_parts->stops.BuildHookFilter (m_parts->hookFilter, m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
+    bool  isNeeded = IsInDebuggerRun() && m_instructionObserver != nullptr && m_instructionObserver->IsInstructionNeeded();
+
+
+
+    m_parts->stops.BuildHookFilter (m_parts->hookFilter, isNeeded || IsProfiling());
 }
 
 
@@ -2046,8 +2367,8 @@ void DebugSession::SetError (
 //
 //  A memory command with a bank prefix runs with the target reading and
 //  writing that space, then the target returns to the current view. The
-//  prefix is an illegal address on a command that doesn't read or write
-//  memory, on a machine without the space, and outside the space's ranges.
+//  prefix is an illegal address on a machine without the space, and outside
+//  the space's ranges.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2062,11 +2383,7 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
     m_target.GetMemorySpaces (spaces);
     isKnown = std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == command.space; });
 
-    if (!IsMemoryVerb (command.verb))
-    {
-        SetError (reply, CommandStatus::Error, "illegal address", std::format ("A bank prefix works only in memory commands, not {}.", command.sourceName));
-    }
-    else if (!isKnown)
+    if (!isKnown)
     {
         SetError (reply, CommandStatus::Error, "illegal address", std::format ("This machine doesn't have {} memory.", command.space));
     }
@@ -2078,7 +2395,7 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
     {
         inner.space = std::string();
         (void) m_target.TrySelectMemorySpace (command.space);
-        reply = Execute (inner);
+        reply = ExecuteInView (inner, reply);
         (void) m_target.TrySelectMemorySpace (std::string());
     }
 
@@ -2117,10 +2434,377 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
     case DebugVerb::Verify:
     case DebugVerb::ReadFile:
     case DebugVerb::WriteFile:
+    case DebugVerb::Disassemble:
+    case DebugVerb::List:
         return true;
 
     default:
         return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsRegisterVerb
+//
+//  The other commands that are for one processor: they read or write its
+//  registers, or evaluate an expression that can have them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsRegisterVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::ShowRegisters:
+    case DebugVerb::ShowRegistersForEdit:
+    case DebugVerb::SetRegister:
+    case DebugVerb::SetFlag:
+    case DebugVerb::ClearFlag:
+    case DebugVerb::SetProgramCounter:
+    case DebugVerb::ShowStack:
+    case DebugVerb::Calculate:
+    case DebugVerb::Print:
+    case DebugVerb::PrintFormatted:
+        return true;
+
+    default:
+        return Is6502Verb (verb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsBreakpointVerb
+//
+//  The breakpoint commands that a processor prefix selects the breakpoint's
+//  processor in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsBreakpointVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::SetBreakpoint:
+    case DebugVerb::SetConditionalBreakpoint:
+    case DebugVerb::SetRegisterBreakpoint:
+    case DebugVerb::SetBreakpointAndWatchpoint:
+    case DebugVerb::SetMemoryWatchpoint:
+    case DebugVerb::SetReadWatchpoint:
+    case DebugVerb::SetWriteWatchpoint:
+    case DebugVerb::SetValueBreakpoint:
+    case DebugVerb::BreakOnOpcode:
+    case DebugVerb::EditBreakpoint:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsSymbolVerb
+//
+//  The commands that a processor prefix selects the symbols of. PROJECT KEEP
+//  can be for a symbol file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsSymbolVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::LoadSymbols:
+    case DebugVerb::SaveSymbols:
+    case DebugVerb::ClearSymbols:
+    case DebugVerb::EnableSymbols:
+    case DebugVerb::LookupSymbol:
+    case DebugVerb::AddSymbol:
+    case DebugVerb::RemoveSymbol:
+    case DebugVerb::ShowSymbolInfo:
+    case DebugVerb::ListSymbols:
+    case DebugVerb::Project:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::Is6502StopVerb
+//
+//  The breakpoints that are always the 6502's, whose conditions use its
+//  registers whichever processor is current.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::Is6502StopVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::SetSourceBreakpoint:
+    case DebugVerb::SetDiskBreakpoint:
+    case DebugVerb::SetBasicLineBreakpoint:
+    case DebugVerb::SetBasicVariableBreakpoint:
+    case DebugVerb::BreakOnBrk:
+    case DebugVerb::BreakOnInterrupt:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::Is6502Verb
+//
+//  The commands that write 6502 code, or use the 6502's stack or registers in
+//  a way that the Z80 has no equal of.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::Is6502Verb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::EnterAssembler:
+    case DebugVerb::CallSubroutine:
+    case DebugVerb::WriteNop:
+    case DebugVerb::PopStack:
+    case DebugVerb::PopStackWord:
+    case DebugVerb::PushStack:
+    case DebugVerb::EditRegisters:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetDataProcessor
+//
+//  The processor whose addresses a memory command's reply has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetDataProcessor (Reply & reply, DebugProcessor processor)
+{
+    std::visit ([processor] (auto & data)
+    {
+        if constexpr (requires { data.processor = processor; })
+        {
+            data.processor = processor;
+        }
+    }, reply.data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor DebugSession::GetProcessor() const
+{
+    return m_target.HasZ80() ? m_lineProcessor.value_or (m_scriptProcessor.value_or (m_processor)) : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetProcessorPc
+//
+//  The current processor's PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DebugSession::GetProcessorPc() const
+{
+    return (GetProcessor() == DebugProcessor::Z80) ? m_target.GetZ80Registers().pc : m_target.GetRegisters().pc;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::UpdateProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::UpdateProcessor()
+{
+    if (!m_target.HasZ80())
+    {
+        m_processor = DebugProcessor::M6502;
+    }
+    else if (m_target.IsZ80Exclusive())
+    {
+        m_processor = m_target.GetNextProcessor();
+    }
+
+    UpdateCpmSymbols();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetStopProcessor
+//
+//  The processor a stop is for: the one with control, or when both run, the one
+//  whose breakpoint it is or that made the access. A pause on a machine whose
+//  processors both run is for the current one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetStopProcessor (StopEvent & stop) const
+{
+    const std::optional<WatchHit>  & hit          = m_parts->watchpoints.GetPendingHit();
+    bool                             isWatch      = stop.reason == StopReason::Watchpoint && hit.has_value();
+    bool                             isBreakpoint = stop.reason == StopReason::Breakpoint;
+    bool                             isRunEnd     = stop.reason == StopReason::Step || stop.reason == StopReason::RunTo;
+
+
+
+    if (!m_target.HasZ80())
+    {
+        stop.processor = DebugProcessor::M6502;
+    }
+    else if (m_target.IsZ80Exclusive())
+    {
+        stop.processor = m_target.GetNextProcessor();
+    }
+    else if (!isBreakpoint && !isRunEnd)
+    {
+        stop.processor = isWatch ? hit->processor : m_processor;
+    }
+
+    if (stop.processor == DebugProcessor::Z80)
+    {
+        stop.z80 = m_target.GetZ80Registers();
+        stop.pc  = stop.z80->pc;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetLineProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugProcessor> DebugSession::SetLineProcessor (std::optional<DebugProcessor> processor)
+{
+    return std::exchange (m_lineProcessor, processor);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::FindSpaceProcessor
+//
+//  Every bank but the Z80's is addressed as the 6502 addresses it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugProcessor> DebugSession::FindSpaceProcessor (const std::string & space)
+{
+    if (space.empty())
+    {
+        return std::nullopt;
+    }
+
+    return (space == DebugMemorySpace::kpszZ80) ? DebugProcessor::Z80 : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteProcessor
+//
+//  CPU alone returns the current processor, and CPU 6502 and CPU Z80 change it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ExecuteProcessor (const DebugCommand & command, Reply & reply)
+{
+    bool  isZ80 = command.text == "Z80";
+
+
+
+    if (isZ80 && !m_target.HasZ80())
+    {
+        SetError (reply, CommandStatus::Error, "no Z80", "This machine doesn't have a Z80 card.");
+        return;
+    }
+
+    if (command.verb == DebugVerb::SetProcessor)
+    {
+        m_processor     = isZ80 ? DebugProcessor::Z80 : DebugProcessor::M6502;
+        m_lineProcessor = m_processor;
+
+        if (m_scriptProcessor.has_value())
+        {
+            m_scriptProcessor = m_processor;
+        }
+    }
+
+    switch (GetCurrentCpuKind())
+    {
+    case DebugCpuKind::Z80:     reply.data = ProcessorData { "Z80" };   break;
+    case DebugCpuKind::M65C02:  reply.data = ProcessorData { "65C02" }; break;
+    default:                    reply.data = ProcessorData { "6502" };  break;
     }
 }
 

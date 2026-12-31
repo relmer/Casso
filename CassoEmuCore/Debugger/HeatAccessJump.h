@@ -52,6 +52,7 @@ struct HeatAccessInfo
     uint64_t     cycle       = 0;
     std::string  label;
     std::string  instruction;
+    bool         isZ80       = false;
 
     bool operator== (const HeatAccessInfo & other) const = default;
 };
@@ -102,6 +103,7 @@ struct HeatAccessPlan
     };
 
     Kind         kind     = Kind::Report;
+    bool         isZ80    = false;           // the PC is the Z80's
     Word         pc       = 0;
     uint64_t     position = 0;
     std::string  message;
@@ -144,6 +146,7 @@ public:
     static std::string     GroupDigits   (uint64_t value);
 
     //  "Last written by $6A12 DRAWROW: STA ($06),Y at cycle 1,234,567",
+    //  with Z80: before the address of a Z80 instruction,
     //  "Not written since counting started", or "Last written before the
     //  history kept".
     static std::wstring    Describe      (bool isWrite, const HeatAccessInfo & info);

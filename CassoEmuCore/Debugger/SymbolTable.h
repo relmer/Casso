@@ -33,7 +33,15 @@ public:
     static constexpr int   kTableCount    = 9;
     static constexpr Word  kFirstFirmware = 0xC100;   // below it a built-in name is a memory location or a soft switch
 
-    SymbolTable();
+    //  Which table a name or an address is looked up in first. The Z80's are
+    //  in the order that ends with Main, since a program often has a label for
+    //  CONOUT or START, which are built-in symbols too.
+    enum class Order { MainFirst, MainLast };
+
+    explicit SymbolTable (Order order = Order::MainFirst);
+
+    //  The i-th table in that order.
+    SymbolTableId  GetTableAt (int i) const { return (SymbolTableId) ((m_order == Order::MainFirst) ? i : (i + 1) % kTableCount); }
 
     void     Add          (SymbolTableId table, const std::string & name, Word address, bool isConstant = false, Word size = 0);
     bool     TryRemove    (SymbolTableId table, const std::string & name);
@@ -66,7 +74,7 @@ public:
     bool     TryFindRoutineName        (Word address, std::string & name) const;
     bool     TryFindNearestRoutineName (Word address, Word maxBack, std::string & name) const;
 
-    //  Every enabled table's name for one address, in table order. One
+    //  Every enabled table's name for one address, in lookup order. One
     //  address carries two names wherever reading it and writing it operate
     //  different soft switches ($C000 is KBD read, 80STOREOFF written).
     void     FindNames    (Word address, std::vector<std::string> & names) const;
@@ -118,6 +126,7 @@ private:
 
     std::vector<Entry>        m_tables[kTableCount];
     std::vector<std::string>  m_origins[kTableCount];
+    Order                     m_order                  = Order::MainFirst;
     bool                      m_enabled[kTableCount]   = {};
     bool                      m_isHidden[kTableCount]  = {};
     bool                      m_hasCNames[kTableCount] = {};

@@ -605,11 +605,11 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
     const DebuggerViewSnapshot::CodeLine  & line       = m_group.GetCodeLines (m_view)[(size_t) index];
     Word                                    at         = line.address;
     Word                                    written    = at;
-    auto                                    breakpoint = std::ranges::find_if (snapshot->breakpoints, [at] (const DebuggerViewSnapshot::BreakpointLine & each) { return each.address == at; });
+    auto                                    breakpoint = std::ranges::find_if (snapshot->breakpoints, [at, snapshot] (const DebuggerViewSnapshot::BreakpointLine & each) { return each.address == at && each.info.processor == snapshot->processor; });
 
 
 
-    items.push_back ({ L"Run to cursor", [this, at] { m_paneCommands.RunAction (RunActions::GetRunToCursor (at)); } });
+    items.push_back ({ L"Run to cursor", [this, at] { m_paneCommands.RunAction (RunActions::GetRunToCursor (at, m_latest.GetProcessor())); } });
 
     if (snapshot->isPaused && DisassemblyOptions::CanTakeBreakpoint (line))
     {
@@ -636,7 +636,16 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
     items.push_back (PaneMenu::MakeSeparator());
     items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
 
-    if (column >= (int) DisassemblyCells::kInstructionColumn && !line.memoryOperand.empty())
+    if (column >= (int) DisassemblyCells::kInstructionColumn && line.z80Operand.has_value())
+    {
+        written = *line.z80Operand;
+        AddShowZ80InItems (written, line.operandMemory, items);
+    }
+    else if (snapshot->processor == DebugProcessor::Z80)
+    {
+        AddShowZ80InItems (at, line.memory, items);
+    }
+    else if (column >= (int) DisassemblyCells::kInstructionColumn && !line.memoryOperand.empty())
     {
         written = PaneMenuRows::GetOperandAddress (line.memoryOperand).value_or (at);
         m_memory.AddShowInItems (TextEncoding::NarrowToWide (line.shownOperand), line.memoryOperand, items);
@@ -646,7 +655,7 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
         m_memory.AddShowInItems (std::format (L"${:04X}", at), std::format ("{:04X}", at), items);
     }
 
-    PaneMenuRows::AddFindWriter (m_latest, m_paneCommands, written, items);
+    PaneMenuRows::AddFindWriter (m_latest, m_paneCommands, written, items, snapshot->processor);
 
     items.push_back (PaneMenu::MakeSeparator());
     m_group.GetEdits().AddItems (m_view, line, row, items);
@@ -658,4 +667,25 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyViewPane::AddShowZ80InItems
+//
+//  The memory panes have 6502 addresses, so there are no rows for memory the
+//  6502 has no address for.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DisassemblyViewPane::AddShowZ80InItems (Word address, std::optional<Word> memory, PaneMenuItems & items)
+{
+    if (memory.has_value())
+    {
+        m_memory.AddShowInItems (std::format (L"${:04X}", address), std::format ("{:04X}", *memory), items);
+    }
 }

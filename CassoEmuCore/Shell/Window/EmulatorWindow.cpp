@@ -520,6 +520,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
     m_chrome->GetMainMenu().SetDispatch ([this] (WORD commandId) { HandleCommand (commandId); });
 
+    // The Storage menu has a submenu for each drive, so its rows are built
+    // when it opens.
+    m_chrome->GetMainMenu().SetRowBuilder ((int) MainMenuId::Disk, [this] () { return BuildStorageMenuRows(); });
+
     // Command toolbar: its entries are the same command table the menu
     // reads, so a click dispatches through HandleCommand like a menu row;
     // the volume group drives the master output gain and persists in
@@ -1237,9 +1241,7 @@ void EmulatorShell::WaitForFrameOrMessage()
 
 
 
-    if (m_chrome->WantsAnimationTick() ||
-        m_scene->WantsAnimationTick()  ||
-        (m_host != nullptr && m_host->GetContextMenu().WantsTick()))
+    if (m_chrome->WantsAnimationTick() || m_scene->WantsAnimationTick())
     {
         timeout = s_kIdleAnimationTickMs;
     }

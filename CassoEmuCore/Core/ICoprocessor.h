@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class IZ80DebugInfo;
+
 
 
 
@@ -29,4 +31,7 @@ public:
     // One instruction. Returns the machine cycles it took, or 0 when its clocks
     // and the remainder of the last instruction are less than a machine cycle.
     virtual uint32_t      Step() = 0;
+
+    // The processor's registers, for the debugger.
+    virtual IZ80DebugInfo & GetZ80() = 0;
 };

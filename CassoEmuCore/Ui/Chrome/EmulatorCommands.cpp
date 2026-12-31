@@ -25,86 +25,87 @@
 // documented 3+ line exception rather than moving onto the class.
 static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
 {
-    { IDM_FILE_SAVE_STATE,            MainMenuId::File,    L"&Save state..."                                     },
-    { IDM_FILE_LOAD_STATE,            MainMenuId::File,    L"&Load state..."                                     },
-    { 0,                              MainMenuId::File,    nullptr                                               },
-    { IDM_PRINTER_PREVIEW,            MainMenuId::File,    L"Show &printer preview"                              },
-    { IDM_PRINTER_COPY,               MainMenuId::File,    L"&Copy printout to clipboard"                        },
-    { IDM_PRINTER_DISCARD,            MainMenuId::File,    L"&Discard printout (tear off)"                       },
-    { 0,                              MainMenuId::File,    nullptr                                               },
-    { IDM_FILE_EXIT,                  MainMenuId::File,    L"E&xit"                                              },
-    { IDM_EDIT_COPY_TEXT,             MainMenuId::Edit,    L"&Copy text"                                         },
-    { IDM_EDIT_COPY_SCREENSHOT,       MainMenuId::Edit,    L"Copy &screenshot"                                   },
-    { IDM_EDIT_PASTE,                 MainMenuId::Edit,    L"&Paste"                                             },
-    { IDM_MACHINE_RESET,              MainMenuId::Machine, L"&Reset"                                             },
-    { IDM_MACHINE_POWERCYCLE,         MainMenuId::Machine, L"Po&wer cycle"                                       },
-    { IDM_MACHINE_REBOOT,             MainMenuId::Machine, L"Re&boot"                                            },
-    { IDM_MACHINE_PAUSE,              MainMenuId::Machine, L"P&ause"                                             },
-    { IDM_MACHINE_ARROWS_JOYSTICK,    MainMenuId::Machine, L"Map arrows to &joystick",                      true },
-    { IDM_MACHINE_ARROWS_PADDLE,      MainMenuId::Machine, L"Map mouse to &paddle",                         true },
-    { 0,                              MainMenuId::Machine, nullptr                                               },
-    { IDM_MACHINE_CONFIGURATION,      MainMenuId::Machine, L"Co&nfiguration..."                                  },
-    { IDM_VIEW_CONTROLLER_SETTINGS,   MainMenuId::Machine, L"&Controller settings..."                            },
-    { IDM_DISK_INSERT1,               MainMenuId::Disk,    L"&Insert drive 1..."                                 },
-    { IDM_DISK_EJECT1,                MainMenuId::Disk,    L"Eject dri&ve 1"                                     },
-    { IDM_DISK_WP1,                   MainMenuId::Disk,    L"&Write-protect disk 1"                              },
-    { IDM_DISK_SALVAGE1,              MainMenuId::Disk,    L"Sa&lvage readable sectors..."                       },
-    { IDM_DISK_INSPECT1,              MainMenuId::Disk,    L"Inspect &disk 1..."                                 },
-    { IDM_DISK_THUMBNAIL1,            MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail"             },
-    { 0,                              MainMenuId::Disk,    nullptr                                               },
-    { IDM_STORAGE_ATTACH_APPLE35,     MainMenuId::Disk,    L"Attac&h a 3.5-inch drive"                           },
-    { IDM_STORAGE_ATTACH_FLOPPY,      MainMenuId::Disk,    L"&Attach a 5.25-inch drive"                          },
-    { IDM_STORAGE_DRIVE2,             MainMenuId::Disk,    L"Attac&h drive 2"                                    },
-    { IDM_DISK_INSERT2,               MainMenuId::Disk,    L"I&nsert drive 2..."                                 },
-    { IDM_DISK_EJECT2,                MainMenuId::Disk,    L"Eje&ct drive 2"                                     },
-    { IDM_DISK_WP2,                   MainMenuId::Disk,    L"Write-&protect disk 2"                              },
-    { IDM_DISK_SALVAGE2,              MainMenuId::Disk,    L"Salvage readable sec&tors..."                       },
-    { IDM_DISK_INSPECT2,              MainMenuId::Disk,    L"Inspect dis&k 2..."                                 },
-    { IDM_DISK_THUMBNAIL2,            MainMenuId::Disk,    L"Save screenshot as disk 2's thum&bnail"             },
-    { 0,                              MainMenuId::Disk,    nullptr                                               },
-    { IDM_DISK_INSERT3,               MainMenuId::Disk,    L"In&sert drive 3..."                                 },
-    { IDM_DISK_EJECT3,                MainMenuId::Disk,    L"Eject d&rive 3"                                     },
-    { IDM_DISK_WP3,                   MainMenuId::Disk,    L"&Write-protect disk 3"                              },
-    { IDM_DISK_SALVAGE3,              MainMenuId::Disk,    L"Sa&lvage readable sectors..."                       },
-    { IDM_DISK_INSPECT3,              MainMenuId::Disk,    L"Inspect &disk 3..."                                 },
-    { IDM_DISK_THUMBNAIL3,            MainMenuId::Disk,    L"Save screenshot as disk 3's thu&mbnail"             },
-    { 0,                              MainMenuId::Disk,    nullptr                                               },
-    { IDM_STORAGE_RECORDER,           MainMenuId::Disk,    L"Attach ca&ssette recorder"                          },
-    { IDM_TAPE_INSERT,                MainMenuId::Disk,    L"Insert t&ape..."                                    },
-    { IDM_TAPE_PLAY,                  MainMenuId::Disk,    L"Pla&y tape"                                         },
-    { IDM_TAPE_STOP,                  MainMenuId::Disk,    L"St&op tape"                                         },
-    { IDM_TAPE_REWIND,                MainMenuId::Disk,    L"&Rewind tape"                                       },
-    { IDM_TAPE_FASTFORWARD,           MainMenuId::Disk,    L"&Fast-forward tape"                                 },
-    { IDM_TAPE_EJECT,                 MainMenuId::Disk,    L"E&ject tape"                                        },
-    { 0,                              MainMenuId::Disk,    nullptr                                               },
-    { IDM_DISK_OPEN_CASSO_EXPLORER,   MainMenuId::Disk,    L"Browse disks in Casso &Explorer..."                 },
-    { IDM_VIEW_FULLSCREEN,            MainMenuId::View,    L"&Full screen"                                       },
-    { IDM_VIEW_AUTOHIDE_DRIVES,       MainMenuId::View,    L"&Auto-hide drives",                            true },
-    { IDM_VIEW_FLOPPIES_ON_DESK,      MainMenuId::View,    L"Show f&loppy drives on the desk"                    },
-    { IDM_VIEW_HARD_DISKS_ON_DESK,    MainMenuId::View,    L"Show &hard disks on the desk"                       },
-    { IDM_VIEW_RECORDER_ON_DESK,      MainMenuId::View,    L"Show the &cassette recorder on the desk"            },
-    { IDM_VIEW_FLOPPY_PAIR_BESIDE,    MainMenuId::View,    L"Show floppy drives beside the &monitor"             },
-    { IDM_VIEW_DRIVE_STRIP,           MainMenuId::View,    L"Drive &strip"                                       },
-    { IDM_VIEW_STATUS_BAR,            MainMenuId::View,    L"Status &bar",                                  true },
-    { IDM_VIEW_MONITOR_FRAME,         MainMenuId::View,    L"Hide mo&nitor frame"                                },
-    { IDM_VIEW_SWITCH_BAR,            MainMenuId::View,    L"Hide //c s&witch bar"                               },
-    { IDM_VIEW_ZOOM_IN,               MainMenuId::View,    L"Zoom &in"                                           },
-    { IDM_VIEW_ZOOM_OUT,              MainMenuId::View,    L"Zoom &out"                                          },
-    { IDM_VIEW_RESET_SIZE,            MainMenuId::View,    L"&Reset view"                                        },
-    { IDM_VIEW_FRAME_RATE,            MainMenuId::View,    L"Frame &rate",                                  true },
-    { IDM_VIEW_SCENE_VIEW,            MainMenuId::View,    L"Scene &pose",                                  true },
-    { 0,                              MainMenuId::View,    nullptr                                               },
-    { IDM_VIEW_SETTINGS,              MainMenuId::View,    L"Se&ttings..."                                       },
-    { IDM_HELP_KEYMAP,                MainMenuId::Help,    L"&Keyboard map"                                      },
-    { IDM_HELP_CHECK_UPDATES,         MainMenuId::Help,    L"&Check for updates..."                              },
-    { IDM_HELP_ABOUT,                 MainMenuId::Help,    L"&About Casso..."                                    },
-    { IDM_MACHINE_STEP,               MainMenuId::Debug,   L"&Step"                                              },
-    { IDM_VIEW_DISK2_LOG,             MainMenuId::Debug,   L"&Disk log"                                          },
-    { IDM_VIEW_INPUT_LOG,             MainMenuId::Debug,   L"&Input log"                                         },
-    { IDM_VIEW_DEBUGGER,              MainMenuId::Debug,   L"Debugger..."                                        },
-    { IDM_DEBUG_RESTART,              MainMenuId::Debug,   L"&Restart under debugger"                            },
-    { 0,                              MainMenuId::Debug,   nullptr                                               },
-    { IDM_DEBUG_SAVE_TRACE,           MainMenuId::Debug,   L"Save CPU &trace"                                    },
+    { IDM_FILE_SAVE_STATE,              MainMenuId::File,    L"&Save state..."                                                   },
+    { IDM_FILE_LOAD_STATE,              MainMenuId::File,    L"&Load state..."                                                   },
+    { 0,                                MainMenuId::File,    nullptr                                                             },
+    { IDM_PRINTER_PREVIEW,              MainMenuId::File,    L"Show &printer preview"                                            },
+    { IDM_PRINTER_COPY,                 MainMenuId::File,    L"&Copy printout to clipboard"                                      },
+    { IDM_PRINTER_DISCARD,              MainMenuId::File,    L"&Discard printout (tear off)"                                     },
+    { 0,                                MainMenuId::File,    nullptr                                                             },
+    { IDM_FILE_EXIT,                    MainMenuId::File,    L"E&xit"                                                            },
+    { IDM_EDIT_COPY_TEXT,               MainMenuId::Edit,    L"&Copy text"                                                       },
+    { IDM_EDIT_COPY_SCREENSHOT,         MainMenuId::Edit,    L"Copy &screenshot"                                                 },
+    { IDM_EDIT_PASTE,                   MainMenuId::Edit,    L"&Paste"                                                           },
+    { IDM_MACHINE_RESET,                MainMenuId::Machine, L"&Reset"                                                           },
+    { IDM_MACHINE_POWERCYCLE,           MainMenuId::Machine, L"Po&wer cycle"                                                     },
+    { IDM_MACHINE_REBOOT,               MainMenuId::Machine, L"Re&boot"                                                          },
+    { IDM_MACHINE_PAUSE,                MainMenuId::Machine, L"P&ause"                                                           },
+    { IDM_MACHINE_ARROWS_JOYSTICK,      MainMenuId::Machine, L"Map arrows to &joystick",                           true          },
+    { IDM_MACHINE_ARROWS_PADDLE,        MainMenuId::Machine, L"Map mouse to &paddle",                              true          },
+    { 0,                                MainMenuId::Machine, nullptr                                                             },
+    { IDM_MACHINE_CONFIGURATION,        MainMenuId::Machine, L"Co&nfiguration..."                                                },
+    { IDM_VIEW_CONTROLLER_SETTINGS,     MainMenuId::Machine, L"&Controller settings..."                                          },
+    { IDM_DISK_INSERT1,                 MainMenuId::Disk,    L"&Insert drive 1...",                                false, true   },
+    { IDM_DISK_EJECT1,                  MainMenuId::Disk,    L"Eject dri&ve 1",                                    false, true   },
+    { IDM_DISK_WP1,                     MainMenuId::Disk,    L"&Write-protect disk 1",                             false, true   },
+    { IDM_DISK_SALVAGE1,                MainMenuId::Disk,    L"Sa&lvage readable sectors...",                      false, true   },
+    { IDM_DISK_INSPECT1,                MainMenuId::Disk,    L"Inspect &disk 1...",                                false, true   },
+    { IDM_DISK_THUMBNAIL1,              MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail",            false, true   },
+    { IDM_DISK_INSERT2,                 MainMenuId::Disk,    L"I&nsert drive 2...",                                false, true   },
+    { IDM_DISK_EJECT2,                  MainMenuId::Disk,    L"Eje&ct drive 2",                                    false, true   },
+    { IDM_DISK_WP2,                     MainMenuId::Disk,    L"Write-&protect disk 2",                             false, true   },
+    { IDM_DISK_SALVAGE2,                MainMenuId::Disk,    L"Salvage readable sec&tors...",                      false, true   },
+    { IDM_DISK_INSPECT2,                MainMenuId::Disk,    L"Inspect dis&k 2...",                                false, true   },
+    { IDM_DISK_THUMBNAIL2,              MainMenuId::Disk,    L"Save screenshot as disk 2's thum&bnail",            false, true   },
+    { IDM_DISK_INSERT3,                 MainMenuId::Disk,    L"In&sert drive 3...",                                false, true   },
+    { IDM_DISK_EJECT3,                  MainMenuId::Disk,    L"Eject d&rive 3",                                    false, true   },
+    { IDM_DISK_WP3,                     MainMenuId::Disk,    L"&Write-protect disk 3",                             false, true   },
+    { IDM_DISK_SALVAGE3,                MainMenuId::Disk,    L"Sa&lvage readable sectors...",                      false, true   },
+    { IDM_DISK_INSPECT3,                MainMenuId::Disk,    L"Inspect &disk 3...",                                false, true   },
+    { IDM_DISK_THUMBNAIL3,              MainMenuId::Disk,    L"Save screenshot as disk 3's thu&mbnail",            false, true   },
+    { IDM_STORAGE_ATTACH_APPLE35,       MainMenuId::Disk,    L"Attac&h a 3.5-inch drive"                                         },
+    { IDM_STORAGE_ATTACH_FLOPPY,        MainMenuId::Disk,    L"&Attach a 5.25-inch drive"                                        },
+    { IDM_STORAGE_DRIVE2,               MainMenuId::Disk,    L"Attac&h drive 2"                                                  },
+    { 0,                                MainMenuId::Disk,    nullptr                                                             },
+    { IDM_STORAGE_RECORDER,             MainMenuId::Disk,    L"Attach ca&ssette recorder"                                        },
+    { IDM_TAPE_INSERT,                  MainMenuId::Disk,    L"Insert t&ape..."                                                  },
+    { IDM_TAPE_PLAY,                    MainMenuId::Disk,    L"Pla&y tape"                                                       },
+    { IDM_TAPE_STOP,                    MainMenuId::Disk,    L"St&op tape"                                                       },
+    { IDM_TAPE_REWIND,                  MainMenuId::Disk,    L"&Rewind tape"                                                     },
+    { IDM_TAPE_FASTFORWARD,             MainMenuId::Disk,    L"&Fast-forward tape"                                               },
+    { IDM_TAPE_EJECT,                   MainMenuId::Disk,    L"E&ject tape"                                                      },
+    { 0,                                MainMenuId::Disk,    nullptr                                                             },
+    { IDM_DISK_OPEN_CASSO_EXPLORER,     MainMenuId::Disk,    L"Browse disks in Casso &Explorer..."                               },
+    { IDM_VIEW_FULLSCREEN,              MainMenuId::View,    L"&Full screen"                                                     },
+    { IDM_VIEW_ZOOM_IN,                 MainMenuId::View,    L"Zoom &in"                                                         },
+    { IDM_VIEW_ZOOM_OUT,                MainMenuId::View,    L"Zoom &out"                                                        },
+    { IDM_VIEW_RESET_SIZE,              MainMenuId::View,    L"&Reset view"                                                      },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_AUTOHIDE_DRIVES,         MainMenuId::View,    L"&Auto-hide drives",                                 true          },
+    { IDM_VIEW_DRIVE_STRIP,             MainMenuId::View,    L"Drive &strip"                                                     },
+    { IDM_VIEW_FLOPPIES_ON_DESK,        MainMenuId::View,    L"Show f&loppy drives on the desk"                                  },
+    { IDM_VIEW_FLOPPY_PAIR_BESIDE,      MainMenuId::View,    L"Show floppy drives beside the &monitor"                           },
+    { IDM_VIEW_HARD_DISKS_ON_DESK,      MainMenuId::View,    L"Show &hard disks on the desk"                                     },
+    { IDM_VIEW_RECORDER_ON_DESK,        MainMenuId::View,    L"Show the &cassette recorder on the desk"                          },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_MONITOR_FRAME,           MainMenuId::View,    L"Hide mo&nitor frame"                                              },
+    { IDM_VIEW_SWITCH_BAR,              MainMenuId::View,    L"Hide //c s&witch bar"                                             },
+    { IDM_VIEW_STATUS_BAR,              MainMenuId::View,    L"Status &bar",                                       true          },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_FRAME_RATE,              MainMenuId::View,    L"Fram&e rate",                                       true          },
+    { IDM_VIEW_SCENE_VIEW,              MainMenuId::View,    L"Scene &pose",                                       true          },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_SETTINGS,                MainMenuId::View,    L"Se&ttings..."                                                     },
+    { IDM_HELP_KEYMAP,                  MainMenuId::Help,    L"&Keyboard map"                                                    },
+    { IDM_HELP_CHECK_UPDATES,           MainMenuId::Help,    L"&Check for updates..."                                            },
+    { IDM_HELP_ABOUT,                   MainMenuId::Help,    L"&About Casso..."                                                  },
+    { IDM_MACHINE_STEP,                 MainMenuId::Debug,   L"&Step"                                                            },
+    { IDM_VIEW_DISK2_LOG,               MainMenuId::Debug,   L"&Disk log"                                                        },
+    { IDM_VIEW_INPUT_LOG,               MainMenuId::Debug,   L"&Input log"                                                       },
+    { IDM_VIEW_DEBUGGER,                MainMenuId::Debug,   L"Debugger..."                                                      },
+    { IDM_DEBUG_RESTART,                MainMenuId::Debug,   L"&Restart under debugger"                                          },
+    { 0,                                MainMenuId::Debug,   nullptr                                                             },
+    { IDM_DEBUG_SAVE_TRACE,             MainMenuId::Debug,   L"Save CPU &trace"                                                  },
 };
 
 // The entries of the toolbar under the menu and of the status bar along the
@@ -1368,6 +1369,13 @@ std::vector<DxuiMenuBarItem> EmulatorCommands::BuildMenuItems() const
 
         topItem.label = GetMenuName ((MainMenuId) m);
 
+        if ((MainMenuId) m == MainMenuId::Disk)
+        {
+            topItem.submenu = BuildStorageItems ({}, false);
+            items.push_back (std::move (topItem));
+            continue;
+        }
+
         for (const EmulatorMenuEntry & e : s_kMenuEntries)
         {
             if (e.menu != (MainMenuId) m)
@@ -1387,6 +1395,56 @@ std::vector<DxuiMenuBarItem> EmulatorCommands::BuildMenuItems() const
 
         items.push_back (std::move (topItem));
     }
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::BuildStorageItems
+//
+//  A drive's access key is the digit its title ends with, the drive number or
+//  SCSI ID, when no earlier drive has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EmulatorCommands::BuildStorageItems (std::vector<StorageDriveMenu> drives, bool isDrive2Attached) const
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    for (StorageDriveMenu & drive : drives)
+    {
+        std::shared_ptr<DxuiCommand>  parent = std::make_shared<DxuiCommand>();
+
+        parent->label = drive.title;
+
+        if (!drive.title.empty() && iswdigit (drive.title.back()))
+        {
+            parent->label.insert (drive.title.size() - 1, 1, L'&');
+        }
+
+        items.push_back (DxuiPopupMenuItem::ForSubmenu (parent, std::move (drive.rows)));
+    }
+
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+
+    for (const EmulatorMenuEntry & e : s_kMenuEntries)
+    {
+        if (e.menu != MainMenuId::Disk || e.isInDriveMenu || (e.commandId == IDM_STORAGE_DRIVE2 && isDrive2Attached))
+        {
+            continue;
+        }
+
+        items.push_back (IsSeparator (e) ? DxuiPopupMenuItem::ForSeparator() : DxuiPopupMenuItem::ForCommand (Find (e.commandId)));
+    }
+
+    DxuiAccessKeys::MakeUnique (items);
 
     return items;
 }

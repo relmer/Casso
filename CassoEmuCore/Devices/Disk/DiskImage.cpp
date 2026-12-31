@@ -338,8 +338,8 @@ int DiskImage::GetMappedSlot (int quarterTrack) const
 //  of a whole track maps to one slot, and a write at 2.5 into it would replace
 //  track 2. Here a write gets a new slot when its slot is also mapped from two
 //  or more quarter tracks away. The quarter tracks on either side of a write
-//  map to its slot, except one a write was centered on, which reads that
-//  write. On real drives, the later write destroys that one.
+//  map to its slot, even one an earlier write was centered on, since the later
+//  write destroys that one on a real drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -397,12 +397,9 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
             continue;
         }
 
-        if (GetSlotCenter (ResolveQuarterTrack (neighbor)) != neighbor)
-        {
-            m_quarterTrackMap[neighbor] = slot;
-            m_isWriteCenter[neighbor]   = false;
-            changed                     = true;
-        }
+        m_quarterTrackMap[neighbor] = slot;
+        m_isWriteCenter[neighbor]   = false;
+        changed                     = true;
     }
 
     if (changed)
@@ -680,7 +677,9 @@ bool DiskImage::IsSlotWithinBand (int slot, int quarterTrack) const
 //
 //  The new slot goes after the last. A sector image's map has entries for
 //  whole tracks with no slot, past the last one. Entries for the new slot's
-//  index are cleared first, or those quarter tracks would read it.
+//  index are cleared first, or those quarter tracks would read it. With
+//  kQuarterTrackCount slots, a slot no quarter track maps to any more, one
+//  every write near it has replaced, is used again; with none, -1.
 //
 //  A WOZ has room for one slot per quarter track. When the image has them all,
 //  the write goes into a slot that no other quarter track maps to. There is
@@ -729,7 +728,9 @@ int DiskImage::CreateWriteSlot (int quarterTrack, int fromSlot, size_t blankBitC
         ResizeTrack (slot, blankBitCount);
     }
 
-    m_guestWriteCounts[slot] = 0;
+    m_guestWriteCounts[slot]     = 0;
+    m_trackChangedByWriter[slot] = false;
+
     MarkTrackDirty (slot);
 
     return slot;

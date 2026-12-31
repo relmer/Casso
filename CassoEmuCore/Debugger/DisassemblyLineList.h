@@ -57,6 +57,7 @@ public:
     {
         const DebugMemoryImage                * image      = nullptr;
         std::array<uint8_t, 256>                lengths    = {};
+        bool                                    isZ80      = false;     // the lengths are Z80Disassembler's
         std::vector<ProgramCheck::Entry>        debugLines;
         std::vector<Word>                       starts;      // other known starts, as the PC
         std::vector<Word>                       labels;      // an instruction not at the PC is cut at each
@@ -80,6 +81,8 @@ public:
     Word   StepLines (Word address, int count) const;
 
 private:
+    static uint32_t  GetZ80Length (const DebugMemoryImage & image, uint32_t address);
+
     std::vector<Line>  m_lines;
     uint64_t           m_version = 0;
 };

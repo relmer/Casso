@@ -1535,7 +1535,7 @@ void DiskLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
     m_model->Refresh();
     m_model->FollowScroll();
     m_hex->Update (*m_model);
-    m_diskGraph->UpdateDisk (GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
+    m_diskGraph->UpdateDisk (GetRowIndex (m_list->GetSelectedRow()), m_model->GetShownBefore(), m_list->IsAtBottom());
     SetLaneMenu();
     RepaintGroups();
 
@@ -1608,7 +1608,7 @@ bool         DiskLogController::Tick (int64_t nowMs)                        { re
 bool         DiskLogController::RouteContentMouse (const DxuiMouseEvent & ev) { return m_hex->RouteMouse (ev) || EventLogController::RouteContentMouse (ev); }
 void         DiskLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & items) { m_hex->AddMenuItems (clientPx, items); EventLogController::AddContentMenuItems (clientPx, items); }
 ILogCycles * DiskLogController::GetCycles() const                         { return m_model.get(); }
-void         DiskLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) { m_diskGraph->BuildLanes (m_shownBefore, first, last, outLanes); }
+void         DiskLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) { m_diskGraph->BuildLanes (m_model->GetShownBefore(), first, last, outLanes); }
 IEventLogFilter * DiskLogController::GetColumnFilters() const { return m_model.get(); }
 
 
@@ -2151,7 +2151,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
     m_model->FollowScroll();
 
     ShowReadsLane();
-    m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
+    m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_model->GetShownBefore(), m_list->IsAtBottom());
     SetLaneMenu();
 
     if (m_model->TakeCountChange())
@@ -2326,7 +2326,7 @@ bool IoLogController::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
         address = (Word) m_model->GetRows().GetRows()[*index].event.block;
 
         items.push_back ({ L"Go to this point in history",                              [this, row]     { GoToRow (row); } });
-        items.push_back ({ std::format (L"Go to ${:04X} in the disassembly", address), [this, address] { m_navigator.GoToCode (address); } });
+        items.push_back ({ std::format (L"Go to ${:04X} in the disassembly", address), [this, address] { m_navigator.GoToCode (address, DebugProcessor::M6502); } });
     }
 
     return EventLogController::AddMenuItems (list, row, items);
@@ -2391,5 +2391,5 @@ IEventLogFilter * IoLogController::GetColumnFilters() const { return m_model.get
 
 void IoLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
 {
-    m_laneGraph->BuildLanes (m_model->GetRows().GetRows(), m_shownBefore, first, last, outLanes);
+    m_laneGraph->BuildLanes (m_model->GetRows().GetRows(), m_model->GetShownBefore(), first, last, outLanes);
 }

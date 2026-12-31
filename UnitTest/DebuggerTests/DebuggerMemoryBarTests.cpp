@@ -332,6 +332,38 @@ namespace DebuggerTests
         }
 
 
+        //  With Memory 2's tab in front of Memory 1's and neither clicked, the
+        //  Address box sits over Memory 2, so its address goes there.
+        TEST_METHOD (TheAddressBoxMovesTheWindowInView)
+        {
+            CassoTheme                             theme    = CassoTheme::MakeSkeuomorphic();
+            MemoryBarHost                          host;
+            MemoryBarWindow                        window (theme, host);
+            auto                                   snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot::MemoryWindow     memory;
+
+
+
+            window.Build();
+
+            snapshot->machine  = "Apple2e";
+            snapshot->isPaused = true;
+
+            for (int id : { 1, 2 })
+            {
+                memory.id = id;
+                snapshot->memoryWindows.push_back (memory);
+            }
+
+            window.TakeSnapshot (snapshot);
+            window.Relayout();
+
+            Assert::IsFalse  (window.GetMemoryGroup().GetWindow (1)->GetView()->IsVisible(), L"Memory 1 is behind the tab");
+            Assert::IsTrue   (window.GetMemoryGroup().GetWindow (2)->GetView()->IsVisible(), L"Memory 2 is in front");
+            Assert::AreEqual (2, window.GetMemoryGroup().GetActive()->GetWindowId(), L"the box and the bar act on Memory 2");
+        }
+
+
         //  Only the console steps on Space or runs on Enter from an empty line,
         //  as AppleWin's does. The Address box is not a command line: an empty
         //  one keeps both keys, so starting an address with a space sends no

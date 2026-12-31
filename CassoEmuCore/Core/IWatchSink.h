@@ -45,6 +45,13 @@ public:
                                    BusAccess             access,
                                    std::optional<Byte>   previous) = 0;
 
+    //  An access by the Z80 on a card to memory that isn't on the bus, at the
+    //  Z80's address.
+    virtual void  OnZ80Access     (Word                  address,
+                                   Byte                  value,
+                                   BusAccess             access,
+                                   std::optional<Byte>   previous) { (void) address; (void) value; (void) access; (void) previous; }
+
     virtual void  OnBeforeWrite   (Word address) { (void) address; }
     virtual void  OnPowerCycle    ()             {}
 };

@@ -3,10 +3,15 @@
 #include "Pch.h"
 
 #include "Core/StateWriter.h"
+#include "Debugger/DebugProcessor.h"
+#include "Debugger/Reverse/ReplayStackLevel.h"
+#include "Z80/Z80TraceRegisters.h"
 
 class EmuCpu;
 class IDisk2EventSink;
 class IReverseStopTest;
+class IWatchSink;
+class IZ80DebugInfo;
 class KeyframeStore;
 class MachineHost;
 struct InputRecord;
@@ -47,10 +52,11 @@ struct ReplayTarget
 
 struct ReplayReport
 {
-    bool         isDiverged       = false;
-    size_t       divergedKeyframe = 0;
-    bool         hasHit           = false;
-    uint64_t     lastHit          = 0;
+    bool            isDiverged       = false;
+    size_t          divergedKeyframe = 0;
+    bool            hasHit           = false;
+    uint64_t        lastHit          = 0;
+    DebugProcessor  hitProcessor     = DebugProcessor::M6502;   // the one stopped before its instruction, or whose access it was
 
     //  For a divergence, where the replayed machine first differs from the
     //  keyframe, by section (StateDiff::Describe).
@@ -84,6 +90,10 @@ struct ReplayStep
     Byte      opcode = 0;
     Byte      op1    = 0;
     Byte      op2    = 0;
+    Byte      op3    = 0;      // a Z80 instruction's fourth byte
+
+    DebugProcessor     processor = DebugProcessor::M6502;
+    Z80TraceRegisters  z80       = {};    // a Z80 instruction's registers, in place of sp to p
 };
 
 
@@ -132,8 +142,16 @@ public:
     //  every record is applied, and no keyframe is left to check.
     void      StartAtLive       ();
 
-    HRESULT   RunTo             (const ReplayTarget & target, uint64_t endPosition, IReverseStopTest * stopTest, ReplayReport & report, std::vector<ReplayStep> * steps = nullptr, std::vector<Byte> * stackPointers = nullptr);
+    HRESULT   RunTo             (const ReplayTarget & target, uint64_t endPosition, IReverseStopTest * stopTest, ReplayReport & report, std::vector<ReplayStep> * steps = nullptr, std::vector<ReplayStackLevel> * levels = nullptr);
     HRESULT   PrepareStepHere   (ReplayReport & report, bool includeObserved);
+
+    //  After PrepareStepHere: the positions from the machine's up to the next
+    //  recorded input, the next keyframe or end, whichever is first, are quiet.
+    //  Nothing is due at a quiet position, so the machine runs through it with
+    //  no PrepareStepHere. A state load or a replay ends the quiet positions.
+    void      MarkQuiet         (uint64_t end);
+    void      ClearQuiet        ()                        { m_quietFrom = 0; m_quietUntil = 0; }
+    bool      IsQuietAt         (uint64_t position) const { return position >= m_quietFrom && position < m_quietUntil; }
 
     //  A state from outside the store, at position, its inputs from
     //  journalIndex on; for a second machine whose disks were mounted from
@@ -145,7 +163,7 @@ public:
     uint64_t  GetReplayedCount  () const          { return m_replayedCount; }
     size_t    GetRestoreCount   () const          { return m_restoreCount; }
     size_t    GetJournalCursor  () const          { return m_journalCursor; }
-    void      SetJournalCursor  (size_t cursor)   { m_journalCursor = cursor; }
+    void      SetJournalCursor  (size_t cursor)   { m_journalCursor = cursor; ClearQuiet(); }
 
 private:
     void      SetReplaying        (bool isReplaying);
@@ -155,11 +173,14 @@ private:
     void      ReportMedia         (const InputRecord & record);
     HRESULT   LoadBoundaryIfDue   ();
     HRESULT   CheckKeyframe       (ReplayReport & report);
-    HRESULT   Step                (IReverseStopTest * stopTest, uint64_t endPosition, ReplayReport & report, std::vector<ReplayStep> * steps, std::vector<Byte> * stackPointers);
+    HRESULT   Step                (IReverseStopTest * stopTest, uint64_t endPosition, ReplayReport & report, std::vector<ReplayStep> * steps, std::vector<ReplayStackLevel> * levels);
     void      FindNextKeyframe    (uint64_t afterPosition);
     void      SyncNextKeyframe    ();
 
-    ReplayStep         MakeStep   (const EmuCpu & cpu) const;
+    ReplayStep               MakeStep      (const EmuCpu & cpu) const;
+    static void              SetZ80Step    (IZ80DebugInfo & z80, ReplayStep & step);
+    static ReplayStackLevel  MakeZ80Level  (IZ80DebugInfo & z80);
+    void                     SetWatchSinks (IWatchSink * bus, IWatchSink * card);
 
     MachineHost                  & m_machine;
     KeyframeStore                & m_keyframes;
@@ -172,6 +193,8 @@ private:
     size_t                         m_journalCursor = 0;
     size_t                         m_nextKeyframe  = 0;
     uint64_t                       m_nextAfter     = 0;                // the position m_nextKeyframe's keyframe follows, to find it again when the indices move
+    uint64_t                       m_quietFrom     = 0;                // the first quiet position (MarkQuiet)
+    uint64_t                       m_quietUntil    = 0;                // the first position after it that isn't quiet
     uint64_t                       m_replayedCount = 0;                // instructions every replay has run, for tests and to find whether a command replayed any
     size_t                         m_restoreCount  = 0;                // keyframes loaded, likewise
     bool                           m_isReplaying   = false;

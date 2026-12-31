@@ -354,6 +354,7 @@ public:
         uint64_t           liveEnd    = 0;
         size_t             start      = 0;
         size_t             index      = 0;
+        size_t             quiet      = 0;
 
 
 
@@ -385,7 +386,11 @@ public:
                 Assert::IsTrue (controller.GetSpan().IsInHistory(), L"still replaying");
                 Assert::AreEqual<uint64_t> (liveEnd, controller.GetSeeker().GetLiveEndPosition(), L"the recorded future is kept");
             }
+
+            quiet += controller.GetReplayer().IsQuietAt (steps[index].position) ? 1 : 0;
         }
+
+        Assert::IsTrue (quiet > (steps.size() - start) / 2, L"most instructions have nothing due");
 
         Assert::AreEqual<uint64_t> (steps.back().checksum, ReverseSessionRig::Checksum (machine), L"the whole machine at the end of history");
 

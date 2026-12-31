@@ -127,9 +127,11 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Breakpoint & entry)
 
     info.id            = entry.id;
     info.kind          = entry.kind;
+    info.processor     = entry.processor;
     info.address       = entry.first;
     info.last          = entry.last;
     info.opcode        = entry.opcode;
+    info.opcodePrefix  = entry.opcodePrefix;
     info.value         = entry.value;
     info.condition     = entry.condition.text;
     info.enabled       = entry.enabled;
@@ -166,6 +168,7 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Watchpoint & entry)
 
     info.id        = entry.id;
     info.kind      = BreakpointKind::Memory;
+    info.processor = entry.processor;
     info.address   = entry.first;
     info.last      = entry.last;
     info.access    = entry.access;
@@ -194,7 +197,8 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Watchpoint & entry)
 //  becomes `BPR A =41`. An I/O entry has no command of its own and is
 //  written as the memory watchpoint it behaves as. An IF expression follows
 //  the entry's own arguments. A breakpoint at several addresses is written as
-//  one BP with each address, by address rather than symbol.
+//  one BP with each address, by address rather than symbol. The Z80's is
+//  written as Z80:BP 0100, and one with no prefix is the 6502's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -207,6 +211,7 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
     size_t                        op             = info.condition.find_first_of ("<>=!");
     std::string                   clause         = info.condition.empty() ? std::string() : " IF " + info.condition;
     std::string                   places         = range;
+    std::string                   cpu            = DebugProcessorText::GetPrefix (info.processor);
 
 
 
@@ -217,17 +222,17 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 
     switch (info.kind)
     {
-    case BreakpointKind::Address:       return "BP " + (info.symbol.empty() || !info.moreAddresses.empty() ? places : info.symbol) + clause;
-    case BreakpointKind::Register:      return "BPR " + info.condition.substr (0, op) + " " + info.condition.substr (op == std::string::npos ? 0 : op);
-    case BreakpointKind::Opcode:        return std::format ("BRKOP {:02X}", info.opcode) + clause;
+    case BreakpointKind::Address:       return cpu + "BP " + (info.symbol.empty() || !info.moreAddresses.empty() ? places : info.symbol) + clause;
+    case BreakpointKind::Register:      return cpu + "BPR " + info.condition.substr (0, op) + " " + info.condition.substr (op == std::string::npos ? 0 : op);
+    case BreakpointKind::Opcode:        return cpu + "BRKOP " + Z80Opcode { info.opcodePrefix, info.opcode }.Format() + clause;
     case BreakpointKind::Brk:           return "BRK ON" + clause;
     case BreakpointKind::Interrupt:     return "BRKINT ON" + clause;
-    case BreakpointKind::MemoryValue:   return std::format ("BPMV {} {:02X}", range, info.value.value_or (0)) + clause;
+    case BreakpointKind::MemoryValue:   return cpu + std::format ("BPMV {} {:02X}", range, info.value.value_or (0)) + clause;
     case BreakpointKind::Disk:          return "BPDISK " + DiskBreakSpecText::FormatArguments (info.disk.value_or (DiskBreakSpec {})) + clause;
     case BreakpointKind::BasicLine:     return std::format ("BPBASIC {}", info.address) + clause;
     case BreakpointKind::BasicVariable: return "BPBASICVAR " + info.basicName + clause;
     case BreakpointKind::BasicError:    return "BRKBASIC ON" + clause;
-    default:                            return std::string (kAccessNames[(int) info.access]) + " " + range + (info.mode == WatchMode::Before ? " BEFORE" : "") + clause;
+    default:                            return cpu + std::string (kAccessNames[(int) info.access]) + " " + range + (info.mode == WatchMode::Before ? " BEFORE" : "") + clause;
     }
 }
 
@@ -260,7 +265,7 @@ void BreakpointHandlers::FollowSymbols (DebugSession & session, std::vector<std:
             continue;
         }
 
-        if (!session.TryResolveSymbol (entry.symbol, address))
+        if (!session.TryResolveSymbol (entry.processor, entry.symbol, address))
         {
             lines.push_back (std::format ("Breakpoint #{} is at ${:04X}: {} is no longer a symbol.", entry.id, entry.first, entry.symbol));
             continue;
@@ -298,9 +303,10 @@ void BreakpointHandlers::FollowSymbols (DebugSession & session, std::vector<std:
 std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
 {
     static constexpr const char * kAccessWords[] = { "read", "write", "read/write" };
+    std::string                   cpu            = DebugProcessorText::GetPrefix (info.processor);
     std::string                   range          = (info.last > info.address)
-                                                 ? std::format ("{:04X}:{:04X}", info.address, info.last)
-                                                 : std::format ("{:04X}", info.address);
+                                                 ? std::format ("{}{:04X}:{:04X}", cpu, info.address, info.last)
+                                                 : std::format ("{}{:04X}", cpu, info.address);
 
 
 
@@ -308,7 +314,7 @@ std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
     {
     case BreakpointKind::Address:       return "exec " + range;
     case BreakpointKind::Register:      return "when " + info.condition;
-    case BreakpointKind::Opcode:        return std::format ("opcode {:02X}", info.opcode);
+    case BreakpointKind::Opcode:        return "opcode " + Z80Opcode { info.opcodePrefix, info.opcode }.Format() + (cpu.empty() ? "" : " on the Z80");
     case BreakpointKind::Brk:           return "BRK";
     case BreakpointKind::Interrupt:     return "interrupt";
     case BreakpointKind::MemoryValue:   return std::format ("write {}={:02X}", range, info.value.value_or (0));
@@ -335,11 +341,12 @@ std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
 
 void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    Word               last   = command.hasA2 ? command.a2 : command.a1;
-    int                id     = 0;
+    Word               last         = command.hasA2 ? command.a2 : command.a1;
+    int                id           = 0;
     Breakpoint         entry;
-    std::vector<Word>  places = command.moreAddresses;
+    std::vector<Word>  places       = command.moreAddresses;
     std::vector<Word>  moreOfPlaces;
+    DebugProcessor     processor    = session.GetProcessor();
 
 
 
@@ -361,22 +368,22 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
             continue;
         }
 
-        if (existing.kind == BreakpointKind::Address && existing.first == places.front() && existing.last == (moreOfPlaces.empty() ? last : places.front()) &&
+        if (existing.kind == BreakpointKind::Address && existing.processor == processor && existing.first == places.front() && existing.last == (moreOfPlaces.empty() ? last : places.front()) &&
             existing.condition.text == command.expression.text && existing.moreAddresses == moreOfPlaces)
         {
             reply.SetError (CommandStatus::Error, "breakpoint already set",
-                            std::format ("Breakpoint #{} is already set at ${:04X}.", existing.id, command.a1));
+                            std::format ("Breakpoint #{} is already set at {}${:04X}.", existing.id, DebugProcessorText::GetPrefix (processor), command.a1));
             return;
         }
     }
 
     if (command.moreAddresses.empty())
     {
-        id = session.GetBreakpoints().AddAddress (command.a1, last, command.expression);
+        id = session.GetBreakpoints().AddAddress (command.a1, last, command.expression, processor);
     }
     else
     {
-        id = session.GetBreakpoints().AddAddresses (places, command.expression);
+        id = session.GetBreakpoints().AddAddresses (places, command.expression, processor);
     }
 
     if (command.moreAddresses.empty())
@@ -510,7 +517,7 @@ int BreakpointHandlers::GetCoveringId (DebugSession & session, Word address, con
 {
     for (const Breakpoint & existing : session.GetBreakpoints().GetAll())
     {
-        if (existing.kind == BreakpointKind::Address && existing.condition.text == condition.text && existing.IsExecutionAt (address))
+        if (existing.kind == BreakpointKind::Address && existing.processor == DebugProcessor::M6502 && existing.condition.text == condition.text && existing.IsExecutionAt (address))
         {
             return existing.id;
         }
@@ -713,7 +720,7 @@ void BreakpointHandlers::SetCondition (DebugSession & session, const DebugComman
         return;
     }
 
-    id = session.GetBreakpoints().AddCondition (command.expression);
+    id = session.GetBreakpoints().AddCondition (command.expression, session.GetProcessor());
     session.OnStopConditionsChanged();
     session.GetBreakpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };
@@ -743,7 +750,7 @@ void BreakpointHandlers::SetWatchpoint (DebugSession & session, const DebugComma
         return;
     }
 
-    id = session.GetWatchpoints().Add (access, command.a1, last, mode, command.expression);
+    id = session.GetWatchpoints().Add (access, command.a1, last, mode, command.expression, session.GetProcessor());
     session.OnStopConditionsChanged();
     session.GetWatchpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };
@@ -775,7 +782,7 @@ void BreakpointHandlers::SetValue (DebugSession & session, const DebugCommand & 
         return;
     }
 
-    id = session.GetBreakpoints().AddMemoryValue (command.a1, command.hasA2 ? command.a2 : command.a1, value, command.expression);
+    id = session.GetBreakpoints().AddMemoryValue (command.a1, command.hasA2 ? command.a2 : command.a1, value, command.expression, session.GetProcessor());
     session.OnStopConditionsChanged();
     session.GetBreakpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };
@@ -838,8 +845,8 @@ bool BreakpointHandlers::TryValidateCondition (
 void BreakpointHandlers::SetBoth (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
     Word                last     = command.hasA2 ? command.a2 : command.a1;
-    int                 first    = session.GetBreakpoints().AddAddress (command.a1, last);
-    int                 second   = session.GetWatchpoints().Add (WatchAccess::ReadWrite, command.a1, last);
+    int                 first    = session.GetBreakpoints().AddAddress (command.a1, last, {}, session.GetProcessor());
+    int                 second   = session.GetWatchpoints().Add (WatchAccess::ReadWrite, command.a1, last, WatchMode::After, {}, session.GetProcessor());
     BreakpointListData  list;
     Breakpoint          breakpoint;
     Watchpoint          watchpoint;
@@ -1026,8 +1033,9 @@ void BreakpointHandlers::Enable (DebugSession & session, const DebugCommand & co
 //  BreakpointHandlers::Edit
 //
 //  BPEDIT # definition: the definition is parsed as its own line and must be
-//  one of the setting commands. An edit from the debugger window has the
-//  definition as a command, and nothing is parsed. A source line's definition
+//  one of the setting commands. It is for the breakpoint's processor unless it
+//  has a prefix. An edit from the debugger window has the definition as a
+//  command for the line's processor, and nothing is parsed. A source line's definition
 //  is every address its line's statements start at, in the one breakpoint. A
 //  line with no code moves to the next one with code, and the reply has a
 //  notice saying so. The old entry is removed and the new one takes its id,
@@ -1037,24 +1045,49 @@ void BreakpointHandlers::Enable (DebugSession & session, const DebugCommand & co
 
 void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
+    BreakpointInfo                 old;
+    std::optional<DebugProcessor>  outer;
+
+
+
+    if ((command.definition == nullptr && command.text == "*") || !TryFindInfo (session, (int) command.count, old))
+    {
+        SetNoSuch (session, reply, (int) command.count);
+        return;
+    }
+
+    outer = session.SetLineProcessor ((command.space.empty() && command.definition == nullptr) ? old.processor : session.GetProcessor());
+    ReplaceDefinition (session, command, old, reply);
+    session.SetLineProcessor (outer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::ReplaceDefinition
+//
+//  The definition is read with the addresses and registers of the session's
+//  current processor, which is then the breakpoint's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BreakpointHandlers::ReplaceDefinition (DebugSession & session, const DebugCommand & command, const BreakpointInfo & old, Reply & reply)
+{
     int                  id           = (int) command.count;
-    BreakpointInfo       old;
     AppleWinParseResult  parsed;
     Breakpoint           breakpoint;
     Watchpoint           watchpoint;
     bool                 isWatchpoint = false;
     bool                 isValueKind  = false;
     bool                 isValid      = false;
+    bool                 isSourceLine = false;
     std::vector<Word>    moreAddresses;
     std::string          notice;
 
 
-
-    if ((command.definition == nullptr && command.text == "*") || !TryFindInfo (session, id, old))
-    {
-        SetNoSuch (session, reply, id);
-        return;
-    }
 
     if (command.definition != nullptr)
     {
@@ -1071,7 +1104,9 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         }
     }
 
-    if (parsed.command.verb == DebugVerb::SetSourceBreakpoint)
+    isSourceLine = parsed.command.verb == DebugVerb::SetSourceBreakpoint;
+
+    if (isSourceLine)
     {
         int                                 target = 0;
         std::vector<std::pair<Word, Word>>  ranges;
@@ -1099,6 +1134,8 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         }
     }
 
+    breakpoint.processor = session.GetProcessor();
+
     if (!TryMakeEntry (parsed.command, id, old, breakpoint, watchpoint, isWatchpoint))
     {
         if (command.definition != nullptr)
@@ -1112,6 +1149,9 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
                         "or BRK ON, BRKINT ON, or BRKBASIC ON.");
         return;
     }
+
+    watchpoint.processor = session.GetProcessor();
+    breakpoint.processor = (HasProcessor (breakpoint.kind) && !isSourceLine) ? session.GetProcessor() : DebugProcessor::M6502;
 
     if (!CheckDiskSlot (session, breakpoint.disk, reply))
     {
@@ -1223,9 +1263,8 @@ bool BreakpointHandlers::TryMakeEntry (
         return true;
 
     case DebugVerb::BreakOnOpcode:
-        breakpoint.kind   = BreakpointKind::Opcode;
-        breakpoint.opcode = definition.values.empty() ? 0 : definition.values[0];
-        return definition.values.size() == 1;
+        breakpoint.kind = BreakpointKind::Opcode;
+        return BrkHandlers::TryGetOpcode (definition, breakpoint);
 
     case DebugVerb::BreakOnBrk:
         breakpoint.kind   = BreakpointKind::Brk;

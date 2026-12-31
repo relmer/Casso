@@ -410,13 +410,15 @@ void SettingsPanelState::SetAuxMemoryKB (int memoryKB)
 //
 //  The RAM total of the machine. With a RamWorks card, the auxiliary memory
 //  is part of the card, so the size of the card follows the main memory.
+//  A Z-RAM's memory is added to the machine's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring SettingsPanelState::GetRamSummary() const
 {
     std::wstring  summary = TextEncoding::NarrowToWide (m_machineInfo.ramSummary);
-    std::wstring  total   = std::to_wstring (m_machineInfo.mainRamKB + (uint32_t) m_current.prefs.auxMemoryKB);
+    std::wstring  total   = std::to_wstring (m_machineInfo.mainRamKB + m_current.prefs.auxMemoryKB);
+    int           zramKB  = IsZRamAvailable() ? m_current.prefs.zramKB : 0;
 
 
 
@@ -429,6 +431,10 @@ std::wstring SettingsPanelState::GetRamSummary() const
         }
 
         summary = std::format (L"{} + {} RamWorks card in the auxiliary slot ({}K total)", TextEncoding::NarrowToWide (m_machineInfo.mainRamSummary), RamWorksCard::GetSizeText (m_current.prefs.auxMemoryKB), total);
+    }
+    else if (!summary.empty() && zramKB != 0)
+    {
+        summary = std::format (L"{}K RAM", m_machineInfo.ramKB + zramKB);
     }
 
     return summary;

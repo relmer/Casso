@@ -42,8 +42,15 @@ public:
 
     __forceinline void  OnInstructionStart (const Cpu6502 & cpu)
     {
+        OnInstructionStart (cpu, cpu.GetPC());
+    }
+
+    //  An instruction of either processor, at that processor's address. The
+    //  clock is the 6502's for both.
+    __forceinline void  OnInstructionStart (const Cpu6502 & cpu, Word pc)
+    {
         uint64_t  cycle = cpu.GetHistoryCycleCount();        // inline: no virtual call
-        Word      page  = (Word) (cpu.GetPC() >> 8);
+        Word      page  = (Word) (pc >> 8);
 
 
 

@@ -2,6 +2,7 @@
 
 #include "Cpu.h"
 #include "Core/IWatchSink.h"
+#include "IZ80AccessSink.h"
 #include "Debugger/HeatBankMap.h"
 #include "Debugger/HeatMapOptions.h"
 
@@ -104,6 +105,12 @@ enum class HeatKind
 //  ChangedWrite too. A write the map cannot read the byte of, to I/O or where
 //  no memory takes it, counts as a change.
 //
+//  A Z80's accesses count at the CPU's address for the same memory and where
+//  they landed. A Premium SoftCard IIe's count only where they landed. The
+//  Z80's opcodes have separate marks, in the order of its addresses, because
+//  the same byte is another instruction to the 6502. The break on a read
+//  before written is for the 6502 only.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class AccessHeatMap : public IWatchSink, public IFetchSink
@@ -127,7 +134,7 @@ public:
     static constexpr size_t    kWrittenWords    = 2 * kAddressCount / kBitsPerWord;  // main RAM's bits, then aux RAM's
     static constexpr size_t    kAddressWords    = kAddressCount / kBitsPerWord;
     static constexpr size_t    kEditedWords     = 3 * kAddressWords;                 // the CPU's space, then main RAM's, then aux RAM's
-    static constexpr size_t    kOpcodeWords     = kSpaceCount * kAddressWords;
+    static constexpr size_t    kOpcodeWords     = (kSpaceCount + 1) * kAddressWords;       // the Z80's last
     static constexpr size_t    kKeptWords       = kWrittenWords + kEditedWords + kOpcodeWords;
     static constexpr uint64_t  kNoneForgotten   = UINT64_MAX;                         // a cut position past every entry
     static constexpr uint64_t  kCyclesPerFrame  = 17030;
@@ -201,6 +208,14 @@ public:
     //  the bytes executed that are not marked were only ever an instruction's
     //  operands. Empty while off.
     void   GetOpcodeMarks (HeatSpace space, std::vector<Byte> & marks) const;
+
+    //  The same for each of the Z80's addresses, nonzero where the Z80 began an
+    //  instruction.
+    void   GetZ80OpcodeMarks (std::vector<Byte> & marks) const;
+
+    //  Where a Z80 reports its accesses: a Premium SoftCard IIe's, or the one on
+    //  the machine's bus.
+    IZ80AccessSink *  GetZ80Sink (bool isPremium) { return isPremium ? &m_premiumFeed : &m_busFeed; }
 
     //  One mark per address of a space, nonzero where the debugger wrote the
     //  byte since power-on; none in ROM's. Empty while off.
@@ -293,9 +308,27 @@ public:
     static size_t  GetLastIndex (HeatSpace space, bool isWrite, Word address)     { return ((size_t) space * 2 + (isWrite ? 0 : 1)) * kAddressCount + address; }
 
 private:
-    //  An access counted where the CPU addressed it and where it landed.
+    //  One Z80's reports, with the card it is on.
+    class Z80Feed : public IZ80AccessSink
+    {
+    public:
+        Z80Feed (AccessHeatMap & map, bool isPremium) : m_map (map), m_isPremium (isPremium) {}
+
+        void  OnZ80Instruction (Word pc)                                 override { m_map.OnZ80Instruction (pc); }
+        void  OnZ80Fetch       (Word address)                            override { m_map.OnZ80Fetch (address, m_isPremium); }
+        void  OnZ80Read        (Word address)                            override { m_map.OnZ80Read  (address, m_isPremium); }
+        void  OnZ80Write       (Word address, Byte previous, Byte value) override { m_map.OnZ80Write (address, previous, value, m_isPremium); }
+
+    private:
+        AccessHeatMap  & m_map;
+        bool             m_isPremium = false;
+    };
+
+    //  An access counted where the CPU addressed it, if it was at one of the
+    //  CPU's addresses, and where it landed.
     struct Landing
     {
+        bool       hasCpu  = true;
         size_t     cpu     = 0;
         size_t     bank    = 0;
         bool       hasBank = false;
@@ -308,9 +341,20 @@ private:
     bool           IsCounting       () const { return m_position == nullptr || *m_position >= m_countFrom; }
     void           FindMostTotal    ();
     Landing        Count            (HeatKind kind, Word address, bool isWrite);
+    Landing        CountZ80         (HeatKind kind, const HeatLocation & location, bool isWrite);
+    void           SetBank          (HeatKind kind, const HeatLocation & location, Landing & landing);
+    void           OnZ80Instruction (Word pc);
+    void           OnZ80Fetch       (Word address, bool isPremium);
+    void           OnZ80Read        (Word address, bool isPremium);
+    void           OnZ80Write       (Word address, Byte previous, Byte value, bool isPremium);
+    HeatLastAccess MakeInstruction  (Word pc, bool isZ80) const;
+    bool           IsUnwritten      (const Landing & landing) const;
+    void           SetWritten       (const Landing & landing);
     void           CountAlso        (HeatKind kind, Word address, const Landing & landing);
     void           UncountAlso      (HeatKind kind, Word address, const Landing & landing);
-    void           RecordLast       (bool isWrite, Word address, const Landing & landing);
+    void           RecordLast       (bool isWrite, Word address, const Landing & landing, const std::optional<HeatLastAccess> & instruction);
+    static void    SetLast          (HeatLastAccess & last, const HeatLastAccess & instruction);
+    void           RaiseMostTotal   (size_t entry);
     void           OnWrite          (Word address, Byte value);
     void           OnRead           (Word address, Byte value);
     void           NoteTextPointer  (Word address, Byte value);
@@ -384,6 +428,11 @@ private:
     //  it is a store.
     std::optional<HeatLastAccess>        m_instruction;
     bool                                 m_isStore        = false;
+
+    //  The Z80 instruction running.
+    std::optional<HeatLastAccess>        m_z80Instruction;
+    Z80Feed                              m_busFeed        { *this, false };
+    Z80Feed                              m_premiumFeed    { *this, true  };
 
     //  Which RAM has been written, main's bits then aux's, and which bytes
     //  the debugger edited; whether the map started with the written bits

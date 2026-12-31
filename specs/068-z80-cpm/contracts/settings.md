@@ -32,14 +32,14 @@ The owner approved the strings below on 2026-12-28 and 2026-12-30.
 
 | Place | Control | Text |
 |---|---|---|
-| Slots tab, card list | Add-on card | "Microsoft SoftCard (Z-80)" |
+| Slots tab, card list | Add-on card | "Microsoft Z-80 SoftCard" |
 | Slots tab, card list | Tip on the SoftCard while another slot has one | "Only one SoftCard can be installed." |
 | //c Machine tab | Drop-down label | "Z-RAM" |
-| //c Machine tab | Choices | "None", "Z-RAM II (memory, Z-80)", "Z-RAM Ultra 1 (memory)", "Z-RAM Ultra 2 (memory, clock)", "Z-RAM Ultra 3 (memory, clock, Z-80)" |
+| //c Machine tab | Choices | "None", "Z-RAM II (memory, Z80)", "Z-RAM Ultra 1 (memory)", "Z-RAM Ultra 2 (memory, clock)", "Z-RAM Ultra 3 (memory, clock, Z80)" |
 | //c Machine tab | Drop-down label | "Z-RAM size" |
 | //c Machine tab | Choices | "256 KB", "512 KB", "768 KB", "960 KB" |
 | //e Slots tab | Row label, after slot 7 | "Auxiliary" (proposed) |
-| //e Slots tab | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe (Z-80)" (proposed) |
+| //e Slots tab | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe" |
 | //e Slots tab | Note, with Apple's card | "The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not the cards for slots 1 to 7." Then, as a second paragraph, "The extended 80-column card adds 64K of RAM and the 80-column display." (proposed) |
 | //e Slots tab | Note, with the Premium SoftCard | The same first paragraph, then "The Premium SoftCard IIe adds 64K of RAM, the 80-column display, and a Z80 for CP/M." (proposed) |
 

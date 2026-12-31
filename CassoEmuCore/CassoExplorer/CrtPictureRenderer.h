@@ -33,9 +33,9 @@ public:
     CrtPictureRenderer & operator= (const CrtPictureRenderer &) = delete;
 
     //  `source` is `sourceW` by `sourceH` BGRA, drawn `width` by `height`.
-    //  The result is larger by `outMargin` on every side: black, as Casso's
-    //  bars around its picture are, with the picture's glow spilling into it,
-    //  so the picture's own edges glow as they do on Casso's screen.
+    //  The result is premultiplied BGRA, larger by `outMargin` on every side.
+    //  The margin is clear except for the picture's glow spilling into it,
+    //  so the picture's edges glow as they do on Casso's screen.
     HRESULT  Render (ID3D11Device                * device,
                      ID3D11DeviceContext         * context,
                      const std::vector<uint32_t> & source,

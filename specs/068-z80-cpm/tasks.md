@@ -158,8 +158,8 @@
 - [X] T052 Remove the CP/M system case from `UnemulatedHardware::Find` in `CassoEmuCore/DiskCheck/UnemulatedHardware.cpp`, build the boot check's machine with a Z80 card for a disk `IsCpmSystem` accepts, and report booted for a CP/M prompt in `CassoEmuCore/DiskCheck/BootProbe.cpp`, with tests in `UnitTest/DiskCheck/`
 - [X] T053 Update the CP/M rows of `ScenarioTests/BootInventory.tsv` to their new results
 - [X] T054 Run the 6502 speed measurement from T003 again and compare (SC-006)
-- [ ] T055 Tab through the Slots tab and the //c's Machine tab with each model selected, with the owner's go-ahead for the window, and fix any control that Tab skips (FR-037)
-- [ ] T056 Send the owner any label or message that isn't in `contracts/settings.md` for approval, and apply the approved text (FR-038)
+- [x] T055 Tab through the Slots tab and the //c's Machine tab with each model selected, with the owner's go-ahead for the window, and fix any control that Tab skips (FR-037)
+- [X] T056 Send the owner any label or message that isn't in `contracts/settings.md` for approval, and apply the approved text (FR-038)
 - [X] T057 Run `scripts\CheckStyle.ps1 -Mode Tree`, the unit, scenario, and AddressSanitizer suites with `scripts\RunJob.ps1`, and the 6502 Harte and Dormann suites, and compare with the T001 baseline (FR-039)
 - [X] T058 Update `CHANGELOG.md` and `README.md` last
 - [ ] T064 With the owner's go-ahead, comment on issue 65 with the corrections in the spec
@@ -202,17 +202,22 @@
 
 **Independent Test**: The one in the spec's User Story 8.
 
-- [ ] T077 [US8] Write the design in `plan.md`: how `IDebugTarget` provides the current processor, what `DebugHook` is called with for a Z80 instruction, how a breakpoint and a trace record identify their processor, and which panes and console commands change. The owner approves it before T078
-- [ ] T078 [P] [US8] Add the Z80 disassembler to `CassoCore/Z80/`, with tests in `UnitTest/Z80/` over every opcode (FR-057, FR-069)
-- [ ] T079 [US8] Add the current processor and the Z80's registers and memory space to the debug target and the console, with tests in `UnitTest/Debugger/` (FR-058 to FR-060)
-- [ ] T080 [US8] Add the processor to breakpoints and to the stop hook in `MachineRunner`, and to memory breakpoints' stops, with tests on each card (FR-061, FR-062)
-- [ ] T081 [US8] Add the steps for Z80 code, with tests across a control change and on a Premium SoftCard IIe (FR-063 to FR-065)
-- [ ] T082 [US8] Add Z80 instructions to the trace and its lookahead, with a test that the order is the one the processors ran in (FR-066)
-- [ ] T083 [US8] Add tests for step back, reverse run, and moving the history through Z80 code, and fix what fails (FR-067)
-- [ ] T084 [US8] Change the Disassembly, Registers, Stack, and Flags panes to the current processor, add the control that changes it, with keyboard access, and send the owner the labels for approval (FR-037, FR-038, FR-058, FR-059, FR-068)
-- [ ] T085 [US8] Add diagnostics panels for the Z80 cards and the Z-RAM's bank register and clock
-- [ ] T086 [US8] Measure the debugger's speed with no Z80 card before and after (FR-069)
-- [ ] T087 [US8] Update the debugger reference, `CHANGELOG.md`, and `README.md`
+- [X] T077 [US8] Write the design in `plan.md`: how `IDebugTarget` provides the current processor, what `DebugHook` is called with for a Z80 instruction, how a breakpoint and a trace record identify their processor, and which panes and console commands change. The owner approves it before T078. Written 2026-12-30 as "Z80 debugging" in `plan.md`; approved the same day
+- [X] T078 [P] [US8] Add the Z80 disassembler to `CassoCore/Z80/`, with tests in `UnitTest/Z80/` over every opcode (FR-057, FR-069)
+- [X] T079 [US8] Add the current processor and the Z80's registers and memory space to the debug target and the console, with tests in `UnitTest/Debugger/` (FR-058 to FR-060)
+- [X] T080 [US8] Add the processor to breakpoints and to the stop hook in `MachineRunner`, and to memory breakpoints' stops, with tests on each card (FR-061, FR-062)
+- [X] T081 [US8] Add the steps for Z80 code, with tests across a control change and on a Premium SoftCard IIe (FR-063 to FR-065)
+- [X] T082 [US8] Add Z80 instructions to the trace and its lookahead, with a test that the order is the one the processors ran in, and add the Trace pane's processor list with keyboard access and tests of the filter (FR-066)
+- [X] T083 [US8] Add tests for step back, reverse run, and moving the history through Z80 code, and fix what fails (FR-067)
+- [X] T084 [US8] Change the Disassembly, Registers, Stack, and Flags panes to the current processor, add the control that changes it, with keyboard access, and send the owner the labels for approval (FR-037, FR-038, FR-058, FR-059, FR-068)
+- [X] T085 [US8] Add diagnostics panels for the Z80 cards and the Z-RAM's bank register and clock
+- [X] T088 [US8] Add the Z80's symbol table with the CP/M names and the `.SYM` reader, after checking the format against a file from each tool, with tests in `UnitTest/Debugger/`
+- [X] T089 [US8] Add `Z80CallStackRecorder` and the Z80's frames to the Call Stack pane and to the history's rebuild, with tests
+- [X] T090 [US8] Add `ShadowZ80`, the Z80's instruction effects, and its operand tips, with tests
+- [X] T091 [US8] Add Z80 opcode breakpoints to `BreakpointTable`, the console, and the Breakpoint dialog, with tests
+- [X] T092 [US8] Count the Z80's fetches in the heat map and add the `Z80` bank to it, with tests on each card
+- [X] T086 [US8] Measure the debugger's speed with no Z80 card before and after (FR-069). Measured 2026-12-31 against `5e766946c` with Release builds, a program of loads, stores, and calls, and seven function paddings of each build, because one build's code layout alone moves a result by up to 14%. The median change is +3.4% with a breakpoint, +2.2% with history on, +1.5% with the trace on, and -0.9% with the heat map on. With no debugger it is +0.7%
+- [X] T087 [US8] Update the debugger reference, `CHANGELOG.md`, and `README.md`
 
 **Checkpoint**: Commit after each task that changes code.
 

@@ -3,7 +3,10 @@
 #include "Debugger/RunStopHook.h"
 
 #include "Debugger/DebugMemoryView.h"
+#include "Debugger/DebugZ80.h"
 #include "Debugger/StepFilter.h"
+#include "IZ80DebugInfo.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Shell/MachineHost.h"
 
 
@@ -17,8 +20,9 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 RunStopHook::RunStopHook (MachineHost & host, const DebugMemoryView & view) :
-    m_host (host),
-    m_view (view)
+    m_host     (host),
+    m_view     (view),
+    m_z80Steps (view)
 {
     UseIdleFilter();
 }
@@ -37,7 +41,7 @@ void RunStopHook::SetConditions (DebugHook * conditions)
 {
     m_conditions = conditions;
 
-    if (!m_active)
+    if (!m_active || (IsOpenRun() && m_instructions > 0))
     {
         UseIdleFilter();
     }
@@ -73,7 +77,8 @@ void RunStopHook::UseIdleFilter()
 
 void RunStopHook::Begin (const RunRequest & request)
 {
-    Word  pc = m_host.GetCpu()->GetPC();
+    Word            pc  = m_host.GetCpu()->GetPC();
+    const DebugZ80  z80 = DebugZ80::Find (m_host);
 
 
 
@@ -96,7 +101,18 @@ void RunStopHook::Begin (const RunRequest & request)
     m_isFromC      = GetStepPosition (pc) != nullptr && GetStepPosition (pc)->type == DebugLineType::External;
 
     m_isInterruptTaken = false;
-    SetFilter (&s_kEveryInstruction);
+    m_stopProcessor    = DebugProcessor::M6502;
+    m_isZ80First       = z80.isNext;
+    m_isExclusive      = z80.isExclusive;
+    m_z80Resume.reset();
+    m_z80Steps.Begin (request, z80.isExclusive && !z80.isNext);
+
+    if (m_isZ80First && m_z80Unasked != m_host.GetRunner().GetPosition())
+    {
+        m_z80Resume = m_host.GetRunner().GetPosition();
+    }
+
+    SetFilter (&s_kBothProcessors);
 }
 
 
@@ -113,6 +129,7 @@ void RunStopHook::End()
 {
     Word  pc         = m_host.GetCpu()->GetPC();
     bool  isWatchHit = !m_stopped && m_conditions != nullptr && m_conditions->HasPendingStop();
+    bool  isZ80Next  = DebugZ80::Find (m_host).isNext;
 
 
 
@@ -121,8 +138,14 @@ void RunStopHook::End()
 
     m_resumePc.reset();
     m_unaskedPc.reset();
+    m_z80Resume.reset();
+    m_z80Unasked.reset();
 
-    if (isWatchHit)
+    if (isZ80Next)
+    {
+        (isWatchHit ? m_z80Unasked : m_z80Resume) = m_host.GetRunner().GetPosition();
+    }
+    else if (isWatchHit)
     {
         m_unaskedPc = pc;
     }
@@ -165,7 +188,8 @@ bool RunStopHook::ShouldStopBefore (Word pc)
 
     //  A run that begins where a watchpoint hit ended the last one asks the
     //  breakpoints about its first instruction, which nothing has asked about.
-    isUnasked = isFirst && m_unaskedPc == pc;
+    //  So does one that began with a Z80 instruction.
+    isUnasked = isFirst && (m_unaskedPc == pc || (m_active && m_isZ80First));
     m_unaskedPc.reset();
 
     //  The instruction a stop left the PC on runs when the machine resumes,
@@ -204,7 +228,7 @@ bool RunStopHook::ShouldStopBefore (Word pc)
     if (m_active && !isFirst && !isInInterrupt && !isResumed && IsRunComplete (pc, sp))
     {
         m_stopped = true;
-        m_reason  = (m_request.kind == RunKind::RunTo || m_request.kind == RunKind::Go) ? StopReason::RunTo : StopReason::Step;
+        m_reason  = GetCompleteReason();
 
         if (IsBreakpointHit (pc, isInterrupted))
         {
@@ -248,6 +272,12 @@ bool RunStopHook::ShouldStopBefore (Word pc)
             {
                 ++m_instructions;
             }
+
+            //  Past the first instruction, only a condition can end the run.
+            if (IsOpenRun())
+            {
+                UseIdleFilter();
+            }
         }
 
         if (m_conditions != nullptr && m_isInterruptTaken)
@@ -260,7 +290,76 @@ bool RunStopHook::ShouldStopBefore (Word pc)
         }
     }
 
+    m_stopProcessor = DebugProcessor::M6502;
     return m_stopped;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::ShouldStopBeforeZ80
+//
+//  A run or a resume that begins on this instruction doesn't stop at a
+//  breakpoint on it again. Only a before-mode watchpoint stops it, once. A run
+//  that ends at an instruction with a breakpoint stops for the breakpoint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::ShouldStopBeforeZ80 (Word pc)
+{
+    bool  isFirst    = m_z80Resume == m_host.GetRunner().GetPosition();
+    bool  isHit      = false;
+    bool  isComplete = false;
+    Word  sp         = 0;
+
+
+
+    if (m_stopped)
+    {
+        return true;
+    }
+
+    m_z80Resume.reset();
+    m_z80Unasked.reset();
+
+    if (m_active)
+    {
+        sp         = DebugZ80::Find (m_host).cpu->GetRegisters().sp;
+        isComplete = IsZ80RunComplete (pc, sp);
+    }
+
+    if (m_conditions != nullptr)
+    {
+        isHit = isFirst ? m_conditions->ShouldStopAtZ80RunStart (pc) : m_conditions->ShouldStopBeforeZ80 (pc);
+    }
+
+    if (isHit || isComplete)
+    {
+        m_stopped       = true;
+        m_reason        = isHit ? StopReason::Breakpoint : GetCompleteReason();
+        m_stopProcessor = DebugProcessor::Z80;
+        return true;
+    }
+
+    if (m_active)
+    {
+        m_z80Steps.OnInstruction (pc, sp);
+
+        if (m_isExclusive && !m_callSp.has_value())
+        {
+            ++m_instructions;
+        }
+    }
+
+    if (m_conditions != nullptr)
+    {
+        m_conditions->OnZ80Instruction (pc);
+    }
+
+    return false;
 }
 
 
@@ -334,19 +433,31 @@ bool RunStopHook::HasStopped() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-StopReason RunStopHook::GetBudgetReason() const
+StopReason RunStopHook::GetBudgetReason()
 {
-    Word  pc = m_host.GetCpu()->GetPC();
-    Byte  sp = m_host.GetCpu()->GetSP();
+    Word            pc         = m_host.GetCpu()->GetPC();
+    Byte            sp         = m_host.GetCpu()->GetSP();
+    const DebugZ80  z80        = DebugZ80::Find (m_host);
+    bool            isComplete = false;
 
 
 
-    if (!m_active || m_instructions == 0 || !IsRunComplete (pc, sp))
+    if (m_active && z80.isNext)
+    {
+        isComplete = IsZ80RunComplete (z80.cpu->GetRegisters().pc, z80.cpu->GetRegisters().sp);
+    }
+    else
+    {
+        isComplete = m_active && m_instructions != 0 && IsRunComplete (pc, sp);
+    }
+
+    if (!isComplete)
     {
         return StopReason::Budget;
     }
 
-    return (m_request.kind == RunKind::RunTo || m_request.kind == RunKind::Go) ? StopReason::RunTo : StopReason::Step;
+    m_stopProcessor = z80.isNext ? DebugProcessor::Z80 : DebugProcessor::M6502;
+    return GetCompleteReason();
 }
 
 
@@ -389,6 +500,11 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
 
 
 
+    if (m_request.processor == DebugProcessor::Z80)
+    {
+        return HasZ80StepEnded();
+    }
+
     if (isSource)
     {
         return IsSourceStepComplete (pc, sp);
@@ -426,6 +542,61 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
     }
 
     return isComplete;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::HasZ80StepEnded
+//
+//  Whether a step of the Z80 ends before the 6502 instruction that is next.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::HasZ80StepEnded() const
+{
+    bool                     isStep = m_request.kind != RunKind::Go && m_request.kind != RunKind::RunTo;
+    const PremiumSoftCard  * card   = m_isExclusive ? nullptr : m_host.GetPremiumSoftCard();
+
+
+
+    if (m_isExclusive)
+    {
+        return IsStepInto() && m_instructions >= m_request.count;
+    }
+
+    return isStep && card != nullptr && !card->IsRunning();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::IsZ80RunComplete
+//
+//  Called before every Z80 instruction. A step by source line ends here only
+//  where the instruction that passed control is on a source line. Z80 code run
+//  by a routine without source runs through, as the routine does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::IsZ80RunComplete (Word pc, Word sp) const
+{
+    bool  isFromSource = m_request.lineTable == nullptr || GetStepLine (m_lastPc).has_value();
+
+
+
+    if (m_isExclusive && IsStepInto())
+    {
+        return m_instructions >= m_request.count && !m_callSp.has_value() && isFromSource;
+    }
+
+    return m_request.processor == DebugProcessor::Z80 && m_z80Steps.IsComplete (pc, sp);
 }
 
 
@@ -519,10 +690,14 @@ void RunStopHook::TrackCall (Word pc, Byte sp)
 {
     static constexpr Byte  kReturnAddressBytes = 2;
     static constexpr Word  kJsrBytes           = 3;
-    bool                   isInto              = m_request.kind == RunKind::StepInto || m_request.kind == RunKind::Trace;
-    bool                   isFiltered          = isInto && m_request.stepFilter != nullptr && m_request.stepFilter->Contains (pc);
+    bool                   isFiltered          = IsStepInto() && m_request.stepFilter != nullptr && m_request.stepFilter->Contains (pc);
 
 
+
+    if (m_request.processor == DebugProcessor::Z80)
+    {
+        return;
+    }
 
     if (m_callSp.has_value() && m_lastOpcode == kJsr)
     {
@@ -586,13 +761,13 @@ bool RunStopHook::IsBackInCaller (Word pc) const
 //
 //  A step over and a step out run an interrupt's handler to its end, as a
 //  step over runs a call; the other runs stop in it where they would anywhere
-//  else.
+//  else. A step of the Z80 doesn't end in the 6502's code, handler or not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RunStopHook::IsRunThroughInterrupts() const
 {
-    return m_request.kind == RunKind::StepOver || m_request.kind == RunKind::StepOut;
+    return m_request.processor == DebugProcessor::M6502 && (m_request.kind == RunKind::StepOver || m_request.kind == RunKind::StepOut);
 }
 
 

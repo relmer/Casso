@@ -8,14 +8,11 @@
 #include "Core/DxuiInputState.h"
 #include "Core/DxuiWindowFrame.h"
 #include "Widgets/DxuiInfoTip.h"
-#include "Widgets/DxuiPopupMenu.h"
 #include "Widgets/DxuiContextMenu.h"
+#include "Widgets/DxuiMenuBar.h"
+#include "Widgets/DxuiPopupMenu.h"
 #include "Widgets/DxuiTextInput.h"
 #include "Widgets/DxuiWalkthrough.h"
-
-
-static constexpr UINT_PTR  s_kMenuTimerId     = 2;      // advances a dialog's context menu
-static constexpr UINT      s_kMenuTickMs      = 16;
 
 
 
@@ -249,6 +246,13 @@ void DxuiWindow::Show (bool activate)
 
     if (hwnd != nullptr)
     {
+        // A window opens without a focus rectangle. A call for a window that
+        // is already on screen doesn't change it.
+        if (IsWindowVisible (hwnd) == FALSE)
+        {
+            SetFocusCueVisible (false);
+        }
+
         if (activate)
         {
             ShowWindow (hwnd, IsIconic (hwnd) ? SW_RESTORE : SW_SHOW);
@@ -687,33 +691,6 @@ DxuiMessageResult DxuiWindow::OnRButtonDown (WPARAM wParam, LPARAM lParam)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryShowTextBoxMenu
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DxuiWindow::TryShowTextBoxMenu (POINT clientPx)
-{
-    DxuiTextInput  * box = DxuiMouseRouter::FindTextBoxAt (*this, clientPx);
-
-
-
-    if (box == nullptr || GetPopupHost() == nullptr)
-    {
-        return false;
-    }
-
-    m_focus.SetFocused (box);
-    DxuiContextMenu::Show (*GetPopupHost(), clientPx.x, clientPx.y, DxuiContextMenu::MakeEditItems (*box));
-
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  OnRButtonUp
 //
 //  The release too, for a context menu that opens as the button comes up, as
@@ -1095,24 +1072,6 @@ DxuiMessageResult DxuiWindow::OnTimer (UINT_PTR timerId)
         result = DxuiMessageResult::Handled;
     }
 
-    //  A dialog's context menu slides open, and opens its submenus, on these
-    //  ticks while it is up; the dialog's own tick is far too slow for that.
-    if (timerId == s_kMenuTimerId && m_source != nullptr)
-    {
-        DxuiPopupMenu  & menu = m_source->GetContextMenu();
-
-        menu.Tick ((int64_t) GetTickCount64());
-
-        if (!menu.IsVisible() && !menu.WantsTick())
-        {
-            HRESULT  hr = m_source->KillTimer (s_kMenuTimerId);
-
-            IGNORE_RETURN_VALUE (hr, S_OK);
-        }
-
-        result = DxuiMessageResult::Handled;
-    }
-
     return result;
 }
 
@@ -1449,23 +1408,19 @@ void DxuiWindow::FocusPressedControl (POINT clientPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TickDialogMenu
+//  ChangeFocusCue
 //
-//  A context menu open in a dialog is ticked by the window's menu timer;
-//  otherwise only an application window ticks one.
+//  The focus rectangle appears once a key moves the focus, and a press of a
+//  mouse button hides it, for every control in the window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiWindow::TickDialogMenu()
+void DxuiWindow::ChangeFocusCue (bool isVisible)
 {
-    HRESULT  hr = S_OK;
-
-
-
-    if (m_dialog.IsActive() && m_source != nullptr && m_source->GetContextMenu().IsVisible())
+    if (IsFocusCueVisible() != isVisible)
     {
-        hr = m_source->SetTimer (s_kMenuTimerId, s_kMenuTickMs);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        SetFocusCueVisible (isVisible);
+        Invalidate();
     }
 }
 
@@ -1575,6 +1530,85 @@ void DxuiWindow::SetWalkthrough (DxuiWalkthrough * walkthrough)
     }
 
     OnWalkthroughChange();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::ShowContextMenu (std::vector<DxuiPopupMenuItem> items, POINT atPx)
+{
+    DxuiHwndSource  * host = GetPopupHost();
+
+
+
+    if (host != nullptr && !items.empty())
+    {
+        DxuiContextMenu::Show (*host, atPx.x, atPx.y, std::move (items));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowKeyboardContextMenu
+//
+//  The menu of the control the keyboard acts on, under what it acts on. An
+//  open menu bar has the keys instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::ShowKeyboardContextMenu()
+{
+    IDxuiControl                    * control = DxuiMenuBar::IsOpenIn (GetHwnd()) ? nullptr : GetKeyboardControl();
+    DxuiContextMenuRequest            request;
+    std::vector<DxuiPopupMenuItem>    items;
+    POINT                             at      = {};
+    bool                              isShown = false;
+
+
+
+    request.isKeyboard = true;
+
+    if (control != nullptr && control->IsVisible() && control->IsEnabled() && GetPopupHost() != nullptr
+        && control->TryGetContextMenu (request, items, at) && !items.empty())
+    {
+        ShowContextMenu (std::move (items), at);
+        isShown = true;
+    }
+
+    return isShown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetKeyboardControl
+//
+//  A text box with the caret comes first, for a window that routes its keys
+//  to the box itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * DxuiWindow::GetKeyboardControl() const
+{
+    IDxuiControl  * box = DxuiTextInput::FindFocusedIn (*this);
+
+
+
+    return (box != nullptr) ? box : m_focus.GetFocusedControl();
 }
 
 

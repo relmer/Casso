@@ -47,6 +47,8 @@ public:
     // IZ80DebugInfo
     Z80Registers              GetRegisters     () const override { return m_regs; }
     void                      SetRegisters     (const Z80Registers & registers) override;
+    Byte                      PeekMemory       (Word address) override;
+    void                      SetAccessSink    (IZ80AccessSink * sink) override { m_accessSink = sink; }
 
     // Everything the next step depends on, for a saved state.
     Z80State                  GetState         () const;
@@ -62,6 +64,7 @@ private:
 
     // Bus cycles, each with its T-states
     Byte       FetchOpcode             ();
+    Byte       ReadOpcode              ();
     Byte       FetchByte               ();
     Word       FetchWord               ();
     Byte       ReadByte                (Word address);
@@ -139,4 +142,6 @@ private:
     bool            m_isNmiAsserted     = false;
     bool            m_isNmiPending      = false;
     bool            m_isIff2InParity    = false;
+
+    IZ80AccessSink  * m_accessSink = nullptr;
 };

@@ -30,6 +30,7 @@ DevicePanelController::DevicePanelController (const DebuggerPaneParts & parts, s
     m_paneRouting  (parts.routing),
     m_paneTabs     (parts.tabs),
     m_panePlaces   (parts.places),
+    m_paneFocus    (parts.focus),
     m_paneCommands (parts.commands),
     m_latest       (parts.latest),
     m_parts        (parts),
@@ -132,6 +133,10 @@ void DevicePanelController::Configure()
     m_model->Configure();
     m_bar->Configure();
 
+    m_model->GetList()->SetOnTreeToggled         ([this] (int row, bool) { ToggleGroup (row); });
+    m_model->GetList()->SetOnActivateRow         ([this] (int row)       { ToggleGroup (row); });
+    m_model->GetList()->SetActivateOnDoubleClick (true);
+
     m_model->GetHead()->SetChoice (FromText ((host != nullptr) ? host->GetDebuggerDiskDrives() : std::string()));
     SetDriveBarEntries();
 
@@ -141,6 +146,27 @@ void DevicePanelController::Configure()
         {
             control->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetTipAt (clientPx, tip); });
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DevicePanelController::ToggleGroup
+//
+//  Opens or closes a group, for its chevron, the arrow keys, Enter, or a
+//  double-click on its row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DevicePanelController::ToggleGroup (int row)
+{
+    if (m_model->ToggleGroup (row))
+    {
+        m_paneLayout.Repaint();
     }
 }
 
@@ -415,6 +441,28 @@ IDxuiControl * DevicePanelController::GetContent() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DevicePanelController::GetMainControl
+//
+//  The sound board where the panel has one, since its list is hidden then, and
+//  otherwise the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * DevicePanelController::GetMainControl() const
+{
+    SoundBoardView  * board = m_model->GetBoard();
+
+
+
+    return board->IsVisible() ? static_cast<IDxuiControl *> (board) : m_model->GetList();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DevicePanelController::GetControls
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -618,13 +666,27 @@ bool DevicePanelController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 //
 //  DevicePanelController::RouteContentMouse
 //
+//  A left press anywhere on a graphic focuses it, on its empty space as much
+//  as on a mute.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DevicePanelController::RouteContentMouse (const DxuiMouseEvent & ev)
 {
-    SoundBoardView  * board = m_model->GetBoard();
+    SoundBoardView  * board       = m_model->GetBoard();
+    bool              isLeftPress = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left;
 
 
+
+    for (IDxuiControl * graphic : std::initializer_list<IDxuiControl *> { board, m_model->GetMap(), m_model->GetHead(), m_model->GetMeters() })
+    {
+        if (isLeftPress && graphic->IsVisible() && m_paneRouting.IsRoutable (graphic) && DxuiDockSite::Contains (graphic->GetBounds(), ev.positionDip))
+        {
+            m_paneFocus.FocusControl (graphic);
+            (void) graphic->OnMouse (ev);
+            return true;
+        }
+    }
 
     return board != nullptr && m_paneRouting.IsRoutable (board) && board->IsVisible() && board->OnMouse (ev);
 }
@@ -659,7 +721,7 @@ void DevicePanelController::AddContentMenuItems (POINT clientPx, PaneMenuItems &
     {
         items.push_back ({ L"Open network log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kNetworkLog, true); } });
     }
-    else if (m_panelId == "disk" || m_panelId == "hard-disks" || m_panelId == "floppy35" || m_panelId == "drive-controllers")
+    else if (m_panelId == "disk" || m_panelId == "hard-disks" || m_panelId == "floppy35")
     {
         items.push_back ({ L"Open disk log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kDiskLog, true); } });
     }

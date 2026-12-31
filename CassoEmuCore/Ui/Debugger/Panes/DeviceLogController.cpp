@@ -263,7 +263,7 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
 
     if (m_laneGraph != nullptr)
     {
-        m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
+        m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_model->GetShownBefore(), m_list->IsAtBottom());
         SetLaneMenu();
     }
 
@@ -459,5 +459,5 @@ IEventLogFilter * DeviceLogController::GetColumnFilters() const                 
 
 void DeviceLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
 {
-    m_laneGraph->BuildLanes (m_model->GetRows().GetRows(), m_shownBefore, first, last, outLanes);
+    m_laneGraph->BuildLanes (m_model->GetRows().GetRows(), m_model->GetShownBefore(), first, last, outLanes);
 }

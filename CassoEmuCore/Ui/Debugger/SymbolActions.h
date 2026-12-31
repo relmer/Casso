@@ -25,16 +25,17 @@ public:
     //  addresses, and a routine run as JSR runs it.
     static DebuggerAction  GetMarkData       (const std::string & directive, Word first, Word last, CommandMode mode, const std::string & name = {});
     static DebuggerAction  GetClearData      (Word first, Word last, CommandMode mode);
-    static DebuggerAction  GetAddSymbol      (const std::string & name, Word address, CommandMode mode);
+    static DebuggerAction  GetAddSymbol      (const std::string & name, Word address, CommandMode mode, std::optional<DebugProcessor> processor = {});
 
     //  The Symbols, Profiler and step filter views: a table on or off,
     //  cleared, saved, or one of its symbols removed, where the table is its
     //  name as SYM writes it after SYM (USER, MAIN); PROFILE with its words;
-    //  and a step filter removed by its name or range.
-    static DebuggerAction  GetEnableSymbols  (const std::string & table, bool enable, CommandMode mode);
-    static DebuggerAction  GetClearSymbols   (const std::string & table, CommandMode mode);
-    static DebuggerAction  GetSaveSymbols    (const std::string & table, const std::string & path, CommandMode mode);
-    static DebuggerAction  GetRemoveSymbol   (const std::string & table, const std::string & name, CommandMode mode);
+    //  and a step filter removed by its name or range. The processor is the
+    //  one the symbols are for; with none, the current one.
+    static DebuggerAction  GetEnableSymbols  (const std::string & table, bool enable, CommandMode mode, std::optional<DebugProcessor> processor = {});
+    static DebuggerAction  GetClearSymbols   (const std::string & table, CommandMode mode, std::optional<DebugProcessor> processor = {});
+    static DebuggerAction  GetSaveSymbols    (const std::string & table, const std::string & path, CommandMode mode, std::optional<DebugProcessor> processor = {});
+    static DebuggerAction  GetRemoveSymbol   (const std::string & table, const std::string & name, CommandMode mode, std::optional<DebugProcessor> processor = {});
 
     //  SRC CLEAR: the debug file and the symbols it loaded, unloaded.
     static DebuggerAction  GetUnloadDebugFile  (CommandMode mode);

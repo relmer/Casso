@@ -324,6 +324,11 @@ void ReverseController::OnCaptureDue (uint64_t cycle)
         return;
     }
 
+    if (IsQuietHere())
+    {
+        return;
+    }
+
     if (!m_span.IsLive())
     {
         hr = m_seeker.ReplayHere (true);
@@ -360,13 +365,31 @@ void ReverseController::OnArrived()
 
 
 
-    if (m_replayer.IsReplaying() || m_span.IsLive())
+    if (m_replayer.IsReplaying() || m_span.IsLive() || IsQuietHere())
     {
         return;
     }
 
     hr = m_seeker.ReplayHere (false);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsQuietHere
+//
+//  Behind live, at a position with no recorded input, keyframe or gap in
+//  history, which is nearly every instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReverseController::IsQuietHere() const
+{
+    return !m_span.IsLive() && m_replayer.IsQuietAt (m_machine.GetRunner().GetPosition());
 }
 
 

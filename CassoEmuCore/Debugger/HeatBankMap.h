@@ -27,6 +27,11 @@ class MemoryBus;
 //  so an access in any of them counts at its address. The index of a byte is its
 //  offset in its bank, which one range test finds for every bank.
 //
+//  The Z80 of a SoftCard or a Z-RAM accesses the CPU's addresses in another
+//  order. A Premium SoftCard IIe's accesses aux RAM directly, except for the
+//  text page at $0400, which is separate memory on the card. That page is at
+//  $0400 in the Rom space, where there is no ROM.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class HeatBankMap
@@ -40,6 +45,8 @@ public:
     void   SetBus           (const MemoryBus * bus)        { m_bus = bus; }
     void   SetLanguageCard  (const LanguageCard * card)    { m_card = card; }
     void   SetAuxBanks      (const Apple2eMmu * mmu);
+    void   SetHasZ80        (bool hasZ80)                  { m_hasZ80 = hasZ80; }
+    bool   HasZ80           () const                       { return m_hasZ80; }
     void   AddRegion        (const Byte * base, size_t size, HeatSpace space, Word firstIndex);
 
     //  Whether the machine has memory in the space: a buffer added for it,
@@ -50,6 +57,10 @@ public:
     //  Where a read or a write of address lands now; false for I/O, and for
     //  everything without a bus.
     bool   TryResolve       (Word address, bool isWrite, HeatLocation & outLocation) const;
+
+    //  Where the counts for one of a Z80's addresses are: the Cpu space for the
+    //  Z80 on the bus, or the memory of a Premium SoftCard IIe.
+    static HeatLocation  GetZ80Location (Word address, bool isPremium);
 
     //  The byte a read or a write of address reaches now, which a write is
     //  about to replace; null for I/O and for a write no memory takes.
@@ -71,10 +82,11 @@ private:
 
     bool   TryFindRegion    (const Byte * cell, HeatLocation & outLocation) const;
 
-    const MemoryBus      * m_bus  = nullptr;
-    const LanguageCard   * m_card = nullptr;
-    const Apple2eMmu     * m_mmu  = nullptr;          // set only with a memory board
-    std::span<const Byte>  m_banks;                   // the board's banks other than 0
+    const MemoryBus      * m_bus    = nullptr;
+    const LanguageCard   * m_card   = nullptr;
+    const Apple2eMmu     * m_mmu    = nullptr;   // set only with a memory board
+    std::span<const Byte>  m_banks;              // the board's banks other than 0
     std::vector<Region>    m_regions;
-    mutable size_t         m_last = 0;                // the region the last lookup found
+    bool                   m_hasZ80 = false;
+    mutable size_t         m_last   = 0;         // the region the last lookup found
 };

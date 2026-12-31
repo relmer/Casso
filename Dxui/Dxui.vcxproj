@@ -206,6 +206,9 @@
     <ClCompile Include="Widgets\DxuiShadowedText.cpp" />
     <ClCompile Include="Widgets\DxuiOrbitControl.cpp" />
     <ClCompile Include="Widgets\DxuiIconButton.cpp" />
+    <ClCompile Include="Widgets\DxuiColorFade.cpp" />
+    <ClCompile Include="Widgets\DxuiGlow.cpp" />
+    <ClCompile Include="Widgets\DxuiStatusDot.cpp" />
     <ClCompile Include="Widgets\DxuiInfoBar.cpp" />
     <ClCompile Include="Widgets\DxuiTimedInfoBar.cpp" />
     <ClCompile Include="Widgets\DxuiNoticeStack.cpp" />
@@ -239,6 +242,7 @@
     <ClCompile Include="Widgets\DxuiScrollPanel.cpp" />
     <ClCompile Include="Widgets\DxuiSearchBox.cpp" />
     <ClCompile Include="Widgets\DxuiSlider.cpp" />
+    <ClCompile Include="Widgets\DxuiAccessKeys.cpp" />
     <ClCompile Include="Widgets\DxuiAddressBar.cpp" />
     <ClCompile Include="Widgets\DxuiTextView.cpp" />
     <ClCompile Include="Widgets\DxuiTextSearch.cpp" />
@@ -261,6 +265,8 @@
     <ClCompile Include="Widgets\DxuiZoomControl.cpp" />
     <ClCompile Include="Widgets\DxuiZoomPopup.cpp" />
     <ClCompile Include="Widgets\DxuiProgressBar.cpp" />
+    <ClCompile Include="Widgets\DxuiStripChart.cpp" />
+    <ClCompile Include="Widgets\DxuiHeatMap.cpp" />
     <ClCompile Include="Widgets\DxuiTabSlides.cpp" />
     <ClCompile Include="Widgets\DxuiTabStrip.cpp" />
     <ClCompile Include="Widgets\DxuiTabStripPainter.cpp" />
@@ -426,6 +432,9 @@
     <ClInclude Include="Widgets\DxuiShadowedText.h" />
     <ClInclude Include="Widgets\DxuiOrbitControl.h" />
     <ClInclude Include="Widgets\DxuiIconButton.h" />
+    <ClInclude Include="Widgets\DxuiColorFade.h" />
+    <ClInclude Include="Widgets\DxuiGlow.h" />
+    <ClInclude Include="Widgets\DxuiStatusDot.h" />
     <ClInclude Include="Widgets\DxuiInfoBar.h" />
     <ClInclude Include="Widgets\DxuiTimedInfoBar.h" />
     <ClInclude Include="Widgets\DxuiNoticeStack.h" />
@@ -464,6 +473,7 @@
     <ClInclude Include="Widgets\DxuiZoomPopup.h" />
     <ClInclude Include="Widgets\DxuiCustomVisual.h" />
     <ClInclude Include="Widgets\DxuiSurface.h" />
+    <ClInclude Include="Widgets\DxuiAccessKeys.h" />
     <ClInclude Include="Widgets\DxuiAddressBar.h" />
     <ClInclude Include="Widgets\DxuiTextView.h" />
     <ClInclude Include="Widgets\DxuiTextPosition.h" />
@@ -491,6 +501,8 @@
     <ClInclude Include="Widgets\DxuiReorderStack.h" />
     <ClInclude Include="Widgets\DxuiTabDragVisual.h" />
     <ClInclude Include="Widgets\DxuiProgressBar.h" />
+    <ClInclude Include="Widgets\DxuiStripChart.h" />
+    <ClInclude Include="Widgets\DxuiHeatMap.h" />
     <ClInclude Include="Widgets\DxuiTabSlides.h" />
     <ClInclude Include="Widgets\DxuiTabStrip.h" />
     <ClInclude Include="Widgets\DxuiTabStripPainter.h" />

@@ -131,11 +131,12 @@ void Cpu::TracePush (Byte opcode)
     e.opcode = opcode;
     e.op1    = PeekForTrace ((Word) (PC + 1));
     e.op2    = PeekForTrace ((Word) (PC + 2));
-    e.a      = A;
-    e.x      = X;
-    e.y      = Y;
-    e.sp     = SP;
-    e.p      = status.status;
+
+    e.m6502.a  = A;
+    e.m6502.x  = X;
+    e.m6502.y  = Y;
+    e.m6502.sp = SP;
+    e.m6502.p  = status.status;
 }
 
 
@@ -157,16 +158,17 @@ void Cpu::TracePushInterrupt (Byte kind)
 
 
 
-    e.pc       = PC;
-    e.opcode   = 0;
-    e.op1      = 0;
-    e.op2      = 0;
-    e.a        = A;
-    e.x        = X;
-    e.y        = Y;
-    e.sp       = SP;
-    e.p        = status.status;
-    e.dispatch = kind;
+    e.pc     = PC;
+    e.opcode = 0;
+    e.op1    = 0;
+    e.op2    = 0;
+
+    e.m6502.a        = A;
+    e.m6502.x        = X;
+    e.m6502.y        = Y;
+    e.m6502.sp       = SP;
+    e.m6502.p        = status.status;
+    e.m6502.dispatch = kind;
 
     m_trace.MarkInterrupt (kind);
 }

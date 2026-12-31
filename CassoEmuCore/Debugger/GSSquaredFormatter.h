@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/DebugProcessor.h"
+
 struct MemoryData;
 struct DisassemblyData;
 struct BreakpointInfo;
@@ -38,7 +40,7 @@ public:
     static void         Format        (Reply & reply);
 
     //  `00/0300`, the form every GSSquared address takes.
-    static std::string  FormatAddress (Word address);
+    static std::string  FormatAddress (Word address, DebugProcessor processor = DebugProcessor::M6502);
 
 private:
     using Lines = std::vector<std::string>;

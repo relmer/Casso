@@ -78,7 +78,7 @@ public:
 
     //  IDiagnosticsProvider: the unlock pattern's progress, the bit the next access reads, and the time last read.
     std::string  GetDiagnosticsId    () const override { return "no-slot-clock"; }
-    std::string  GetDiagnosticsTitle () const override { return "No-Slot Clock"; }
+    std::string  GetDiagnosticsTitle () const override { return "No-slot clock"; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:

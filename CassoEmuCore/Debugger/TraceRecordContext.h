@@ -30,6 +30,7 @@ public:
     bool      TryPeek           (Word address, Byte & value) const override;
     bool      TryResolveSymbol  (const std::string & name, Word & address) const override;
     uint64_t  GetSymbolRevision (const std::string & name) const override;
+    bool      IsZ80             () const override;
 
 private:
     const TraceRecord              & m_record;

@@ -522,6 +522,8 @@ public:
         GamePortState        rest;
         GamePortState        deflected;
         GamePortState        pressed;
+        GamePortState        shifted;
+        GamePortState        pb2Pressed;
         int                  helds     = 0;
         bool                 isApplied = false;
 
@@ -539,6 +541,8 @@ public:
 
         deflected.paddle[0] = kFarEnd;
         pressed.buttons.set (0);
+        pb2Pressed.buttons.set (2);
+        shifted.isShiftDown = true;
 
         isApplied = sink.TryApply (rest, &rest);
 
@@ -559,7 +563,18 @@ public:
         Assert::IsTrue  (gate.GetHeldLines().buttons[0] == std::optional<bool> (true), L"Open Apple pressed is held");
         Assert::IsFalse (gate.GetHeldLines().paddles[0].has_value(), L"and the stick let go of is not");
         Assert::IsFalse (machine.GetRefs().iieKeyboard->IsOpenApplePressed(), L"Open Apple kept its recorded state");
-        Assert::AreEqual (3, helds, L"the shell hears of each refused write");
+
+        isApplied = sink.TryApply (shifted, &rest);
+
+        Assert::IsFalse (isApplied);
+        Assert::IsTrue  (gate.GetHeldLines().buttons[2] == std::optional<bool> (true), L"the question comes at a $C063 read");
+        Assert::IsFalse (machine.GetRefs().iieKeyboard->IsShiftPressed(), L"nothing is written to the keyboard");
+
+        isApplied = sink.TryApply (pb2Pressed, &rest);
+
+        Assert::IsFalse (isApplied);
+        Assert::IsFalse (gate.IsHolding(), L"a controller's PB2 does nothing on a //e");
+        Assert::AreEqual (5, helds, L"one callback for each write");
     }
 
     TEST_METHOD (AHeldGateTurnsAWriterAway)

@@ -40,7 +40,8 @@ static constexpr SymbolTableName s_kSymbolTableNames[] =
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SymbolTable::SymbolTable()
+SymbolTable::SymbolTable (Order order) :
+    m_order (order)
 {
     m_enabled[(int) SymbolTableId::Main]  = true;
     m_enabled[(int) SymbolTableId::Basic] = true;
@@ -386,9 +387,11 @@ bool SymbolTable::TryResolve (const std::string & name, Word & address, SymbolTa
 
     for (int i = 0; i < kTableCount; ++i)
     {
-        if (m_enabled[i] && TryResolveIn ((SymbolTableId) i, name, address))
+        SymbolTableId  each = GetTableAt (i);
+
+        if (m_enabled[(int) each] && TryResolveIn (each, name, address))
         {
-            table = (SymbolTableId) i;
+            table = each;
             return true;
         }
     }
@@ -502,9 +505,11 @@ bool SymbolTable::TryFindName (Word address, std::string & name, SymbolTableId &
 {
     for (int i = 0; i < kTableCount; ++i)
     {
-        if (m_enabled[i] && !m_isHidden[i] && TryFindNameIn ((SymbolTableId) i, address, name))
+        SymbolTableId  each = GetTableAt (i);
+
+        if (m_enabled[(int) each] && !m_isHidden[(int) each] && TryFindNameIn (each, address, name))
         {
-            table = (SymbolTableId) i;
+            table = each;
             return true;
         }
     }
@@ -528,12 +533,14 @@ void SymbolTable::FindNames (Word address, std::vector<std::string> & names) con
 {
     for (int i = 0; i < kTableCount; i++)
     {
-        if (!m_enabled[i] || m_isHidden[i])
+        int  each = (int) GetTableAt (i);
+
+        if (!m_enabled[each] || m_isHidden[each])
         {
             continue;
         }
 
-        for (const Entry & entry : m_tables[i])
+        for (const Entry & entry : m_tables[each])
         {
             if (entry.address == address && !entry.isConstant)
             {
@@ -596,7 +603,9 @@ bool SymbolTable::TryFindSymbol (const std::string & name, SymbolInfo & symbol) 
 
     for (int i = 0; i < kTableCount; ++i)
     {
-        if (m_enabled[i] && TryFindSymbolIn ((SymbolTableId) i, name, symbol))
+        SymbolTableId  each = GetTableAt (i);
+
+        if (m_enabled[(int) each] && TryFindSymbolIn (each, name, symbol))
         {
             return true;
         }

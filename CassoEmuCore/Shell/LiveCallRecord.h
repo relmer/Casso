@@ -9,6 +9,7 @@
 #include "Debugger/DebugMemoryView.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "FetchBuffer.h"
+#include "Shell/MachineZ80Calls.h"
 
 class MachineHost;
 class ReverseController;
@@ -85,18 +86,20 @@ private:
     static constexpr Word  kStackPage = 0x01;
     static constexpr int   kPageShift = 8;
 
-    void      Arm             ();
-    void      Disarm          ();
-    void      Settle          ();
-    void      ProcessFetches  ();
-    void      OnKeyframeTaken (uint64_t position);
-    void      OnKeyframeDrop  (KeyframeDrop drop);
-    size_t    GetRestoreCount () const;
-    Byte      PeekByte        (Word address) const;
+    void        Arm             ();
+    void        Disarm          ();
+    void        Settle          ();
+    void        ProcessFetches  ();
+    CallRecord  GetRecord       () const;
+    void        OnKeyframeTaken (uint64_t position);
+    void        OnKeyframeDrop  (KeyframeDrop drop);
+    size_t      GetRestoreCount () const;
+    Byte        PeekByte        (Word address) const;
 
     MachineHost              & m_machine;
     DebugMemoryView            m_view;
     CallStackRecorder          m_recorder;
+    MachineZ80Calls            m_z80Calls;
     std::array<bool, 0x100>    m_opcodes      = {};
     FetchBuffer                m_fetches;
     ReverseController        * m_history      = nullptr;

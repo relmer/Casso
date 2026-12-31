@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Devices/Oki6242.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
@@ -358,4 +359,89 @@ std::vector<Byte> ZRam::GetBankNumbers (Model model, int memoryKB)
     }
 
     return banks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZRam::GetModelName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * ZRam::GetModelName (Model model)
+{
+    switch (model)
+    {
+    case Model::kUltra1: return "Z-RAM Ultra 1";
+    case Model::kUltra2: return "Z-RAM Ultra 2";
+    case Model::kUltra3: return "Z-RAM Ultra 3";
+    case Model::kZRam2:  return "Z-RAM II";
+    default:             return "";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZRam::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ZRam::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    Byte              bank   = m_mmu.GetAuxBank();
+    const char      * memory = bank == 0 ? "//c" : m_mmu.HasAuxBank (bank) ? "Z-RAM" : "none";
+    DiagnosticsGroup  group  { "Memory", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("Model",         GetModelName (m_model)));
+    group.rows.push_back (MakeTextRow ("Memory",        std::format ("{} KB", m_memoryKB)));
+    group.rows.push_back (MakeHexRow  ("Bank register", bank, kByteDigits));
+    group.rows.push_back (MakeTextRow ("Bank is in",    memory));
+    snapshot.groups.push_back (std::move (group));
+
+    if (m_z80 != nullptr)
+    {
+        snapshot.groups.push_back (m_z80->MakeProcessorGroup());
+    }
+
+    if (m_clock != nullptr)
+    {
+        snapshot.groups.push_back (m_clock->MakeDiagnosticsGroup (m_hostTime.Peek()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZRam::AddIoRegisters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ZRam::AddIoRegisters (std::vector<DiagnosticsIoRegister> & registers) const
+{
+    registers.push_back ({ s_kBankSelect, "Z-RAM: the auxiliary memory bank" });
+
+    if (m_z80 != nullptr)
+    {
+        registers.push_back ({ m_z80->GetStart(), "Z-RAM: a write switches between the 6502 and the Z80" });
+    }
+
+    if (m_clock != nullptr)
+    {
+        for (int reg = 0; reg <= s_kClockLast - s_kClockFirst; reg++)
+        {
+            registers.push_back ({ (Word) (s_kClockFirst + reg), std::format ("Z-RAM clock: register {:X}, in the low four bits", reg) });
+        }
+    }
 }

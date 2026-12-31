@@ -6,9 +6,12 @@
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/CWatchRow.h"
 #include "Debugger/DebugCommand.h"
+#include "Debugger/DebugProcessor.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
 #include "Disassembler.h"
+#include "Z80/Z80Registers.h"
+#include "Z80/Z80TraceRegisters.h"
 
 class LineTable;
 class StepFilter;
@@ -126,6 +129,9 @@ struct RegistersData
     //  RC0-RC31 as the zero page has them, while llvm-mos debug info is
     //  loaded.
     std::optional<CSoftRegisters::Bytes>  softRegisters;
+
+    //  The Z80's. With a value here, the reply is for the Z80.
+    std::optional<Z80Registers>           z80;
 };
 
 struct MemoryRow
@@ -138,6 +144,7 @@ struct MemoryRow
 struct MemoryData
 {
     std::vector<MemoryRow>  rows;
+    DebugProcessor          processor = DebugProcessor::M6502;    // whose addresses the rows have
 };
 
 //  `label` is the name at the line's own address (or the name of the data
@@ -173,28 +180,31 @@ struct DisassemblyLine
 struct DisassemblyData
 {
     std::vector<DisassemblyLine>  lines;
+    DebugProcessor                processor = DebugProcessor::M6502;
 };
 
 struct BreakpointInfo
 {
-    int                  id        = 0;
-    BreakpointKind       kind      = BreakpointKind::Address;
-    Word                 address   = 0;
-    Word                 last      = 0;
-    Byte                 opcode    = 0;
-    std::optional<Byte>  value;                     // kind MemoryValue
-    std::string          condition;                 // a register predicate, or an IF expression
-    WatchAccess          access    = WatchAccess::ReadWrite;
-    WatchMode            mode      = WatchMode::After;
-    bool                 enabled   = true;
-    bool                 temporary = false;         // cleared when it fires
-    bool                 stops     = true;          // false: counts hits only
-    uint32_t             hits      = 0;
-    std::string          symbol;                    // the symbol an address breakpoint was set by
-    std::string          name;                      // BPNAME's; empty for the default
-    std::string          log;                       // BPLOG's message; empty for none
-    std::string          group;                     // BPGROUP's group; empty for none
-    ProjectLevel         level     = ProjectLevel::Machine;
+    int                  id           = 0;
+    BreakpointKind       kind         = BreakpointKind::Address;
+    DebugProcessor       processor    = DebugProcessor::M6502;   // whose addresses and registers it uses
+    Word                 address      = 0;
+    Word                 last         = 0;
+    Byte                 opcode       = 0;
+    Word                 opcodePrefix = 0;                       // a Z80Opcode's
+    std::optional<Byte>  value;                                  // kind MemoryValue
+    std::string          condition;                              // a register predicate, or an IF expression
+    WatchAccess          access       = WatchAccess::ReadWrite;
+    WatchMode            mode         = WatchMode::After;
+    bool                 enabled      = true;
+    bool                 temporary    = false;                   // cleared when it fires
+    bool                 stops        = true;                    // false: counts hits only
+    uint32_t             hits         = 0;
+    std::string          symbol;                                 // the symbol an address breakpoint was set by
+    std::string          name;                                   // BPNAME's; empty for the default
+    std::string          log;                                    // BPLOG's message; empty for none
+    std::string          group;                                  // BPGROUP's group; empty for none
+    ProjectLevel         level        = ProjectLevel::Machine;
 
     // A source line breakpoint's addresses after address, ascending.
     std::vector<Word>    moreAddresses;
@@ -250,6 +260,7 @@ struct WatchEntry
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
     std::vector<CWatchRow>      cRows;      // a C watch's value, then its members, elements, or target
+    DebugProcessor              processor       = DebugProcessor::M6502;
 };
 
 struct WatchListData
@@ -263,18 +274,21 @@ struct SearchHitsData
 {
     std::vector<Word>          addresses;
     std::vector<MemoryRegion>  regions;
+    DebugProcessor             processor = DebugProcessor::M6502;
 };
 
 struct StackEntry
 {
     Word  address = 0;
-    Byte  value   = 0;
+    Word  value   = 0;
 };
 
+//  The 6502's bytes, from $01FF down, or the Z80's words, from SP up.
 struct StackData
 {
-    Byte                     sp = 0;
+    Word                     sp        = 0;
     std::vector<StackEntry>  entries;
+    DebugProcessor           processor = DebugProcessor::M6502;
 };
 
 struct SoftSwitch
@@ -312,6 +326,12 @@ struct ModeData
     CommandMode  mode = CommandMode::AppleWin;
 };
 
+//  CPU: the current processor, as "6502", "65C02" or "Z80".
+struct ProcessorData
+{
+    std::string  name;
+};
+
 // The span of addresses a save read from one memory region.
 struct RegionSpan
 {
@@ -335,6 +355,7 @@ struct FileIoData
     bool                     isLoad      = false;
     bool                     mismatch    = false;
     std::vector<RegionSpan>  regions;    // BSAVE: the memory each part of the range was read from
+    DebugProcessor           processor   = DebugProcessor::M6502;
 };
 
 // MC: each byte that differs between the source range and the destination.
@@ -348,8 +369,9 @@ struct CompareDifference
 
 struct CompareData
 {
-    uint32_t                        compared = 0;
+    uint32_t                        compared    = 0;
     std::vector<CompareDifference>  differences;
+    DebugProcessor                  processor   = DebugProcessor::M6502;
 };
 
 enum class DataBlockKind
@@ -549,6 +571,8 @@ enum class CallFrameKind
     Brk,
     Irq,
     Nmi,
+    Rst,        // the Z80's RST
+    Switch,     // one processor passed control to the other
 };
 
 enum class CallProvenance
@@ -570,6 +594,8 @@ enum class CallBreakKind
     HistoryBegan,
     TrackingRestarted,
     DiskBoot,
+
+    Last = DiskBoot,
 };
 
 // Whether a frame's call is in memory now: the memory mapped at its call
@@ -596,14 +622,17 @@ enum class CallSiteState
 // the call is in memory now, and siteSymbol the call site as the nearest
 // symbol and an offset, as main_loop+6. softStackPointer is llvm-mos's RS0
 // as the call was made, and registers the registers then, on a recorded
-// frame while llvm-mos debug info is loaded.
+// frame while llvm-mos debug info is loaded. processor is the one whose
+// instruction is at callSite; a Switch frame's target is in the other's code.
+// returnMemory is the 6502's address of the return address on the stack.
 struct CallStackFrame
 {
+    DebugProcessor                processor   = DebugProcessor::M6502;
     Word                          callSite    = 0;
     Word                          target      = 0;
     CallFrameKind                 kind        = CallFrameKind::Call;
     CallProvenance                provenance  = CallProvenance::Recorded;
-    Byte                          stackLevel  = 0;
+    Word                          stackLevel  = 0;
     uint64_t                      cycle       = 0;        // the cycle count the call began at; recorded frames only
     bool                          isVerified  = true;
     bool                          isRewritten = false;
@@ -615,14 +644,16 @@ struct CallStackFrame
     std::string                   note;
     std::optional<Word>           softStackPointer;
     std::optional<CallRegisters>  registers;
+    std::optional<Word>           returnMemory;
 };
 
 // The instruction that broke the chain, and its opcode.
 struct CallStackBreak
 {
-    CallBreakKind  kind   = CallBreakKind::Txs;
-    Word           pc     = 0;
-    Byte           opcode = 0;
+    CallBreakKind   kind      = CallBreakKind::Txs;
+    Word            pc        = 0;
+    Byte            opcode    = 0;
+    DebugProcessor  processor = DebugProcessor::M6502;
 };
 
 // One row of the chain: a frame, or a break between frames.
@@ -638,6 +669,7 @@ struct CallStackRow
 // with how much of it has been replayed, 0 to 1.
 struct CallStackData
 {
+    DebugProcessor                 processor = DebugProcessor::M6502;
     CallStackMechanism             mechanism = CallStackMechanism::Hybrid;
     std::vector<CallStackRow>      rows;
     std::optional<CallStackFrame>  lastReturn;
@@ -667,25 +699,29 @@ enum class TraceInterrupt
 // ahead of.
 struct TraceRecord
 {
-    uint64_t        cycles        = 0;
-    Word            pc            = 0;
-    Byte            opcode        = 0;
-    Byte            op1           = 0;
-    Byte            op2           = 0;
-    Byte            length        = 0;       // the instruction's bytes; 0 until it is disassembled, which shows all three
-    Byte            a             = 0;
-    Byte            x             = 0;
-    Byte            y             = 0;
-    Byte            sp            = 0;
-    Byte            p             = 0;
-    TraceInterrupt  interrupt     = TraceInterrupt::None;    // the interrupt whose handler begins here
-    TraceInterrupt  dispatch      = TraceInterrupt::None;    // the interrupt taken here in place of an instruction
-    bool            isAvailable   = true;    // false when history could not be replayed there, or not yet
-    bool            isRebuilding  = false;   // history's rebuild of it is running
-    bool            hasAccess     = false;
-    bool            accessIsWrite = false;
-    Byte            accessData    = 0;
-    Word            accessAddress = 0;
+    uint64_t           cycles        = 0;
+    Word               pc            = 0;
+    Byte               opcode        = 0;
+    Byte               op1           = 0;
+    Byte               op2           = 0;
+    Byte               op3           = 0;   // a Z80 instruction's fourth byte
+    Byte               length        = 0;   // the instruction's bytes; 0 before it is disassembled, and the lines then have every byte in the trace
+    Byte               a             = 0;
+    Byte               x             = 0;
+    Byte               y             = 0;
+    Byte               sp            = 0;
+    Byte               p             = 0;
+    TraceInterrupt     interrupt     = TraceInterrupt::None;   // the interrupt whose handler begins here
+    TraceInterrupt     dispatch      = TraceInterrupt::None;   // the interrupt taken here in place of an instruction
+    bool               isAvailable   = true;   // false when history could not be replayed there, or not yet
+    bool               isRebuilding  = false;   // history's rebuild of it is running
+    bool               hasAccess     = false;
+    bool               accessIsWrite = false;
+    Byte               accessData    = 0;
+    Word               accessAddress = 0;
+    DebugProcessor     processor     = DebugProcessor::M6502;
+    Z80TraceRegisters  z80           = {};   // a Z80 instruction's registers, in place of a to p
+    std::string_view   processorName;        // "6502", "65C02", or "Z80", once it is disassembled
     std::string     instruction;
     std::string     plainInstruction;        // the operand's address in hex, not a symbol
     std::string     symbol;
@@ -704,6 +740,7 @@ struct TraceData
     uint64_t                  first         = 0;      // the index of entries' first, 0 for the oldest in the trace
     std::vector<TraceRecord>  entries;
     std::optional<uint64_t>   historyStart;
+    bool                      hasZ80        = false;  // the machine has a Z80, so the rows have a processor column
 };
 
 // PROJECT: the debug project's levels in effect, the machine's first: what
@@ -793,6 +830,7 @@ using ReplyData = std::variant<MessageData,
                                SymbolData,
                                CyclesData,
                                ModeData,
+                               ProcessorData,
                                FileIoData,
                                CompareData,
                                DataBlockListData,
@@ -1028,6 +1066,8 @@ struct WatchHit
     WatchMode               mode        = WatchMode::After;
     std::optional<int32_t>  conditionValue;       // the IF expression's value, when there is one
     bool                    isUnwritten = false;  // a read of RAM nothing had written, BRKUNINIT's stop
+    DebugProcessor          processor   = DebugProcessor::M6502;  // the one that made the access, whose address accessPc is
+    DebugProcessor          space       = DebugProcessor::M6502;  // the one whose address `address` is
 };
 
 //  An Applesoft stop's report: the line being run, none in direct
@@ -1080,6 +1120,11 @@ struct StopEvent
     std::optional<WatchHit>  watch;
     uint64_t                 cycles    = 0;
     Cpu6502Registers         registers = {};
+
+    //  The processor whose address pc is, and with the Z80, its registers.
+    //  registers is the 6502's either way.
+    DebugProcessor               processor = DebugProcessor::M6502;
+    std::optional<Z80Registers>  z80;
 
     //  The breakpoint or watchpoint that stopped the machine, as it was at the
     //  stop, since a temporary one is then removed. Its symbol is the one at
@@ -1134,7 +1179,8 @@ struct StopEvent
 //  A run with no budget is unbounded. StepOver completes when PC reaches the
 //  instruction after the JSR with the stack pointer back where it was, so a
 //  recursive subroutine is stepped over as one call. A Go or RunTo with a
-//  skip range also ends when PC leaves that range.
+//  skip range also ends when PC is outside that range. The PC and the stack
+//  pointer are those of the request's processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1151,6 +1197,7 @@ enum class RunKind
 struct RunRequest
 {
     RunKind                  kind       = RunKind::Go;
+    DebugProcessor           processor  = DebugProcessor::M6502;
     bool                     fullSpeed  = false;
     bool                     hasUntilPc = false;
     Word                     untilPc    = 0;

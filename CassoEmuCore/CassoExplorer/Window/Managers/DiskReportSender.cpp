@@ -226,7 +226,7 @@ void DiskReportSender::GatherLink (const Sources & sources, DiskProblemFacts & i
         ioFacts.appleModel  = TextEncoding::WideToNarrow (model);
         ioFacts.transport   = std::format ("{}, {} on {} at {} baud", name, CassoLinkSettings::GetTransportName (settings.transport),
                                            TextEncoding::WideToNarrow (session->GetPort()), settings.baud);
-        ioFacts.linkProgram = std::format ("version {} on the Apple, {} sent; shim {}", client.programVersion, LinkProgram::kProgramVersion, client.shimVersion);
+        ioFacts.linkProgram = std::format ("version {} on the computer, {} sent; shim {}", client.programVersion, LinkProgram::kProgramVersion, client.shimVersion);
         ioFacts.appleDrives = std::format ("drive map ${:02X}", client.driveMap);
 
         if (client.hasSlotIds)

@@ -218,6 +218,18 @@ already arrived.
 
 More kinds may be added. For a kind you do not recognize, show `text`.
 
+### The Z80
+
+On a machine with a Z80 card, a reply about the Z80 has `"cpu":"z80"`: its
+`registers` and `disassembly`, a breakpoint, a watch, a call stack and its
+frames, a trace entry, and a `stopped` notification. With no `cpu`, it is the
+6502's. The address fields are then the Z80's addresses.
+
+The Z80's `registers` are `af`, `bc`, `de`, `hl`, `af'`, `bc'`, `de'`, `hl'`,
+`ix`, `iy`, `sp`, `pc`, `i`, `r`, `im`, `iff1`, and `iff2`. An opcode breakpoint
+for a Z80 opcode with a prefix has `prefix`. To run a line for the Z80, start it
+with `Z80:`, as in `Z80:R`.
+
 ## Notifications
 
 Notifications have no `id` and go to every connected client.

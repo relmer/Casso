@@ -89,12 +89,13 @@ Reply DebugLineInterpreter::ExecuteLine (const std::string & line, CommandMode m
 
 Reply DebugLineInterpreter::ExecutePaneLine (const std::string & line, CommandMode mode)
 {
-    Reply                       reply;
-    std::string                 text           = Trim (line);
-    std::optional<CommandMode>  outerLineMode  = m_lineMode;
-    std::string                 outerLineSpace = m_lineSpace;
-    std::string                 error;
-    char                        separator      = (mode == CommandMode::Monitor || mode == CommandMode::GSSquared) ? '/' : ':';
+    Reply                          reply;
+    std::string                    text           = Trim (line);
+    std::optional<CommandMode>     outerLineMode  = m_lineMode;
+    std::string                    outerLineSpace = m_lineSpace;
+    std::string                    error;
+    std::optional<DebugProcessor>  outerProcessor;
+    char                           separator      = (mode == CommandMode::Monitor || mode == CommandMode::GSSquared) ? '/' : ':';
 
 
 
@@ -102,12 +103,16 @@ Reply DebugLineInterpreter::ExecutePaneLine (const std::string & line, CommandMo
     //  here; a script line run from inside this one sets its own.
     m_lineMode = mode;
 
+    outerProcessor = m_session.SetLineProcessor (std::nullopt);
+
     if (!TryTakeBankPrefix (text, separator, m_lineSpace, error))
     {
         reply.SetError (CommandStatus::Error, "illegal address", error);
     }
     else
     {
+        m_session.SetLineProcessor (DebugSession::FindSpaceProcessor (m_lineSpace));
+
         switch (mode)
         {
         case CommandMode::Monitor:    reply = ExecuteMonitorLine   (text, mode); break;
@@ -116,6 +121,8 @@ Reply DebugLineInterpreter::ExecutePaneLine (const std::string & line, CommandMo
         default:                      reply = ExecuteAppleWinLine  (text); break;
         }
     }
+
+    m_session.SetLineProcessor (outerProcessor);
 
     m_lineSpace   = outerLineSpace;
     m_lineMode    = outerLineMode;
@@ -162,15 +169,22 @@ Reply DebugLineInterpreter::ExecuteCommand (const DebugCommand & command)
 //  inside quotes is text, and a word that is a symbol is the symbol, as in
 //  the range MAIN:0900.
 //
+//  The words Z80 and M6502 select the processor as well as its memory, so they
+//  can also be ahead of the whole command, as in Z80:R, and on a machine with a
+//  Z80, ahead of a symbol or a register, as in U Z80:PC. On any other machine
+//  M6502 has no effect.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator, std::string & outWord, std::string & outError) const
 {
-    std::string   pattern = std::format ("(^|[^A-Za-z0-9_$])(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E])\\{}(?=[$#]?[0-9A-F])", separator);
+    std::string   pattern = std::format ("(^|[^A-Za-z0-9_$])(?:(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E]|Z80)\\{0}(?=[$#]?[0-9A-F])|(Z80|M6502)\\{0}(?=\\S))", separator);
     std::regex    prefix (pattern, std::regex::icase);
     std::string   result;
     std::string   word;
     bool          isOk    = true;
+    bool          hasZ80  = m_session.GetTarget().HasZ80();
+    bool          isFirst = false;
     auto          start   = text.cbegin();
     Word          address = 0;
 
@@ -180,10 +194,20 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
 
     for (std::sregex_iterator it (text.cbegin(), text.cend(), prefix), end; it != end; ++it)
     {
-        word = (*it)[2].str();
+        const std::ssub_match & found = (*it)[2].matched ? (*it)[2] : (*it)[3];
+
+
+
+        word    = found.str();
+        isFirst = std::all_of (text.cbegin(), found.first, [] (char c) { return std::isspace ((unsigned char) c) != 0; });
         std::ranges::transform (word, word.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
 
-        if (std::count (text.cbegin(), (*it)[2].first, '"') % 2 != 0 || m_session.TryResolveSymbol (word, address))
+        if ((*it)[3].matched && !hasZ80 && !isFirst)
+        {
+            continue;
+        }
+
+        if (std::count (text.cbegin(), found.first, '"') % 2 != 0 || m_session.TryResolveSymbol (word, address))
         {
             continue;
         }
@@ -195,8 +219,13 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
         }
 
         outWord = word;
-        result.append (start, (*it)[2].first);
+        result.append (start, found.first);
         start   = (*it)[0].second;
+    }
+
+    if (!hasZ80 && outWord == DebugMemorySpace::kpszM6502)
+    {
+        outWord.clear();
     }
 
     result.append (start, text.cend());
@@ -532,7 +561,7 @@ bool DebugLineInterpreter::TryResolveIdOrAddress (DebugCommand & command, Reply 
 
     for (const Breakpoint & entry : breakpoints.GetAll())
     {
-        if (command.hasA1 && entry.kind == BreakpointKind::Address && entry.first == command.a1)
+        if (command.hasA1 && entry.kind == BreakpointKind::Address && entry.processor == m_session.GetProcessor() && entry.first == command.a1)
         {
             command.count = (uint32_t) entry.id;
             return true;

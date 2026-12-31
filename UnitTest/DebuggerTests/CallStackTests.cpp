@@ -244,7 +244,7 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 2, frames.size());
             Assert::AreEqual ((Word) 0x0900, frames[0].callSite, L"innermost first");
             Assert::AreEqual ((Word) 0x0A00, frames[0].target);
-            Assert::AreEqual ((Byte) 0xFD,   frames[0].stackLevel);
+            Assert::AreEqual ((Word) 0xFD,   frames[0].stackLevel);
             Assert::IsTrue   (frames[0].provenance == CallProvenance::Guessed);
             Assert::AreEqual ((Word) 0x0950, frames[1].callSite);
         }

@@ -36,6 +36,11 @@ void CallRecordCopies::Pack (
         flags |= kHasLastReturn;
     }
 
+    if (record.z80.isActive)
+    {
+        flags |= kHasZ80;
+    }
+
     outBytes.push_back (flags);
     WriteNumber (outBytes, record.startCycle);
 
@@ -50,15 +55,17 @@ void CallRecordCopies::Pack (
 
     for (const CallStackRecorder::Break & each : record.breaks)
     {
-        outBytes.push_back ((Byte) each.info.kind);
-        WriteWord (outBytes, each.info.pc);
-        outBytes.push_back (each.info.opcode);
-        WriteNumber (outBytes, each.depth);
+        WriteBreak (outBytes, each);
     }
 
     if (record.lastReturn.has_value())
     {
         WriteFrame (outBytes, *record.lastReturn);
+    }
+
+    if (record.z80.isActive)
+    {
+        WriteZ80 (outBytes, record.z80);
     }
 }
 
@@ -125,6 +132,12 @@ HRESULT CallRecordCopies::Unpack (
         outRecord.lastReturn.emplace();
 
         hr = ReadFrame (reader, *outRecord.lastReturn);
+        CHR (hr);
+    }
+
+    if ((flags & kHasZ80) != 0)
+    {
+        hr = ReadZ80 (reader, outRecord.z80);
         CHR (hr);
     }
 
@@ -764,7 +777,7 @@ void CallRecordCopies::WriteFrame (
 
     out.push_back ((Byte) frame.kind);
     out.push_back ((Byte) frame.provenance);
-    out.push_back (frame.stackLevel);
+    out.push_back ((Byte) frame.stackLevel);
 
     WriteWord (out, frame.source);
 
@@ -835,6 +848,117 @@ HRESULT CallRecordCopies::ReadByte (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::WriteBreak
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallRecordCopies::WriteBreak (
+    std::vector<Byte>               & out,
+    const CallStackRecorder::Break  & each)
+{
+    out.push_back ((Byte) each.info.kind);
+    WriteWord (out, each.info.pc);
+    out.push_back (each.info.opcode);
+    WriteNumber (out, each.depth);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::WriteZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallRecordCopies::WriteZ80 (
+    std::vector<Byte>    & out,
+    const Z80CallRecord  & record)
+{
+    Byte  flags = 0;
+
+
+
+    if (record.lastReturn.has_value())
+    {
+        flags |= kZ80HasLastReturn;
+    }
+
+    if (record.start.has_value())
+    {
+        flags |= kZ80HasStart;
+    }
+
+    if (record.hasRun)
+    {
+        flags |= kZ80HasRun;
+    }
+
+    out.push_back (flags);
+    WriteNumber (out, record.frames.size());
+
+    for (const CallStackFrame & frame : record.frames)
+    {
+        WriteZ80Frame (out, frame);
+    }
+
+    WriteNumber (out, record.breaks.size());
+
+    for (const CallStackRecorder::Break & each : record.breaks)
+    {
+        WriteBreak (out, each);
+        WriteWord  (out, each.sp);
+    }
+
+    if (record.lastReturn.has_value())
+    {
+        WriteZ80Frame (out, *record.lastReturn);
+    }
+
+    if (record.start.has_value())
+    {
+        WriteWord (out, record.start->store);
+        WriteWord (out, record.start->pc);
+    }
+
+    WriteWord   (out, record.lastPc);
+    WriteWord   (out, record.hostPc);
+    WriteNumber (out, record.lastCycle);
+    WriteNumber (out, record.lastPosition);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::WriteZ80Frame
+//
+//  A 6502 frame's stack pointer is one byte, so the high byte of the Z80's is
+//  after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallRecordCopies::WriteZ80Frame (
+    std::vector<Byte>     & out,
+    const CallStackFrame  & frame)
+{
+    static constexpr int  kBitsPerByte = 8;
+
+
+
+    WriteFrame (out, frame);
+    out.push_back ((Byte) (frame.stackLevel >> kBitsPerByte));
 }
 
 
@@ -989,6 +1113,7 @@ HRESULT CallRecordCopies::ReadFrame (
     HRESULT  hr            = S_OK;
     Byte     kind          = 0;
     Byte     provenance    = 0;
+    Byte     stackLevel    = 0;
     Byte     flags         = 0;
     bool     isKnownKind   = false;
     bool     isKnownSource = false;
@@ -1007,7 +1132,7 @@ HRESULT CallRecordCopies::ReadFrame (
     hr = ReadByte (reader, provenance);
     CHR (hr);
 
-    isKnownKind   = kind <= (Byte) CallFrameKind::Nmi;
+    isKnownKind   = kind <= (Byte) CallFrameKind::Rst;
     isKnownSource = provenance <= (Byte) CallProvenance::Guessed;
     CBREx (isKnownKind,   HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (isKnownSource, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -1015,8 +1140,10 @@ HRESULT CallRecordCopies::ReadFrame (
     outFrame.kind       = (CallFrameKind) kind;
     outFrame.provenance = (CallProvenance) provenance;
 
-    hr = ReadByte (reader, outFrame.stackLevel);
+    hr = ReadByte (reader, stackLevel);
     CHR (hr);
+
+    outFrame.stackLevel = stackLevel;
 
     hr = ReadWord (reader, outFrame.source);
     CHR (hr);
@@ -1119,7 +1246,7 @@ HRESULT CallRecordCopies::ReadBreak (
     hr = ReadByte (reader, kind);
     CHR (hr);
 
-    isKnownKind = kind <= (Byte) CallBreakKind::TrackingRestarted;
+    isKnownKind = kind <= (Byte) CallBreakKind::Last;
     CBREx (isKnownKind, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     outBreak.info.kind = (CallBreakKind) kind;
@@ -1143,3 +1270,120 @@ Error:
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::ReadZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CallRecordCopies::ReadZ80 (
+    Reader         & reader,
+    Z80CallRecord  & outRecord)
+{
+    HRESULT  hr    = S_OK;
+    Byte     flags = 0;
+    size_t   count = 0;
+    size_t   i     = 0;
+
+
+
+    hr = ReadByte (reader, flags);
+    CHR (hr);
+
+    outRecord.isActive = true;
+    outRecord.hasRun   = (flags & kZ80HasRun) != 0;
+
+    hr = ReadCount (reader, count);
+    CHR (hr);
+
+    outRecord.frames.resize (count);
+
+    for (i = 0; i < count; i++)
+    {
+        hr = ReadZ80Frame (reader, outRecord.frames[i]);
+        CHR (hr);
+    }
+
+    hr = ReadCount (reader, count);
+    CHR (hr);
+
+    outRecord.breaks.resize (count);
+
+    for (i = 0; i < count; i++)
+    {
+        hr = ReadBreak (reader, outRecord.breaks[i]);
+        CHR (hr);
+
+        hr = ReadWord (reader, outRecord.breaks[i].sp);
+        CHR (hr);
+
+        outRecord.breaks[i].info.processor = DebugProcessor::Z80;
+    }
+
+    if ((flags & kZ80HasLastReturn) != 0)
+    {
+        outRecord.lastReturn.emplace();
+
+        hr = ReadZ80Frame (reader, *outRecord.lastReturn);
+        CHR (hr);
+    }
+
+    if ((flags & kZ80HasStart) != 0)
+    {
+        outRecord.start.emplace();
+
+        hr = ReadWord (reader, outRecord.start->store);
+        CHR (hr);
+
+        hr = ReadWord (reader, outRecord.start->pc);
+        CHR (hr);
+    }
+
+    hr = ReadWord (reader, outRecord.lastPc);
+    CHR (hr);
+
+    hr = ReadWord (reader, outRecord.hostPc);
+    CHR (hr);
+
+    hr = ReadNumber (reader, outRecord.lastCycle);
+    CHR (hr);
+
+    hr = ReadNumber (reader, outRecord.lastPosition);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::ReadZ80Frame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CallRecordCopies::ReadZ80Frame (
+    Reader          & reader,
+    CallStackFrame  & outFrame)
+{
+    static constexpr int  kBitsPerByte = 8;
+    HRESULT               hr           = S_OK;
+    Byte                  high         = 0;
+
+
+
+    hr = ReadFrame (reader, outFrame);
+    CHR (hr);
+
+    hr = ReadByte (reader, high);
+    CHR (hr);
+
+    outFrame.processor  = DebugProcessor::Z80;
+    outFrame.stackLevel = (Word) (outFrame.stackLevel | (high << kBitsPerByte));
+
+Error:
+    return hr;
+}

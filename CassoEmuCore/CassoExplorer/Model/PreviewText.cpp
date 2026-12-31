@@ -8,6 +8,7 @@
 #include "ApplesoftTokenizer.h"
 #include "BasicCrossReference.h"
 #include "IntegerBasicDetokenizer.h"
+#include "FileTypes/BusinessBasic.h"
 
 
 
@@ -720,7 +721,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else if (preview.kind == PreviewContent::Kind::Listing)
     {
-        AddListingRows (preview.lines, addresses, !preview.integerBasic, colors, rows);
+        AddListingRows (preview.lines, addresses, !preview.integerBasic && !preview.businessBasic, colors, rows);
     }
     else
     {
@@ -1023,9 +1024,9 @@ PreviewText::BasicContext PreviewText::AddEscapeSpans (
 //
 //  PreviewText::GetBasicRuns
 //
-//  Applesoft and Integer BASIC statements: a keyword of either dialect where
-//  a word starts, a variable for any other word, strings, numbers, and a REM
-//  to the end of the line as a comment.
+//  Applesoft, Integer BASIC and Business BASIC statements: a keyword of any
+//  of them where a word starts, a variable for any other word, strings,
+//  numbers, and a REM to the end of the line as a comment.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1093,8 +1094,9 @@ std::vector<SourceSyntax::Run> PreviewText::GetBasicRuns (const std::wstring & s
 //
 //  PreviewText::MatchBasicKeyword
 //
-//  The length of the longest keyword of either dialect at `at`, or zero. The
-//  keywords are the detokenizers' keywords that start with a letter.
+//  The length of the longest keyword of Applesoft, Integer BASIC or Business
+//  BASIC at `at`, or zero. The keywords are the detokenizers' keywords that
+//  start with a letter.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1117,6 +1119,15 @@ size_t PreviewText::MatchBasicKeyword (const std::wstring & text, size_t at)
             const char *  keyword = IntegerBasicDetokenizer::GetKeyword ((Byte) token);
 
             found.insert ((keyword != nullptr) ? TextEncoding::NarrowToWide (keyword) : std::wstring());
+        }
+
+        for (int token = 0x80; token <= 0xFF; token++)
+        {
+            const char *  keyword  = BusinessBasic::GetKeyword ((Byte) token);
+            const char *  extended = BusinessBasic::GetExtended ((Byte) token);
+
+            found.insert ((keyword  != nullptr) ? TextEncoding::NarrowToWide (keyword)  : std::wstring());
+            found.insert ((extended != nullptr) ? TextEncoding::NarrowToWide (extended) : std::wstring());
         }
 
         for (const std::wstring & keyword : found)

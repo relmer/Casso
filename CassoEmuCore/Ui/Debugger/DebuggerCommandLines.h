@@ -28,7 +28,7 @@ public:
     //  The command a control stands for.
     static std::string  GetToggleBreakpointLine (const DebuggerViewSnapshot & snapshot, Word address);
     static std::string  GetPokeLine             (Word address, Byte value);
-    static bool         IsCodeBreakpointAt      (const DebuggerViewSnapshot::BreakpointLine & bp, Word address);
+    static bool         IsCodeBreakpointAt      (const DebuggerViewSnapshot::BreakpointLine & bp, Word address, DebugProcessor processor = DebugProcessor::M6502);
     static bool         IsDiskRoutineAt         (const DebuggerViewSnapshot::BreakpointLine & bp, Word address);
     static std::string  GetStepLine             ()             { return "T"; }
     static std::string  GetStepOverLine         ()             { return "P"; }

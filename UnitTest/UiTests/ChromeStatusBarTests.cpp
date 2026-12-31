@@ -418,6 +418,29 @@ public:
     }
 
 
+    TEST_METHOD (VolumeFlyout_WheelStepsTheLevelUnlessMuted)
+    {
+        VolumeFlyout    volume;
+        DxuiMouseEvent  ev    = {};
+        float           heard = -1.0f;
+
+        volume.SetSink   ([&heard] (float level, bool) { heard = level; });
+        volume.SetVolume (0.5f, false);
+
+        ev.kind       = DxuiMouseEventKind::Wheel;
+        ev.wheelDelta = -2.0f;
+
+        Assert::IsTrue   (volume.OnMouse (ev));
+        Assert::AreEqual (0.4f, volume.GetVolume(), 0.001f);
+        Assert::AreEqual (0.4f, heard, 0.001f);
+
+        volume.ToggleMute();
+
+        Assert::IsFalse  (volume.OnMouse (ev));
+        Assert::AreEqual (0.4f, volume.GetVolume(), 0.001f);
+    }
+
+
 private:
 
     static constexpr int  kSmallWindowPx = 560;

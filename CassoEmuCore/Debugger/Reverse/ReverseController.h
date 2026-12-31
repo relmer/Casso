@@ -126,6 +126,7 @@ private:
     void  OnArrived        () override;
     void  OnLiveChanged    (bool isLive);
     void  ScheduleCaptures ();
+    bool  IsQuietHere      () const;
 
     MachineHost                                         & m_machine;
     ThreadPoolWorkQueue                                   m_workQueue;     // before the store, which waits on it as it goes

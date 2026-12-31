@@ -3,6 +3,7 @@
 #include "Devices/Oki6242.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 
 
@@ -53,7 +54,7 @@ Byte Oki6242::Read (int reg)
 
     if (reg < kTimeRegisterCount)
     {
-        value = (IsFrozen() ? m_frozen : Encode (GetTime()))[(size_t) reg];
+        value = (IsFrozen() ? m_frozen : Encode (GetTime (m_timeSource())))[(size_t) reg];
     }
     else if (reg == kControlD)
     {
@@ -278,7 +279,7 @@ void Oki6242::Freeze()
 {
     if (!IsFrozen())
     {
-        m_frozen    = Encode (GetTime());
+        m_frozen    = Encode (GetTime (m_timeSource()));
         m_isTimeSet = false;
     }
 }
@@ -315,9 +316,9 @@ void Oki6242::Unfreeze()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HostTime Oki6242::GetTime() const
+HostTime Oki6242::GetTime (const HostTime & sourceTime) const
 {
-    HostTime  time = HostClock::FromSeconds (HostClock::ToSeconds (m_timeSource()) + m_offsetSeconds, 0);
+    HostTime  time = HostClock::FromSeconds (HostClock::ToSeconds (sourceTime) + m_offsetSeconds, 0);
 
 
 
@@ -560,4 +561,37 @@ bool Oki6242::IsStateValid() const
     }
 
     return isValid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Oki6242::MakeDiagnosticsGroup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticsGroup Oki6242::MakeDiagnosticsGroup (const HostTime & sourceTime) const
+{
+    using             Row       = IDiagnosticsProvider;
+    Registers         registers = IsFrozen() ? m_frozen : Encode (GetTime (sourceTime));
+    DiagnosticsGroup  group     { "Clock", {} };
+    std::string       digits;
+
+
+
+    for (Byte value : registers)
+    {
+        digits += std::format ("{}{:X}", digits.empty() ? "" : " ", value);
+    }
+
+    group.rows.push_back (Row::MakeTextRow ("Time",             HostClock::Format (Decode (registers))));
+    group.rows.push_back (Row::MakeTextRow ("Time registers",   digits));
+    group.rows.push_back (Row::MakeFlagRow ("Hold",             m_isHeld));
+    group.rows.push_back (Row::MakeHexRow  ("Control E",        m_controlE, Row::kByteDigits));
+    group.rows.push_back (Row::MakeByteRow ("Control F",        m_controlF, { nullptr, nullptr, nullptr, nullptr, nullptr, "24 hour", "Stop", "Reset" }));
+
+    return group;
 }

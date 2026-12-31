@@ -10,6 +10,7 @@
 #include "Debugger/TraceWrites.h"
 #include "Disassembler.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
+#include "Z80/Z80Disassembler.h"
 
 
 
@@ -21,9 +22,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols) :
+TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols, std::shared_ptr<const SymbolTable> symbolsZ80) :
     m_instructionSet (instructionSet),
-    m_symbols        (std::move (symbols))
+    m_symbols        (std::move (symbols)),
+    m_symbolsZ80     (std::move (symbolsZ80))
 {
 }
 
@@ -38,6 +40,7 @@ TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<co
 //  The operand has the symbol for the address it accesses, as the
 //  disassembly's does. Without an instruction set the instruction is left
 //  as it is. An interrupt's entry has the kind in place of an instruction.
+//  A Z80 instruction has the Z80's symbols.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -53,6 +56,14 @@ void TraceRowText::Describe (TraceRecord & record)
     {
         return;
     }
+
+    if (record.processor == DebugProcessor::Z80)
+    {
+        DescribeZ80 (record);
+        return;
+    }
+
+    record.processorName = Disassembler::IsCmos (m_instructionSet) ? "65C02" : "6502";
 
     if (record.dispatch != TraceInterrupt::None)
     {
@@ -120,6 +131,61 @@ void TraceRowText::Describe (TraceRecord & record)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceRowText::DescribeZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::DescribeZ80 (TraceRecord & record)
+{
+    const std::array<Byte, Z80Disassembler::kMaxInstructionBytes>    bytes = { record.opcode, record.op1, record.op2, record.op3 };
+    uint64_t                                                         key   = ((uint64_t) record.pc << 32) | ((uint64_t) record.opcode << 24) |
+                                                                             ((uint64_t) record.op1 << 16) | ((uint64_t) record.op2 << 8) | record.op3;
+    auto                                                             at    = m_describedZ80.find (key);
+
+
+
+    if (at == m_describedZ80.end())
+    {
+        Z80Instruction   instruction;
+        DisassemblyLine  line;
+        Described        described;
+
+
+
+        (void) Z80Disassembler::TryDecode (record.pc, bytes, instruction);
+
+        line.instruction = instruction.line;
+
+        if (line.instruction.hasOperandAddress)
+        {
+            line.operandSymbol = GetZ80Name (line.instruction.operandAddress);
+        }
+
+        described.instruction      = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                      : line.instruction.mnemonic + " " + line.GetShownOperand();
+        described.plainInstruction = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                      : line.instruction.mnemonic + " " + line.instruction.operand;
+        described.symbol           = GetZ80Name (record.pc);
+        described.operandSymbol    = line.operandSymbol;
+        described.length           = (Byte) line.instruction.bytes.size();
+
+        at = m_describedZ80.emplace (key, std::move (described)).first;
+    }
+
+    record.processorName    = "Z80";
+    record.instruction      = at->second.instruction;
+    record.plainInstruction = at->second.plainInstruction;
+    record.symbol           = at->second.symbol;
+    record.operandSymbol    = at->second.operandSymbol;
+    record.length           = at->second.length;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceRowText::GetName
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -150,13 +216,38 @@ const std::string & TraceRowText::GetName (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceRowText::GetZ80Name
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TraceRowText::GetZ80Name (Word address) const
+{
+    std::string    name;
+    SymbolTableId  table = SymbolTableId::Main;
+
+
+
+    if (m_symbolsZ80 != nullptr)
+    {
+        m_symbolsZ80->TryFindName (address, name, table);
+    }
+
+    return name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceRowText::GetColumnCount
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 size_t TraceRowText::GetColumnCount (TraceLayout layout)
 {
-    return layout == TraceLayout::GSSquared ? kGsLabelColumn + 1 : TraceColumns::kCount;
+    return layout == TraceLayout::GSSquared ? kGsCpuColumn + 1 : TraceColumns::kCount;
 }
 
 
@@ -226,6 +317,13 @@ size_t TraceRowText::GetMarkColumn (TraceLayout layout, const std::vector<bool> 
     {
         column = visible.size() - 1;
 
+        //  Only the 6502 has interrupts, so the mark goes in a column that isn't
+        //  just for a machine with a Z80, if one is visible.
+        if (layout == TraceLayout::Casso && std::ranges::contains (visible.begin(), visible.begin() + kFirstZ80Column, true))
+        {
+            column = kFirstZ80Column - 1;
+        }
+
         while (!visible[column])
         {
             column--;
@@ -280,7 +378,7 @@ void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
 
 
 
-    for (TraceColumn column : { TraceColumn::Pc,        TraceColumn::Bytes,  TraceColumn::Label, TraceColumn::Instruction,
+    for (TraceColumn column : { TraceColumn::Cpu,       TraceColumn::Pc,     TraceColumn::Bytes, TraceColumn::Label, TraceColumn::Instruction,
                                 TraceColumn::Registers, TraceColumn::Access, TraceColumn::Flags })
     {
         text.clear();
@@ -289,6 +387,20 @@ void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
     }
 
     outCells[(size_t) TraceColumn::Cycles] = DebuggerStatusText::FormatCount (record.cycles);
+
+    if (record.processor == DebugProcessor::Z80)
+    {
+        outCells[(size_t) TraceColumn::A]  = std::format (L"{:02X}", record.z80.af >> 8);
+        outCells[(size_t) TraceColumn::Sp] = std::format (L"{:04X}", record.z80.sp);
+        outCells[(size_t) TraceColumn::Af] = std::format (L"{:04X}", record.z80.af);
+        outCells[(size_t) TraceColumn::Bc] = std::format (L"{:04X}", record.z80.bc);
+        outCells[(size_t) TraceColumn::De] = std::format (L"{:04X}", record.z80.de);
+        outCells[(size_t) TraceColumn::Hl] = std::format (L"{:04X}", record.z80.hl);
+        outCells[(size_t) TraceColumn::Ix] = std::format (L"{:04X}", record.z80.ix);
+        outCells[(size_t) TraceColumn::Iy] = std::format (L"{:04X}", record.z80.iy);
+        return;
+    }
+
     outCells[(size_t) TraceColumn::A]      = std::format (L"{:02X}", record.a);
     outCells[(size_t) TraceColumn::X]      = std::format (L"{:02X}", record.x);
     outCells[(size_t) TraceColumn::Y]      = std::format (L"{:02X}", record.y);
@@ -310,7 +422,8 @@ void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
 //  The operand is in hex, as in GSSquared, and the label is the access's
 //  name, else the PC's, else the name of the operand's address, the order
 //  GSSquared looks them up in. Casso's symbols fill it with no label file
-//  loaded.
+//  loaded. A Z80 row has A, SP, and F, since there are no columns for the
+//  other registers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -331,15 +444,27 @@ void TraceRowText::GetGSSquaredCells (const TraceRecord & record, Cells & outCel
     }
 
     outCells[0]                    = std::to_wstring (record.cycles);
-    outCells[1]                    = std::format (L"{:02X}", record.a);
-    outCells[2]                    = std::format (L"{:02X}", record.x);
-    outCells[3]                    = std::format (L"{:02X}", record.y);
-    outCells[4]                    = std::format (L"{:02X}", record.sp);
-    outCells[5]                    = std::format (L"{:02X}", record.p);
+
+    if (record.processor == DebugProcessor::Z80)
+    {
+        outCells[1] = std::format (L"{:02X}", record.z80.af >> 8);
+        outCells[4] = std::format (L"{:04X}", record.z80.sp);
+        outCells[5] = std::format (L"{:02X}", record.z80.af & 0xFF);
+    }
+    else
+    {
+        outCells[1] = std::format (L"{:02X}", record.a);
+        outCells[2] = std::format (L"{:02X}", record.x);
+        outCells[3] = std::format (L"{:02X}", record.y);
+        outCells[4] = std::format (L"{:02X}", record.sp);
+        outCells[5] = std::format (L"{:02X}", record.p);
+    }
+
     outCells[kGsPcColumn]          = std::format (L"{:04X}", record.pc);
     outCells[kGsBytesColumn]       = TextEncoding::NarrowToWide (AppleWinFormatter::FormatTraceBytes (record));
     outCells[kGsInstructionColumn] = TextEncoding::NarrowToWide (record.plainInstruction.empty() ? record.instruction : record.plainInstruction);
     outCells[kGsLabelColumn]       = TextEncoding::NarrowToWide (*label);
+    outCells[kGsCpuColumn]         = TextEncoding::NarrowToWide (std::string (record.processorName));
 
     if (record.hasAccess)
     {

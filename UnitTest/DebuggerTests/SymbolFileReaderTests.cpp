@@ -13,7 +13,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  SymbolFileReaderTests
 //
-//  The five symbol file formats, detection from content, and an error for
+//  The six symbol file formats, detection from content, and an error for
 //  a file in none of them. Every read asserts a non-zero count first.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -80,6 +80,65 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 3,    symbols.size(), L"the second section repeats the first");
             Assert::AreEqual ((Word) 0x0300, Find (symbols, "zebra"));
             Assert::AreEqual ((Word) 0x0310, Find (symbols, "ALPHA"));
+        }
+
+
+
+        //  The file L80 3.43 writes with /Y: a record of 128 bytes, filled with
+        //  Ctrl+Z after the text.
+        TEST_METHOD (CpmSym_FourPairsToALine)
+        {
+            std::string  file = "0103 START\t0106 LOOP\t010C DONE\t010D MSG\t\r\n010F BUF\t0111 PUTC\t0112 GETC\t0113 A\t\r\n"
+                                "0114 XYZZY\t0115 CRLF\t0116 HEX\t0117 NUM\t\r\n\r\n";
+
+
+
+            file.resize (128, (char) 0x1A);
+
+            std::vector<SymbolFileEntry>  symbols = ReadOk (file, SymbolFileFormat::CpmSym);
+
+
+
+            Assert::AreEqual ((size_t) 12,   symbols.size());
+            Assert::AreEqual ((Word) 0x0103, Find (symbols, "START"));
+            Assert::AreEqual ((Word) 0x010D, Find (symbols, "MSG"));
+            Assert::AreEqual ((Word) 0x0113, Find (symbols, "A"));
+            Assert::AreEqual ((Word) 0x0117, Find (symbols, "NUM"));
+            Assert::IsFalse  (FindEntry (symbols, "START").isConstant);
+        }
+
+
+
+        TEST_METHOD (CpmSym_NamesWithTheMarksAnAssemblerTakes)
+        {
+            std::vector<SymbolFileEntry>  symbols = ReadOk ("0005 BDOS\t0100 ?EXIT\t0103 @MOVE\n0110 .LOOP\t0112 A$B\n", SymbolFileFormat::CpmSym);
+
+
+
+            Assert::AreEqual ((size_t) 5,    symbols.size());
+            Assert::AreEqual ((Word) 0x0100, Find (symbols, "?EXIT"));
+            Assert::AreEqual ((Word) 0x0103, Find (symbols, "@MOVE"));
+            Assert::AreEqual ((Word) 0x0110, Find (symbols, ".LOOP"));
+            Assert::AreEqual ((Word) 0x0112, Find (symbols, "A$B"));
+        }
+
+
+
+        //  A hex dump and a line with a word left over are not symbols.
+        TEST_METHOD (CpmSym_OnlyPairs)
+        {
+            for (const char * pszText : { "0100 3E 5A 32 00\n0105 20 3C 32 00\n", "0100 START 0103\n0106 LOOP 0109\n", "0100 1234 0103 5678\n0106 9ABC 0109 DEF0\n" })
+            {
+                std::vector<SymbolFileEntry>  symbols;
+                SymbolFileFormat              format = SymbolFileFormat::Unknown;
+                std::string                   error;
+                HRESULT                       hr     = SymbolFileReader::Read (pszText, symbols, format, error);
+
+
+
+                Assert::IsTrue (FAILED (hr), TextEncoding::NarrowToWide (pszText).c_str());
+                Assert::IsTrue (symbols.empty());
+            }
         }
 
 

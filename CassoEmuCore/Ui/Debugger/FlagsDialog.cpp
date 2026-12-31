@@ -58,22 +58,33 @@ void FlagsDialogPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & sca
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::array<FlagsDialog::Flag, 7> & FlagsDialog::GetFlags()
+std::span<const FlagsDialog::Flag> FlagsDialog::GetFlags (DebugProcessor processor)
 {
-    static const std::array<Flag, 7>  kFlags =
-    { {
-        { L'N', 0x80, L"Negative"          },
-        { L'V', 0x40, L"Overflow"          },
-        { L'B', 0x10, L"Break"             },
-        { L'D', 0x08, L"Decimal mode"      },
-        { L'I', 0x04, L"Interrupt disable" },
-        { L'Z', 0x02, L"Zero"              },
-        { L'C', 0x01, L"Carry"             },
-    } };
+    static constexpr Flag  k6502Flags[] =
+    {
+        { L"N",   0x80, L"Negative"          },
+        { L"V",   0x40, L"Overflow"          },
+        { L"B",   0x10, L"Break"             },
+        { L"D",   0x08, L"Decimal mode"      },
+        { L"I",   0x04, L"Interrupt disable" },
+        { L"Z",   0x02, L"Zero"              },
+        { L"C",   0x01, L"Carry"             },
+    };
+    static constexpr Flag  kZ80Flags[] =
+    {
+        { L"S",   0x80, L"Sign"              },
+        { L"Z",   0x40, L"Zero"              },
+        { L"Y",   0x20, L"Undocumented"      },
+        { L"H",   0x10, L"Half carry"        },
+        { L"X",   0x08, L"Undocumented"      },
+        { L"P/V", 0x04, L"Parity/overflow"   },
+        { L"N",   0x02, L"Subtract"          },
+        { L"C",   0x01, L"Carry"             },
+    };
 
 
 
-    return kFlags;
+    return (processor == DebugProcessor::Z80) ? std::span<const Flag> (kZ80Flags) : std::span<const Flag> (k6502Flags);
 }
 
 
@@ -86,13 +97,13 @@ const std::array<FlagsDialog::Flag, 7> & FlagsDialog::GetFlags()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring FlagsDialog::Describe (Byte p)
+std::wstring FlagsDialog::Describe (Byte p, DebugProcessor processor)
 {
     std::wstring  text;
 
 
 
-    for (const Flag & flag : GetFlags())
+    for (const Flag & flag : GetFlags (processor))
     {
         if (!text.empty())
         {
@@ -119,29 +130,30 @@ std::wstring FlagsDialog::Describe (Byte p)
 
 void FlagsDialog::OnCreate()
 {
-    DxuiButton  * ok = nullptr;
+    std::span<const Flag>    flags = GetFlags (m_processor);
+    DxuiButton             * ok    = nullptr;
 
 
 
-    for (size_t i = 0; i < m_boxes.size(); i++)
+    for (size_t i = 0; i < flags.size(); i++)
     {
-        const Flag & flag = GetFlags()[i];
+        const Flag & flag = flags[i];
 
         m_boxes[i].SetLabel   (std::format (L"{}  {}", flag.letter, flag.name));
         m_boxes[i].SetChecked ((m_p & flag.bit) != 0);
     }
 
     m_body = CreateDialogContent<FlagsDialogPanel>();
-    m_body->Init (m_boxes);
+    m_body->Init (std::span (m_boxes).first (flags.size()));
 
     ok = AddDialogButton (L"OK", IDOK);
     AddDialogButton (L"Cancel", IDCANCEL);
 
-    ok->SetOnClick ([this]()
+    ok->SetOnClick ([this, flags]()
     {
-        for (size_t i = 0; i < m_boxes.size(); i++)
+        for (size_t i = 0; i < flags.size(); i++)
         {
-            m_p = m_boxes[i].IsChecked() ? (Byte) (m_p | GetFlags()[i].bit) : (Byte) (m_p & ~GetFlags()[i].bit);
+            m_p = m_boxes[i].IsChecked() ? (Byte) (m_p | flags[i].bit) : (Byte) (m_p & ~flags[i].bit);
         }
 
         m_confirmed = true;
@@ -161,22 +173,25 @@ void FlagsDialog::OnCreate()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool FlagsDialog::Ask (HWND owner, const IDxuiTheme * theme, Byte p, Byte & outP)
+bool FlagsDialog::Ask (HWND owner, const IDxuiTheme * theme, Byte p, Byte & outP, DebugProcessor processor)
 {
-    HRESULT                   hr     = S_OK;
+    static constexpr int      kHeightDip = 320;
+    HRESULT                   hr         = S_OK;
     FlagsDialog               dialog;
     DxuiWindow::CreateParams  params;
+    int                       extraDip   = (int) (GetFlags (processor).size() - GetFlags().size()) * FlagsDialogPanel::kRowDip;
 
 
 
-    dialog.m_theme = theme;
-    dialog.m_p     = p;
+    dialog.m_theme     = theme;
+    dialog.m_p         = p;
+    dialog.m_processor = processor;
 
     params.title                    = L"Flags";
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
-    params.initialSizeDip           = { 280, 320 };
-    params.minSizeDip               = { 240, 320 };
+    params.initialSizeDip           = { 280, kHeightDip + extraDip };
+    params.minSizeDip               = { 240, kHeightDip + extraDip };
     params.resizable                = false;
     params.insetContentBelowCaption = true;
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;

@@ -171,10 +171,10 @@ std::wstring FullSendPanel::DescribeSummary (const FullSendSnapshot & snapshot, 
 
     switch (snapshot.activity)
     {
-        case FullSendActivity::Starting:        text = prefix + L"waiting for Space on the Apple";                           break;
+        case FullSendActivity::Starting:        text = prefix + L"waiting for you to press Space on the computer";           break;
         case FullSendActivity::WaitingForDisk:  text = prefix + std::format (L"waiting for a disk, {}", tally);             break;
-        case FullSendActivity::WaitingForApple: text = prefix + L"waiting for the Apple";                                    break;
-        case FullSendActivity::EditingPrefix:   text = prefix + L"a file name prefix is being typed on the Apple";           break;
+        case FullSendActivity::WaitingForApple: text = prefix + L"waiting for the computer";                                 break;
+        case FullSendActivity::EditingPrefix:   text = prefix + L"a file name prefix is being typed on the computer";        break;
         case FullSendActivity::Checking:        text = prefix + std::format (L"checking drive {}, {}", snapshot.drive, tally); break;
         case FullSendActivity::Validating:      text = prefix + std::format (L"validating the image, {}", tally);             break;
         case FullSendActivity::Saving:          text = prefix + std::format (L"saving the image, {}", tally);                 break;
@@ -358,6 +358,11 @@ bool FullSendPanel::OnMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
+    if (ev.IsRightRelease())
+    {
+        return false;
+    }
+
     if (drive >= 0)
     {
         MakeMapItems (m_maps[(size_t) drive], items);
@@ -493,8 +498,9 @@ void FullSendPanel::LayMap (int drive, float pointer, float strength, MapSpans &
 //
 //  FullSendPanel::HandleClick
 //
-//  A second press on a disk's row within the double-click time opens it; a
-//  right press on a row or on the activity list opens its menu.
+//  A second press on a disk's row within the double-click time opens it. The
+//  window opens a row's or the activity list's menu on the release of a
+//  right-click.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -525,13 +531,47 @@ bool FullSendPanel::HandleClick (const DxuiMouseEvent & ev)
             m_onOpen (file);
         }
     }
-    else if (ev.button == DxuiMouseButton::Right && (onRow || IsOverActivity (pt)) && m_onMenu)
-    {
-        m_onMenu (onRow ? file : std::string(), pt);
-        handled = true;
-    }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::TryGetContextMenu
+//
+//  The menu of the disk's row or of the activity list under the pointer. For
+//  the keyboard, the activity list's, at its top left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendPanel::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    std::string  file;
+    bool         found = m_menu != nullptr;
+
+
+
+    if (request.isKeyboard)
+    {
+        found = found && !IsRectEmpty (&m_activity);
+        outAt = { m_activity.left, m_activity.top };
+    }
+    else
+    {
+        found = found && (TryGetDiskAt (request.pointPx, file) || IsOverActivity (request.pointPx));
+        outAt = request.pointPx;
+    }
+
+    if (found)
+    {
+        outItems = m_menu (file);
+    }
+
+    return found;
 }
 
 
@@ -642,23 +682,23 @@ Error:
 
 std::wstring FullSendPanel::DescribeActivity (const FullSendSnapshot & snapshot, const std::wstring & machine)
 {
-    std::wstring  apple = machine.empty() ? std::wstring (L"Apple") : machine.substr (0, machine.find (L" ("));
+    std::wstring  computer = machine.empty() ? std::wstring (L"computer") : machine.substr (0, machine.find (L" ("));
 
 
 
     switch (snapshot.activity)
     {
-        case FullSendActivity::Starting:        return std::format (L"The {} is waiting for disks to send.", apple);
+        case FullSendActivity::Starting:        return std::format (L"The {} is waiting for disks to send.", computer);
         case FullSendActivity::Checking:        return std::format (L"Checking the disk in drive {}.", snapshot.drive);
         case FullSendActivity::Sending:         return std::format (L"Sending the disk in drive {}.", snapshot.drive);
         case FullSendActivity::Capturing:       return std::format (L"The disk in drive {} is likely copy-protected; using raw capture mode.", snapshot.drive);
-        case FullSendActivity::WaitingForDisk:  return std::format (L"The {} is waiting for more disks to send.", apple);
+        case FullSendActivity::WaitingForDisk:  return std::format (L"The {} is waiting for more disks to send.", computer);
         case FullSendActivity::Validating:      return std::format (L"Validating the image of the disk in drive {}: booting it to check that it runs.", snapshot.drive);
         case FullSendActivity::Saving:          return std::format (L"Saving the image of the disk in drive {}.", snapshot.drive);
-        case FullSendActivity::WaitingForApple: return std::format (L"Waiting for the Apple to reply, {}.", FormatSeconds (snapshot.waited));
-        case FullSendActivity::EditingPrefix:   return L"A file name prefix is being typed on the Apple.";
+        case FullSendActivity::WaitingForApple: return std::format (L"Waiting for the {} to reply, {}.", computer, FormatSeconds (snapshot.waited));
+        case FullSendActivity::EditingPrefix:   return std::format (L"A file name prefix is being typed on the {}.", computer);
         case FullSendActivity::Ended:           return L"The session ended. " + TextEncoding::NarrowToWide (snapshot.reason);
-        default:                                return L"No Full Send is in progress. Press F on the Apple's CassoLink screen to start one.";
+        default:                                return std::format (L"No Full Send is in progress. Press F on the {}'s CassoLink screen to start one.", computer);
     }
 }
 
@@ -2047,10 +2087,7 @@ void FullSendDialog::OnCreate()
             m_diskAction (file, DiskAction::Select);
         }
     });
-    m_panel->SetOnMenu ([this] (const std::string & file, POINT pointPx)
-    {
-        DxuiContextMenu::Show (*GetPopupHost(), pointPx.x, pointPx.y, MakeMenu (file));
-    });
+    m_panel->SetMenu ([this] (const std::string & file) { return MakeMenu (file); });
     m_legendButton = CreateChild<DxuiIconButton>();
     m_legendButton->SetGlyph          (s_kpszMdl2Palette);
     m_legendButton->SetRound          (true);

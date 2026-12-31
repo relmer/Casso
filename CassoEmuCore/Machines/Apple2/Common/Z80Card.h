@@ -5,12 +5,14 @@
 #include "Core/ICoprocessor.h"
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "IZ80Bus.h"
 #include "Z80/CpuZ80.h"
 
 class MemoryBus;
 
 struct DeviceConfig;
+struct DiagnosticsGroup;
 
 
 
@@ -37,7 +39,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Z80Card : public MemoryDevice, public ICoprocessor, public IZ80Bus, public IMachineState
+class Z80Card : public MemoryDevice, public ICoprocessor, public IZ80Bus, public IMachineState, public IDiagnosticsProvider
 {
 public:
     enum class OddTState
@@ -66,26 +68,42 @@ public:
     // ICoprocessor
     bool                   IsActive             () const override { return m_isActive; }
     uint32_t               Step                 () override;
+    IZ80DebugInfo        & GetZ80               () override { return m_cpu; }
 
     // IZ80Bus
     Byte                   ReadMemory           (Word address) override;
     void                   WriteMemory          (Word address, Byte value) override;
+    Byte                   PeekMemory           (Word address) override;
     Byte                   ReadPort             (Word port) override;
     void                   WritePort            (Word port, Byte value) override;
     Byte                   AcknowledgeInterrupt () override { return kUndrivenByte; }
 
-    // IMachineState: which processor runs, the T-state left over, and the Z80.
+    // IMachineState: which processor runs, the T-state left over, the counts,
+    // and the Z80.
     HRESULT                SaveState            (StateWriter & writer) const override;
     HRESULT                LoadState            (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('Z', '8', '0', 'C');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
+
+    // IDiagnosticsProvider, for a SoftCard. A Z-RAM's panel has a group with
+    // the same rows.
+    std::string            GetDiagnosticsId     () const override { return "softcard"; }
+    std::string            GetDiagnosticsTitle  () const override { return "Z-80 SoftCard"; }
+    void                   GetDiagnostics       (DiagnosticsSnapshot & snapshot) const override;
+    void                   AddIoRegisters       (std::vector<DiagnosticsIoRegister> & registers) const override;
+
+    DiagnosticsGroup       MakeProcessorGroup   () const;
+
+    //  "6502" or "65C02", the Apple's processor in the panel.
+    void                   Set6502Name          (const std::string & name) { m_name6502 = name; }
 
     int                    GetSlot              () const { return m_slot; }
     const IZ80DebugInfo  & GetZ80               () const { return m_cpu; }
 
 private:
-    static constexpr Byte    kUndrivenByte = 0xFF;
+    static constexpr Byte      kUndrivenByte  = 0xFF;
+    static constexpr uint16_t  kCountsVersion = 2;
 
     MemoryBus  & m_bus;
     int          m_slot      = 0;
@@ -93,5 +111,11 @@ private:
     OddTState    m_oddTState = OddTState::kCounted;
     uint32_t     m_remainder = 0;   // T-states that don't fill a machine cycle yet
     bool         m_isActive  = false;
+    std::string  m_name6502  = "6502";
+
+    // Since the last reset, for the panel.
+    uint64_t     m_turnCount        = 0;
+    uint64_t     m_instructionCount = 0;
+
     CpuZ80       m_cpu;
 };

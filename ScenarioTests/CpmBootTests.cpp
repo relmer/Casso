@@ -402,7 +402,7 @@ private:
     //  BuildFromFixtures
     //
     //  The machines the boot check builds, from the tests' ROMs: the disk
-    //  cards alone in the slots, and a Z-80 card for an id that ends with it.
+    //  cards alone in the slots, and a Z80 card for an id that ends with it.
     //
     ////////////////////////////////////////////////////////////////////////////////
 

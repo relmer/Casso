@@ -5,6 +5,7 @@
 #include "Ui/Debugger/CodeViews.h"
 #include "Ui/Debugger/ConsoleLinks.h"
 #include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/DevicePanelViews.h"
 #include "Ui/Debugger/MemoryGoTo.h"
 #include "Ui/Debugger/MemoryWindowViews.h"
@@ -150,6 +151,7 @@ std::vector<std::string> DebuggerViewCommands::ExecuteConsoleLine (
     session.SetFindProgress (previous);
 
     m_consoleUndo.End (session.GetTarget(), session.GetRunState() == RunState::Paused, line);
+    m_codeViews.SelectProcessor (session.GetProcessor());
 
     m_suggestion = reply.suggestion;
     ++m_suggestionSerial;
@@ -236,8 +238,9 @@ void DebuggerViewCommands::AddCommandGap (std::vector<std::string> & lines)
 
 std::vector<std::string> DebuggerViewCommands::ExecuteAction (DebugSession & session, const DebuggerAction & action)
 {
-    CommandMode               mode = action.echoMode.value_or (session.GetMode());
+    CommandMode               mode   = action.echoMode.value_or (session.GetMode());
     std::vector<std::string>  lines;
+    DebuggerAction            echoed = action;
     Reply                     reply;
 
 
@@ -247,7 +250,8 @@ std::vector<std::string> DebuggerViewCommands::ExecuteAction (DebugSession & ses
         return ExecuteBreakpointStep (session, *action.breakpointStep, action.isEchoed);
     }
 
-    reply = ExecuteActionCommand (session, action);
+    echoed.echo = GetEcho (session, action, mode);
+    reply       = ExecuteActionCommand (session, action);
 
     if (action.quiet)
     {
@@ -256,7 +260,7 @@ std::vector<std::string> DebuggerViewCommands::ExecuteAction (DebugSession & ses
 
     reply.mode = mode;
     session.FormatReply (reply, mode);
-    AddActionLines (session, action, reply, lines);
+    AddActionLines (session, echoed, reply, lines);
 
     return lines;
 }
@@ -324,14 +328,66 @@ void DebuggerViewCommands::AddActionLines (DebugSession & session, const Debugge
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerViewCommands::GetEcho
+//
+//  A Z80 command always has the prefix, and a 6502 command has one only while
+//  the Z80 is current, so the line typed again does the same thing. An edit of
+//  a breakpoint always has one, because with none it doesn't change the
+//  breakpoint's processor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebuggerViewCommands::GetEcho (DebugSession & session, const DebuggerAction & action, CommandMode mode)
+{
+    bool  isZ80      = action.processor == DebugProcessor::Z80;
+    bool  isPrefixed = session.GetTarget().HasZ80() && action.processor.has_value() && (isZ80 || session.GetProcessor() == DebugProcessor::Z80 || action.command.verb == DebugVerb::EditBreakpoint);
+
+
+
+    return isPrefixed ? DebuggerActions::GetPrefixedEcho (action.echo, *action.processor, mode) : action.echo;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerViewCommands::ExecuteActionCommand
+//
+//  What the user typed, and the command, use the addresses and registers of
+//  the action's processor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const DebuggerAction & action)
+{
+    std::optional<DebugProcessor>  outer = session.SetLineProcessor (action.processor);
+    Reply                          reply = ExecuteResolvedCommand (session, action);
+
+
+
+    session.SetLineProcessor (outer);
+
+    //  An address the window sends next is for the processor now current.
+    m_codeViews.SelectProcessor (session.GetProcessor());
+    return reply;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewCommands::ExecuteResolvedCommand
 //
 //  Find writer searches all of history, so as with a typed HISTORY FIND the
 //  window has its progress and can cancel it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const DebuggerAction & action)
+Reply DebuggerViewCommands::ExecuteResolvedCommand (DebugSession & session, const DebuggerAction & action)
 {
     DebugSession::ScriptLineRunner    previous = session.GetScriptLineRunner();
     TraceFindProgress               * progress = session.GetFindProgress();
@@ -360,10 +416,11 @@ Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const 
         Word  address = (Word) (command.a1 + i);
         Byte  value   = 0;
 
-        if (session.GetTarget().TryPeek (address, value) && value != action.required[i])
+        if (session.TryPeek (address, value) && value != action.required[i])
         {
             reply.command = command.sourceName;
-            reply.SetError (CommandStatus::Error, "memory changed", std::format ("${:04X} has changed since the edit, so nothing was written.", address));
+            reply.SetError (CommandStatus::Error, "memory changed",
+                            std::format ("{}${:04X} has changed since the edit, so nothing was written.", DebugProcessorText::GetPrefix (session.GetProcessor()), address));
             return reply;
         }
     }
@@ -515,9 +572,11 @@ std::vector<std::string> DebuggerViewCommands::ExecuteBreakpointStep (DebugSessi
     {
         DebuggerAction  echoed = action;
         CommandMode     mode   = action.echoMode.value_or (session.GetMode());
-        Reply           reply  = ExecuteActionCommand (session, action);
+        Reply           reply;
 
+        echoed.echo     = GetEcho (session, action, mode);
         echoed.isEchoed = isEchoed;
+        reply           = ExecuteActionCommand (session, action);
         reply.mode      = mode;
         session.FormatReply (reply, mode);
         AddActionLines (session, echoed, reply, lines);
@@ -827,7 +886,7 @@ void DebuggerViewCommands::ShowWindowPane (DebugSession & session, const std::st
     {
         if (!m_codeViews.IsCodeViewOpen (1))
         {
-            m_codeViews.OpenCodeView (1, session.GetTarget().GetRegisters().pc);
+            m_codeViews.OpenCodeView (1, session.GetProcessorPc());
         }
 
         m_showPane = DebuggerLayout::GetCodePaneId (1);
@@ -975,7 +1034,8 @@ void DebuggerViewCommands::GoToMemory (int window, Word address)
 void DebuggerViewCommands::RequestGoTo (DebugSession & session, int window, const std::string & text)
 {
     DebuggerViewSnapshot::GoTo  goTo;
-    Word                        address = 0;
+    Word                        address    = 0;
+    bool                        isResolved = false;
 
 
 
@@ -983,7 +1043,17 @@ void DebuggerViewCommands::RequestGoTo (DebugSession & session, int window, cons
     goTo.text    = text;
     goTo.serial  = m_goTo.has_value() ? m_goTo->serial + 1 : 1;
 
-    if (MemoryGoTo::TryResolveMemoryAddress (session, text, address, goTo.error))
+    if (window == DebuggerViewState::kHeatMapZ80GoTo)
+    {
+        goTo.window = DebuggerViewState::kHeatMapGoTo;
+        isResolved  = AppleWinArgumentForms::TryEvaluate (text, session.GetContext (DebugProcessor::Z80), address, goTo.error);
+    }
+    else
+    {
+        isResolved = MemoryGoTo::TryResolveMemoryAddress (session, text, address, goTo.error);
+    }
+
+    if (isResolved)
     {
         goTo.address = address;
     }

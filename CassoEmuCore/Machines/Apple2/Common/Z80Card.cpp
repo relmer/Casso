@@ -5,6 +5,7 @@
 #include "Core/MemoryBus.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/Z80StateSection.h"
 #include "Machines/Apple2/Common/Z80AddressMap.h"
 
@@ -91,7 +92,8 @@ void Z80Card::Write (Word address, Byte value)
     (void) address;
     (void) value;
 
-    m_isActive = !m_isActive;
+    m_isActive   = !m_isActive;
+    m_turnCount += m_isActive ? 1 : 0;
 }
 
 
@@ -115,8 +117,10 @@ void Z80Card::Reset()
 
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    m_isActive  = false;
-    m_remainder = 0;
+    m_isActive         = false;
+    m_remainder        = 0;
+    m_turnCount        = 0;
+    m_instructionCount = 0;
 }
 
 
@@ -137,6 +141,8 @@ uint32_t Z80Card::Step()
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_instructionCount++;
 
     if (m_oddTState == OddTState::kCounted)
     {
@@ -160,6 +166,26 @@ uint32_t Z80Card::Step()
 Byte Z80Card::ReadMemory (Word address)
 {
     return m_bus.ReadByte (Z80AddressMap::ToApple (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::PeekMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Z80Card::PeekMemory (Word address)
+{
+    Word          apple = Z80AddressMap::ToApple (address);
+    const Byte  * page  = m_bus.GetShadowReadPage (apple);
+
+
+
+    return page != nullptr ? page[apple % kPageSize] : (Byte) 0;
 }
 
 
@@ -231,6 +257,8 @@ HRESULT Z80Card::SaveState (StateWriter & writer) const
     writer.BeginSection (kStateTag, kStateVersion);
     writer.WriteBool    (m_isActive);
     writer.WriteUInt32  (m_remainder);
+    writer.WriteUInt64  (m_turnCount);
+    writer.WriteUInt64  (m_instructionCount);
 
     hr = Z80StateSection::Save (writer, m_cpu);
     CHR (hr);
@@ -265,6 +293,12 @@ HRESULT Z80Card::LoadState (StateReader & reader)
     reader.ReadBool   (m_isActive);
     reader.ReadUInt32 (m_remainder);
 
+    if (version >= kCountsVersion)
+    {
+        reader.ReadUInt64 (m_turnCount);
+        reader.ReadUInt64 (m_instructionCount);
+    }
+
     CBREx (m_remainder < kTStatesPerCycle, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     hr = Z80StateSection::Load (reader, m_cpu);
@@ -275,4 +309,59 @@ HRESULT Z80Card::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Z80Card::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    snapshot.groups.push_back (MakeProcessorGroup());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::MakeProcessorGroup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticsGroup Z80Card::MakeProcessorGroup() const
+{
+    DiagnosticsGroup  group { "Processors", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("Running",         m_isActive ? "Z80" : m_name6502));
+    group.rows.push_back (MakeTextRow ("Control page",    std::format ("${:04X}-${:04X}", GetStart(), GetEnd())));
+    group.rows.push_back (MakeFlagRow ("Halted",          m_cpu.GetRegisters().isHalted));
+    group.rows.push_back (MakeTextRow ("Switches to Z80", std::format ("{}", m_turnCount)));
+    group.rows.push_back (MakeTextRow ("Instructions",    std::format ("{}", m_instructionCount)));
+
+    return group;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::AddIoRegisters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Z80Card::AddIoRegisters (std::vector<DiagnosticsIoRegister> & registers) const
+{
+    registers.push_back ({ m_start, std::format ("Z-80 SoftCard, slot {}: a write switches between the 6502 and the Z80", m_slot) });
 }

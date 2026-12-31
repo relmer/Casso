@@ -8,6 +8,7 @@ struct DiagnosticsGroup;
 
 #include "Devices/BlockDevice/DriveTiming.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockTransferStats.h"
 #include "Devices/BlockDevice/ICassoBlockUnit.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 
@@ -101,7 +102,10 @@ public:
     HRESULT  SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
 
-    //  The protocol's state, for the debugger's drive controllers panel.
+    //  The last read or write, for the debugger's panel.
+    const BlockTransferStats & GetActivity () const { return m_activity; }
+
+    //  The protocol's state, for the debugger's hard disk panel.
     //  Nothing is changed by reading it.
     void  AddDiagnostics (DiagnosticsGroup & group) const;
 
@@ -141,4 +145,5 @@ private:
     DriveTiming                             m_timing;
     uint64_t                                m_readyCycle   = 0;
     std::atomic<uint64_t>                   m_lastActivity { 0 };
+    BlockTransferStats                      m_activity;
 };

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/DebugProcessor.h"
+
 struct DebuggerViewSnapshot;
 
 
@@ -18,5 +20,5 @@ class GoToAddressText
 {
 public:
     static bool                 TryParseGoTo (const std::wstring & text, const DebuggerViewSnapshot * snapshot, Word & outAddress);
-    static std::optional<Word>  FindSymbol   (const std::string & name, const DebuggerViewSnapshot * snapshot);
+    static std::optional<Word>  FindSymbol   (const std::string & name, const DebuggerViewSnapshot * snapshot, DebugProcessor processor);
 };

@@ -67,7 +67,7 @@ A user picks Z-RAM Ultra 3 on the Machine tab of a //c and restarts. The CP/AM 5
 **Acceptance Scenarios**:
 
 1. **Given** a //c with a Z-RAM Ultra 3, **When** the CP/AM 5.1 disk boots, **Then** `A>` is on the screen in 80 columns.
-2. **Given** a //c with a Z-RAM Ultra 1 or 2, or with no Z-RAM, **When** the CP/AM 5.1 disk boots, **Then** the loader prints its message that there is no Z-80 card.
+2. **Given** a //c with a Z-RAM Ultra 1 or 2, or with no Z-RAM, **When** the CP/AM 5.1 disk boots, **Then** the loader prints its message that there is no Z80 card.
 3. **Given** the CP/AM 5.1 System Master in the boot check, **When** the check runs, **Then** the result is that the disk boots.
 
 ---
@@ -282,7 +282,7 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 - **FR-059**: The Disassembly, Registers, Stack, and Flags views MUST be those of the current processor. The Z80's registers are AF, BC, DE, HL, their alternates, IX, IY, SP, PC, I, R, the interrupt mode, IFF1, and IFF2, and each MUST be editable where the 6502's are.
 - **FR-060**: An address in a Z80 view MUST be the Z80's. The memory panes and the console MUST have a memory space for Z80 addresses, translated as the card translates it. On a Premium SoftCard IIe it is the card's 64 KB.
 - **FR-061**: A breakpoint MUST be for one processor. A Z80 breakpoint MUST stop the machine before the Z80 executes the instruction at its address, and its condition and actions MUST be able to use the Z80's registers. A saved breakpoint with no processor is the 6502's.
-- **FR-062**: A memory breakpoint MUST stop the machine for an access by either processor, and the stop MUST indicate which one it was. One that is set at a Z80 address is at the Apple address that the card translates it to.
+- **FR-062**: A memory breakpoint MUST stop the machine for an access by either processor, and the stop MUST indicate which one it was. One that is set at a Z80 address MUST stop for the same accesses as one at the Apple address that the card translates it to.
 - **FR-063**: Step into, step over, step out, and run to cursor MUST work on Z80 code. A step over a `CALL`, an `RST`, or a repeating block instruction MUST stop at the instruction after it. A 6502 turn during a step over or out MUST NOT end it.
 - **FR-064**: A step over the instruction that passes control MUST run the other processor's turn and stop when control returns. A step into it MUST stop at the other processor's next instruction.
 - **FR-065**: On a Premium SoftCard IIe, a step MUST execute one instruction of the current processor, and the other processor MUST advance by the time it took.
@@ -290,7 +290,7 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 - **FR-067**: Step back, reverse run, and moving the history MUST work through Z80 code.
 - **FR-068**: Where a view is only for 6502 programs, such as Applesoft BASIC or C source, it MUST be empty or as it is for a 6502 stop outside such a program. It MUST NOT have values made from Z80 memory.
 - **FR-069**: Tests MUST compare the disassembler with the text in the published per-instruction vectors or a table made from Zilog's manual, and MUST cover breakpoints, each kind of step across a control change, trace, and history on each card. With no Z80 card, the debugger's speed MUST be within 2% of its speed before the change.
-- **FR-035**: The boot check MUST test a CP/M disk on a machine that has a Z80 card, and MUST report that it boots when the `A>` prompt appears. It MUST NOT report "Z-80 card not available" for a disk it can now test.
+- **FR-035**: The boot check MUST test a CP/M disk on a machine that has a Z80 card, and MUST report that it boots when the `A>` prompt appears. It MUST NOT report "Z80 card not available" for a disk it can now test.
 - **FR-036**: The card choices MUST be saved with the machine's other settings and MUST take effect at the restart that Casso offers for hardware changes.
 - **FR-037**: Every new control MUST be reachable and usable from the keyboard.
 - **FR-038**: Every new label and message MUST have the owner's approval before it ships. The labels in contracts/settings.md were approved on 2026-12-28.
@@ -383,6 +383,6 @@ This is a clean-room implementation. No other emulator's source was read for it,
 - CP/M 2.23 on a ][+ needs a language card, which Casso's ][+ has.
 - The clock's interrupt output isn't connected. AE's driver polls the clock.
 - The Z-80 Plus, Z-80c, the original Z-RAM, and the SoftCard II are out of scope. The loader evidence suggests the Z-80 Plus would work as the SoftCard does.
-- Symbols and source for Z80 programs are out of scope. Casso's assembler doesn't assemble Z80 code.
+- Source for Z80 programs is out of scope. Casso's assembler doesn't assemble Z80 code. Their symbols come from a `.SYM` file or are typed.
 - CP/M disks come from the stock disk downloads Casso already has, or from the user.
 - The per-instruction vectors are the SingleStepTests Z80 set, if its license allows keeping a subset in the repo as a subset of the 6502 set is. ZEXDOC and ZEXALL are GPL, so they are fetched for a run and never committed.

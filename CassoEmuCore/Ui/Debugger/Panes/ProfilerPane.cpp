@@ -116,7 +116,7 @@ void ProfilerPane::CreateControls()
     m_totals->SetTextRole  (DxuiTextRole::Muted);
     m_totals->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
 
-    m_flameGraph->SetOnActivate ([this] (Word address)    { m_paneNavigator.GoToCode (address); });
+    m_flameGraph->SetOnActivate ([this] (Word address)    { m_paneNavigator.GoToCode (address, DebugProcessor::M6502); });
     m_flameGraph->SetOnSelect   ([this] (size_t routine)  { m_selectedRoutine = routine; });
     m_flameGraph->SetOnZoom     ([this] (size_t node)   { m_navigator.OnFlameZoom (node); });
 
@@ -147,7 +147,7 @@ void ProfilerPane::Configure()
 
         if (address.has_value())
         {
-            m_paneNavigator.GoToCode (*address);
+            m_paneNavigator.GoToCode (*address, DebugProcessor::M6502);
         }
     });
 

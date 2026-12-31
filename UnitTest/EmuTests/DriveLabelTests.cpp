@@ -38,6 +38,17 @@ public:
     }
 
 
+    //  TWO DRIVES WITH ONE MENU TITLE have the slot and drive added, and a
+    //  hard disk whose title has its number gets only the slot.
+    TEST_METHOD (Address_SeparatesDrivesWithOneTitle)
+    {
+        Assert::AreEqual (std::wstring (L"UniDisk 3.5, slot 5 drive 2"),  DriveLabel::AddAddress (L"UniDisk 3.5",        { DeskDriveModel::UniDisk35,    5, 1 }));
+        Assert::AreEqual (std::wstring (L"UniDisk 3.5, unit 3"),          DriveLabel::AddAddress (L"UniDisk 3.5",        { DeskDriveModel::UniDisk35,    5, 2 }));
+        Assert::AreEqual (std::wstring (L"Apple 3.5 Drive, slot 5 drive 2"), DriveLabel::AddAddress (L"Apple 3.5 Drive", { DeskDriveModel::Apple35Drive, 0, 1 }), L"a //c's port is slot 5");
+        Assert::AreEqual (std::wstring (L"Sider 10 MB, drive 1, slot 7"), DriveLabel::AddAddress (L"Sider 10 MB, drive 1", { DeskDriveModel::Sider,       7, 0 }));
+    }
+
+
     //  A DRIVE'S SECOND LINE IS ITS FORM FACTOR AND CAPACITY, with a smaller
     //  disk's size after a 3.5-inch drive's, and a hard disk's image size.
     TEST_METHOD (Detail_FormFactorAndCapacity)

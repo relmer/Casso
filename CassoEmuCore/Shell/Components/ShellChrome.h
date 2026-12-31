@@ -67,7 +67,7 @@ public:
 
     // The height the status bar takes along the bottom edge in fullscreen,
     // or 0 when it is turned off.
-    int  GetFullscreenStatusPx ();
+    int  GetFullscreenStatusPx () const;
 
     // Registers the chrome bands and the center with the dock layout, once.
     void  RegisterDock ();
@@ -133,7 +133,7 @@ public:
     // and a press or release on the command toolbar or the //c switch bar is
     // theirs.
     void  DismissMenuOutside (int x, int y);
-    bool  OnLButtonDown      (int x, int y);
+    bool  OnLButtonDown      (int x, int y, bool & outToolbarTook);
     bool  OnLButtonUp        (int x, int y, Apple2cSwitchBar::Part & outSwitchPart);
 
     // Pointer moves: the toolbar's and the switch bar's hover, and the window's
@@ -228,7 +228,15 @@ public:
     // again at the slide's progress. The slide remains up while the pointer
     // is on the bar or on its fan.
     void    SlideDriveBar          (float progress);
-    bool    IsPointOnDriveBar      (POINT pt) const;
+
+    // The drive bar's slide progress for the desk's progress, which puts the
+    // bar under the rising drives.
+    float  GetDriveBarSlideForDesk (float deskProgress) const;
+    bool   IsPointOnDriveBar       (POINT pt) const;
+
+    // Whether a point is left to right within the auto-hidden drives, wherever
+    // their slide is.
+    bool    IsPointInDriveColumn   (POINT pt) const;
 
     // Ctrl+wheel over the bar zooms every widget on it together, and the
     // row stays centered. Returns false when the pointer is not on the bar.
@@ -280,6 +288,9 @@ public:
     bool    TickDriveBar            ();
     RECT    GetDeskSlideCoverPx     () const { return m_deskSlideCoverPx; }
     LONG    GetDeskSlideRevealTopPx () const { return m_deskSlideRevealTopPx; }
+
+    // The strip's row of drives in `stripRect`.
+    void    ComposeStripScene    (const RECT & stripRect, DeskSceneComposition & comp) const;
 
     // Eases the dock's magnification in while the pointer is over the risen
     // dock, and out once it is off it. Returns whether the desk changed.
@@ -439,6 +450,23 @@ private:
     void    MarkEntryRecent      (int classIndex, int entry);
     void    SetDiskIiBarCaptions (bool onBar);
 
+    // Where the flat drive row, and the recorder after it, go across the window.
+    struct FlatDriveRow
+    {
+        int   x            = 0;
+        int   gap          = 0;
+        int   widgetW      = 0;
+        int   widgetH      = 0;
+        int   tapeW        = 0;
+        int   tapeH        = 0;
+        int   visibleCount = 0;
+        bool  showTape     = false;
+    };
+
+    FlatDriveRow  MeasureFlatDriveRow    (int clientW, const DxuiDpiScaler & scaler, int visibleCount) const;
+    HRESULT       ComposeSlideScene      (float progress, const DeskDockHover & dock, DeskSceneComposition & comp) const;
+    bool          TryGetFocusedDockPoint (POINT & outPoint) const;
+
     // The client area's one tooltip, for the toolbar's buttons, the //c switch
     // bar's parts and the drives, and its tip service. The drive tip's text,
     // while the pointer is over a drive, indicates whether the tip that is up
@@ -567,6 +595,7 @@ private:
 
     void    UpdateDeskSlideCover (const DeskSceneComposition & comp);
     int     GetDeskSlideClearPx  () const;
+    int     GetDriveBarClearPx   () const;
 
     // Whether the current WINDOW height was sized for a Disk ][ controller
     // being present. Written by OnSize (the authoritative layout, WM_SIZE-only)

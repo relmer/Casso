@@ -24,6 +24,10 @@
 //  what is behind it through a host backdrop brush.
 static constexpr DWORD    s_kDwmUseHostBackdropBrush = 17;
 
+//  The timer behind ShowParams::onTick.
+static constexpr UINT_PTR s_kTickTimerId             = 3;
+static constexpr UINT     s_kTickMs                  = 16;
+
 
 
 
@@ -652,6 +656,13 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
 
     RenderNow();
 
+    if (m_params.onTick)
+    {
+        UINT_PTR  timer = SetTimer (m_hwnd, s_kTickTimerId, s_kTickMs, nullptr);
+
+        CWRA (timer != 0);
+    }
+
     // SHOWN FROM THE MESSAGE LOOP, after the composition has committed the
     // frame drawn above. The composition commits when this thread returns to
     // its loop, so a window shown here appeared with the acrylic backdrop
@@ -758,6 +769,8 @@ void DxuiPopupHost::Close (int resultCode)
 
     if (!m_testMode && m_hwnd != nullptr)
     {
+        KillTimer (m_hwnd, s_kTickTimerId);
+
         if (GetCapture() == m_hwnd)
         {
             ReleaseCapture();
@@ -1782,7 +1795,21 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
             break;
 
         case WM_TIMER:
-            if (wp == kRevealTimerId)
+            if (wp == s_kTickTimerId)
+            {
+                //  Copied first: a tick can close this popup, and a menu opened
+                //  from the closed callback can reuse this window and replace
+                //  the function while it runs.
+                if (m_open && m_params.onTick)
+                {
+                    std::function<void()>  tick = m_params.onTick;
+
+                    tick();
+                }
+
+                claimed = true;
+            }
+            else if (wp == kRevealTimerId)
             {
                 isRevealing = m_open && !m_revealOut && AdvanceReveal ((int64_t) GetTickCount64());
 

@@ -240,9 +240,15 @@ namespace TraceHistoryTests
 
         static bool  IsSame (const CpuTrace::Entry & a, const CpuTrace::Entry & b)
         {
-            return a.cycles == b.cycles && a.pc == b.pc && a.opcode == b.opcode && a.op1 == b.op1 && a.op2 == b.op2 &&
-                   a.a == b.a && a.x == b.x && a.y == b.y && a.sp == b.sp && a.p == b.p && a.intr == b.intr &&
-                   a.hasAccess == b.hasAccess && (!a.hasAccess || (a.accessIsWrite == b.accessIsWrite && a.accessData == b.accessData && a.accessAddress == b.accessAddress));
+            const CpuTrace::State6502  & left  = a.m6502;
+            const CpuTrace::State6502  & right = b.m6502;
+
+
+
+            return a.cycles == b.cycles && a.pc == b.pc && a.opcode == b.opcode && a.op1 == b.op1 && a.op2 == b.op2 && a.processor == b.processor &&
+                   left.a == right.a && left.x == right.x && left.y == right.y && left.sp == right.sp && left.p == right.p && left.intr == right.intr &&
+                   left.hasAccess == right.hasAccess &&
+                   (!left.hasAccess || (left.accessIsWrite == right.accessIsWrite && left.accessData == right.accessData && left.accessAddress == right.accessAddress));
         }
     };
 
@@ -320,7 +326,7 @@ namespace TraceHistoryTests
                 Assert::IsTrue (rebuilt[i].isAvailable, std::format (L"entry {} of {} available", i, size).c_str());
                 Assert::IsTrue (TraceRig::IsSame (live, rebuilt[i].entry), std::format (L"entry {} at position {} matches", i, position - size + i).c_str());
 
-                interrupts += (live.intr != CpuTrace::kIntrNone) ? 1 : 0;
+                interrupts += (live.m6502.intr != CpuTrace::kIntrNone) ? 1 : 0;
             }
 
             Assert::IsTrue   (interrupts > 0, L"the run had interrupts");
@@ -678,6 +684,95 @@ namespace TraceHistoryTests
             }
 
             rig.controller.SetLiveListener (&rig, nullptr);
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ARunFromThePastHasItsNewestInTheRing
+        //
+        //  The ring restarts where a move through history ends, so a replay
+        //  from there has its newest instructions in the ring.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ARunFromThePastHasItsNewestInTheRing)
+        {
+            TraceRig                   rig;
+            std::vector<TraceRecord>   window;
+            ReverseResult              result;
+            HRESULT                    hr = S_OK;
+
+
+
+            rig.trace.SetHistory (&rig.logs.GetTraceHistory());
+            rig.logs.GetTraceHistory().SetIsStopped ([] { return false; });
+
+            hr = rig.controller.GetSeeker().SeekToPosition (rig.machine.GetRunner().GetPosition() - 50'000, result);
+            AssertSucceeded (hr, L"SeekToPosition");
+
+            rig.trace.OnHistoryMoved();
+            rig.machine.GetRunner().RunCycles (20'000);
+            rig.trace.GetWindow (rig.trace.GetSize() - 100, 100, window);
+
+            Assert::AreEqual ((size_t) 100, window.size());
+            Assert::AreEqual (rig.GetNewest (0).cycles, window.back().cycles);
+
+            for (const TraceRecord & record : window)
+            {
+                Assert::IsTrue (record.isAvailable, L"in the ring");
+            }
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ARebuildFinishesWhileAReplayMoves
+        //
+        //  The machine moves between two requests for the stretch it is in.
+        //  The second uses the first's rebuild, which ends after both.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ARebuildFinishesWhileAReplayMoves)
+        {
+            static constexpr uint64_t        kRows      = 10;
+            static constexpr int             kMostWaits = 5000;
+            TraceRig                         rig;
+            TraceHistory                   & history    = rig.logs.GetTraceHistory();
+            std::vector<TraceHistoryEntry>   entries;
+            const KeyframeArena            & arena      = rig.controller.GetKeyframes().GetArena();
+            uint64_t                         start      = arena.GetInfo (arena.GetCount() - 2).position;
+            uint64_t                         position   = 0;
+            ReverseResult                    result;
+            HRESULT                          hr         = S_OK;
+            int                              i          = 0;
+
+
+
+            hr = rig.controller.GetSeeker().SeekToPosition (start + 1000, result);
+            AssertSucceeded (hr, L"SeekToPosition");
+
+            history.SetIsStopped ([] { return false; });
+
+            Assert::IsFalse (history.TryGetEntries (start, start + kRows, entries), L"queued");
+
+            for (i = 0; i < kMostWaits && !history.Pump(); i++)
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            }
+
+            rig.machine.GetRunner().RunCycles (5000);
+            position = rig.machine.GetRunner().GetPosition();
+
+            Assert::IsTrue   (history.TryGetEntries (position - kRows, position, entries), L"rebuilt already");
+            Assert::AreEqual ((size_t) kRows, entries.size());
         }
 
 

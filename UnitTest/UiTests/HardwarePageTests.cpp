@@ -452,7 +452,10 @@ public:
         Assert::IsFalse  (page.GetZRamSizeDropdown().IsVisible());
         Assert::IsFalse  (IsReachedByTab (page, page.GetZRamSizeDropdown()));
 
-        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 3 (memory, clock, Z-80)");
+        Assert::AreEqual (std::wstring (L"128K RAM"), page.GetMemoryTotalText());
+
+        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 3 (memory, clock, Z80)");
+        Assert::AreEqual (std::wstring (L"384K RAM"), page.GetMemoryTotalText());
         Assert::AreEqual ((int) ZRam::Model::kUltra3, state.GetPrefs().zramModel);
         Assert::AreEqual (256, state.GetPrefs().zramKB);
         Assert::AreEqual (0,   state.GetPrefs().memoryExpansionKB);
@@ -466,6 +469,7 @@ public:
 
         ChooseByKey (page.GetZRamSizeDropdown(), L"960 KB");
         Assert::AreEqual (960, state.GetPrefs().zramKB);
+        Assert::AreEqual (std::wstring (L"1088K RAM"), page.GetMemoryTotalText());
 
         //  The Ultra 1 has room for 512 KB.
         ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 1 (memory)");
@@ -476,6 +480,7 @@ public:
         ChooseByKey (page.GetZRamDropdown(), L"None");
         Assert::AreEqual (0, state.GetPrefs().zramModel);
         Assert::AreEqual (0, state.GetPrefs().zramKB);
+        Assert::AreEqual (std::wstring (L"128K RAM"), page.GetMemoryTotalText());
         Assert::IsTrue   (page.GetMemoryDropdown().IsEnabled());
         Assert::IsFalse  (page.GetZRamSizeDropdown().IsVisible());
 

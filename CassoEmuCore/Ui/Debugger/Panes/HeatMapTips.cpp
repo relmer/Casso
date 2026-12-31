@@ -359,41 +359,22 @@ std::wstring HeatMapTips::DescribeMarks (Word address) const
 
 std::wstring HeatMapTips::DescribeInstruction (Word address) const
 {
-    constexpr size_t   kCount = (size_t) HeatMapCells::kAddressCount;
-    int16_t            stored = (m_model.GetValues().size() == kCount) ? m_model.GetValues()[address] : (int16_t) -1;
-    std::string        form;
-    std::vector<Byte>  operands;
-    std::wstring       bytes;
-    int                length = 0;
+    int           length = m_model.GetInstructionLength (address);
+    std::wstring  bytes;
 
 
 
-    if (stored < 0 || !m_model.IsInstruction (address) || m_model.GetOpcodeForms() == nullptr ||
-        m_model.GetOpcodeForms()->size() <= (size_t) (Byte) stored || (*m_model.GetOpcodeForms())[(Byte) stored].empty())
+    if (length == 0)
     {
         return {};
     }
 
-    form   = (*m_model.GetOpcodeForms())[(Byte) stored];
-    length = HeatMapCellText::GetInstructionLength (form);
-    bytes  = std::format (L"{:02X}", (Byte) stored);
-
-    for (int i = 1; i < length; i++)
+    for (int i = 0; i < length; i++)
     {
-        int16_t  value = m_model.GetValues()[(Word) (address + i)];
-
-
-
-        if (value < 0)
-        {
-            return {};
-        }
-
-        operands.push_back ((Byte) value);
-        bytes += std::format (L" {:02X}", (Byte) value);
+        bytes += std::format (L"{}{:02X}", i == 0 ? L"" : L" ", (Byte) m_model.GetValues()[(Word) (address + i)]);
     }
 
-    return L"\n" + HeatMapCellText::GetInstructionText (form, HeatMapOptions::GetCpuAddress (m_model.GetShownBank(), address), operands, m_model.GetSymbols().get()) + L"  (" + bytes + L")";
+    return L"\n" + m_model.GetInstructionText (address) + L"  (" + bytes + L")";
 }
 
 

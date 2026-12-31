@@ -27,7 +27,7 @@ enum class VolumeKind;
 
 struct TreeNode
 {
-    enum class Kind { CassoRoot, ThisPcRoot, RecycleBinRoot, KnownFolder, Drive, HostFolder, DiskImage, DiskDirectory, ShellRoot, CassoLinkConnection, AppleDrive, CassoLinkRoot, AddLink, Partition };
+    enum class Kind { CassoRoot, ThisPcRoot, RecycleBinRoot, KnownFolder, Drive, HostFolder, DiskImage, DiskDirectory, ShellRoot, CassoLinkConnection, AppleDrive, CassoLinkRoot, AddLink, Partition, DriveTest };
 
     std::wstring  id;
     Kind          kind         = Kind::HostFolder;
@@ -365,6 +365,10 @@ public:
     //  The node that adds a CassoLink connection; selecting it opens the
     //  dialog, and the list stays where it was.
     static constexpr const wchar_t *  kAddLinkId       = L"addlink:";
+
+    //  The node under CassoLink whose page opens the drive test window. It is
+    //  there with nothing connected too.
+    static constexpr const wchar_t *  kDriveTestId     = L"drivetest:";
 
     //  A storage card under This PC: card:<its path>.
     static constexpr const wchar_t *  kStorageCardTag  = L"card:";

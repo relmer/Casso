@@ -23,6 +23,16 @@
 
 struct DebugViewCapture
 {
+    //  The Z80 of a machine that has one. An exclusive one's memory is
+    //  `memory` at other addresses, so only a Premium SoftCard IIe's is copied.
+    struct Z80State
+    {
+        Z80Registers       registers;
+        DebugProcessor     next        = DebugProcessor::M6502;
+        bool               isExclusive = false;
+        std::vector<Byte>  memory;
+    };
+
     Cpu6502Registers                                 registers        = {};
     uint64_t                                         cycleCount       = 0;
     VideoPosition                                    video;
@@ -37,6 +47,7 @@ struct DebugViewCapture
     std::vector<SoftSwitch>                          softSwitches;
     HeatUnwrittenStatus                              unwrittenStatus;
     DebugMemoryImage                                 memory;
+    std::optional<Z80State>                          z80;
 
     std::vector<std::pair<int, DebugDiskState>>  diskStates;   // each Disk II card's bay and state, the main card's first
 
@@ -54,6 +65,8 @@ struct DebugViewCapture
                        size_t                traceFirst,
                        size_t                traceCount,
                        DebugViewCapture    & out);
+
+    static std::optional<Z80State>  TakeZ80 (const IDebugTarget & target);
 
     //  A copy of the live CPU's instruction set, shared with the last copy
     //  while the set is the same.

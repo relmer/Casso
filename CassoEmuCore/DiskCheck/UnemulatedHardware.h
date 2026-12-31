@@ -22,10 +22,10 @@
 //  can't run. Apple IIgs: a ProDOS volume whose block 0 loads the PRODOS
 //  file, and that file prints that GS/OS requires a IIgs.
 //
-//  A CP/M disk needs a Z-80 card, which Casso emulates, so the boot check
+//  A CP/M disk needs a Z80 card, which Casso emulates, so the boot check
 //  builds machines that have one for it. It is found here from a CP/M
 //  directory on track 3, and CP/M's name in the system on tracks 0 to 2. The
-//  CP/M for the Premium SoftCard IIe doesn't run on another Z-80 card.
+//  CP/M for the Premium SoftCard IIe doesn't run on another Z80 card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

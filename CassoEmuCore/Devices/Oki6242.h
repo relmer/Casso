@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Machines/Apple2/Common/HostClock.h"
 
 
@@ -44,6 +45,11 @@ public:
     void  PowerCycle ();
 
     void  SetTimeSource (TimeSource timeSource) { m_timeSource = std::move (timeSource); }
+
+    // The clock's rows for the board's panel, with the time source's time now.
+    // They come from the caller, because a call of the time source is an input
+    // of the machine.
+    DiagnosticsGroup  MakeDiagnosticsGroup (const HostTime & sourceTime) const;
 
     // IMachineState: the registers, and the time's difference from the time
     // source's.
@@ -90,7 +96,7 @@ private:
     void       Freeze        ();
     void       Unfreeze      ();
     bool       IsFrozen      () const { return m_isHeld || (m_controlF & (kRest | kStop)) != 0; }
-    HostTime   GetTime       () const;
+    HostTime   GetTime       (const HostTime & sourceTime) const;
     HostTime   AddSeconds    (const HostTime & time, int64_t seconds) const;
     void       SetTime       (const Registers & registers);
     Registers  Encode        (const HostTime & time) const;

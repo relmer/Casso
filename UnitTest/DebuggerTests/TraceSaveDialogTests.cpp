@@ -139,6 +139,14 @@ namespace DebuggerTests
             Assert::IsTrue   (MakeSave (fields, action, error));
             Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" SKIP $FDED,$F800.$FFFF"), action.echo);
             Assert::IsTrue   (action.command.traceSkip == pane);
+
+            fields.skip           = TraceSkip();
+            fields.skip.processor = DebugProcessor::Z80;
+            Assert::AreEqual ((size_t) 2, TraceSaveDialog::GetCallsItems (fields.skip).size(), L"no call is skipped");
+            Assert::IsTrue   (TraceSaveDialog::GetCallsFor (fields.skip) == Calls::Save);
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" CPU Z80"), action.echo);
+            Assert::IsTrue   (action.command.traceSkip == fields.skip);
         }
 
 

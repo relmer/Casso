@@ -49,6 +49,77 @@ int ReleaseNotesView::GetEstimatedHeightPx (const DxuiDpiScaler & scaler) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReleaseNotesView::GetHeadingTopPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ReleaseNotesView::GetHeadingTopPx (const std::string & key) const
+{
+    int  top = -1;
+
+
+
+    for (const PlacedNotesRun & run : m_runs)
+    {
+        const FormattedLine  & line = m_lines[run.line];
+
+
+
+        if (top < 0 && line.kind == FormattedLineKind::Heading && GetHeadingKey (line) == key)
+        {
+            top = (int) run.y;
+        }
+    }
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReleaseNotesView::GetHeadingKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ReleaseNotesView::GetHeadingKey (const FormattedLine & heading)
+{
+    std::string  key;
+    bool         hasGap = false;
+
+
+
+    for (const FormattedRun & run : heading.runs)
+    {
+        for (char ch : run.text)
+        {
+            if (std::isalnum ((unsigned char) ch) == 0)
+            {
+                hasGap = !key.empty();
+                continue;
+            }
+
+            if (hasGap)
+            {
+                key.push_back ('-');
+            }
+
+            key.push_back ((char) std::tolower ((unsigned char) ch));
+            hasGap = false;
+        }
+    }
+
+    return key;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReleaseNotesView::Layout
 //
 ////////////////////////////////////////////////////////////////////////////////

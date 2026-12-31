@@ -17,7 +17,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  UnemulatedHardwareTests
 //
-//  Disk images built in memory for an Apple ///, a Z-80 card and an Apple
+//  Disk images built in memory for an Apple ///, a Z80 card and an Apple
 //  IIgs, and disks like them that an Apple II boots.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -155,7 +155,7 @@ public:
     }
 
     //  A CP/M disk with its system on tracks 0 to 2 is a disk that Casso can
-    //  boot, on a machine with a Z-80 card. A CP/M data disk, a disk whose
+    //  boot, on a machine with a Z80 card. A CP/M data disk, a disk whose
     //  boot tracks don't have CP/M's name, and an Apple /// one aren't.
     TEST_METHOD (IsCpmDisk_IsADiskWithCpmsSystem)
     {

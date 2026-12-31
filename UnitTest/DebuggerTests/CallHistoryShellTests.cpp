@@ -14,6 +14,8 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/HeadlessMachineFactory.h"
+#include "Shell/HistoryDivergence.h"
+#include "Ui/Debugger/MemoryActions.h"
 #include "Shell/LiveCallRecord.h"
 #include "Shell/MachineBuilder.h"
 #include "Ui/Debugger/Panes/CallStackPane.h"
@@ -313,6 +315,58 @@ namespace CallHistoryShellTests
         //  Instructions enough for a few keyframes, and for the measurement.
         static constexpr uint64_t  kKeyframesApart    = 200000;
         static constexpr uint64_t  kMeasuredPositions = 2000000;
+
+
+
+        static std::vector<std::string> TakeLines (ShellRig & rig)
+        {
+            std::shared_ptr<const DebuggerViewSnapshot>  snapshot;
+            std::vector<std::string>                     lines;
+            bool                                         isTaken = false;
+
+
+
+            isTaken = rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
+            IGNORE_RETURN_VALUE (isTaken, false);
+
+            return lines;
+        }
+
+
+
+        static bool HasLine (const std::vector<std::string> & lines, const std::string & text)
+        {
+            return std::ranges::any_of (lines, [&text] (const std::string & line) { return line.starts_with (text); });
+        }
+
+
+
+        static bool IsByteAt (ShellRig & rig, Word address, Byte expected)
+        {
+            Byte  value  = 0;
+            bool  isRead = rig.debugger->GetTarget().TryPeek (address, value);
+
+
+
+            Assert::IsTrue (isRead);
+
+            return value == expected;
+        }
+
+
+
+        //  MEB typed in the past, with its question in the console.
+        static void StartTypedEdit (ShellRig & rig)
+        {
+            rig.shell->GetDebugger().ServiceDebugger();
+            rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::Seek, ShellRig::kOpenAt / 2);
+            TakeLines (rig);
+
+            rig.debugger->GetSession().ExecuteLine ("MEB 310 A5", CommandMode::AppleWin);
+            rig.shell->GetDebugger().GetDivergence().ShowConsoleQuestion();
+
+            Assert::IsTrue (HasLine (TakeLines (rig), HistoryDivergence::kpszConsoleQuestion));
+        }
 
 
 
@@ -617,6 +671,143 @@ namespace CallHistoryShellTests
 
             rig.shell->GetCpuManager().Stop();
             Assert::IsTrue  (history.IsStopRequested(), L"exit stops a search");
+        }
+
+
+        //  A run back to a data breakpoint has the line in the console that a
+        //  run forward to one has.
+        TEST_METHOD (ARunBackToADataBreakpointHasAStoppedLine)
+        {
+            ShellRig  rig;
+
+
+
+            rig.shell->GetDebugger().ServiceDebugger();
+            rig.debugger->GetSession().ExecuteLine ("BPMW 300", CommandMode::AppleWin);
+            TakeLines (rig);
+
+            rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::ReverseContinue, 0);
+
+            Assert::IsTrue (HasLine (TakeLines (rig), "Stopped: Data breakpoint #"));
+        }
+
+
+        //  A pane's edit made in the past puts up the question in a box, and the
+        //  console has a line for each answer.
+        TEST_METHOD (TheAnswerForAPanesEditInThePastHasAConsoleLine)
+        {
+            for (bool isYes : { true, false })
+            {
+                ShellRig                  rig;
+                HistoryDivergence       & divergence = rig.shell->GetDebugger().GetDivergence();
+                std::vector<std::string>  lines;
+                int                       asked      = 0;
+
+
+
+                rig.shell->GetDebugger().ServiceDebugger();
+                rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::Seek, ShellRig::kOpenAt / 2);
+                divergence.SetQuestion ([isYes, &asked] () { asked++; return isYes; });
+                TakeLines (rig);
+
+                rig.shell->GetDebugger().RunDebuggerAction (MemoryActions::GetEnterByte (0x0310, (Byte) 0xA5, CommandMode::AppleWin));
+                rig.Dispatch (IDM_DEBUG_ACTION, std::string());
+                divergence.ShowConsoleQuestion();
+                Assert::IsFalse (HasLine (TakeLines (rig), HistoryDivergence::kpszConsoleQuestion), L"not in the console");
+
+                divergence.OnConfirmDiverge();
+                Assert::AreEqual (1, asked);
+
+                if (isYes)
+                {
+                    rig.Dispatch (IDM_DEBUG_DIVERGE, std::string());
+                }
+
+                Assert::AreEqual (isYes, IsByteAt (rig, 0x0310, 0xA5));
+                Assert::IsTrue   (HasLine (TakeLines (rig), isYes ? HistoryDivergence::kpszDiscardedAndChanged : HistoryDivergence::kpszKept));
+            }
+        }
+
+
+        //  A typed command's question is a line in the console, and the next
+        //  line typed is the answer. A line that is another command is a no,
+        //  and runs.
+        TEST_METHOD (ATypedEditInThePastIsAnsweredInTheConsole)
+        {
+            struct Case
+            {
+                const char  * line;
+                bool          isAnswer;
+                bool          isMade;
+            };
+
+            static constexpr Case  kCases[] = { { "y", true, true }, { " Yes ", true, true }, { "N", true, false }, { "", true, false }, { "R", false, false } };
+
+
+
+            for (const Case & each : kCases)
+            {
+                ShellRig                  rig;
+                HistoryDivergence       & divergence = rig.shell->GetDebugger().GetDivergence();
+                std::vector<std::string>  lines;
+
+
+
+                StartTypedEdit (rig);
+                divergence.SetQuestion ([] () { Assert::Fail (L"a box for a typed edit"); return false; });
+                divergence.OnConfirmDiverge();
+
+                Assert::AreEqual (each.isAnswer, divergence.TryAnswerInConsole (each.line, "the echo"));
+
+                lines = TakeLines (rig);
+                Assert::AreEqual (each.isAnswer, HasLine (lines, "the echo"));
+                Assert::IsTrue   (HasLine (lines, each.isMade ? HistoryDivergence::kpszDiscardedAndChanged : HistoryDivergence::kpszKept));
+                Assert::AreEqual (each.isMade, IsByteAt (rig, 0x0310, 0xA5));
+                Assert::AreEqual (each.isMade, !rig.shell->GetDebugger().GetHistory().IsBehindLive());
+                Assert::IsFalse  (divergence.TryAnswerInConsole ("Y", "the echo"), L"answered once");
+            }
+        }
+
+
+        //  The machine moves before the answer, so a yes would change it
+        //  somewhere else.
+        TEST_METHOD (ATypedEditIsDroppedWhenTheMachineMoves)
+        {
+            ShellRig             rig;
+            HistoryDivergence  & divergence = rig.shell->GetDebugger().GetDivergence();
+
+
+
+            StartTypedEdit (rig);
+            rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::Seek, ShellRig::kOpenAt / 4);
+
+            Assert::IsTrue  (divergence.TryAnswerInConsole ("Y", "the echo"));
+            Assert::IsTrue  (HasLine (TakeLines (rig), HistoryDivergence::kpszMoved));
+            Assert::IsFalse (IsByteAt (rig, 0x0310, 0xA5));
+            Assert::IsTrue  (rig.shell->GetDebugger().GetHistory().IsBehindLive());
+        }
+
+
+        //  A yes for a pane's edit isn't one for the typed edit before it.
+        TEST_METHOD (APanesEditReplacesATypedOne)
+        {
+            ShellRig             rig;
+            HistoryDivergence  & divergence = rig.shell->GetDebugger().GetDivergence();
+
+
+
+            StartTypedEdit (rig);
+            divergence.SetQuestion ([] () { return true; });
+
+            rig.shell->GetDebugger().RunDebuggerAction (MemoryActions::GetEnterByte (0x0311, (Byte) 0x5A, CommandMode::AppleWin));
+            rig.Dispatch (IDM_DEBUG_ACTION, std::string());
+            Assert::IsTrue  (HasLine (TakeLines (rig), HistoryDivergence::kpszNotMade));
+
+            divergence.OnConfirmDiverge();
+            rig.Dispatch (IDM_DEBUG_DIVERGE, std::string());
+
+            Assert::IsTrue  (IsByteAt (rig, 0x0311, 0x5A));
+            Assert::IsFalse (IsByteAt (rig, 0x0310, 0xA5));
         }
 
 

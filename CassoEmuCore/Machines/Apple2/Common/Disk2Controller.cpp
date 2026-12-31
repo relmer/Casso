@@ -46,7 +46,7 @@ void Disk2Controller::SetDriveLag (bool isOn)
 
     for (Disk2Drive & drive : m_drives)
     {
-        drive.GetEngine().SetReadLagCells (isOn ? kDriveLagCells : 0);
+        drive.SetReadLag (isOn ? kDriveLagCells : 0);
     }
 
     m_iwmPort.SetDriveLag (isOn);
@@ -328,6 +328,27 @@ void Disk2Controller::SetExternalDisk (int drive, DiskImage * external)
 
     m_drives[(size_t) drive].SetExternalDisk (external);
     m_recorder.NoteDiskChange (drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::SetDriveAttached
+//
+//  A drive that is detached takes no disk and returns the same byte for every
+//  read, so a program that probes for it finds none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetDriveAttached (int drive, bool isAttached)
+{
+    if (drive >= 0 && drive < kDriveCount)
+    {
+        m_drives[(size_t) drive].SetAttached (isAttached);
+    }
 }
 
 
@@ -647,6 +668,7 @@ HRESULT Disk2Controller::SaveState (StateWriter & writer) const
     CHR (hr);
 
     m_iwmPort.SaveState (writer);
+    SaveRelease (writer);
 
     hr = writer.EndSection();
     CHR (hr);
@@ -699,6 +721,8 @@ HRESULT Disk2Controller::LoadState (StateReader & reader)
     bool      busySinceIdleCallback   = false;
     uint64_t  lastCpuSync             = 0;
 
+    Disk2Lines::ArmRelease  release;
+
 
 
     hr = reader.BeginSection (kStateTag, kStateVersion, version);
@@ -734,6 +758,12 @@ HRESULT Disk2Controller::LoadState (StateReader & reader)
     hr = LoadParts (reader, version, quarterTrack);
     CHR (hr);
 
+    if (version >= kArmReleaseStateVersion)
+    {
+        hr = LoadRelease (reader, release);
+        CHR (hr);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -745,6 +775,7 @@ HRESULT Disk2Controller::LoadState (StateReader & reader)
     CBREx (iwmMode       == m_iwmMode,                    HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     m_lines.Restore (phases, phase, motorOn, activeDrive, q6, q7);
+    m_lines.SetRelease (release);
     m_drives[0].SetQuarterTrack (quarterTrack);
     m_drives[1].SetQuarterTrack (quarterTrack2);
     m_card.Restore (motorSpindownCycles, motorSpinupRemaining);
@@ -758,6 +789,69 @@ HRESULT Disk2Controller::LoadState (StateReader & reader)
     {
         m_drives[(size_t) (activeDrive ^ 1)].GetEngine().SetCurrentTrack (quarterTrack);
     }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::SaveRelease
+//
+//  Where the head was before the last phase went off, so a state saved between
+//  two phases going off together loads with the head in the right place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SaveRelease (StateWriter & writer) const
+{
+    const Disk2Lines::ArmRelease  & release = m_lines.GetRelease();
+
+
+
+    writer.WriteBool   (release.drive >= 0);
+    writer.WriteByte   (static_cast<Byte> (std::max (release.drive, 0)));
+    writer.WriteByte   (static_cast<Byte> (release.quarterTrack));
+    writer.WriteUInt64 (release.cycle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::LoadRelease
+//
+//  Reads and checks what SaveRelease writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2Controller::LoadRelease (StateReader & reader, Disk2Lines::ArmRelease & outRelease)
+{
+    HRESULT   hr           = S_OK;
+    bool      hasRelease   = false;
+    Byte      drive        = 0;
+    Byte      quarterTrack = 0;
+    uint64_t  cycle        = 0;
+
+
+
+    reader.ReadBool   (hasRelease);
+    reader.ReadByte   (drive);
+    reader.ReadByte   (quarterTrack);
+    reader.ReadUInt64 (cycle);
+
+    CBREx (drive        <  kDriveCount,                  HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (quarterTrack <= Disk2Drive::kMaxQuarterTrack, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outRelease.drive        = hasRelease ? drive : -1;
+    outRelease.quarterTrack = quarterTrack;
+    outRelease.cycle        = cycle;
 
 Error:
     return hr;

@@ -117,8 +117,10 @@ public:
 
         //  The listing is a document of the same lines, each instruction's
         //  offset and bytes muted, its mnemonic a keyword and its number a
-        //  number, and the segment's heading bold.
+        //  number, and the segment's heading bold. It is code, so it is drawn
+        //  in the fixed-width face of any other listing.
         Assert::IsTrue (file.kind == DecodedFile::Kind::Document);
+        Assert::IsTrue (file.disassembly);
         Assert::AreEqual (file.lines.size(), file.paragraphs.size());
         Assert::IsTrue (file.paragraphs[3].runs[0].bold);
         Assert::IsTrue (file.paragraphs[8].runs[0].color == RunColor::Muted && file.paragraphs[8].runs[0].text == L"    0000  D7           ");

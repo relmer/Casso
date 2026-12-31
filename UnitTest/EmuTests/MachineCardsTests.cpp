@@ -426,12 +426,12 @@ public:
     {
         AssertChanges (R"({"slots":[],"auxCard":"premium-softcard","zramModel":4,"zramKB":256})",
                        R"({"slots":[]})",
-                       { { "Auxiliary slot", "Microsoft Premium SoftCard IIe (Z-80)", "Extended 80-column card" },
-                         { "Z-RAM",          "Z-RAM II (memory, Z-80)",               "Empty" } });
+                       { { "Auxiliary slot", "Microsoft Premium SoftCard IIe", "Extended 80-column card" },
+                         { "Z-RAM",          "Z-RAM II (memory, Z80)",               "Empty" } });
 
         AssertChanges (R"({"slots":[],"zramModel":3,"zramKB":256})",
                        R"({"slots":[],"zramModel":3,"zramKB":512})",
-                       { { "Z-RAM", "Z-RAM Ultra 3 (memory, clock, Z-80) (different settings)", "Z-RAM Ultra 3 (memory, clock, Z-80) (different settings)" } });
+                       { { "Z-RAM", "Z-RAM Ultra 3 (memory, clock, Z80) (different settings)", "Z-RAM Ultra 3 (memory, clock, Z80) (different settings)" } });
     }
 
 

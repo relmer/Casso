@@ -5,6 +5,7 @@
 struct DebugMemorySpace;
 
 class MachineHost;
+class PremiumSoftCard;
 struct DebugMemoryImage;
 
 
@@ -19,6 +20,10 @@ struct DebugMemoryImage;
 //  banking, read and written without side effects. Nothing here reads a soft
 //  switch, latches the Cxxx ROM router, or touches a device.
 //
+//  The Z80's space has Z80 addresses. A SoftCard's or a Z-RAM's Z80 reads the
+//  Apple's memory under the current banking, at the address Z80AddressMap
+//  returns. A Premium SoftCard IIe's reads the 64 KB on its card.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DebugMemoryView
@@ -27,6 +32,7 @@ public:
     explicit DebugMemoryView (MachineHost & host);
 
     bool          TryPeek        (Word address, Byte & value) const;
+    bool          TryPeekZ80     (Word address, Byte & value) const;
     bool          TryPeekIo      (Word address, Byte & value) const;
     bool          TryPeekRom     (Word address, Byte & value) const;
     bool          TryPoke        (Word address, Byte value);
@@ -59,6 +65,18 @@ private:
     static constexpr Word    kLowRamLast   = 0xBFFF;
     static constexpr Byte    kNoRamByte    = 0xFF;
 
+    //  The same for an Apple address, with no space selected or one of the
+    //  Apple's.
+    bool          TryPeekApple       (Word address, Byte & value) const;
+    bool          TryPokeApple       (Word address, Byte value);
+    bool          TryPatchApple      (Word address, Byte value);
+    MemoryRegion  GetAppleRegion     (Word address) const;
+
+    //  The Premium SoftCard IIe while its memory is the selected space, else
+    //  null; and the Apple address for an address in the selected space.
+    PremiumSoftCard  * GetSpaceCard () const;
+    Word               ToApple      (Word address) const;
+
     bool          TryPeekRomDevice   (Word address, Byte & value) const;
     bool          TryPatchRom        (Word address, Byte value);
     bool          TryPokeShown       (Word address, Byte value);
@@ -75,4 +93,5 @@ private:
     Word            m_spaceLast    = 0;
     MemoryRegion    m_spaceRegion  = MemoryRegion::MainRam;
     bool            m_isSpaceEmpty = false;     // whether the space is a memory board's bank that isn't installed
+    bool            m_isZ80Space   = false;
 };

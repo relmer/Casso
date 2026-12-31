@@ -297,6 +297,17 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\ExpressionBreakpointTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\StopTextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\RegisterHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80HeatMapTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80PaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80SymbolTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80WindowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80BreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80StepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80ReverseTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80TraceTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80CallStackTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80EffectTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80ConsoleTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DataDirectiveHandlersTests.cpp" />
@@ -454,6 +465,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\SymbolDescriptionsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DevicePanelRowsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DiagnosticsProviderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80DiagnosticsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardLayoutTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardViewTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ViaTimerMeterTests.cpp" />

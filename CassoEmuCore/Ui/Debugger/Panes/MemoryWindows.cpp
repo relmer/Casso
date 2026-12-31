@@ -410,8 +410,9 @@ std::vector<MemoryWindowPane *> MemoryWindowGroup::GetOpenWindows() const
 //
 //  MemoryWindowGroup::GetActive
 //
-//  The window last clicked in, which the Address box and the bar act on; the
-//  first window until another is clicked.
+//  The window last clicked in, which the Address box and the bar act on, or
+//  the one in view when that one is behind another tab; the first window until
+//  another is clicked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1078,8 +1079,8 @@ void MemoryWindowPane::SetTextZoom (float zoom)
 //  MemoryWindowGroup::PlaceBar
 //
 //  The bar sits in the bar of the window it acts on: the active one when it
-//  is shown in this window, or else the first one shown. With none shown in
-//  this window, it hides.
+//  is shown in this window, or else the first one shown, which becomes the
+//  active one. With none shown in this window, it hides.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1104,6 +1105,7 @@ void MemoryWindowGroup::PlaceBar()
         {
             slot      = m_windows[i]->GetSlot();
             m_barPane = m_windows[i]->GetId();
+            m_active  = m_windows[i];
         }
     }
 

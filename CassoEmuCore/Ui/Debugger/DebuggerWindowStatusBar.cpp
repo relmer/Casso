@@ -9,6 +9,7 @@
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
 #include "Ui/Debugger/RunActions.h"
+#include "Ui/Debugger/SessionActions.h"
 #include "resource.h"
 
 
@@ -23,7 +24,8 @@
 //  which takes whatever width the fixed parts leave and so leaves room for
 //  more, then the debug project's levels, whose click opens their menu, then
 //  where the beam is, which a press turns its mark on the screen
-//  on and off, then the history section, whose bar under its text fills as
+//  on and off, then the current processor, on a machine with a Z80, whose
+//  click opens the list of them, then the history section, whose bar under its text fills as
 //  the history budget does, and the text zoom at the right. Pressing the zoom opens a slider over
 //  it, from the smallest text size to the largest in the steps the keys take.
 //  The slider has marks at the smallest size, 100% and the largest only. The
@@ -38,30 +40,31 @@ void DebuggerWindow::CreateStatusBar()
 
 
 
-    fields[kStatusReplay].stretch   = true;
-    fields[kStatusProject].onClick  = [this] (const RECT &) { m_isProjectPressed = true; };
-    fields[kStatusCursor].widthDip  = kStatusCursorDip;
-    fields[kStatusBeam].widthDip    = kStatusBeamDip;
-    fields[kStatusBeam].onClick     = [this] (const RECT &) { ToggleBeamMark(); };
-    fields[kStatusHistory].widthDip = kStatusHistoryDip;
-    fields[kStatusHistory].onClick  = [this] (const RECT &) { m_isHistoryPressed = true; };
-    fields[kStatusStep].widthDip    = kStatusStepDip;
-    fields[kStatusStep].onClick     = [this] (const RECT &)
+    fields[kStatusReplay].stretch    = true;
+    fields[kStatusProject].onClick   = [this] (const RECT &) { m_isProjectPressed = true; };
+    fields[kStatusCursor].widthDip   = kStatusCursorDip;
+    fields[kStatusBeam].widthDip     = kStatusBeamDip;
+    fields[kStatusBeam].onClick      = [this] (const RECT &) { ToggleBeamMark(); };
+    fields[kStatusProcessor].onClick = [this] (const RECT &) { m_isProcessorPressed = true; };
+    fields[kStatusHistory].widthDip  = kStatusHistoryDip;
+    fields[kStatusHistory].onClick   = [this] (const RECT &) { m_isHistoryPressed = true; };
+    fields[kStatusStep].widthDip     = kStatusStepDip;
+    fields[kStatusStep].onClick      = [this] (const RECT &)
     {
         if (m_latest.Get() != nullptr && m_latest.Get()->source.has_value())
         {
             RunAction (RunActions::GetSourceStepping (!m_latest.Get()->source->stepBySource, m_latest.Get()->mode));
         }
     };
-    fields[kStatusSpeed].widthDip   = kStatusSpeedDip;
-    fields[kStatusSpeed].onClick    = [this] (const RECT &) { m_isSpeedPressed = true; };
-    fields[kStatusZoom].widthDip    = kStatusZoomDip;
-    fields[kStatusZoom].text        = DebuggerStatusText::GetZoomText (m_textZooms.GetWindowZoom());
-    fields[kStatusZoom].onClick     = [this] (const RECT &) { OpenZoomPopup(); };
+    fields[kStatusSpeed].widthDip    = kStatusSpeedDip;
+    fields[kStatusSpeed].onClick     = [this] (const RECT &) { m_isSpeedPressed = true; };
+    fields[kStatusZoom].widthDip     = kStatusZoomDip;
+    fields[kStatusZoom].text         = DebuggerStatusText::GetZoomText (m_textZooms.GetWindowZoom());
+    fields[kStatusZoom].onClick      = [this] (const RECT &) { OpenZoomPopup(); };
 
-    //  The parts between the replay note and the zoom are narrowed for a
+    //  The parts between the project and the zoom are narrowed for a
     //  long note, such as the reason the machine stopped.
-    for (size_t i = kStatusCursor; i < kStatusZoom; i++)
+    for (size_t i = kStatusProject + 1; i < kStatusZoom; i++)
     {
         fields[i].canNarrow = true;
     }
@@ -170,7 +173,7 @@ void DebuggerWindow::FitProjectField (int widthPx)
         return;
     }
 
-    for (size_t i = kStatusCursor; i <= kStatusZoom; i++)
+    for (size_t i = kStatusProject + 1; i <= kStatusZoom; i++)
     {
         roomDip -= m_statusBar->GetField (i).widthDip;
     }
@@ -235,11 +238,13 @@ void DebuggerWindow::UpdateStatusBar()
 {
     using Beam = std::optional<DebuggerViewSnapshot::BeamState>;
 
-    HistoryStatus  status      = (m_latest.Get() != nullptr) ? m_latest.Get()->history  : HistoryStatus();
-    Beam           beam        = (m_latest.Get() != nullptr) ? m_latest.Get()->beam     : std::nullopt;
-    bool           isPaused    = (m_latest.Get() != nullptr) && m_latest.Get()->isPaused;
-    ReplayProgress progress    = (m_host != nullptr) ? m_host->GetReplayProgress() : ReplayProgress();
-    float          fill        = DebuggerStatusText::GetHistoryFill (status);
+    HistoryStatus   status       = (m_latest.Get() != nullptr) ? m_latest.Get()->history  : HistoryStatus();
+    Beam            beam         = (m_latest.Get() != nullptr) ? m_latest.Get()->beam     : std::nullopt;
+    bool            isPaused     = (m_latest.Get() != nullptr) && m_latest.Get()->isPaused;
+    ReplayProgress  progress     = (m_host != nullptr) ? m_host->GetReplayProgress() : ReplayProgress();
+    float           fill         = DebuggerStatusText::GetHistoryFill (status);
+    std::wstring    processor    = (m_latest.Get() != nullptr) ? DebuggerStatusText::GetProcessorText (*m_latest.Get()) : std::wstring();
+    int             processorDip = (m_latest.Get() != nullptr && m_latest.Get()->hasZ80) ? kStatusProcessorDip : 0;
 
 
 
@@ -300,9 +305,16 @@ void DebuggerWindow::UpdateStatusBar()
         return;
     }
 
+    if (m_statusBar->GetField (kStatusProcessor).widthDip != processorDip)
+    {
+        m_statusBar->SetWidth (kStatusProcessor, processorDip);
+        LayoutWidgets();
+    }
+
     m_statusBar->SetText  (kStatusReplay,  DebuggerStatusText::GetReplayText (progress, (m_latest.Get() != nullptr) ? m_latest.Get()->runNotice : std::string(), (m_latest.Get() != nullptr && m_latest.Get()->isPaused) ? m_latest.Get()->stopText : std::wstring()));
     m_statusBar->SetText  (kStatusCursor,  DebuggerStatusText::GetCursorText (GetSourceCursor()));
     m_statusBar->SetText  (kStatusBeam,    DebuggerStatusText::GetBeamText (beam, isPaused));
+    m_statusBar->SetText  (kStatusProcessor, processor);
     m_statusBar->SetText  (kStatusHistory, DebuggerStatusText::GetHistoryText (status));
     m_statusBar->SetBar   (kStatusHistory, fill, DebuggerStatusText::kEmptyArgb, DebuggerStatusText::GetBudgetColor (fill));
     m_statusBar->SetText  (kStatusStep,    (m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->stepBySource)
@@ -382,6 +394,60 @@ void DebuggerWindow::OpenSpeedMenu (const RECT & field)
     }
 
     DxuiContextMenu::ShowUnder (*GetMenuHost(), field, std::move (menu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::MakeProcessorMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> DebuggerWindow::MakeProcessorMenu()
+{
+    const DebuggerViewSnapshot      * snapshot = m_latest.Get();
+    std::vector<DxuiPopupMenuItem>    menu;
+
+
+
+    if (snapshot == nullptr || !snapshot->hasZ80)
+    {
+        return menu;
+    }
+
+    for (DebugProcessor each : { DebugProcessor::M6502, DebugProcessor::Z80 })
+    {
+        m_menuCommands.push_back (DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (snapshot->GetProcessorName (each)), each == snapshot->processor,
+                                                             [this, each] { RunAction (SessionActions::GetSetProcessor (each, GetMode())); }));
+        menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
+    }
+
+    return menu;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::OpenProcessorMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::OpenProcessorMenu (const RECT & field)
+{
+    std::vector<DxuiPopupMenuItem>  menu = MakeProcessorMenu();
+
+
+
+    if (!menu.empty() && GetMenuHost() != nullptr)
+    {
+        DxuiContextMenu::ShowUnder (*GetMenuHost(), field, std::move (menu));
+    }
 }
 
 
@@ -581,6 +647,18 @@ bool DebuggerWindow::RouteStatusBarMouse (const DxuiMouseEvent & ev)
         if (m_statusBar->FindFieldAt (point) == (int) kStatusSpeed)
         {
             OpenSpeedMenu (m_statusBar->GetFieldRect (kStatusSpeed));
+            return true;
+        }
+    }
+
+    //  The processors' menu opens as the click on its field ends, too.
+    if (ev.kind == DxuiMouseEventKind::Up && m_isProcessorPressed)
+    {
+        m_isProcessorPressed = false;
+
+        if (m_statusBar->FindFieldAt (point) == (int) kStatusProcessor)
+        {
+            OpenProcessorMenu (m_statusBar->GetFieldRect (kStatusProcessor));
             return true;
         }
     }

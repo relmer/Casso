@@ -54,7 +54,8 @@ protected:
     //  acts on: each row's item as PROJECT KEEP takes it, and its level.
     using KeptItem = std::pair<std::string, ProjectLevel>;
 
-    void                         AddKeepForItems (const LatestSnapshot & latest, IPaneCommands & commands, const char * kind, const std::vector<KeptItem> & kept, PaneMenuItems & items);
+    void                         AddKeepForItems (const LatestSnapshot & latest, IPaneCommands & commands, const char * kind, const std::vector<KeptItem> & kept, PaneMenuItems & items,
+                                                 std::optional<DebugProcessor> processor = {});
 
     //  Scrolls to a row added since the last call.
     void                         ShowNewListRow ();
@@ -104,17 +105,19 @@ public:
     //  One of a table's symbols.
     struct Row
     {
-        std::string  table;
-        std::string  name;
-        Word         address    = 0;
-        bool         isConstant = false;
+        std::string     table;
+        std::string     name;
+        Word            address    = 0;
+        bool            isConstant = false;
+        DebugProcessor  processor  = DebugProcessor::M6502;
     };
 
     //  A table's heading, over the symbols from its first row.
     struct Table
     {
-        std::string  name;
-        size_t       firstRow = 0;
+        std::string     name;
+        size_t          firstRow  = 0;
+        DebugProcessor  processor = DebugProcessor::M6502;
     };
 
     struct Contents
@@ -140,17 +143,25 @@ public:
     static bool          IsUserTable       (SymbolTableId table);
 
     //  Each table's symbols are sorted by sort, by name ignoring case or by
-    //  address, then by the other, in reverse when isReverse.
-    static Contents                                      GetContents (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, Sort sort = Sort::Name, bool isReverse = false);
-    static std::vector<std::vector<DxuiListView::Cell>>  GetCells    (const std::vector<Row> & rows);
+    //  address, then by the other, in reverse when isReverse. The Z80's tables,
+    //  null without a Z80, follow the 6502's.
+    static Contents                                      GetContents (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, Sort sort = Sort::Name, bool isReverse = false,
+                                                                      const DebuggerViewSnapshot::SymbolsState * symbolsZ80 = nullptr);
+    static std::vector<std::vector<DxuiListView::Cell>>  GetCells    (const std::vector<Row> & rows, const std::string & name6502 = "6502");
     static std::vector<DxuiListView::Group>              GetGroups   (const DebuggerViewSnapshot::SymbolsState                & symbols, const std::vector<Table> & tables,
-                                                                      const std::vector<DebuggerViewSnapshot::SymbolFileRow> & files);
+                                                                      const std::vector<DebuggerViewSnapshot::SymbolFileRow> & files,
+                                                                      const DebuggerViewSnapshot::SymbolsState * symbolsZ80 = nullptr);
 
 private:
-    void  SaveTable    (const std::string & table);
-    void  RebuildRows  ();
-    void  SortBy       (int column);
-    void  RemoveRows   (const std::vector<int> & rows);
+    static constexpr size_t  kCpuColumn = 2;
+
+    void  SaveTable     (const Table & table);
+    void  AddTableItems (const Table & table, PaneMenuItems & items);
+
+    static void  AddContents (const DebuggerViewSnapshot::SymbolsState & symbols, DebugProcessor processor, Kind kind, Sort sort, bool isReverse, Contents & contents);
+    void         RebuildRows ();
+    void         SortBy      (int column);
+    void         RemoveRows  (const std::vector<int> & rows);
 
     //  The file a table was loaded from, or empty for a table filled any
     //  other way.
@@ -163,6 +174,8 @@ private:
     const LatestSnapshot                                       & m_latest;
     Kind                                                         m_kind;
     std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>    m_symbols;
+    std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>    m_symbolsZ80;    // null without a Z80
+    std::string                                                  m_name6502;
     std::vector<DebuggerViewSnapshot::SymbolFileRow>             m_files;
     Contents                                                     m_contents;
     Sort                                                         m_sort          = Sort::Name;
@@ -197,17 +210,20 @@ public:
     std::optional<DebuggerViewSnapshot::WatchLine>  GetBookmark (int row) const;
 
     static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks,
-                                                                    const DebuggerViewSnapshot::SymbolsState      * symbols);
+                                                                    const DebuggerViewSnapshot                    * snapshot);
 
     //  The bookmark after `from`, or before it with `isBackward`, round
     //  from the last to the first; none when there are none.
-    static std::optional<Word>  GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward);
+    static std::optional<Word>  GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward, DebugProcessor processor = DebugProcessor::M6502);
+
+    static std::string  GetSymbolName (const DebuggerViewSnapshot * snapshot, const DebuggerViewSnapshot::WatchLine & bookmark);
+    static int          GetPlace      (const DebuggerViewSnapshot::WatchLine & bookmark);
 
     //  The bookmarks in a column's order: by number, by address, by the
     //  symbol's text ignoring case, or by level from the machine inward; backward with `isReverse`, and as given
     //  for no column. Bookmarks that compare equal stay in the order given.
     static std::vector<DebuggerViewSnapshot::WatchLine>  GetSorted (std::vector<DebuggerViewSnapshot::WatchLine>   bookmarks,
-                                                                     const DebuggerViewSnapshot::SymbolsState     * symbols, int column, bool isReverse);
+                                                                     const DebuggerViewSnapshot                   * snapshot, int column, bool isReverse);
 
 private:
     void  SortBy     (int column);

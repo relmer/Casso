@@ -518,7 +518,7 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
         {
         case IoEventLog::kThunderClock:  return "ThunderClock";
         case IoEventLog::kZRamClock:     return "Z-RAM Clock";
-        default:                         return "No-Slot Clock";
+        default:                         return "No-slot clock";
         }
 
     default:

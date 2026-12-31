@@ -32,6 +32,9 @@ public:
     //  could be redone.
     void  Record (Word address, Byte before, Byte after, Word pc, uint64_t cycles = kAnyCycles);
 
+    //  The same for a word of the Z80's stack.
+    void  RecordWord (Word address, Word before, Word after, Word pc, uint64_t cycles = kAnyCycles);
+
     //  The machine in the latest snapshot. A run, or another stop, at
     //  another PC or after other cycles, clears the history.
     void  OnSnapshot (bool isPaused, Word pc, uint64_t cycles = kAnyCycles);
@@ -62,9 +65,13 @@ private:
     struct Step
     {
         Word  address = 0;
-        Byte  before  = 0;
-        Byte  after   = 0;
+        Word  before  = 0;
+        Word  after   = 0;
+        bool  isWord  = false;
     };
+
+    void                   Add       (const Step & step, Word pc, uint64_t cycles);
+    static DebuggerAction  GetAction (const Step & step, Word value, CommandMode mode);
 
     std::vector<Step>  m_undo;
     std::vector<Step>  m_redo;

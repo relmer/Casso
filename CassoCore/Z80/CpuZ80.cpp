@@ -2,6 +2,7 @@
 
 #include "Z80/CpuZ80.h"
 
+#include "IZ80AccessSink.h"
 #include "IZ80Bus.h"
 #include "Z80/Z80Alu.h"
 
@@ -78,6 +79,21 @@ void CpuZ80::SetRegisters (const Z80Registers & registers)
     m_regs           = registers;
     m_pendingPrefix  = 0;
     m_isIff2InParity = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte CpuZ80::PeekMemory (Word address)
+{
+    return m_bus.PeekMemory (address);
 }
 
 
@@ -191,12 +207,18 @@ HRESULT CpuZ80::Step (uint32_t & outCycles)
     }
     else if (m_regs.isHalted)
     {
-        FetchOpcode();
+        ReadOpcode();
         m_regs.pc--;
     }
     else
     {
         m_isIff2InParity = false;
+
+        if (m_accessSink != nullptr)
+        {
+            m_accessSink->OnZ80Instruction (m_regs.pc);
+        }
+
         ExecuteNext();
     }
 
@@ -281,7 +303,7 @@ void CpuZ80::AcceptNonMaskable()
 
 
     // The Z80 fetches an opcode and discards it.
-    FetchOpcode();
+    ReadOpcode();
     Idle (1);
     m_regs.pc--;
 
@@ -359,12 +381,32 @@ void CpuZ80::AcceptMaskable()
 //
 //  FetchOpcode
 //
+////////////////////////////////////////////////////////////////////////////////
+
+Byte CpuZ80::FetchOpcode()
+{
+    if (m_accessSink != nullptr)
+    {
+        m_accessSink->OnZ80Fetch (m_regs.pc);
+    }
+
+    return ReadOpcode();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadOpcode
+//
 //  An opcode fetch refreshes a row of memory, which increments the low seven
 //  bits of R.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte CpuZ80::FetchOpcode()
+Byte CpuZ80::ReadOpcode()
 {
     Byte  opcode = m_bus.ReadMemory (m_regs.pc++);
 
@@ -388,7 +430,14 @@ Byte CpuZ80::FetchOpcode()
 
 Byte CpuZ80::FetchByte()
 {
-    return ReadByte (m_regs.pc++);
+    m_tStates += 3;
+
+    if (m_accessSink != nullptr)
+    {
+        m_accessSink->OnZ80Fetch (m_regs.pc);
+    }
+
+    return m_bus.ReadMemory (m_regs.pc++);
 }
 
 
@@ -425,6 +474,11 @@ Byte CpuZ80::ReadByte (Word address)
 {
     m_tStates += 3;
 
+    if (m_accessSink != nullptr)
+    {
+        m_accessSink->OnZ80Read (address);
+    }
+
     return m_bus.ReadMemory (address);
 }
 
@@ -441,6 +495,12 @@ Byte CpuZ80::ReadByte (Word address)
 void CpuZ80::WriteByte (Word address, Byte value)
 {
     m_tStates += 3;
+
+    if (m_accessSink != nullptr)
+    {
+        m_accessSink->OnZ80Write (address, m_bus.PeekMemory (address), value);
+    }
+
     m_bus.WriteMemory (address, value);
 }
 

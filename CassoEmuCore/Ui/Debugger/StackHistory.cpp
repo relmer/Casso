@@ -17,7 +17,52 @@
 
 void StackHistory::Record (Word address, Byte before, Byte after, Word pc, uint64_t cycles)
 {
-    if (before == after)
+    Add ({ address, before, after }, pc, cycles);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StackHistory::RecordWord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StackHistory::RecordWord (Word address, Word before, Word after, Word pc, uint64_t cycles)
+{
+    Add ({ address, before, after, true }, pc, cycles);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StackHistory::GetAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction StackHistory::GetAction (const Step & step, Word value, CommandMode mode)
+{
+    return step.isWord ? MemoryActions::GetEnterZ80Word (step.address, value, mode) : MemoryActions::GetEnterByte (step.address, (Byte) value, mode);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StackHistory::Add
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StackHistory::Add (const Step & step, Word pc, uint64_t cycles)
+{
+    if (step.before == step.after)
     {
         return;
     }
@@ -29,7 +74,7 @@ void StackHistory::Record (Word address, Byte before, Byte after, Word pc, uint6
 
     m_pc     = pc;
     m_cycles = cycles;
-    m_undo.push_back ({ address, before, after });
+    m_undo.push_back (step);
     m_redo.clear();
 }
 
@@ -82,7 +127,7 @@ std::optional<DebuggerAction> StackHistory::TryUndo (CommandMode mode)
     step = m_undo.back();
     m_undo.pop_back();
     m_redo.push_back (step);
-    return MemoryActions::GetEnterByte (step.address, step.before, mode);
+    return GetAction (step, step.before, mode);
 }
 
 
@@ -109,7 +154,7 @@ std::optional<DebuggerAction> StackHistory::TryRedo (CommandMode mode)
     step = m_redo.back();
     m_redo.pop_back();
     m_undo.push_back (step);
-    return MemoryActions::GetEnterByte (step.address, step.after, mode);
+    return GetAction (step, step.after, mode);
 }
 
 
@@ -137,7 +182,7 @@ void StackHistory::Clear()
 //  StackHistory::ToText
 //
 //  Each step is its address, its value before and its value after, apart at
-//  colons.
+//  colons, with a Z before the address of a word of the Z80's stack.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -153,7 +198,7 @@ std::string StackHistory::ToText() const
 
         for (size_t i = 0; i < steps->size(); i++)
         {
-            text += std::format ("{}{:04X}:{:02X}:{:02X}", (i == 0) ? "" : ",", (*steps)[i].address, (*steps)[i].before, (*steps)[i].after);
+            text += std::format ("{}{}{:04X}:{:02X}:{:02X}", (i == 0) ? "" : ",", (*steps)[i].isWord ? "Z" : "", (*steps)[i].address, (*steps)[i].before, (*steps)[i].after);
         }
     }
 
@@ -192,6 +237,12 @@ void StackHistory::FromText (const std::string & text)
             uint32_t                  address = 0;
             uint32_t                  before  = 0;
             uint32_t                  after   = 0;
+            bool                      isWord  = !values.empty() && values[0].starts_with ('Z');
+
+            if (isWord)
+            {
+                values[0].erase (0, 1);
+            }
 
             if (values.size() != 3 || !UndoText::TryParseHex (values[0], address) || !UndoText::TryParseHex (values[1], before) ||
                 !UndoText::TryParseHex (values[2], after))
@@ -200,7 +251,7 @@ void StackHistory::FromText (const std::string & text)
                 return;
             }
 
-            ((list == 1) ? m_undo : m_redo).push_back ({ (Word) address, (Byte) before, (Byte) after });
+            ((list == 1) ? m_undo : m_redo).push_back ({ (Word) address, (Word) before, (Word) after, isWord });
         }
     }
 

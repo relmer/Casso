@@ -1191,6 +1191,34 @@ namespace EmulatorDebugWiringTests
 
 
 
+        //  During a Go the filter marks every instruction only while the
+        //  trace, the stopwatch or the keys need each one, which a command
+        //  during the run can begin and end.
+        TEST_METHOD (AGoMarksEveryInstructionOnlyWhileEachIsNeeded)
+        {
+            std::unique_ptr<Rig>     rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                    & rig      = *rigOwner;
+            const DebugHookFilter  & filter   = rig.session.GetFilter();
+
+
+
+            rig.session.SetInstructionObserver (&rig.execution);
+            rig.Pause();
+            Assert::IsTrue (rig.session.GetRunState() == RunState::Paused);
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) rig.session.ExecuteLine ("G").status);
+            Assert::IsTrue   (rig.session.GetRunState() == RunState::DebugRun);
+            Assert::IsFalse  (filter.everyInstruction, L"nothing needs each instruction");
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) rig.session.ExecuteLine ("STOPWATCH 300 303").status);
+            Assert::IsTrue   (filter.everyInstruction, L"the stopwatch does");
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) rig.session.ExecuteLine ("STOPWATCH OFF").status);
+            Assert::IsFalse  (filter.everyInstruction, L"until it is off");
+        }
+
+
+
         //  An opcode breakpoint armed beside an address breakpoint does not
         //  hide the address one: both stop a free run.
         TEST_METHOD (AnAddressBreakpointStopsWhileBrkIsArmed)

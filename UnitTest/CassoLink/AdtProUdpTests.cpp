@@ -362,7 +362,7 @@ public:
         AssertSucceeded (connections.Start (settings.name));
 
         Assert::IsTrue (WaitUntil ([&] () { entries = connections.BuildTreeEntries(); return entries.size() == 1 && entries[0].status.starts_with (L"Serving"); }), L"the server opens");
-        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to 192.168.1.20."),
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the computer, and set SERVER IP ADDR in its configuration to 192.168.1.20."),
                           entries[0].status);
     }
 

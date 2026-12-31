@@ -17,9 +17,9 @@ class SoundBoardView;
 //
 //  DiagnosticsPane
 //
-//  One device's panel: its groups and rows in a list, with the bit decode of a
-//  row beside its value, and above them the graphic the device's payload asks
-//  for, if any.
+//  One device's panel: its groups and rows in a tree, with the bit decode of a
+//  row after its value, and above them the graphic for the device's payload,
+//  if any.
 //
 //  NOTHING HERE KNOWS A DEVICE. The rows are drawn as published and the
 //  graphic is chosen by the payload's type, so a device on a future machine
@@ -42,13 +42,14 @@ public:
     DiagnosticsPane (const DiagnosticsPane &)             = delete;
     DiagnosticsPane & operator= (const DiagnosticsPane &) = delete;
 
-    const std::string   & GetId    () const { return m_id; }
-    const std::wstring  & GetTitle () const { return m_title; }
-    DxuiListView        * GetList  () const { return m_list; }
-    DiskHeadView        * GetHead  () const { return m_head; }
-    MemoryMapBar        * GetMap   () const { return m_map; }
-    SoundBoardView      * GetBoard () const { return m_board; }
-    DebuggerPaneFrame   * GetFrame () const { return m_frame.get(); }
+    const std::string   & GetId     () const { return m_id; }
+    const std::wstring  & GetTitle  () const { return m_title; }
+    DxuiListView        * GetList   () const { return m_list; }
+    DiskHeadView        * GetHead   () const { return m_head; }
+    MemoryMapBar        * GetMap    () const { return m_map; }
+    SoundBoardView      * GetBoard  () const { return m_board; }
+    MeterBar            * GetMeters () const { return m_meters; }
+    DebuggerPaneFrame   * GetFrame  () const { return m_frame.get(); }
 
     //  The key the info button opens, or none: a memory map's or a disk
     //  head's colors.
@@ -67,15 +68,19 @@ public:
     //  The disk head's marker sweeps and fades between snapshots.
     void  Tick      (int64_t nowMs) { m_head->Tick (nowMs); }
 
+    //  Opens a closed group's row, or closes an open one. Returns false on a
+    //  row that isn't a group's.
+    bool  ToggleGroup (int row);
+
     //  The list rows for a snapshot: a row for each group's title, then its
-    //  rows as label, value and bits, a clear bit's name dimmed.
-    static std::vector<std::vector<DxuiListView::Cell>>  MakeRows (const DiagnosticsSnapshot & snapshot);
+    //  rows as label and value, then the groups in it. A closed group has its
+    //  title alone. `outGroups`, when given, gets each row's group key, empty
+    //  for a row that isn't a group's title.
+    static std::vector<std::vector<DxuiListView::Cell>>  MakeRows (const DiagnosticsSnapshot & snapshot, const std::set<std::string> & closed = {}, std::vector<std::string> * outGroups = nullptr);
 
-    //  The bit decode as one cell: the names in order, each clear one dimmed.
-    static DxuiListView::Cell  MakeBitsCell (const DiagnosticsRow & row);
-
-    //  A switch's value: ON at full strength, off dimmed. Any other value
-    //  as published.
+    //  A switch's value: ON in bold, off dimmed. Any other value as published,
+    //  then each bit's name: a set one in bold capitals, a clear one dimmed in
+    //  lowercase.
     static DxuiListView::Cell  MakeValueCell (const DiagnosticsRow & row);
 
     //  The graphic is kept this far below the pane's top; its sides line its
@@ -102,4 +107,9 @@ private:
     std::unique_ptr<DebuggerPaneFrame>  m_frame;
 
     Visual                              m_visual = Visual::None;
+
+    //  The groups the user closed, by key, and each list row's group key.
+    std::set<std::string>               m_closed;
+    std::vector<std::string>            m_rowGroups;
+    std::vector<DiagnosticsGroup>       m_groups;
 };

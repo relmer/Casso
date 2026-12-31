@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Disassembler.h"
+
 class HeatMapSymbols;
 
 
@@ -46,6 +48,10 @@ public:
     static Detail            GetDetail            (long widthPx, long heightPx, float maxFontPx, float minFontPx, float padPx);
     static std::wstring      GetDetailLine        (Byte value, bool isOpcode, const std::string & form);
     static uint32_t          GetDetailTextColor   (uint32_t cell, uint32_t foreground, uint32_t background);
+
+    //  An instruction with each run of hex digits after a $ put down as that
+    //  many dots, so it is the same whatever the operand is; and its length.
+    static std::string       MakeForm             (const DisassembledInstruction & instruction);
     static int               GetInstructionLength (const std::string & form);
     static InstructionLines  SplitInstruction     (const std::wstring & instruction, const std::wstring & bytes, const std::vector<long> & pieceCells);
 

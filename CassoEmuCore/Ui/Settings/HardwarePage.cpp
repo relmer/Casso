@@ -52,11 +52,11 @@ struct ZRamChoice
 
 static constexpr ZRamChoice  s_kZRamChoices[] =
 {
-    { ZRam::Model::kNone,   L"None"                                },
-    { ZRam::Model::kZRam2,  L"Z-RAM II (memory, Z-80)"             },
-    { ZRam::Model::kUltra1, L"Z-RAM Ultra 1 (memory)"              },
-    { ZRam::Model::kUltra2, L"Z-RAM Ultra 2 (memory, clock)"       },
-    { ZRam::Model::kUltra3, L"Z-RAM Ultra 3 (memory, clock, Z-80)" },
+    { ZRam::Model::kNone,   L"None"                               },
+    { ZRam::Model::kZRam2,  L"Z-RAM II (memory, Z80)"             },
+    { ZRam::Model::kUltra1, L"Z-RAM Ultra 1 (memory)"             },
+    { ZRam::Model::kUltra2, L"Z-RAM Ultra 2 (memory, clock)"      },
+    { ZRam::Model::kUltra3, L"Z-RAM Ultra 3 (memory, clock, Z80)" },
 };
 
 
@@ -654,6 +654,21 @@ uint32_t HardwarePage::GetCpuClockHz() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HardwarePage::GetMemoryTotalText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::wstring & HardwarePage::GetMemoryTotalText() const
+{
+    return m_infoValues[s_kMemoryRow].GetText();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HardwarePage::ShowClockSpeeds
 //
 //  The speed choices and the clock row, both of which follow the accelerator
@@ -690,7 +705,8 @@ void HardwarePage::ShowClockSpeeds()
 //
 //  HardwarePage::ShowMemoryTotal
 //
-//  The RAM total on the Memory line. It changes with the auxiliary card.
+//  The RAM total on the Memory line. It changes with the auxiliary card
+//  and the Z-RAM.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1219,6 +1235,7 @@ void HardwarePage::RebuildZRam (SettingsPanelState & state)
             statePtr->SetZRam ((int) s_kZRamChoices[choice].model, statePtr->GetPrefs().zramKB);
             RebuildMemory    (*statePtr);
             RebuildZRamSizes (*statePtr);
+            ShowMemoryTotal();
         }
     });
 
@@ -1262,11 +1279,12 @@ void HardwarePage::RebuildZRamSizes (SettingsPanelState & state)
 
     m_zramSizeDropdown.SetItems    (labels);
     m_zramSizeDropdown.SetSelected (selected);
-    m_zramSizeDropdown.SetSelect ([statePtr = &state, model, sizes] (int choice)
+    m_zramSizeDropdown.SetSelect ([this, statePtr = &state, model, sizes] (int choice)
     {
         if (choice >= 0 && choice < (int) sizes.size())
         {
             statePtr->SetZRam (model, sizes[(size_t) choice]);
+            ShowMemoryTotal();
         }
     });
 
