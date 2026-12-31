@@ -152,7 +152,6 @@ Entries before versioning was introduced use dates only.
 - Fix a format of a flux track mixing the end of the write with its start.
 - Fix a crash when a disk whose file was deleted is discarded during a write to
   the disk.
-- Fix the save question coming up twice for a disk discarded during a write.
 - Save a disk with half-track writes as a `.woz` when its file is changed or
   deleted.
 - Swap in a changed disk image only after a program finishes writing a sector.
@@ -166,9 +165,7 @@ Entries before versioning was introduced use dates only.
 - Finish the sector a program is writing before an eject, an insert, or exit.
 - Save every disk before installing an update. When a disk can't be saved,
   the update isn't installed.
-- Save the machine and its disks when Windows signs out or shuts down.
-- Don't replace a saved state that can't be loaded.
-- Offer to delete a saved state that is damaged.
+- Save changed disks when Windows signs out or shuts down.
 - Report why a disk was saved to a new file when Casso closes.
 - Block edits to the disk inspector's second image while it is in a drive.
 - Set "Load at real speed" when a change to the file moves the disk to a new
