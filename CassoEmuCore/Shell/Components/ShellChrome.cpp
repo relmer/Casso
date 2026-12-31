@@ -1314,8 +1314,8 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
 //
 //  ShellChrome::TryGetFocusedDockPoint
 //
-//  Where the pointer would be to magnify the docked device with the keyboard
-//  focus: the middle of its bounds in the row at rest.
+//  Where the pointer would be to magnify the docked recorder when it has the
+//  keyboard focus: the middle of its bounds in the row at rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1325,29 +1325,19 @@ bool ShellChrome::TryGetFocusedDockPoint (POINT & outPoint) const
     DeskSceneComposition  comp;
     ChromeFocusOrder      order = m_shell.GetChromeFocusOrder();
     int                   stop  = m_shell.m_chromeFocusIndex;
-    int                   drive = order.GetDrive (stop);
-    int                   extra = order.GetExtra (stop);
     bool                  found = false;
     RECT                  rect  = {};
 
 
 
-    BAIL_OUT_IF (drive < 0 && extra < 0 && !order.IsTape (stop), S_OK);
+    BAIL_OUT_IF (!order.IsTape (stop), S_OK);
 
     hr = ComposeSlideScene (1.0f, DeskDockHover {}, comp);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (drive >= 0 && drive < comp.driveCount)
-    {
-        rect = comp.driveRectPx[drive];
-    }
-    else if (order.IsTape (stop) && comp.hasRecorder != 0)
+    if (comp.hasRecorder != 0)
     {
         rect = comp.recorderRectPx;
-    }
-    else if (extra >= 0 && extra < comp.extraCount && comp.extraDocked[extra] != 0)
-    {
-        rect = comp.extraRectPx[extra];
     }
 
     found = rect.right > rect.left;
