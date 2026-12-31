@@ -12,7 +12,7 @@ An `auxCard` that Casso doesn't recognize loads as the extended 80-column card.
 
 ## User interface
 
-The owner approved the second note, the "Memory:" line, and the MMU panel row and tip. The other strings are not approved yet.
+The owner approved the RamWorks strings. The approval of the text from the Z80 branch is in `specs/068-z80-cpm/contracts/settings.md`.
 
 | Place | Control | Text |
 |---|---|---|
