@@ -1119,7 +1119,7 @@ HRESULT CallRecordCopies::ReadBreak (
     hr = ReadByte (reader, kind);
     CHR (hr);
 
-    isKnownKind = kind <= (Byte) CallBreakKind::TrackingRestarted;
+    isKnownKind = kind <= (Byte) CallBreakKind::Last;
     CBREx (isKnownKind, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     outBreak.info.kind = (CallBreakKind) kind;

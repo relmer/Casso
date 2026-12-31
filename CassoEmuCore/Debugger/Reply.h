@@ -570,6 +570,8 @@ enum class CallBreakKind
     HistoryBegan,
     TrackingRestarted,
     DiskBoot,
+
+    Last = DiskBoot,
 };
 
 // Whether a frame's call is in memory now: the memory mapped at its call
