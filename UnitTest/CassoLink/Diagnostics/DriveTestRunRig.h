@@ -799,6 +799,7 @@ struct DriveTestRunRig
         Assert::IsFalse (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the Apple finishes the test with no PC");
 
         rig.Reconnect();
+        AssertSucceeded (rig.host->PromptReady());
         ReadResultsArea (rig, dropped);
 
         MountFixture (wholeRig, kNormalFixture);

@@ -235,6 +235,11 @@ public:
     static constexpr int     kMostResyncs        = 3;
     static constexpr DWORD   kNoiseMs            = 10000;
 
+    //  A drive test's packets can be many seconds apart, as with tracks that
+    //  can't be read. A resync during a test does nothing, and the 6551 can
+    //  drop a Cancel sent right after one, so none is sent before this.
+    static constexpr DWORD   kDriveTestMs        = 30000;
+
     static constexpr size_t  kSectorSize         = 256;
     static constexpr size_t  kDosImageSize       = 143360;
 
@@ -777,6 +782,7 @@ private:
     uint64_t         GetResyncDueMs    () const;
     static DWORD     GetQuietMs        (Byte command);
     static DWORD     GetLongestMs      (Byte command);
+    static bool      IsDriveTest       (Byte command);
     static LinkChip  GetReadyChip      (Byte flags);
 
     //  A request whose stream the Apple requests with an Acknowledge, and

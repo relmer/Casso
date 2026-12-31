@@ -203,6 +203,7 @@ public:
         Assert::IsTrue (spentMs <= kMotorOffMs, std::format (L"the motor was off {:.0f} ms after the drop", spentMs).c_str());
 
         rig.Reconnect();
+        AssertSucceeded (rig.host->PromptReady());
         ReadResultsArea (rig, area);
         Assert::AreEqual<int> (DriveSpeedTest::kTestId, area[0], L"the area is the speed test's");
     }

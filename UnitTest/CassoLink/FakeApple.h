@@ -980,7 +980,20 @@ private:
 
         while (holdDriveTest && !stop.stop_requested() && !line.stream.IsClosed())
         {
-            if (!Receive (stop, line, packet, 20))
+            bool  received = Receive (stop, line, packet, 20);
+
+            //  Under the stream rules a Cancel is a byte outside any packet,
+            //  and a resync does nothing to a running test.
+            if (line.cancel)
+            {
+                packet.command = CassoLinkCodec::kCancel;
+                received       = true;
+            }
+
+            line.cancel = false;
+            line.resync = false;
+
+            if (!received)
             {
                 continue;
             }

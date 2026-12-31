@@ -149,35 +149,17 @@ namespace DxuiContextMenuRoutingTestTypes
     };
 
 
-    //  Sets one modifier in this thread's key state while in scope.
+    //  Every key reads up but `vk` while in scope. Other tests set a reader
+    //  too, so the thread's key state isn't always the one that is read.
     class ModifierState
     {
     public:
         explicit ModifierState (int vk)
         {
-            BYTE  state[256] = {};
-            BOOL  isRead     = GetKeyboardState (m_saved);
-
-
-
-            Assert::IsTrue (isRead != FALSE, L"the key state couldn't be read");
-            memcpy (state, m_saved, sizeof (state));
-            state[VK_SHIFT]   = 0;
-            state[VK_CONTROL] = 0;
-            state[VK_MENU]    = 0;
-
-            if (vk != 0)
-            {
-                state[vk] = 0x80;
-            }
-
-            SetKeyboardState (state);
+            DxuiInputState::SetKeyReader ([vk] (int key) { return (vk != 0 && key == vk) ? (SHORT) 0x8000 : SHORT (0); });
         }
 
-        ~ModifierState() { SetKeyboardState (m_saved); }
-
-    private:
-        BYTE  m_saved[256] = {};
+        ~ModifierState() { DxuiInputState::SetKeyReader ([] (int) { return SHORT (0); }); }
     };
 }
 

@@ -2445,8 +2445,8 @@ getsector: jsr getenvt
         cmp #CMDCANCEL
         bne gsdatacmd
         jmp cancel
-gsdatacmd:
         endif
+gsdatacmd:
         cmp #CMDBLANK
         beq gsblank
         cmp #CMDDATA

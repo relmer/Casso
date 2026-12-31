@@ -1161,12 +1161,13 @@ void DxuiListRows::Paint (
         float                                         boxBottom  = 0.0f;
         CellSpot                                      place;
 
-        //  In a selection of several rows, the row the keyboard is on has the
-        //  strong outline while the focus rectangle is shown, and the others
-        //  have the plain selection's.
-        if (isSel && m_list.m_listFocused && m_list.m_multiSelect && m_list.m_selectedRows.size() > 1)
+        //  In a selection of several rows, while the focus rectangle is shown,
+        //  the row the keyboard is on has the strong outline, and the others
+        //  have the plain selection's. While it is hidden, every row has the
+        //  outline GetRowLook returns.
+        if (isSel && m_list.m_listFocused && m_list.m_multiSelect && m_list.m_selectedRows.size() > 1 && m_list.IsFocusCueVisible())
         {
-            look.edge = (r == m_list.m_selectedRow && m_list.IsFocusCueVisible()) ? m_list.m_theme->ContentSelectionMultiEdge() : m_list.m_theme->ContentSelectionEdge();
+            look.edge = (r == m_list.m_selectedRow) ? m_list.m_theme->ContentSelectionMultiEdge() : m_list.m_theme->ContentSelectionEdge();
         }
 
         if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused && m_list.IsFocusCueVisible())

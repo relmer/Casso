@@ -54,6 +54,7 @@ public:
 
             apple.Attach (appleEnd);
             host = std::make_unique<CassoLinkHost> (pcEnd, folder, [] () { return std::array<Byte, 4> {}; });
+            AssertSucceeded (host->PromptReady());
         }
 
         ~Rig()
@@ -211,8 +212,8 @@ public:
         HRESULT          ran       = E_FAIL;
         HRESULT          logged    = E_FAIL;
         const Byte       request[] = { 1 };
-        std::thread      runner;
-        std::thread      logger;
+        std::jthread     runner;   // joined after a failed assertion as well
+        std::jthread     logger;
         bool             held      = false;
         bool             isLogged  = false;
 
@@ -220,12 +221,12 @@ public:
 
         rig.apple.holdDriveTest = true;
 
-        runner = std::thread ([&] () { ran = rig.host->RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, nullptr, status); });
+        runner = std::jthread ([&] () { ran = rig.host->RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, nullptr, status); });
 
         held = WaitFor ([&rig] () { return rig.apple.driveTestHeld.load(); });
         Assert::IsTrue (held, L"the test is running on the Apple");
 
-        logger = std::thread ([&] () { logged = rig.host->PromptReady(); logged = SUCCEEDED (logged) ? rig.host->SendLog (1, 2, "HELLO") : logged; });
+        logger = std::jthread ([&] () { logged = rig.host->PromptReady(); logged = SUCCEEDED (logged) ? rig.host->SendLog (1, 2, "HELLO") : logged; });
 
         std::this_thread::sleep_for (std::chrono::milliseconds (kQuietMs));
 
@@ -250,7 +251,7 @@ public:
         {
             std::lock_guard<std::mutex>  guard (rig.apple.lock);
 
-            Assert::AreEqual<size_t> (1, rig.apple.heardDuringTest.size(), L"one packet during the test");
+            Assert::AreEqual<size_t> (1, rig.apple.heardDuringTest.size(), L"one command during the test");
             Assert::AreEqual<int> (CassoLinkCodec::kCancel, rig.apple.heardDuringTest[0], L"and it is Cancel");
             Assert::AreEqual (std::string ("HELLO"), rig.apple.logs[0]);
         }

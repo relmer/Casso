@@ -321,7 +321,7 @@ def main():
         out('    {')
 
         for indices, accent, top, bottom, *color in layers:
-            fixed = f', 0x{color[0]:08X}u' if color else ''
+            fixed = f', 1.0f, 0x{color[0]:08X}u' if color else ''
             out(f'        {{ 0x{mask(indices):02X}u, {"true " if accent else "false"}, {top:.1f}f, {bottom:.1f}f{fixed} }},')
 
         out('    };')

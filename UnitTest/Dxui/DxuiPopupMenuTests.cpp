@@ -1194,19 +1194,20 @@ public:
         Fixture               f;
         DxuiPopupMenu         menu;
         MockDxuiTextRenderer  text;
-        uint64_t              now = 0;
+        uint64_t              now    = 0;
+        RECT                  anchor = { 0, 0, 50, 32 };
 
 
 
         menu.SetClock ([&] () { return now; });
-        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+        menu.ShowUnder (anchor, f.FlatList(), text, MakeHost (800, 600));
         menu.Hide();
-        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+        menu.ShowUnder (anchor, f.FlatList(), text, MakeHost (800, 600));
 
-        Assert::IsFalse (menu.IsVisible(), L"the guard refuses an ordinary reopen");
+        Assert::IsFalse (menu.IsVisible(), L"the guard blocks an ordinary reopen");
 
         menu.SetDisplayOnly (true);
-        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+        menu.ShowUnder (anchor, f.FlatList(), text, MakeHost (800, 600));
 
         Assert::IsTrue (menu.IsVisible());
         Assert::IsTrue (menu.IsDisplayOnly());
