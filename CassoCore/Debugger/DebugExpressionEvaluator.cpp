@@ -565,6 +565,12 @@ size_t DebugExpressionEvaluator::FindWidthSuffix (const std::string & text, size
         return std::string::npos;
     }
 
+    //  F.S is the Z80's Sign flag, not the text at $0F. $F.S is the text.
+    if (last == 's' && end - pos == kSuffixLength + 1 && tolower ((unsigned char) text[start]) == 'f')
+    {
+        return std::string::npos;
+    }
+
     return (last == 'b' || last == 'w' || last == 's') ? end - kSuffixLength : std::string::npos;
 }
 

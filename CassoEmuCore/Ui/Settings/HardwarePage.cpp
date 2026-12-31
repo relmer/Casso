@@ -654,6 +654,36 @@ uint32_t HardwarePage::GetCpuClockHz() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HardwarePage::GetMemoryTotalText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::wstring & HardwarePage::GetMemoryTotalText() const
+{
+    return m_infoValues[s_kMemoryRow].GetText();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::ShowMemoryTotal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::ShowMemoryTotal()
+{
+    m_infoValues[s_kMemoryRow].SetText (Widen (m_state->GetMemorySummary()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HardwarePage::ShowClockSpeeds
 //
 //  The speed choices and the clock row, both of which follow the accelerator
@@ -739,7 +769,7 @@ void HardwarePage::Rebuild()
         RebuildZRam        (*state);
 
         ShowClockSpeeds();
-        m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
+        ShowMemoryTotal();
 
         // The total is all the page lists of memory; the regions, main and
         // auxiliary RAM, ROM and the banks, are the debugger's.
@@ -1199,6 +1229,7 @@ void HardwarePage::RebuildZRam (SettingsPanelState & state)
             statePtr->SetZRam ((int) s_kZRamChoices[choice].model, statePtr->GetPrefs().zramKB);
             RebuildMemory    (*statePtr);
             RebuildZRamSizes (*statePtr);
+            ShowMemoryTotal();
         }
     });
 
@@ -1242,11 +1273,12 @@ void HardwarePage::RebuildZRamSizes (SettingsPanelState & state)
 
     m_zramSizeDropdown.SetItems    (labels);
     m_zramSizeDropdown.SetSelected (selected);
-    m_zramSizeDropdown.SetSelect ([statePtr = &state, model, sizes] (int choice)
+    m_zramSizeDropdown.SetSelect ([this, statePtr = &state, model, sizes] (int choice)
     {
         if (choice >= 0 && choice < (int) sizes.size())
         {
             statePtr->SetZRam (model, sizes[(size_t) choice]);
+            ShowMemoryTotal();
         }
     });
 

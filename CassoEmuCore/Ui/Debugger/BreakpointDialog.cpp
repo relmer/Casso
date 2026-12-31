@@ -1730,7 +1730,7 @@ std::wstring BreakpointDialog::GetConditionTip (Type type, DebugProcessor proces
     tip  = std::format (L"{} breakpoint can set conditions using these items:\n", GetTypeArticle (type));
     tip += isZ80 ? L"The registers: A, F, B, C, D, E, H, L, AF, BC, DE, HL, IX, IY, SP, PC, I, and R\n"
                  : L"The registers: A, X, Y, S, P, and PC\n";
-    tip += isZ80 ? L"The flags: SF, ZF, HF, PF, NF, and CF, each 0 or 1\n"
+    tip += isZ80 ? L"The flags: F.S, F.Z, F.H, F.P, F.N, and F.C, each 0 or 1\n"
                  : L"The flags: P.C, P.Z, P.I, P.D, P.B, P.V, and P.N, each 0 or 1\n";
     tip += L"Memory: *addr for the byte at addr, and symbols by name\n";
 
@@ -1747,10 +1747,10 @@ std::wstring BreakpointDialog::GetConditionTip (Type type, DebugProcessor proces
     tip += L"All numbers are in hex, with or without a $ prefix. For decimal, prefix with 0n, for example 0n123.\n";
     tip += L"\n";
     tip += L"Examples:\n";
-    tip += isZ80 ? L"CF && A >= 80: carry set and A at least $80\n"
+    tip += isZ80 ? L"F.C && A >= 80: C set and A at least $80\n"
                  : L"P.C && A >= 80: C set and A at least $80\n";
-    tip += isZ80 ? L"*FB == 0 && HL != 0: the byte at $FB zero, HL not"
-                 : L"*FB == 0 && X != 0: the byte at $FB zero, X not";
+    tip += isZ80 ? L"*FB == 0 && HL != 0: the byte at $FB is 0 and HL isn't"
+                 : L"*FB == 0 && X != 0: the byte at $FB is 0 and X isn't";
 
     if (isMemory)
     {

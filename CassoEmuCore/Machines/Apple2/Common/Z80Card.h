@@ -95,6 +95,9 @@ public:
 
     DiagnosticsGroup       MakeProcessorGroup   () const;
 
+    //  "6502" or "65C02", the Apple's processor in the panel.
+    void                   Set6502Name          (const std::string & name) { m_name6502 = name; }
+
     int                    GetSlot              () const { return m_slot; }
     const IZ80DebugInfo  & GetZ80               () const { return m_cpu; }
 
@@ -108,6 +111,7 @@ private:
     OddTState    m_oddTState = OddTState::kCounted;
     uint32_t     m_remainder = 0;   // T-states that don't fill a machine cycle yet
     bool         m_isActive  = false;
+    std::string  m_name6502  = "6502";
 
     // Since the last reset, for the panel.
     uint64_t     m_turnCount        = 0;

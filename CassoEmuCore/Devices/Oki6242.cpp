@@ -588,10 +588,10 @@ DiagnosticsGroup Oki6242::MakeDiagnosticsGroup (const HostTime & sourceTime) con
     }
 
     group.rows.push_back (Row::MakeTextRow ("Time",             HostClock::Format (Decode (registers))));
-    group.rows.push_back (Row::MakeTextRow ("Registers 0 to C", digits));
+    group.rows.push_back (Row::MakeTextRow ("Time registers",   digits));
     group.rows.push_back (Row::MakeFlagRow ("Hold",             m_isHeld));
-    group.rows.push_back (Row::MakeHexRow  ("Register E",       m_controlE, Row::kByteDigits));
-    group.rows.push_back (Row::MakeByteRow ("Register F",       m_controlF, { nullptr, nullptr, nullptr, nullptr, nullptr, "24 hour", "Stop", "Reset" }));
+    group.rows.push_back (Row::MakeHexRow  ("Control E",        m_controlE, Row::kByteDigits));
+    group.rows.push_back (Row::MakeByteRow ("Control F",        m_controlF, { nullptr, nullptr, nullptr, nullptr, nullptr, "24 hour", "Stop", "Reset" }));
 
     return group;
 }

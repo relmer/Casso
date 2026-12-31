@@ -1938,7 +1938,7 @@ The **View > Device panels** submenu lists the machine's devices: the Disk II
 controller, the hard disk cards, the 3.5-inch drives, the //e MMU and its
 memory map, the language card on a ][ or ][+, the video switches, the
 keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
-attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
+attached, the no-slot clock, the ThunderClock, the speaker, the Mockingboard,
 the printer card, the Super Serial Card, the //c's two serial ports, the
 Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
 accelerator, the Z80 cards, and the CPU timing. Each opens as a pane
@@ -1974,8 +1974,8 @@ These rows put a device's state in words:
 | Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |
 | Printer | The printer attached and the last line of text printed. |
-| No-Slot Clock | The time a program would read now. |
-| Z-80 SoftCard | The processor that is running, whether the Z80 is halted, and its turns and instructions. |
+| No-slot clock | The time a program would read now. |
+| Z-80 SoftCard | The processor that is running, whether the Z80 is halted, how many times it was switched to, and its instructions. |
 | Premium SoftCard IIe | Whether the Z80 is running, stopped, or in reset, the bits of its register at `$C07E`, and its instructions. |
 | Z-RAM | The model, its memory, the bank in use, the processor that is running, and the clock. |
 
@@ -2352,7 +2352,7 @@ where the program and not the hardware caused the entry.
   graph](#the-interrupt-log).
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
-  from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette,
+  from a no-slot clock or ThunderClock. A printed line, a tone on the cassette,
   and a movement of the mouse are one row each.
 
 #### The interrupt log
@@ -2912,8 +2912,8 @@ Z80:BRKOP LDIR                  stop on every opcode of a mnemonic
 ```
 
 - A condition, a log message, or an action uses the registers of the
-  breakpoint's processor. For the Z80's flags, use `SF`, `ZF`, `HF`, `PF`, `NF`,
-  and `CF`.
+  breakpoint's processor. For the Z80's flags, use `F.S`, `F.Z`, `F.H`, `F.P`,
+  `F.N`, and `F.C`.
 - A memory breakpoint stops for a read or a write by either processor. It is
   listed at the address it was set with.
 - An opcode with a prefix needs the prefix: `CB 46`, `ED B0`, or `DD 21`. For

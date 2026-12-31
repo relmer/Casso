@@ -39,7 +39,7 @@ The owner approved the strings below on 2026-12-28 and 2026-12-30.
 | //c Machine tab | Drop-down label | "Z-RAM size" |
 | //c Machine tab | Choices | "256 KB", "512 KB", "768 KB", "960 KB" |
 | //e Slots tab | Row label, after slot 7 | "Auxiliary" (proposed) |
-| //e Slots tab | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe (Z80)" (proposed) |
+| //e Slots tab | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe" |
 | //e Slots tab | Note, with Apple's card | "The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not the cards for slots 1 to 7." Then, as a second paragraph, "The extended 80-column card adds 64K of RAM and the 80-column display." (proposed) |
 | //e Slots tab | Note, with the Premium SoftCard | The same first paragraph, then "The Premium SoftCard IIe adds 64K of RAM, the 80-column display, and a Z80 for CP/M." (proposed) |
 

@@ -392,6 +392,25 @@ void SettingsPanelState::SetZRam (int model, int memoryKB)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetMemorySummary
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SettingsPanelState::GetMemorySummary() const
+{
+    int  boardKB = IsZRamAvailable() ? m_current.prefs.zramKB : 0;
+
+
+
+    return (boardKB == 0) ? m_machineInfo.ramSummary : std::format ("{}K RAM", m_machineInfo.ramKB + boardKB);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card

@@ -260,6 +260,11 @@ namespace DebuggerTests
             context.memory[0x30]   = 0x77;
             Expect      (context, "P.B",            1);
             Expect      (context, "p.b == 1",       1);
+
+            //  F.S is the Z80's Sign flag, a name, not the text at $0F.
+            context.symbols["F.S"] = 1;
+            Expect      (context, "F.S",            1);
+            Expect      (context, "F.S == 0",       0);
             Expect      (context, "count.w",        0x2005);
             Expect      (context, "count.B == 5",   1);
             Expect      (context, "-count.b",       -5);

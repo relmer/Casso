@@ -102,6 +102,9 @@ public:
     void                   GetDiagnostics       (DiagnosticsSnapshot & snapshot) const override;
     void                   AddIoRegisters       (std::vector<DiagnosticsIoRegister> & registers) const override;
 
+    //  "6502" or "65C02", the Apple's processor in the panel.
+    void                   Set6502Name          (const std::string & name) { m_name6502 = name; }
+
     Byte                   GetRegister          () const { return m_register; }
 
     // False in reset, with bit 6 clear, and from a request until the 6502's
@@ -149,6 +152,7 @@ private:
     Byte            m_register       = 0;
     Byte            m_interruptPage  = 0;               // I, as of the last instruction
     bool            m_isRunning      = false;
+    std::string     m_name6502       = "6502";
 
     // Since power-on, for the panel.
     uint64_t        m_startCount       = 0;

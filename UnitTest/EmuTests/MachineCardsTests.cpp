@@ -371,7 +371,7 @@ public:
     {
         AssertChanges (R"({"slots":[],"auxCard":"premium-softcard","zramModel":4,"zramKB":256})",
                        R"({"slots":[]})",
-                       { { "Auxiliary slot", "Microsoft Premium SoftCard IIe (Z80)", "Extended 80-column card" },
+                       { { "Auxiliary slot", "Microsoft Premium SoftCard IIe", "Extended 80-column card" },
                          { "Z-RAM",          "Z-RAM II (memory, Z80)",               "Empty" } });
 
         AssertChanges (R"({"slots":[],"zramModel":3,"zramKB":256})",

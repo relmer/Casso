@@ -342,11 +342,11 @@ DiagnosticsGroup Z80Card::MakeProcessorGroup() const
 
 
 
-    group.rows.push_back (MakeTextRow ("Running",          m_isActive ? "Z80" : "6502"));
-    group.rows.push_back (MakeTextRow ("Control page",     std::format ("${:04X}-${:04X}", GetStart(), GetEnd())));
-    group.rows.push_back (MakeFlagRow ("Z80 halted",       m_cpu.GetRegisters().isHalted));
-    group.rows.push_back (MakeTextRow ("Z80 turns",        std::format ("{}", m_turnCount)));
-    group.rows.push_back (MakeTextRow ("Z80 instructions", std::format ("{}", m_instructionCount)));
+    group.rows.push_back (MakeTextRow ("Running",         m_isActive ? "Z80" : m_name6502));
+    group.rows.push_back (MakeTextRow ("Control page",    std::format ("${:04X}-${:04X}", GetStart(), GetEnd())));
+    group.rows.push_back (MakeFlagRow ("Halted",          m_cpu.GetRegisters().isHalted));
+    group.rows.push_back (MakeTextRow ("Switches to Z80", std::format ("{}", m_turnCount)));
+    group.rows.push_back (MakeTextRow ("Instructions",    std::format ("{}", m_instructionCount)));
 
     return group;
 }

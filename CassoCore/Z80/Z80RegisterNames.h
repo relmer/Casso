@@ -14,7 +14,7 @@
 //
 //  The Z80's registers and flags by the names the debugger's commands and
 //  expressions use, in capitals: Zilog's names, with a ' for the alternates,
-//  and SF to CF for the flags.
+//  and F.S to F.C for the flags.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

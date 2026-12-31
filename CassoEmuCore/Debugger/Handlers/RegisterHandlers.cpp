@@ -135,7 +135,7 @@ void RegisterHandlers::SetZ80Register (IDebugTarget & target, const DebugCommand
     if (!Z80RegisterNames::TrySet (registers, command.text, command.a1))
     {
         reply.SetError (CommandStatus::Error, "value out of range",
-                        most == kMaxByte ? std::format ("{} takes a byte, $00-$FF.", command.text) : std::format ("{} is from 0 to {}.", command.text, most));
+                        most == kMaxByte ? std::format ("{} takes a byte, $00-$FF.", command.text) : std::format ("{} must be 0 to {}.", command.text, most));
         return;
     }
 

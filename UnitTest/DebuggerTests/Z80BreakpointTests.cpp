@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/ProcessorContext.h"
 #include "Debugger/ReplyJson.h"
@@ -88,6 +89,40 @@ namespace DebuggerTests
                 rig.RunOk ("BP 000C");
                 rig.CheckStop (StopReason::Breakpoint, DebugProcessor::Z80, kLoop, "third");
                 rig.CheckStop (StopReason::Breakpoint, DebugProcessor::Z80, kLoop, "the loop");
+            }
+        }
+
+
+
+        TEST_METHOD (AConditionReadsEachFlagOfF)
+        {
+            static constexpr std::pair<const char *, Byte>  kFlags[] =
+            {
+                { "F.C", 0x01 }, { "F.N", 0x02 }, { "F.P", 0x04 }, { "F.H", 0x10 }, { "F.Z", 0x40 }, { "F.S", 0x80 },
+            };
+            Rig               rig       (Card::SoftCard);
+            ProcessorContext  context   (rig.session, DebugProcessor::Z80);
+            Z80Registers      registers = rig.target.GetZ80Registers();
+
+
+
+            for (const auto & [name, bit] : kFlags)
+            {
+                for (Byte f : { bit, (Byte) ~bit })
+                {
+                    std::string  error;
+                    int32_t      value = -1;
+                    HRESULT      hr    = S_OK;
+
+
+
+                    registers.af = f;
+                    rig.target.SetZ80Registers (registers);
+                    hr = DebugExpressionEvaluator::ParseAndEvaluate (name, context, value, error);
+
+                    Assert::AreEqual (S_OK, hr, TextEncoding::NarrowToWide (error).c_str());
+                    Assert::AreEqual ((f == bit) ? 1 : 0, (int) value, TextEncoding::NarrowToWide (name).c_str());
+                }
             }
         }
 

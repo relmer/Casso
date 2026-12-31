@@ -882,7 +882,7 @@ public:
             page.ChooseCard (1);
             Assert::IsTrue   (st.GetPrefs().premiumSoftCard);
             Assert::IsTrue   (st.RequiresReset());
-            Assert::AreEqual (std::wstring (L"Microsoft Premium SoftCard IIe (Z80)"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+            Assert::AreEqual (std::wstring (L"Microsoft Premium SoftCard IIe"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
             Assert::IsTrue   (page.GetPromptText().find (L"CP/M") != std::wstring::npos, page.GetPromptText().c_str());
 
             page.ChooseCard (0);
@@ -936,7 +936,7 @@ public:
 
         AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
         page.SetState (&st);
-        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "Microsoft Premium SoftCard IIe (Z80)", "Extended 80-column card" } });
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "Microsoft Premium SoftCard IIe", "Extended 80-column card" } });
         page.SelectSlot (SlotsPage::kAuxSlot);
         Assert::IsTrue (box.GetItems()[(size_t) box.GetSelectedIndex()].starts_with (L"Microsoft Premium SoftCard IIe"));
 

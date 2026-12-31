@@ -61,7 +61,7 @@ bool Z80RegisterNames::TryGet (const Z80Registers & registers, const std::string
         pair     = FindPair (copy, half);
         outValue = isHigh ? (Word) (*pair >> 8) : (Word) (*pair & 0xFF);
     }
-    else if (name.size() == 2 && name[1] == 'F' && TryGetFlag (name[0], flag))
+    else if (name.size() == 3 && name.starts_with ("F.") && TryGetFlag (name[2], flag))
     {
         outValue = ((registers.af & flag) != 0) ? 1 : 0;
     }

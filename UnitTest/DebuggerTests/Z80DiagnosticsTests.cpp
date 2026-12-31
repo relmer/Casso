@@ -163,27 +163,69 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("6502"),        Get (rig.machine, "softcard", "Processors", "Running"));
             Assert::AreEqual (std::string ("$C400-$C4FF"), Get (rig.machine, "softcard", "Processors", "Control page"));
-            Assert::AreEqual (std::string ("0"),           Get (rig.machine, "softcard", "Processors", "Z80 turns"));
+            Assert::AreEqual (std::string ("0"),           Get (rig.machine, "softcard", "Processors", "Switches to Z80"));
 
             rig.Start();
             Step (rig, 3);
 
             Assert::AreEqual (std::string ("Z80"),         Get (rig.machine, "softcard", "Processors", "Running"));
-            Assert::AreEqual (std::string ("off"),         Get (rig.machine, "softcard", "Processors", "Z80 halted"));
-            Assert::AreEqual (std::string ("1"),           Get (rig.machine, "softcard", "Processors", "Z80 turns"));
-            Assert::AreEqual (std::string ("3"),           Get (rig.machine, "softcard", "Processors", "Z80 instructions"));
+            Assert::AreEqual (std::string ("off"),         Get (rig.machine, "softcard", "Processors", "Halted"));
+            Assert::AreEqual (std::string ("1"),           Get (rig.machine, "softcard", "Processors", "Switches to Z80"));
+            Assert::AreEqual (std::string ("3"),           Get (rig.machine, "softcard", "Processors", "Instructions"));
 
             //  A write to the page by the Z80 ends its turn, which isn't a new one.
             rig.machine.GetMemoryBus().WriteByte (0xC400, 0);
             Assert::AreEqual (std::string ("6502"),        Get (rig.machine, "softcard", "Processors", "Running"));
-            Assert::AreEqual (std::string ("1"),           Get (rig.machine, "softcard", "Processors", "Z80 turns"));
+            Assert::AreEqual (std::string ("1"),           Get (rig.machine, "softcard", "Processors", "Switches to Z80"));
 
             rig.machine.GetMemoryBus().WriteByte (0xC400, 0);
-            Assert::AreEqual (std::string ("2"),           Get (rig.machine, "softcard", "Processors", "Z80 turns"));
+            Assert::AreEqual (std::string ("2"),           Get (rig.machine, "softcard", "Processors", "Switches to Z80"));
 
             rig.machine.SoftReset();
-            Assert::AreEqual (std::string ("0"),           Get (rig.machine, "softcard", "Processors", "Z80 turns"));
-            Assert::AreEqual (std::string ("0"),           Get (rig.machine, "softcard", "Processors", "Z80 instructions"));
+            Assert::AreEqual (std::string ("0"),           Get (rig.machine, "softcard", "Processors", "Switches to Z80"));
+            Assert::AreEqual (std::string ("0"),           Get (rig.machine, "softcard", "Processors", "Instructions"));
+        }
+
+
+
+        TEST_METHOD (AnEnhancedIIePanelHasThe65C02)
+        {
+            TestMachine  softCard ("Apple2eEnhanced", TestMachine::Slots::Empty, Z80MachineRig::With (Card::SoftCard));
+            TestMachine  premium  ("Apple2eEnhanced", TestMachine::Slots::Empty, Z80MachineRig::With (Card::Premium));
+
+
+
+            Assert::AreEqual (std::string ("65C02"), Get (softCard, "softcard", "Processors", "Running"));
+
+            premium.GetMemoryBus().WriteByte (PremiumSoftCard::kRegisterAddress, PremiumSoftCard::kRun | PremiumSoftCard::kNotReset);
+            premium.GetPremiumSoftCard()->WriteMemory (0x0000, 0x3E);           // LD A,80H
+            premium.GetPremiumSoftCard()->WriteMemory (0x0001, 0x80);
+            premium.GetPremiumSoftCard()->WriteMemory (0x0002, 0xED);           // LD I,A
+            premium.GetPremiumSoftCard()->WriteMemory (0x0003, 0x47);
+            premium.GetPremiumSoftCard()->Step();
+            premium.GetPremiumSoftCard()->Step();
+
+            Assert::AreEqual (std::string ("waiting for the 65C02"), Get (premium, "premium-softcard", "Z80", "State"));
+        }
+
+
+
+        //  The register's bit 0 is 0 in reset, and the panel's Reset is on then.
+        TEST_METHOD (ThePremiumPanelsResetIsOnInReset)
+        {
+            Z80MachineRig        rig (Card::Premium);
+            DiagnosticsSnapshot  inReset;
+            DiagnosticsSnapshot  running;
+
+
+
+            rig.machine.GetPremiumSoftCard()->GetDiagnostics (inReset);
+            rig.machine.GetMemoryBus().WriteByte (PremiumSoftCard::kRegisterAddress, PremiumSoftCard::kRun | PremiumSoftCard::kNotReset);
+            rig.machine.GetPremiumSoftCard()->GetDiagnostics (running);
+
+            Assert::AreEqual (std::string ("Reset"), inReset.groups[0].rows[1].bits.back().name);
+            Assert::IsTrue   (inReset.groups[0].rows[1].bits.back().set);
+            Assert::IsFalse  (running.groups[0].rows[1].bits.back().set);
         }
 
 
@@ -198,7 +240,7 @@ namespace DebuggerTests
             rig.PutZ80 (0x0000, { 0x76 });              // HALT
             Step (rig, 1);
 
-            Assert::AreEqual (std::string ("on"), Get (rig.machine, "softcard", "Processors", "Z80 halted"));
+            Assert::AreEqual (std::string ("on"), Get (rig.machine, "softcard", "Processors", "Halted"));
         }
 
 
@@ -213,15 +255,15 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Z-RAM Ultra 3"), Get (machine, "z-ram", "Memory", "Model"));
             Assert::AreEqual (std::string ("512 KB"),        Get (machine, "z-ram", "Memory", "Memory"));
             Assert::AreEqual (std::string ("$00"),           Get (machine, "z-ram", "Memory", "Bank register"));
-            Assert::AreEqual (std::string ("the //c's"),     Get (machine, "z-ram", "Memory", "Bank's memory"));
+            Assert::AreEqual (std::string ("//c"),           Get (machine, "z-ram", "Memory", "Bank is in"));
 
             machine.GetMemoryBus().WriteByte (0xC073, 0x05);
             Assert::AreEqual (std::string ("$05"),           Get (machine, "z-ram", "Memory", "Bank register"));
-            Assert::AreEqual (std::string ("the board's"),   Get (machine, "z-ram", "Memory", "Bank's memory"));
+            Assert::AreEqual (std::string ("Z-RAM"),         Get (machine, "z-ram", "Memory", "Bank is in"));
 
             machine.GetMemoryBus().WriteByte (0xC073, 0x7F);
             Assert::AreEqual (std::string ("$7F"),           Get (machine, "z-ram", "Memory", "Bank register"));
-            Assert::AreEqual (std::string ("none"),          Get (machine, "z-ram", "Memory", "Bank's memory"));
+            Assert::AreEqual (std::string ("none"),          Get (machine, "z-ram", "Memory", "Bank is in"));
 
             Assert::AreEqual (std::string ("$C700-$C7FF"),   Get (machine, "z-ram", "Processors", "Control page"));
         }
@@ -245,8 +287,8 @@ namespace DebuggerTests
             for (const auto & each : cases)
             {
                 TestMachine  machine  ("Apple2c", WithBoard (each.model));
-                std::string  expected = std::format ("{}{}", each.hasZ80 ? "6502" : "no row", each.hasClock ? "$00" : "no row");
-                std::string  actual   = Get (machine, "z-ram", "Processors", "Running") + Get (machine, "z-ram", "Clock", "Register E");
+                std::string  expected = std::format ("{}{}", each.hasZ80 ? "65C02" : "no row", each.hasClock ? "$00" : "no row");
+                std::string  actual   = Get (machine, "z-ram", "Processors", "Running") + Get (machine, "z-ram", "Clock", "Control E");
 
 
 
@@ -282,9 +324,9 @@ namespace DebuggerTests
             board->SetTimeSource ([&] { reads++; return time; });
 
             Assert::AreEqual (HostClock::Format (time),                  Get (machine, "z-ram", "Clock", "Time"));
-            Assert::AreEqual (std::string ("7 0 5 4 3 1 0 3 2 1 6 2 3"), Get (machine, "z-ram", "Clock", "Registers 0 to C"));
+            Assert::AreEqual (std::string ("7 0 5 4 3 1 0 3 2 1 6 2 3"), Get (machine, "z-ram", "Clock", "Time registers"));
             Assert::AreEqual (std::string ("off"),                       Get (machine, "z-ram", "Clock", "Hold"));
-            Assert::AreEqual (std::string ("$04"),                        Get (machine, "z-ram", "Clock", "Register F"));
+            Assert::AreEqual (std::string ("$04"),                        Get (machine, "z-ram", "Clock", "Control F"));
 
             //  With HOLD set, the registers are at the time of the write.
             for (int i = 0; i < Oki6242::kWritesToStore; i++)
@@ -294,7 +336,7 @@ namespace DebuggerTests
 
             time.second = 59;
             Assert::AreEqual (std::string ("on"),                        Get (machine, "z-ram", "Clock", "Hold"));
-            Assert::AreEqual (std::string ("7 0 5 4 3 1 0 3 2 1 6 2 3"), Get (machine, "z-ram", "Clock", "Registers 0 to C"));
+            Assert::AreEqual (std::string ("7 0 5 4 3 1 0 3 2 1 6 2 3"), Get (machine, "z-ram", "Clock", "Time registers"));
         }
 
 
@@ -313,7 +355,7 @@ namespace DebuggerTests
                 machine.GetMemoryBus().WriteByte (0xC06E, 0x0A);
             }
 
-            Assert::AreEqual (std::string ("$0A"), Get (machine, "z-ram", "Clock", "Register E"));
+            Assert::AreEqual (std::string ("$0A"), Get (machine, "z-ram", "Clock", "Control E"));
         }
 
 
@@ -326,7 +368,7 @@ namespace DebuggerTests
 
 
             Assert::AreEqual (std::string ("in reset"), Get (rig.machine, "premium-softcard", "Z80", "State"));
-            Assert::AreEqual (std::string ("0"),        Get (rig.machine, "premium-softcard", "Z80", "Starts"));
+            Assert::AreEqual (std::string ("0"),        Get (rig.machine, "premium-softcard", "Z80", "Switches to Z80"));
 
             rig.machine.GetMemoryBus().WriteByte (PremiumSoftCard::kRegisterAddress, PremiumSoftCard::kNotReset);
             Assert::AreEqual (std::string ("stopped"),  Get (rig.machine, "premium-softcard", "Z80", "State"));
@@ -336,7 +378,7 @@ namespace DebuggerTests
             rig.machine.GetMemoryBus().WriteByte (PremiumSoftCard::kRegisterAddress, PremiumSoftCard::kRun | PremiumSoftCard::kNotReset);
             Assert::AreEqual (std::string ("running"),  Get (rig.machine, "premium-softcard", "Z80", "State"));
             Assert::AreEqual (std::string ("$41"),      Get (rig.machine, "premium-softcard", "Z80", "$C07E"));
-            Assert::AreEqual (std::string ("1"),        Get (rig.machine, "premium-softcard", "Z80", "Starts"));
+            Assert::AreEqual (std::string ("1"),        Get (rig.machine, "premium-softcard", "Z80", "Switches to Z80"));
 
             card->Step();
             card->Step();
@@ -345,14 +387,14 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("2"),        Get (rig.machine, "premium-softcard", "Z80", "Instructions"));
 
             rig.machine.GetMemoryBus().WriteByte (PremiumSoftCard::kRegisterAddress, PremiumSoftCard::kRun | PremiumSoftCard::kNotReset);
-            Assert::AreEqual (std::string ("2"),        Get (rig.machine, "premium-softcard", "Z80", "Starts"));
+            Assert::AreEqual (std::string ("2"),        Get (rig.machine, "premium-softcard", "Z80", "Switches to Z80"));
 
             //  The same value again while the Z80 runs isn't a start.
             rig.machine.GetMemoryBus().WriteByte (PremiumSoftCard::kRegisterAddress, PremiumSoftCard::kRun | PremiumSoftCard::kNotReset);
-            Assert::AreEqual (std::string ("2"),        Get (rig.machine, "premium-softcard", "Z80", "Starts"));
+            Assert::AreEqual (std::string ("2"),        Get (rig.machine, "premium-softcard", "Z80", "Switches to Z80"));
 
             rig.machine.PowerCycle();
-            Assert::AreEqual (std::string ("0"),        Get (rig.machine, "premium-softcard", "Z80", "Starts"));
+            Assert::AreEqual (std::string ("0"),        Get (rig.machine, "premium-softcard", "Z80", "Switches to Z80"));
             Assert::AreEqual (std::string ("0"),        Get (rig.machine, "premium-softcard", "Z80", "Instructions"));
         }
 
@@ -367,7 +409,7 @@ namespace DebuggerTests
                 bool                    isPremium = which == Card::Premium;
                 std::string             id        = isPremium ? "premium-softcard" : "softcard";
                 std::string             group     = isPremium ? "Z80"              : "Processors";
-                std::string             label     = isPremium ? "Instructions"     : "Z80 instructions";
+                std::string             label     = "Instructions";
                 IMachineState         * device    = isPremium ? static_cast<IMachineState *> (rig.machine.GetPremiumSoftCard()) : rig.machine.GetRefs().softCard;
                 StateWriter             writer;
                 std::string             count;

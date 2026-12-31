@@ -396,7 +396,7 @@ const char * ZRam::GetModelName (Model model)
 void ZRam::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 {
     Byte              bank   = m_mmu.GetAuxBank();
-    const char      * memory = bank == 0 ? "the //c's" : m_mmu.HasAuxBank (bank) ? "the board's" : "none";
+    const char      * memory = bank == 0 ? "//c" : m_mmu.HasAuxBank (bank) ? "Z-RAM" : "none";
     DiagnosticsGroup  group  { "Memory", {} };
 
 
@@ -404,7 +404,7 @@ void ZRam::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     group.rows.push_back (MakeTextRow ("Model",         GetModelName (m_model)));
     group.rows.push_back (MakeTextRow ("Memory",        std::format ("{} KB", m_memoryKB)));
     group.rows.push_back (MakeHexRow  ("Bank register", bank, kByteDigits));
-    group.rows.push_back (MakeTextRow ("Bank's memory", memory));
+    group.rows.push_back (MakeTextRow ("Bank is in",    memory));
     snapshot.groups.push_back (std::move (group));
 
     if (m_z80 != nullptr)

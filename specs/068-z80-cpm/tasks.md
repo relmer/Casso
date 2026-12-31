@@ -159,7 +159,7 @@
 - [X] T053 Update the CP/M rows of `ScenarioTests/BootInventory.tsv` to their new results
 - [X] T054 Run the 6502 speed measurement from T003 again and compare (SC-006)
 - [x] T055 Tab through the Slots tab and the //c's Machine tab with each model selected, with the owner's go-ahead for the window, and fix any control that Tab skips (FR-037)
-- [ ] T056 Send the owner any label or message that isn't in `contracts/settings.md` for approval, and apply the approved text (FR-038)
+- [X] T056 Send the owner any label or message that isn't in `contracts/settings.md` for approval, and apply the approved text (FR-038)
 - [X] T057 Run `scripts\CheckStyle.ps1 -Mode Tree`, the unit, scenario, and AddressSanitizer suites with `scripts\RunJob.ps1`, and the 6502 Harte and Dormann suites, and compare with the T001 baseline (FR-039)
 - [X] T058 Update `CHANGELOG.md` and `README.md` last
 - [ ] T064 With the owner's go-ahead, comment on issue 65 with the corrections in the spec

@@ -111,6 +111,7 @@ public:
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     DxuiComboBox                    & GetZRamDropdown       ()       { return m_zramDropdown; }
     DxuiComboBox                    & GetZRamSizeDropdown   ()       { return m_zramSizeDropdown; }
+    const std::wstring              & GetMemoryTotalText    () const;
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
@@ -164,6 +165,7 @@ private:
     int                            LayoutRunningNotice (int x, int y, int right);
     int                            LayoutRunningCards  (int x, int y, int right);
     uint32_t                       GetCpuClockHz       () const;
+    void                           ShowMemoryTotal     ();
     void                           ShowClockSpeeds     ();
 
     IDxuiTextRenderer  * GetMeasuringRenderer() const;

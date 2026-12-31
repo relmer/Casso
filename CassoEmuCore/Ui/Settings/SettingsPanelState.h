@@ -247,6 +247,7 @@ struct SettingsMachineInfo
     uint32_t                             clockSpeed    = 0;
     uint32_t                             cpuClockSpeed = 0;   // the CPU's clock when an accelerator runs it faster than the machine; 0 when it doesn't
     std::string                          ramSummary;    // "128K RAM" total, ROM excluded
+    int                                  ramKB         = 0;   // the same total
     std::vector<SettingsMemoryRegion>    memoryRegions;
     size_t                               devices       = 0;
     // True for machines whose second drive is an optional add-on rather than
@@ -408,6 +409,8 @@ public:
     // expansion to none. memoryKB is changed to a size the board was sold in.
     void       SetZRam                  (int model, int memoryKB);
     bool       IsZRamAvailable          () const { return m_machineName == "Apple2c"; }
+    // The machine's RAM and the selected Z-RAM's, as "640K RAM".
+    std::string  GetMemorySummary       () const;
     // The //e's auxiliary slot. A change takes effect after a restart.
     void       SetPremiumSoftCard       (bool isInstalled) { m_current.prefs.premiumSoftCard = isInstalled; }
     bool       IsAuxSlotAvailable       () const { return m_machineName == "Apple2e" || m_machineName == "Apple2eEnhanced"; }

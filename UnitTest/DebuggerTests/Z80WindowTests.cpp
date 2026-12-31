@@ -418,7 +418,7 @@ namespace Z80WindowTests
         TEST_METHOD (TheTipHasTheProcessorThatRunsNextWhereItIsTheOther)
         {
             auto                snapshot = MakeSnapshot (DebugProcessor::M6502);
-            const std::wstring  choose   = L"Choose the processor for the panes and commands";
+            const std::wstring  choose   = L"Choose the processor to debug";
 
 
 

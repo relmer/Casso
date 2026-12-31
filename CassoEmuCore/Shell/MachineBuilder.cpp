@@ -539,7 +539,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 }
                 else if (slot.device == kpszSoftCardDevice)
                 {
-                    WireSoftCard (*static_cast<Z80Card *> (raw));
+                    WireSoftCard (config, *static_cast<Z80Card *> (raw));
                 }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
@@ -1037,7 +1037,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineBuilder::WireSoftCard (Z80Card & card)
+void MachineBuilder::WireSoftCard (const MachineConfig & config, Z80Card & card)
 {
     Apple2eMmu  * mmu = m_host.GetMmu();
 
@@ -1049,6 +1049,7 @@ void MachineBuilder::WireSoftCard (Z80Card & card)
         mmu->GetCxxxRouter()->SetSlotIoDevice (card.GetSlot(), &card);
     }
 
+    card.Set6502Name (config.cpu);
     m_host.GetRefs().coprocessor = &card;
     m_host.GetRefs().softCard    = &card;
 }
@@ -1076,6 +1077,11 @@ void MachineBuilder::WireZRam (const MachineConfig & config)
     if (model != ZRam::Model::kNone && mmu != nullptr && m_host.GetCurrentMachineName() == L"Apple2c")
     {
         zram = std::make_unique<ZRam> (model, config.zramKB, m_host.GetMemoryBus(), *mmu);
+
+        if (zram->GetZ80Card() != nullptr)
+        {
+            zram->GetZ80Card()->Set6502Name (config.cpu);
+        }
 
         m_host.GetRefs().coprocessor = zram->GetZ80Card();
         m_host.SetZRam (std::move (zram));
@@ -1106,6 +1112,7 @@ void MachineBuilder::WirePremiumSoftCard (const MachineConfig & config)
     if (config.auxCard == kpszPremiumSoftCard && mmu != nullptr && isIIe)
     {
         m_host.SetPremiumSoftCard (std::make_unique<PremiumSoftCard> (config.clockSpeed, m_host.GetMemoryBus(), *mmu));
+        m_host.GetPremiumSoftCard()->Set6502Name (config.cpu);
     }
 }
 

@@ -24,7 +24,7 @@ static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
     { "premium-softcard",  L"Premium SoftCard IIe", true  },
     { "z-ram",             L"Z-RAM",                true  },
     { "accelerator",       L"Accelerator",          false },
-    { "no-slot-clock",     L"No-Slot Clock",        false },
+    { "no-slot-clock",     L"No-slot clock",        false },
     { "thunderclock",      L"ThunderClock",         false },
     { "speaker",           L"Speaker",              false },
     { "disk",              L"Disk II",              true  },

@@ -96,7 +96,7 @@ std::wstring DebuggerStatusText::GetProcessorText (const DebuggerViewSnapshot & 
 
 std::wstring DebuggerStatusText::GetProcessorTip (const DebuggerViewSnapshot & snapshot)
 {
-    std::wstring  tip = L"Choose the processor for the panes and commands";
+    std::wstring  tip = L"Choose the processor to debug";
 
 
 

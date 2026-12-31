@@ -466,12 +466,13 @@ void PremiumSoftCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
 
 
-    group.rows.push_back (MakeTextRow ("State",         isReset ? "in reset" : m_isRunning ? "running" : isRequest ? "waiting for the 6502" : "stopped"));
-    group.rows.push_back (MakeByteRow ("$C07E",         m_register, { nullptr, "Run", nullptr, nullptr, nullptr, "Invert A15", nullptr, "Not reset" }));
-    group.rows.push_back (MakeHexRow  ("I register",    m_interruptPage, kByteDigits));
-    group.rows.push_back (MakeFlagRow ("Halted",        m_cpu.GetRegisters().isHalted));
-    group.rows.push_back (MakeTextRow ("Starts",        std::format ("{}", m_startCount)));
-    group.rows.push_back (MakeTextRow ("Instructions",  std::format ("{}", m_instructionCount)));
+    group.rows.push_back (MakeTextRow ("State",           isReset ? "in reset" : m_isRunning ? "running" : isRequest ? "waiting for the " + m_name6502 : "stopped"));
+    group.rows.push_back (MakeByteRow ("$C07E",           m_register, { nullptr, "Run", nullptr, nullptr, nullptr, "A15 inverted", nullptr, nullptr }));
+    group.rows.back().bits.push_back  ({ "Reset", isReset });
+    group.rows.push_back (MakeHexRow  ("I register",      m_interruptPage, kByteDigits));
+    group.rows.push_back (MakeFlagRow ("Halted",          m_cpu.GetRegisters().isHalted));
+    group.rows.push_back (MakeTextRow ("Switches to Z80", std::format ("{}", m_startCount)));
+    group.rows.push_back (MakeTextRow ("Instructions",    std::format ("{}", m_instructionCount)));
 
     snapshot.groups.push_back (std::move (group));
 }
