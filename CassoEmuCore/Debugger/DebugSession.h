@@ -511,6 +511,7 @@ private:
     void     ExecuteRun              (const DebugCommand & command, Reply & reply);
     bool     TryPrepareRun           (const DebugCommand & command, RunRequest & request, bool & outIsStep, Reply & reply);
     void     SetRunStart             (const DebugCommand & command, const RunRequest & request, bool isStep, MonitorRun::Pushed & outReturn);
+    void     SetProcessorPc          (Word pc);
     void     FillRunRequest          (const DebugCommand & command, bool isStep, RunRequest & request, Reply & reply);
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
@@ -585,6 +586,7 @@ private:
     DebugProcessor                        m_processor     = DebugProcessor::M6502;
     std::optional<DebugProcessor>         m_lineProcessor;
     std::optional<DebugProcessor>         m_scriptProcessor;
+    DebugProcessor                        m_stepProcessor = DebugProcessor::M6502;    // of the last run, for the rest of a counted step
     CommandMode                           m_mode          = CommandMode::AppleWin;
     OutputFormat                          m_outputFormat  = OutputFormat::AppleWin;
     LogLevel                              m_logLevel      = LogLevel::Info;

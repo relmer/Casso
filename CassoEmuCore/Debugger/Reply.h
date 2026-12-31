@@ -1161,7 +1161,8 @@ struct StopEvent
 //  A run with no budget is unbounded. StepOver completes when PC reaches the
 //  instruction after the JSR with the stack pointer back where it was, so a
 //  recursive subroutine is stepped over as one call. A Go or RunTo with a
-//  skip range also ends when PC leaves that range.
+//  skip range also ends when PC is outside that range. The PC and the stack
+//  pointer are those of the request's processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1178,6 +1179,7 @@ enum class RunKind
 struct RunRequest
 {
     RunKind                  kind       = RunKind::Go;
+    DebugProcessor           processor  = DebugProcessor::M6502;
     bool                     fullSpeed  = false;
     bool                     hasUntilPc = false;
     Word                     untilPc    = 0;

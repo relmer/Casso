@@ -458,6 +458,7 @@
     <ClCompile Include="Debugger\BreakpointTable.cpp" />
     <ClCompile Include="Debugger\WatchpointTable.cpp" />
     <ClCompile Include="Debugger\Z80AccessPredictor.cpp" />
+    <ClCompile Include="Debugger\Z80StepTracker.cpp" />
     <ClCompile Include="Debugger\CSessionWatches.cpp" />
     <ClCompile Include="Debugger\CFrameUnwinder.cpp" />
     <ClCompile Include="Debugger\CSoftRegisters.cpp" />
@@ -2682,6 +2683,7 @@
     <ClInclude Include="Debugger\ProcessorAddress.h" />
     <ClInclude Include="Debugger\WatchpointTable.h" />
     <ClInclude Include="Debugger\Z80AccessPredictor.h" />
+    <ClInclude Include="Debugger\Z80StepTracker.h" />
     <ClInclude Include="Debugger\CSessionWatches.h" />
     <ClInclude Include="Debugger\CFrameUnwinder.h" />
     <ClInclude Include="Debugger\CSoftRegisters.h" />

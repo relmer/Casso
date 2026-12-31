@@ -3,6 +3,7 @@
 #include "Debugger/DebugHook.h"
 #include "Debugger/LineTable.h"
 #include "Debugger/Reply.h"
+#include "Debugger/Z80StepTracker.h"
 
 class DebugMemoryView;
 class MachineHost;
@@ -58,9 +59,15 @@ class MachineHost;
 //  An interrupt breakpoint stops before the first instruction of the handler
 //  of an interrupt the CPU took in place of the last instruction asked about.
 //
-//  An instruction of the Z80 on a card is tested only against the breakpoints
-//  and watchpoints. The one that a run begins on isn't, unless a watchpoint hit
-//  ended the last run before it.
+//  A run is for one processor, and only a breakpoint or a watchpoint stops it
+//  at an instruction of the other one, with two exceptions. On a card whose
+//  Z80 runs while the 6502 is stopped, a step into counts the instructions of
+//  both, so it ends after the instruction that passes control. On a Premium
+//  SoftCard IIe, a step of a Z80 that has stopped ends at the 6502's next
+//  instruction. Z80StepTracker finds where a run for the Z80 ends.
+//
+//  The Z80 instruction that a run begins on isn't tested against the
+//  breakpoints, unless a watchpoint hit ended the last run before it.
 //
 //  A run in progress asks about every instruction. Between runs the hook asks
 //  about the instructions its conditions hook asks about, and none without
@@ -83,7 +90,7 @@ public:
     //  The reason the run would stop with before the instruction at the PC,
     //  if it is already complete there. Asked when a budget runs out, so a
     //  step that finished on the budget's last cycle is reported as a step.
-    StopReason  GetBudgetReason  () const;
+    StopReason  GetBudgetReason  ();
 
     bool  ShouldStopBefore    (Word pc) override;
     bool  ShouldStopBeforeZ80 (Word pc) override;
@@ -108,6 +115,10 @@ private:
     void        UseIdleFilter    ();
 
     bool         IsRunComplete          (Word pc, Byte sp) const;
+    bool         IsZ80RunComplete       (Word pc, Word sp) const;
+    bool         HasZ80StepEnded        () const;
+    bool         IsStepInto             () const { return m_request.kind == RunKind::StepInto || m_request.kind == RunKind::Trace; }
+    StopReason   GetCompleteReason      () const { return (m_request.kind == RunKind::RunTo || m_request.kind == RunKind::Go) ? StopReason::RunTo : StopReason::Step; }
     bool         IsSourceStepComplete   (Word pc, Byte sp) const;
     void         TrackCall              (Word pc, Byte sp);
     static bool  IsTransfer             (Byte opcode);
@@ -183,5 +194,7 @@ private:
     std::optional<uint64_t>  m_z80Resume;
     std::optional<uint64_t>  m_z80Unasked;
     bool                     m_isZ80First    = false;   // the run began with a Z80 instruction next
+    bool                     m_isExclusive   = false;   // the Z80 runs while the 6502 is stopped
+    Z80StepTracker           m_z80Steps;
     DebugProcessor           m_stopProcessor = DebugProcessor::M6502;
 };

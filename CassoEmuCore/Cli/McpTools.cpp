@@ -53,7 +53,7 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{}})", &McpTools::Pause },
 
     { "step", "Step into, over or out of instructions.",
-      R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"}}})", &McpTools::Step },
+      R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Step },
 
     { "registers", "Show the CPU registers and flags.",
       R"({"type":"object","properties":{"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Registers },
@@ -1040,7 +1040,7 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("{} {}", verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
+    RunLine (std::format ("{}{} {}", GetCpuPrefix (arguments), verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
 }
 
 

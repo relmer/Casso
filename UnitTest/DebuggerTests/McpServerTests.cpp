@@ -624,8 +624,6 @@ namespace DebuggerTests
 
 
 
-        //  read_memory and write_memory put the bank ahead of the address, in
-        //  each bank the debugger has.
         TEST_METHOD (TheCpuArgumentSelectsTheProcessor)
         {
             Rig                          rig;
@@ -644,12 +642,15 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("R"),             lines.at (2));
             Assert::AreEqual (std::string ("Z80:R HL C000"), lines.at (3));
             Assert::AreEqual (std::string ("Z80:U 0100,10"), lines.at (4));
+
+            (void) rig.Call ("step", R"({"cpu":"z80","kind":"over","count":2})");
+            Assert::AreEqual (std::string ("Z80:P 2"), lines.at (5));
         }
 
 
 
-
-
+        //  read_memory and write_memory put the bank ahead of the address, in
+        //  each bank the debugger has.
         TEST_METHOD (MemoryToolsReadAndWriteEachBank)
         {
             Rig                          rig;

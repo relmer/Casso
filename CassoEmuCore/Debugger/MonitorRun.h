@@ -44,6 +44,7 @@ public:
     static Pushed           Push        (IDebugTarget & target, DebugStopMonitor & stops);
     static void             Undo        (IDebugTarget & target, DebugStopMonitor & stops, const Pushed & pushed);
 
-    //  The instruction at PC, disassembled, for a Monitor step's display.
-    static DisassemblyData  GetStepLine (IDebugTarget & target);
+    //  The processor's instruction at its PC, disassembled, for a Monitor
+    //  step's display.
+    static DisassemblyData  GetStepLine (IDebugTarget & target, DebugProcessor processor);
 };

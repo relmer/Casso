@@ -265,6 +265,8 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
     bool                           isPlain    = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
     std::optional<DebugProcessor>  outer;
     DebugCommand                   inner      = command;
+    RunKind                        kind       = RunKind::Go;
+    bool                           isRun      = TryGetRunKind (command.verb, kind);
 
 
 
@@ -295,7 +297,7 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         reply       = ExecuteInSpace (inner, reply);
         SetDataProcessor (reply, processor);
     }
-    else if (command.space.empty() || isMain || (isPlain && (IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb))))
+    else if (command.space.empty() || isMain || (isPlain && (isRun || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb))))
     {
         reply = ExecuteInView (command, reply);
     }
@@ -1011,11 +1013,13 @@ void DebugSession::PauseForNextStep()
 
 bool DebugSession::StartStep (const DebugCommand & step)
 {
-    Reply  next;
+    Reply                          next;
+    std::optional<DebugProcessor>  outer = SetLineProcessor (m_stepProcessor);
 
 
 
-    ExecuteRun (step, next);
+    ExecuteRun       (step, next);
+    SetLineProcessor (outer);
     return next.status == CommandStatus::Ok;
 }
 
@@ -1633,7 +1637,7 @@ void DebugSession::ExecuteRun (const DebugCommand & command, Reply & reply)
 
     if (command.mode == CommandMode::Monitor && request.kind == RunKind::StepInto)
     {
-        reply.data = MonitorRun::GetStepLine (m_target);
+        reply.data = MonitorRun::GetStepLine (m_target, GetProcessor());
     }
 
     FillRunRequest (command, isStep, request, reply);
@@ -1731,29 +1735,49 @@ void DebugSession::SetRunStart (
     bool                  isStep,
     MonitorRun::Pushed  & outReturn)
 {
-    Cpu6502Registers  registers = {};
-
-
-
     if (request.kind == RunKind::Go && command.hasA3 && !command.hasA2)
     {
-        if (command.mode == CommandMode::Monitor)
+        if (command.mode == CommandMode::Monitor && GetProcessor() == DebugProcessor::M6502)
         {
             outReturn = MonitorRun::Push (m_target, m_parts->stops);
             RefreshHookFilter();
         }
 
-        registers    = m_target.GetRegisters();
-        registers.pc = command.a3;
-        m_target.SetRegisters (registers);
+        SetProcessorPc (command.a3);
     }
 
     if (isStep && command.hasA1)
     {
-        registers    = m_target.GetRegisters();
-        registers.pc = command.a1;
-        m_target.SetRegisters (registers);
+        SetProcessorPc (command.a1);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetProcessorPc
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetProcessorPc (Word pc)
+{
+    Cpu6502Registers  registers = m_target.GetRegisters();
+    Z80Registers      z80       = m_target.GetZ80Registers();
+
+
+
+    if (GetProcessor() == DebugProcessor::Z80)
+    {
+        z80.pc = pc;
+        m_target.SetZ80Registers (z80);
+        return;
+    }
+
+    registers.pc = pc;
+    m_target.SetRegisters (registers);
 }
 
 
@@ -1767,7 +1791,8 @@ void DebugSession::SetRunStart (
 //  The run's stop address, skip range, count, budget, line table and step
 //  filter. The Monitor's T traces until a stop or the budget: no count is no
 //  end. A step out looks up its frame, and adds a notice when there is no
-//  frame to step out to.
+//  frame to step out to. The source lines, the filter and the frames are the
+//  6502's.
 //  A count of steps CountedStepRunner runs one at a time goes to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1778,6 +1803,11 @@ void DebugSession::FillRunRequest (
     RunRequest          & request,
     Reply               & reply)
 {
+    bool  isZ80 = GetProcessor() == DebugProcessor::Z80;
+
+
+
+    request.processor  = GetProcessor();
     request.fullSpeed  = command.verb == DebugVerb::GoFullSpeed;
     request.hasUntilPc = command.hasA1 && request.kind == RunKind::RunTo;
     request.untilPc    = command.a1;
@@ -1786,12 +1816,14 @@ void DebugSession::FillRunRequest (
     request.skipLast   = command.a3;
     request.count      = (command.count != 0) ? command.count : (request.kind == RunKind::Trace) ? UINT32_MAX : 1;
     request.budget     = command.budget.has_value() ? command.budget : m_budget;
-    request.lineTable  = isStep ? m_parts->files.GetSteppingLineTable() : nullptr;
-    request.stepFilter = (isStep && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
+    request.lineTable  = (isStep && !isZ80) ? m_parts->files.GetSteppingLineTable() : nullptr;
+    request.stepFilter = (isStep && !isZ80 && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
 
     m_runNotice.clear();
 
-    if (request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
+    m_stepProcessor = request.processor;
+
+    if (!isZ80 && request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
     {
         m_parts->callRecords.SetStepOutFrame (request, m_runNotice);
 
@@ -2508,6 +2540,7 @@ void DebugSession::SetStopProcessor (StopEvent & stop) const
     const std::optional<WatchHit>  & hit          = m_parts->watchpoints.GetPendingHit();
     bool                             isWatch      = stop.reason == StopReason::Watchpoint && hit.has_value();
     bool                             isBreakpoint = stop.reason == StopReason::Breakpoint;
+    bool                             isRunEnd     = stop.reason == StopReason::Step || stop.reason == StopReason::RunTo;
 
 
 
@@ -2519,7 +2552,7 @@ void DebugSession::SetStopProcessor (StopEvent & stop) const
     {
         stop.processor = m_target.GetNextProcessor();
     }
-    else if (!isBreakpoint)
+    else if (!isBreakpoint && !isRunEnd)
     {
         stop.processor = isWatch ? hit->processor : m_processor;
     }
