@@ -178,6 +178,7 @@
     <ClCompile Include="SerialTests\SerialLineFormatTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
     <ClCompile Include="Z80\Z80AluTests.cpp" />
+    <ClCompile Include="Z80\Z80DisassemblerTests.cpp" />
     <ClCompile Include="Z80\Z80InterruptTests.cpp" />
     <ClCompile Include="Z80\Z80VectorFile.cpp" />
     <ClCompile Include="Z80\Z80VectorTests.cpp" />

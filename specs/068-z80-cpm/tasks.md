@@ -202,8 +202,8 @@
 
 **Independent Test**: The one in the spec's User Story 8.
 
-- [X] T077 [US8] Write the design in `plan.md`: how `IDebugTarget` provides the current processor, what `DebugHook` is called with for a Z80 instruction, how a breakpoint and a trace record identify their processor, and which panes and console commands change. The owner approves it before T078. Written 2026-12-30 as "Z80 debugging" in `plan.md`; approval is open
-- [ ] T078 [P] [US8] Add the Z80 disassembler to `CassoCore/Z80/`, with tests in `UnitTest/Z80/` over every opcode (FR-057, FR-069)
+- [X] T077 [US8] Write the design in `plan.md`: how `IDebugTarget` provides the current processor, what `DebugHook` is called with for a Z80 instruction, how a breakpoint and a trace record identify their processor, and which panes and console commands change. The owner approves it before T078. Written 2026-12-30 as "Z80 debugging" in `plan.md`; approved the same day
+- [X] T078 [P] [US8] Add the Z80 disassembler to `CassoCore/Z80/`, with tests in `UnitTest/Z80/` over every opcode (FR-057, FR-069)
 - [ ] T079 [US8] Add the current processor and the Z80's registers and memory space to the debug target and the console, with tests in `UnitTest/Debugger/` (FR-058 to FR-060)
 - [ ] T080 [US8] Add the processor to breakpoints and to the stop hook in `MachineRunner`, and to memory breakpoints' stops, with tests on each card (FR-061, FR-062)
 - [ ] T081 [US8] Add the steps for Z80 code, with tests across a control change and on a Premium SoftCard IIe (FR-063 to FR-065)

@@ -182,8 +182,8 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 
 #### Disassembler
 
-- `CassoCore/Z80/Z80Disassembler`: `Decode (address, read)` returns the length, the bytes, the mnemonic and operands in Zilog's form, a kind (plain, jump, conditional jump, call, conditional call, return, conditional return, restart, repeating block, halt), and the target address where the instruction has one.
-- It decodes by the same bit fields as `CpuZ80`, covers the undocumented instructions, and prints a `DD` or `FD` prefix that changes nothing as a one-byte `NOP*` line, so every byte sequence has a line.
+- `CassoCore/Z80/Z80Disassembler`: `TryDecode (address, bytes)` returns the length, the bytes, the mnemonic and operands in Zilog's form, a kind (plain, jump, conditional jump, call, conditional call, return, conditional return, restart, repeating block, halt), and the target address where the instruction has one.
+- It decodes by the same bit fields as `CpuZ80`, covers the undocumented instructions, and has a line for every byte sequence. A `DD` or `FD` before `DD`, `FD`, or `ED` is a one-byte `NOP*` line. Before any other opcode it is part of that instruction's line, even where it changes nothing, because `CpuZ80` runs both in one step. Hex is written with `$`, as in the rest of the debugger.
 - The test table is made from Zilog's manual, one row for each opcode, and a second test checks that the length matches the bytes `CpuZ80` fetches for every opcode in the published vectors.
 
 #### The hook
@@ -242,7 +242,7 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 - Source, Applesoft BASIC, C, and the soft registers are as for a 6502 stop outside such a program (FR-068).
 - There is one of each pane, and it changes with the current processor. On a machine with a Z80 the title of the Disassembly, Registers, Flags, Stack, and Call Stack panes has the processor, as "Disassembly - Z80", and the addresses in them have no prefix. A second set of panes for the other processor is not in this feature.
 - A list with rows of both processors, the Breakpoints pane, the Trace pane, and the Symbols pane, gets a "CPU" column with "6502" or "65C02", or "Z80". The column is hidden when `HasZ80` is false.
-- In text, a Z80 address always has the `Z80:` prefix and a 6502 address has none: the console's output, a stop's message, the status bar, a breakpoint's log message, and the channel's replies. With no Z80 card the text is the same as today.
+- In text, a Z80 address always has the `Z80:` prefix and a 6502 address doesn't: the console's output, a stop's message, the status bar, a breakpoint's log message, and the channel's replies. With no Z80 card the text is the same as today.
 - The control: a list labeled "Processor:" with "6502" or "65C02", and "Z80", on the debugger's toolbar. It is hidden when `HasZ80` is false. A command in the Debug menu and a key change it, and the status bar has the processor that has control. The labels go to the owner with T084.
 
 #### Console and channel
