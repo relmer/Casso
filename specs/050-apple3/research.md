@@ -681,11 +681,12 @@ with "Device-dependent error #34 (For Disk ///, drive is too fast)". The
 formatter's source (Disk /// Formatter Driver 1.30) writes each track with
 NSYNC self-sync nibbles per gap, starting at 27, and lowers NSYNC by 1
 whenever sector 0 is not the first one read back. NSYNC below `MINSYNC` (19)
-is error 4, "too fast". The tracks of an image nibblized from sectors have
-50,624 bits, so 16 sectors of 3,177 bits do not fit. A track of 51,200 bits,
-one turn at 300 rpm, formats. The track length of a new disk is therefore
-what the formatter measures. The sector nibblizer's 50,624-bit track is
-about 1.1 percent short of a real turn, and was not changed.
+is error 4, "too fast". The tracks of an image nibblized from sectors had
+50,624 bits, about 1.1 percent short of a real turn, so 16 sectors of 3,177
+bits did not fit. The track length of a new disk is what the formatter
+measures. The Apple /// Plus dealer diagnostics time the rotation as well, and
+failed the same tracks. Since 2026-12-31 the nibblizer fills the gap at the end
+of each track with sync nibbles, to 51,024 bits, and both programs pass.
 
 **Confidence Program.** Disk Tests has Seek/Read/Write/Align, Disk Switch
 Detection Test and Make Ext. Drive Test Diskette. Making the diskette on the
@@ -693,10 +694,11 @@ Utilities-formatted disk in `.D2` takes about 20 seconds of emulated time.
 Seek, Read, Write and Align then pass on `.D1` to `.D4` with the made
 diskette in each external drive. One run in nine failed, with the first row
 of Test Diskette not marked. The screen was not captured. The Disk Switch
-Detection Test waits for each diskette to be removed. The Disk /// driver
-recognizes a switched disk by a motor that does not start until the head
-steps (SOS 1.3 `DISK3`, `DRVSETUP`, `DSWITCH`), and the emulator has no such
-state, so after a disk is ejected the test stays at its prompt.
+Detection Test polls the write protect sensor until a disk is taken out,
+prompts for its return, and then reads the drive. It passes when the data does not vary,
+which is the disk switch in `contracts/hardware-map.md`. The Disk ///
+driver recognizes a switched disk the same way (SOS 1.3 `DISK3`, `DRVSETUP`,
+`DSWITCH`).
 
 **ProFile.** With a ProFile in slot 4, the Utilities list `.PROFILE`, format
 it, copy files to it and copy files from it (2026-12-21). Before the block
