@@ -770,8 +770,8 @@ bool EmulatorCommands::IsEmulationActive (Apple2EmulationLanguage language) cons
 //
 //  EmulatorCommands::GetEmulationLabel
 //
-//  The mode the machine is in now. It is "On" for emulation that a boot of
-//  the emulation disk started, since the setting has no language then.
+//  The mode the machine is in now. It is "Apple II" for emulation that a boot
+//  of the emulation disk started, since the setting has no language then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -788,10 +788,10 @@ std::wstring EmulatorCommands::GetEmulationLabel() const
     }
     else if (language == Apple2EmulationLanguage::None)
     {
-        state = L"On";
+        state = L"Apple II";
     }
 
-    return std::format (L"Apple II emulation: {}", state);
+    return std::format (L"Emulation: {}", state);
 }
 
 

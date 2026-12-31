@@ -459,20 +459,20 @@ public:
         std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdEmulation);
 
         key = commands.GetStatusFaceKey();
-        Assert::AreEqual (std::wstring (L"Apple II emulation: Off"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Emulation: Off"), cell->GetShortText());
 
         isApple2 = true;
-        Assert::AreEqual    (std::wstring (L"Apple II emulation: On"), cell->GetShortText());
+        Assert::AreEqual    (std::wstring (L"Emulation: Apple II"), cell->GetShortText());
         Assert::AreNotEqual (key, commands.GetStatusFaceKey(), L"the bar is laid out again for the new width");
 
         language = Apple2EmulationLanguage::Applesoft;
-        Assert::AreEqual (std::wstring (L"Apple II emulation: Applesoft BASIC"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Emulation: Applesoft BASIC"), cell->GetShortText());
 
         language = Apple2EmulationLanguage::IntegerBasic;
-        Assert::AreEqual (std::wstring (L"Apple II emulation: Integer BASIC"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Emulation: Integer BASIC"), cell->GetShortText());
 
         isApple2 = false;
-        Assert::AreEqual (std::wstring (L"Apple II emulation: Off"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Emulation: Off"), cell->GetShortText());
     }
 
 
