@@ -252,6 +252,7 @@ DebugSession::~DebugSession()
     m_target.SetRunObserver        (nullptr);
     m_target.SetHookInstalled      (false);
     m_target.SetOpcodeWatch        (nullptr, nullptr);
+    m_target.SetZ80Watcher         (nullptr);
 }
 
 
@@ -1934,7 +1935,7 @@ CallStackData DebugSession::GetCallStack()
         m_parts->files.GetRoutineEntries (entries);
     }
 
-    return m_parts->callRecords.GetCallStack (m_parts->symbols, hasFile ? &entries : nullptr);
+    return m_parts->callRecords.GetCallStack (GetProcessor(), { m_parts->symbols, m_parts->symbolsZ80, hasFile ? &entries : nullptr });
 }
 
 

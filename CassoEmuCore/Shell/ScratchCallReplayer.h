@@ -12,6 +12,7 @@
 #include "Debugger/Reverse/IReverseStopTest.h"
 #include "Debugger/Reverse/KeyframeUnpacker.h"
 #include "Shell/MachineHost.h"
+#include "Shell/MachineZ80Calls.h"
 #include "Shell/ScratchReplayMachine.h"
 
 class DebugMemoryView;
@@ -126,6 +127,7 @@ private:
     void        AttachRecorder  ();
     void        DetachRecorder  ();
     void        SettleRecorder  ();
+    CallRecord  GetRecord       () const;
     void        OnReplayedReset (bool isPowerCycle);
     void        PublishProgress (const CallStackRebuildJob & job, float fraction);
     Byte        PeekByte        (Word address) const;
@@ -150,6 +152,7 @@ private:
     KeyframeUnpacker                             m_unpacker;
     std::vector<Byte>                            m_state;
     CallStackRecorder                            m_recorder;
+    MachineZ80Calls                              m_z80Calls;
     std::array<bool, 0x100>                      m_opcodes      = {};
     uint64_t                                     m_ongoing      = 0;         // the generation the machine and record were left for, 0 for none
     bool                                         m_isBegun      = false;     // the record has begun

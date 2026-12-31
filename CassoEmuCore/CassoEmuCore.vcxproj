@@ -549,6 +549,7 @@
     <ClCompile Include="Debugger\TraceFinder.cpp" />
     <ClCompile Include="Debugger\TraceInterruptMarks.cpp" />
     <ClCompile Include="Debugger\TraceWrites.cpp" />
+    <ClCompile Include="Debugger\Z80CallStackRecorder.cpp" />
     <ClCompile Include="Debugger\Z80TraceBytes.cpp" />
     <ClCompile Include="Debugger\TraceEntryFilter.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
@@ -2149,6 +2150,7 @@
     <ClCompile Include="Shell\MachineRunner.cpp" />
     <ClCompile Include="Shell\MachineStorage.cpp" />
     <ClCompile Include="Shell\MachineTape.cpp" />
+    <ClCompile Include="Shell\MachineZ80Calls.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
     <ClCompile Include="Shell\StateLoadCheck.cpp" />
     <ClCompile Include="Shell\SavedImageLoader.cpp" />
@@ -2470,6 +2472,7 @@
     <ClInclude Include="Core\ICpuClockScaler.h" />
     <ClInclude Include="Core\IIoAccessSink.h" />
     <ClInclude Include="Core\IWatchSink.h" />
+    <ClInclude Include="Core\IZ80InstructionWatcher.h" />
     <ClInclude Include="Debugger\DebugHook.h" />
     <ClInclude Include="Debugger\CapturedDebugTarget.h" />
     <ClInclude Include="Debugger\DebugMemoryImage.h" />
@@ -2782,6 +2785,7 @@
     <ClInclude Include="Debugger\TraceFinder.h" />
     <ClInclude Include="Debugger\TraceInterruptMarks.h" />
     <ClInclude Include="Debugger\TraceWrites.h" />
+    <ClInclude Include="Debugger\Z80CallStackRecorder.h" />
     <ClInclude Include="Debugger\Z80TraceBytes.h" />
     <ClInclude Include="Debugger\TraceEntryFilter.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />
@@ -4254,6 +4258,7 @@
     <ClInclude Include="Shell\MachineRunner.h" />
     <ClInclude Include="Shell\MachineStorage.h" />
     <ClInclude Include="Shell\MachineTape.h" />
+    <ClInclude Include="Shell\MachineZ80Calls.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
     <ClInclude Include="Shell\StateLoadCheck.h" />
     <ClInclude Include="Shell\SavedImageLoader.h" />

@@ -12,6 +12,7 @@ class HistoryRecorder;
 class HeldInputWatch;
 class IOpcodeWatcher;
 class IZ80DebugInfo;
+class IZ80InstructionWatcher;
 class MachineConnectors;
 struct MachineParts;
 
@@ -84,6 +85,10 @@ public:
     IOpcodeWatcher  * GetOpcodeWatcher () const { return m_watcher; }
     void              ApplyOpcodeWatch ();
 
+    //  Gets each instruction a card's Z80 is about to run, or null.
+    void                      SetZ80Watcher (IZ80InstructionWatcher * watcher) noexcept { m_z80Watcher = watcher; }
+    IZ80InstructionWatcher  * GetZ80Watcher () const noexcept                           { return m_z80Watcher; }
+
     //  The watch on the input behind live, or null. Set, RunCycles ends after
     //  an instruction that read a line that input would change.
     void  SetHeldInputWatch (const HeldInputWatch * watch) noexcept { m_heldInputWatch = watch; UpdateInstrumented(); }
@@ -111,7 +116,7 @@ private:
     Byte  StepOneCoprocessor  ();
     Byte  StepOneParallel     ();
     bool  IsStopBeforeZ80     (Word pc);
-    void  TraceZ80            (IZ80DebugInfo & z80);
+    void  NoteZ80Instruction  (IZ80DebugInfo & z80);
     bool  IsCoprocessorActive () const;
     bool  IsParallelDue       () const;
     Byte  RunInstruction      (EmuCpu & cpu);
@@ -131,6 +136,7 @@ private:
     const bool                 * m_watchOpcodes    = nullptr;
     IOpcodeWatcher             * m_watcher         = nullptr;
     FetchBuffer                * m_fetchBuffer     = nullptr;
+    IZ80InstructionWatcher     * m_z80Watcher      = nullptr;
     const HeldInputWatch       * m_heldInputWatch  = nullptr;
     uint64_t                     m_position        = 0;
     JamLog                       m_jams;

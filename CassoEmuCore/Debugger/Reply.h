@@ -570,6 +570,8 @@ enum class CallFrameKind
     Brk,
     Irq,
     Nmi,
+    Rst,        // the Z80's RST
+    Switch,     // one processor passed control to the other
 };
 
 enum class CallProvenance
@@ -617,14 +619,17 @@ enum class CallSiteState
 // the call is in memory now, and siteSymbol the call site as the nearest
 // symbol and an offset, as main_loop+6. softStackPointer is llvm-mos's RS0
 // as the call was made, and registers the registers then, on a recorded
-// frame while llvm-mos debug info is loaded.
+// frame while llvm-mos debug info is loaded. processor is the one whose
+// instruction is at callSite; a Switch frame's target is in the other's code.
+// returnMemory is the 6502's address of the return address on the stack.
 struct CallStackFrame
 {
+    DebugProcessor                processor   = DebugProcessor::M6502;
     Word                          callSite    = 0;
     Word                          target      = 0;
     CallFrameKind                 kind        = CallFrameKind::Call;
     CallProvenance                provenance  = CallProvenance::Recorded;
-    Byte                          stackLevel  = 0;
+    Word                          stackLevel  = 0;
     uint64_t                      cycle       = 0;        // the cycle count the call began at; recorded frames only
     bool                          isVerified  = true;
     bool                          isRewritten = false;
@@ -636,14 +641,16 @@ struct CallStackFrame
     std::string                   note;
     std::optional<Word>           softStackPointer;
     std::optional<CallRegisters>  registers;
+    std::optional<Word>           returnMemory;
 };
 
 // The instruction that broke the chain, and its opcode.
 struct CallStackBreak
 {
-    CallBreakKind  kind   = CallBreakKind::Txs;
-    Word           pc     = 0;
-    Byte           opcode = 0;
+    CallBreakKind   kind      = CallBreakKind::Txs;
+    Word            pc        = 0;
+    Byte            opcode    = 0;
+    DebugProcessor  processor = DebugProcessor::M6502;
 };
 
 // One row of the chain: a frame, or a break between frames.
@@ -659,6 +666,7 @@ struct CallStackRow
 // with how much of it has been replayed, 0 to 1.
 struct CallStackData
 {
+    DebugProcessor                 processor = DebugProcessor::M6502;
     CallStackMechanism             mechanism = CallStackMechanism::Hybrid;
     std::vector<CallStackRow>      rows;
     std::optional<CallStackFrame>  lastReturn;

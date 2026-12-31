@@ -83,7 +83,8 @@ std::vector<CFrame> CSessionWatches::GetFrames (DebugSession & session, const Ca
 
 
 
-    if (info == nullptr)
+    //  The debug info is of 6502 code.
+    if (info == nullptr || calls.processor == DebugProcessor::Z80)
     {
         return frames;
     }

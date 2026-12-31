@@ -19,6 +19,7 @@ class IHeatRebuilder;
 class IHistoryObserver;
 class IOpcodeWatcher;
 class IRunObserver;
+class IZ80InstructionWatcher;
 class KeyframeStore;
 class Microcode;
 class TapeDeck;
@@ -227,6 +228,9 @@ public:
     // tells the watcher of (see IOpcodeWatcher); null for none. A target with
     // no CPU of its own tells nobody.
     virtual void                SetOpcodeWatch    (const bool *, IOpcodeWatcher *) {}
+
+    // Gets each instruction the Z80 is about to run; null for none.
+    virtual void                SetZ80Watcher     (IZ80InstructionWatcher *) {}
 
     // Where an access to a watched page is reported.
     virtual void                SetWatchSink      (IWatchSink * sink) = 0;

@@ -3,6 +3,7 @@
 #include "Cpu.h"
 #include "Debugger/CallStack.h"
 #include "Debugger/Reply.h"
+#include "Debugger/Z80CallStackRecorder.h"
 
 class IDebugTarget;
 class SymbolTable;
@@ -46,9 +47,17 @@ public:
     //  registers each recorded call stores.
     void                           SetSoftStackLocator (std::function<std::optional<Word> ()> locate) { m_recorder.SetSoftStackLocator (std::move (locate)); }
 
-    //  The chain to PC, with each frame's target looked up in the symbol
-    //  tables; with entries, calls to other addresses are dropped.
-    CallStackData                  GetCallStack       (const SymbolTable & symbols, const std::set<Word> * entries);
+    //  Each processor's symbols, and the 6502's routine entries or null.
+    struct Names
+    {
+        const SymbolTable     & symbols;
+        const SymbolTable     & symbolsZ80;
+        const std::set<Word>  * entries = nullptr;
+    };
+
+    //  The processor's chain to its PC, with each frame's target looked up in
+    //  the symbol tables. With entries, a walk drops calls to other addresses.
+    CallStackData                  GetCallStack       (DebugProcessor processor, const Names & names);
     bool                           HasNoCallSince     (uint64_t cycle);
     void                           GetCallerLinks     (std::vector<CallerLink> & outLinks);
     void                           Settle             ();
@@ -71,6 +80,7 @@ public:
     //  call is in memory now (CallSiteState).
     static uint16_t                GetSourceKey       (const IDebugTarget & target, Word address);
     static CallSiteState           GetSiteState       (const IDebugTarget & target, const CallStackFrame & frame);
+    static CallSiteState           GetZ80SiteState    (const IDebugTarget & target, const CallStackFrame & frame);
 
     // IOpcodeWatcher: the record's instructions, from the CPU.
     void                           OnWatchedFetch     (Word pc, Byte sp, Byte opcode) override;
@@ -80,11 +90,18 @@ private:
     static constexpr Word  kSiteSymbolReach   = 0x100;   // how far below a call site its symbol may be
 
     Byte                           PeekByte            (Word address) const;
+    Byte                           PeekZ80             (Word address) const;
     Word                           FindStoreInProgress () const;
+    CallStackData                  BuildZ80            () const;
+    void                           AddZ80Turn          (CallStackData & data) const;
+    void                           AddZ80Start         (CallStackData & data) const;
+    void                           Complete            (CallStackFrame & frame, const Names & names) const;
+    void                           BeginZ80            (CallBreakKind bottom);
 
     IDebugTarget             & m_target;
     WatchpointTable          & m_watchpoints;
     CallStackRecorder          m_recorder;
+    Z80CallStackRecorder       m_z80Recorder;
     std::array<bool, 0x100>    m_opcodes   = {};
     CallStackMechanism         m_mechanism = CallStackMechanism::Hybrid;
 

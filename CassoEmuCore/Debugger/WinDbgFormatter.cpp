@@ -642,7 +642,7 @@ void WinDbgFormatter::FormatCallStack (const CallStackData & data, Lines & lines
 
 std::string WinDbgFormatter::FormatCallFrame (const CallStackFrame & frame)
 {
-    std::string  how = std::format ("{} {}", CallStack::GetKindName (frame.kind),
+    std::string  how = std::format ("{} {}", CallStack::GetKindName (frame),
                                     frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed");
 
 
@@ -657,8 +657,8 @@ std::string WinDbgFormatter::FormatCallFrame (const CallStackFrame & frame)
         how += ", " + frame.note;
     }
 
-    return std::format ("{:<11}{:<13} {}", std::format ("{:04x}", frame.callSite),
-                        std::format ("{:04x} {}", frame.target, frame.symbol), how);
+    return std::format ("{:<11}{:<13} {}", std::format ("{}{:04x}", DebugProcessorText::GetPrefix (frame.processor), frame.callSite),
+                        std::format ("{}{:04x} {}", DebugProcessorText::GetPrefix (CallStack::GetTargetProcessor (frame)), frame.target, frame.symbol), how);
 }
 
 

@@ -601,7 +601,7 @@ namespace DebuggerTests
             MockDxuiPainter       painter;
             MockDxuiTextRenderer  text;
             MockDxuiTheme         theme;
-            CallStackPane         pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (Word) {}, [] (Word) {});
+            CallStackPane         pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (Word, DebugProcessor) {}, [] (Word) {});
             int                   wide   = 0;
             int                   narrow = 0;
 
@@ -633,7 +633,7 @@ namespace DebuggerTests
             MockDxuiPainter       painter;
             MockDxuiTextRenderer  text;
             MockDxuiTheme         theme;
-            CallStackPane         pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (Word) {}, [] (Word) {});
+            CallStackPane         pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (Word, DebugProcessor) {}, [] (Word) {});
             CallStackData         noted = MakeFrames ("SHORT");
             CallStackRow          began;
             int                   plain = 0;

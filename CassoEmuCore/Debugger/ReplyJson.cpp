@@ -1100,6 +1100,7 @@ JsonValue ReplyJson::MakePanel (const PanelData & data)
 JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
 {
     std::vector<JsonValue>  rows;
+    Members                 members;
 
 
 
@@ -1107,10 +1108,19 @@ JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
     {
         if (row.chainBreak.has_value())
         {
-            rows.push_back (JsonValue (Members { { "break",  MakeString (CallStack::GetBreakKindName (row.chainBreak->kind)) },
-                                                 { "pc",     MakeNumber (row.chainBreak->pc) },
-                                                 { "opcode", MakeNumber (row.chainBreak->opcode) },
-                                                 { "text",   MakeString (CallStack::DescribeBreak (*row.chainBreak)) } }));
+            Members  members = { { "break",  MakeString (CallStack::GetBreakKindName (row.chainBreak->kind)) },
+                                 { "pc",     MakeNumber (row.chainBreak->pc) },
+                                 { "opcode", MakeNumber (row.chainBreak->opcode) },
+                                 { "text",   MakeString (CallStack::DescribeBreak (*row.chainBreak)) } };
+
+
+
+            if (row.chainBreak->processor == DebugProcessor::Z80)
+            {
+                members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+            }
+
+            rows.push_back (JsonValue (std::move (members)));
         }
         else if (row.frame.has_value())
         {
@@ -1118,10 +1128,17 @@ JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
         }
     }
 
-    return JsonValue (Members { { "kind",       MakeString ("callStack") },
-                                { "mechanism",  MakeString (CallStack::GetMechanismName (data.mechanism)) },
-                                { "rows",       JsonValue (std::move (rows)) },
-                                { "lastReturn", data.lastReturn.has_value() ? MakeCallFrame (*data.lastReturn) : JsonValue (nullptr) } });
+    members = { { "kind",       MakeString ("callStack") },
+                { "mechanism",  MakeString (CallStack::GetMechanismName (data.mechanism)) },
+                { "rows",       JsonValue (std::move (rows)) },
+                { "lastReturn", data.lastReturn.has_value() ? MakeCallFrame (*data.lastReturn) : JsonValue (nullptr) } };
+
+    if (data.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 
@@ -1132,18 +1149,31 @@ JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
 //
 //  ReplyJson::MakeCallFrame
 //
+//  The type "switch" is one processor passing control to the other: the call site
+//  is the first one's, and the target the other's.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeCallFrame (const CallStackFrame & frame)
 {
-    return JsonValue (Members { { "callSite",   MakeNumber (frame.callSite) },
-                                { "target",     MakeNumber (frame.target) },
-                                { "type",       MakeString (CallStack::GetKindName (frame.kind)) },
-                                { "provenance", MakeString (frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed") },
-                                { "stackLevel", MakeNumber (frame.stackLevel) },
-                                { "verified",   JsonValue (frame.isVerified) },
-                                { "symbol",     frame.symbol.empty() ? JsonValue (nullptr) : MakeString (frame.symbol) },
-                                { "note",       frame.note.empty() ? JsonValue (nullptr) : MakeString (frame.note) } });
+    bool     isSwitch = frame.kind == CallFrameKind::Switch;
+    Members  members  = { { "callSite",   MakeNumber (frame.callSite) },
+                          { "target",     MakeNumber (frame.target) },
+                          { "type",       MakeString (CallStack::GetKindName (frame)) },
+                          { "provenance", MakeString (frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed") },
+                          { "stackLevel", isSwitch ? JsonValue (nullptr) : MakeNumber (frame.stackLevel) },
+                          { "verified",   JsonValue (frame.isVerified) },
+                          { "symbol",     frame.symbol.empty() ? JsonValue (nullptr) : MakeString (frame.symbol) },
+                          { "note",       frame.note.empty() ? JsonValue (nullptr) : MakeString (frame.note) } };
+
+
+
+    if (frame.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 

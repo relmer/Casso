@@ -269,10 +269,12 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 
 #### Call stack
 
-- `Z80CallStackRecorder` makes the Z80's frames from the instructions `MachineRunner::StepOneCoprocessor` runs: a frame for `CALL`, a conditional `CALL` that is taken, `RST`, and an interrupt that is taken, removed by a `RET` of any kind when the stack pointer is above the frame's. A load of `SP`, and a `POP` or an `EX (SP),HL` that removes or replaces a return address, are handled as `CallStackRecorder` handles the 6502's.
+- `Z80CallStackRecorder` makes the Z80's frames from the instructions `MachineRunner::StepOneCoprocessor` runs: a frame for `CALL`, a conditional `CALL` that is taken, `RST`, and an interrupt that is taken, removed by a `RET` of any kind when the stack pointer is above the frame's. A `POP` that removes a return address is a break in the list, as it is for the 6502. An `EX (SP),HL` that replaces a return address adds a note to the frame.
+- CP/M changes stacks at every BDOS call, so a load of `SP` differs from the 6502's `TXS`. A load above the outermost frame of the current stack is a change to another stack: the earlier frames stay in the list, under a line with the `LD SP` instruction, and are verified. A load into the range of an earlier stack removes the frames of the later ones. A load inside the current stack removes the frames at or below the new `SP`, and a lower load, as compiled code does for its variables, removes nothing.
 - `CallStackHistory` and the rebuild job get the processor, so the Z80's stack is right after a step back or a move in the history.
 - A frame's text is the Z80 address and the name from the Z80's symbols. A click on a frame goes to that address in the Disassembly pane.
-- On a SoftCard or a Z-RAM, the bottom of the Z80's stack is a frame for the 6502 code that passed control, and a 6502 turn that CP/M calls is a frame on the 6502's stack. The pane lists the current processor's stack.
+- On a SoftCard or a Z-RAM, the row above the bottom of the Z80's stack is the 6502 store that first passed control after the reset, and the 6502's stack has a row for the Z80 instruction that passed control to the turn that is running. Both have the kind `switch`. The pane lists the current processor's stack.
+- With no record, a walk of the stack finds return addresses that have a `CALL` before them. It doesn't look for `RST`, because one-byte matches are too common to trust.
 
 #### Operand tips and instruction effects
 

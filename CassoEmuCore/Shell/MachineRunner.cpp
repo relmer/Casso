@@ -3,6 +3,7 @@
 #include "Shell/MachineRunner.h"
 #include "Core/ICoprocessor.h"
 #include "Core/IParallelProcessor.h"
+#include "Core/IZ80InstructionWatcher.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
@@ -223,7 +224,7 @@ Byte MachineRunner::StepOneCoprocessor()
     //  The recorder can add an input that ends the Z80's turn.
     if (IsCoprocessorActive())
     {
-        TraceZ80 (z80);
+        NoteZ80Instruction (z80);
     }
 
     return FinishRecordedStep (RunInstruction (cpu));
@@ -235,14 +236,14 @@ Byte MachineRunner::StepOneCoprocessor()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineRunner::TraceZ80
+//  MachineRunner::NoteZ80Instruction
 //
 //  The Z80's instructions go into the 6502's trace, so the two processors' are in
-//  one list in the order they ran.
+//  one list in the order they ran, and to the watcher.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineRunner::TraceZ80 (IZ80DebugInfo & z80)
+void MachineRunner::NoteZ80Instruction (IZ80DebugInfo & z80)
 {
     CpuTrace  & trace = m_parts.cpu->GetCpu6502()->GetTrace();
 
@@ -251,6 +252,11 @@ void MachineRunner::TraceZ80 (IZ80DebugInfo & z80)
     if (trace.IsEnabled())
     {
         trace.PushZ80 (z80);
+    }
+
+    if (m_z80Watcher != nullptr)
+    {
+        m_z80Watcher->OnZ80Instruction (z80, m_position);
     }
 }
 
@@ -337,7 +343,7 @@ Byte MachineRunner::StepOneParallel()
         }
     }
 
-    TraceZ80 (z80);
+    NoteZ80Instruction (z80);
 
     m_parts.refs.parallelProcessor->Step();
     m_position++;

@@ -66,6 +66,7 @@ public:
     bool     IsPausePending     () const override;
     void     SetHookInstalled   (bool installed) override;
     void     SetOpcodeWatch     (const bool * opcodes, IOpcodeWatcher * watcher) override;
+    void     SetZ80Watcher      (IZ80InstructionWatcher * watcher) override;
     void     SetStopConditions  (DebugHook * conditions) override;
     void     SetWatchedPages    (const WatchedPages & pages) override;
     void     SetWatchedZ80Pages (const WatchedPages & z80Pages, WatchedPages & pages) override;
