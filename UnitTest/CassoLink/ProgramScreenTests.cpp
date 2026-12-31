@@ -84,7 +84,7 @@ public:
     //  No host yet: the shim waits, at the speed it was built for.
     TEST_METHOD (TheShim_ShowsItsWait_AndItsSpeed)
     {
-        ProgramRig  rig ({}, {}, 9600);
+        ProgramRig  rig (std::vector<Byte> {}, {}, 9600);
 
 
 

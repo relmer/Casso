@@ -155,6 +155,11 @@ public:
         //  at the glyph size.
         bool  fillsButton = false;
 
+        //  Drawn in place of `vectorIcon` while the command is checked, for a
+        //  button whose icon is different in each of two states. Constant
+        //  data; not owned.
+        const DxuiVectorIcon  * checkedVectorIcon = nullptr;
+
         //  An unlabeled entry's face drawn as lines of text, split at '\n',
         //  in `faceFont`, as large as the button allows less a thin margin.
         //  For a button whose icon is text, such as code or hex digits. The
@@ -305,9 +310,6 @@ public:
     //  when there is no room.
     RECT  GetFreeRect      () const                      { return m_freeRect; }
 
-    //  As the menu bar's: the open picker's submenu delay needs a heartbeat.
-    bool  WantsTick () const { return m_dropdown.WantsTick(); }
-
     //  Marks an entry new, or clears it. Returns whether it changed.
     bool  SetSparkles (int commandId, bool sparkles);
 
@@ -327,7 +329,6 @@ public:
     //  press anywhere else.
     void  SetFlatStyle (bool flat) { m_flat = flat; m_dropdown.SetGrabsCapture (!flat); m_dropdown.SetCompactRows (flat); }
     void  CloseMenu    ()          { m_dropdown.Hide(); }
-    void  TickMenus    (int64_t nowMs) { m_dropdown.Tick (nowMs); }
 
     void  Layout           (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void  Paint            (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;

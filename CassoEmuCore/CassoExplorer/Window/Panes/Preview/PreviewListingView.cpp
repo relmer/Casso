@@ -667,6 +667,46 @@ void PreviewListingView::ShowVariablesMenu (int x, int y)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewListingView::ShowKeyboardMenu
+//
+//  An archive's or a VAR file's menu for the selected rows, under the
+//  selected row's name. Other listings have no menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewListingView::ShowKeyboardMenu()
+{
+    POINT  at = {};
+
+
+
+    if (!m_list->IsVisible())
+    {
+        return false;
+    }
+
+    if (m_isArchive)
+    {
+        return m_archive.ShowKeyboardMenu();
+    }
+
+    if (!m_isVariables || m_list->GetSelectedRow() < 0)
+    {
+        return false;
+    }
+
+    at = m_list->GetKeyboardMenuPoint();
+    ShowVariablesMenu (at.x, at.y);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewListingView::CopyVariables
 //
 //  The selected rows' Name or Value text, or whole rows with their columns

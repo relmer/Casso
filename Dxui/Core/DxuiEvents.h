@@ -43,6 +43,9 @@ struct DxuiMouseEvent
     bool                shift           = false;
     bool                ctrl            = false;
     bool                alt             = false;
+
+    //  The release that opens a context menu when no control uses it.
+    bool  IsRightRelease () const { return kind == DxuiMouseEventKind::Up && button == DxuiMouseButton::Right; }
 };
 
 

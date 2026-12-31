@@ -341,8 +341,8 @@ void CassoLinkBootstrapDialog::OnCreate()
         label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
     }
 
-    m_connectedLabel.SetText (L"How is the Apple connected?");
-    m_osLabel.SetText        (L"Which OS is booted on the Apple?");
+    m_connectedLabel.SetText (L"How is the computer connected?");
+    m_osLabel.SetText        (L"Which OS is booted on the computer?");
 
     for (LinkBootstrapChoices::Port port : ports)
     {
@@ -606,7 +606,7 @@ bool CassoLinkBootstrapDialog::Ask (HWND owner, const IDxuiTheme * theme, const 
     dialog.m_cassette = cassette;
     dialog.m_choices  = ioChoices;
 
-    params.title                    = L"Bootstrap the Apple";
+    params.title                    = L"Bootstrap the computer";
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
     params.initialSizeDip           = { 620, 420 };

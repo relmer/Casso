@@ -21,6 +21,10 @@
 //  what is behind it through a host backdrop brush.
 static constexpr DWORD    s_kDwmUseHostBackdropBrush = 17;
 
+//  The timer behind ShowParams::onTick.
+static constexpr UINT_PTR s_kTickTimerId             = 1;
+static constexpr UINT     s_kTickMs                  = 16;
+
 
 
 
@@ -48,7 +52,7 @@ struct DxuiPopupHost::Composition
 
 static constexpr UINT     s_kDefaultDpi          = 96;
 static constexpr UINT     s_kGrowReadyMessage    = WM_APP + 1;   // the compositor has the grow's first frame
-static constexpr UINT_PTR s_kGrowReadyTimer      = 1;            // uncloaks the popup if that message doesn't come
+static constexpr UINT_PTR s_kGrowReadyTimer      = 2;            // uncloaks the popup if that message doesn't come
 static constexpr UINT     s_kGrowReadyTimeoutMs  = 100;
 
 std::atomic<uint32_t>  s_classSerial { 0 };
@@ -494,6 +498,13 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
         SetWindowPos (m_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
+    if (m_params.onTick)
+    {
+        UINT_PTR  timer = SetTimer (m_hwnd, s_kTickTimerId, s_kTickMs, nullptr);
+
+        CWRA (timer != 0);
+    }
+
     ShowWindow (m_hwnd, SW_SHOWNOACTIVATE);
 
     // Click-outside dismiss: capture so off-popup clicks route to
@@ -598,6 +609,8 @@ void DxuiPopupHost::Close (int resultCode)
 
     if (!m_testMode && m_hwnd != nullptr)
     {
+        KillTimer (m_hwnd, s_kTickTimerId);
+
         if (GetCapture() == m_hwnd)
         {
             ReleaseCapture();
@@ -1573,9 +1586,32 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
 
             break;
 
-        case s_kGrowReadyMessage:
         case WM_TIMER:
-            if (msg == WM_TIMER || wp == m_growSerial)
+            if (wp == s_kTickTimerId)
+            {
+                //  Copied first: a tick can close this popup, and a menu opened
+                //  from the closed callback can reuse this window and replace
+                //  the function while it runs.
+                if (m_open && m_params.onTick)
+                {
+                    std::function<void()>  tick = m_params.onTick;
+
+                    tick();
+                }
+
+                claimed = true;
+            }
+            else if (wp == s_kGrowReadyTimer)
+            {
+                KillTimer (m_hwnd, s_kGrowReadyTimer);
+                SetSlideCloaked (false);
+                claimed = true;
+            }
+
+            break;
+
+        case s_kGrowReadyMessage:
+            if (wp == m_growSerial)
             {
                 KillTimer (m_hwnd, s_kGrowReadyTimer);
                 SetSlideCloaked (false);

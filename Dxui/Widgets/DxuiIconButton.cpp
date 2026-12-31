@@ -262,7 +262,7 @@ void DxuiIconButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
                           DxuiTextVAlign::Center);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (m_focused && m_focusCueVisible)
+    if (m_focused && IsFocusCueVisible())
     {
         painter.OutlineRoundedRect (x + focusInset,
                                     y + focusInset,

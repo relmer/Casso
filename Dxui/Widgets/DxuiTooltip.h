@@ -126,6 +126,19 @@ public:
     static constexpr float  kDefaultMaxTextWidthDip = 340.0f;
     void  SetMaxTextWidthDip (float dip) { m_maxTextWidthDip = dip; }
 
+    //  A tip whose longest line is up to this many times the maximum width is
+    //  made wider, so the line isn't wrapped for the sake of a few words.
+    static constexpr float  kNoWrapGrowth = 1.5f;
+
+    //  A line that is wrapped is wrapped at its width divided by its line
+    //  count, plus this much for the breaks between words, so its lines are of
+    //  about the same length.
+    static constexpr float  kBalanceSlack = 1.1f;
+
+    //  The width to wrap a tip at, from the unwrapped width of each of its
+    //  lines.
+    static float  ChooseWrapWidth (const std::vector<float> & lineWidths, float maxWidth);
+
     //  A pointer tip starts this far right of the pointer, so a line drawn at
     //  the pointer stays in sight; 0 centers it on the pointer.
     void  SetPointerOffsetDip (int dip) { m_pointerOffsetDip = dip; }
@@ -269,6 +282,7 @@ private:
     void     UpdatePopup       ();
     void     AssertPopupShown  () const;
     void     MeasureBox        (RECT & outAnchorScreen, SIZE & outSizeDip);
+    float    FitWrapWidth      (float fontPx, float maxWidthPx);
     float    GetSwatchColumnPx () const;
     void     MeasureTable      (float fontPx, float & outWidthPx, float & outHeightPx);
     float    GetColumnGapPx    () const;

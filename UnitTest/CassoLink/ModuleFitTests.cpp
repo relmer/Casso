@@ -50,6 +50,9 @@ public:
             { L"block",           LinkProgram::GetBlockModuleSource(),          { "BLKBUF", "VFYBUF", "ZPBUF", "DEVTAB", "STBUF" } },
             { L"13-sector",       LinkProgram::GetThirteenSectorModuleSource(), { "NBUF", "NEND", "SBUF" } },
             { L"raw write",       LinkProgram::GetRawWriteModuleSource(),       { "NBUF", "RVALS", "RZERO", "RCODE" } },
+            { L"drive test",      LinkProgram::GetDriveTestModuleSource(),      { "DTSTRM", "DTRTAB", "DTTGT", "DTEND" } },
+            { L"step test",       LinkProgram::GetStepTestModuleSource(),       { "QRTAB", "QEND" } },
+            { L"disk scan",       LinkProgram::GetDiskScanModuleSource(),       { "DTSTRM", "DTRTAB", "DTTGT", "DTEND" } },
         };
     }
 

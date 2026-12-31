@@ -561,7 +561,7 @@ bool ExplorerPickerBar::HandleNameMouse (const DxuiMouseEvent & ev)
     m_name->OnMouse (ev);
     m_context.window.Invalidate();
 
-    return ev.kind != DxuiMouseEventKind::Leave;
+    return ev.kind != DxuiMouseEventKind::Leave && !ev.IsRightRelease();
 }
 
 

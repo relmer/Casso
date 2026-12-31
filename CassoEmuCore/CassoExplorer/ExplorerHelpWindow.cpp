@@ -14,7 +14,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::unique_ptr<ExplorerHelpWindow> ExplorerHelpWindow::Open (HWND owner, const IDxuiTheme * theme, ExplorerHelpTopic topic)
+std::unique_ptr<ExplorerHelpWindow> ExplorerHelpWindow::Open (HWND owner, const IDxuiTheme * theme, ExplorerHelpTopic topic, const std::string & section)
 {
     HRESULT                              hr     = S_OK;
     std::unique_ptr<ExplorerHelpWindow>  window = std::make_unique<ExplorerHelpWindow>();
@@ -22,7 +22,8 @@ std::unique_ptr<ExplorerHelpWindow> ExplorerHelpWindow::Open (HWND owner, const 
 
 
 
-    window->m_topic = topic;
+    window->m_topic   = topic;
+    window->m_section = section;
 
     params.title                    = GetTitle (topic);
     params.hInstance                = (owner != nullptr) ? (HINSTANCE) GetWindowLongPtrW (owner, GWLP_HINSTANCE) : GetModuleHandleW (nullptr);
@@ -53,15 +54,17 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerHelpWindow::ShowTopic (ExplorerHelpTopic topic)
+void ExplorerHelpWindow::ShowTopic (ExplorerHelpTopic topic, const std::string & section)
 {
-    m_topic = topic;
+    m_topic   = topic;
+    m_section = section;
 
     SetTitle (GetTitle (topic));
 
     if (m_pane != nullptr)
     {
         m_pane->SetMarkdown (ExplorerHelpTopics::GetTopic (topic).markdown);
+        m_pane->ShowHeading (section);
     }
 
     Invalidate();
@@ -83,6 +86,7 @@ void ExplorerHelpWindow::OnCreate()
 
     m_pane->SetOnOpenLink ([this] (const std::string & url) { OpenLink (url); });
     m_pane->SetMarkdown   (ExplorerHelpTopics::GetTopic (m_topic).markdown);
+    m_pane->ShowHeading   (m_section);
 
     AddDialogButton (L"Close", IDCANCEL);
 }
@@ -135,12 +139,13 @@ std::wstring ExplorerHelpWindow::GetTitle (ExplorerHelpTopic topic)
 void ExplorerHelpWindow::OpenLink (const std::string & url)
 {
     ExplorerHelpTopic  topic = ExplorerHelpTopic::Search;
+    std::string        section;
 
 
 
-    if (ExplorerHelpTopics::TryParseLink (url, topic))
+    if (ExplorerHelpTopics::TryParseLink (url, topic, section))
     {
-        ShowTopic (topic);
+        ShowTopic (topic, section);
     }
     else if (url.starts_with ("https://"))
     {
@@ -158,14 +163,14 @@ void ExplorerHelpWindow::OpenLink (const std::string & url)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerHelp::ShowHelp (ExplorerHelpTopic topic, HWND owner, const IDxuiTheme * theme)
+void ExplorerHelp::ShowHelp (ExplorerHelpTopic topic, const std::string & section, HWND owner, const IDxuiTheme * theme)
 {
     if (m_window != nullptr && m_window->IsCreated())
     {
-        m_window->ShowTopic (topic);
+        m_window->ShowTopic (topic, section);
         m_window->ShowModelessDialog (IDCANCEL);
         return;
     }
 
-    m_window = ExplorerHelpWindow::Open (owner, theme, topic);
+    m_window = ExplorerHelpWindow::Open (owner, theme, topic, section);
 }

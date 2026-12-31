@@ -470,7 +470,7 @@ HRESULT CassoLinkHost::ServeVirtualBlock (const CassoLinkPacket & packet)
 
         if (!intact)
         {
-            ReportActivity (std::format ("Dropped virtual drive {}'s block {}: damaged, the Apple sends it again", drive, block));
+            ReportActivity (std::format ("Dropped virtual drive {}'s block {}: damaged, the computer sends it again", drive, block));
         }
 
         BAIL_OUT_IF (!intact, S_OK);

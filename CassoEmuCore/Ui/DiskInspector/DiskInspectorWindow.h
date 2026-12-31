@@ -141,8 +141,15 @@ public:
     bool     OnKey             (const DxuiKeyEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
 
+    //  The find bar floats over the views, so the views under it have no
+    //  menu there, and its pattern box has one.
+    bool     IsPointClipped    (POINT clientPx) const override;
+    bool     TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+
 protected:
     bool  FitsZoom (double zoom);
+
+    IDxuiControl *  GetKeyboardControl () const override;
 
     void  OnCreate      () override;
     void  OnWindowClose () override;

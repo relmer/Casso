@@ -582,17 +582,29 @@ DxuiWalkthroughButton DxuiWalkthrough::HitTest (POINT pointPx) const
 //  DxuiWalkthrough::OnMouse
 //
 //  While the walkthrough is open, mouse events go to its buttons and to no
-//  other control.
+//  other control. A release of the mouse's back button steps back, and one of
+//  its forward button steps on. On the last step the forward button does
+//  nothing, because Done closes the walkthrough.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWalkthrough::OnMouse (const DxuiMouseEvent & ev)
 {
     bool  isHandled = m_isOpen;
+    bool  isSide    = ev.button == DxuiMouseButton::Back || ev.button == DxuiMouseButton::Forward;
+    bool  isRelease = ev.kind == DxuiMouseEventKind::Up;
 
 
 
-    if (isHandled)
+    if (isHandled && isSide && isRelease && ev.button == DxuiMouseButton::Back)
+    {
+        Back();
+    }
+    else if (isHandled && isSide && isRelease && !IsLastStep())
+    {
+        Next();
+    }
+    else if (isHandled && !isSide)
     {
         for (DxuiButton * button : { &m_close, &m_back, &m_next })
         {

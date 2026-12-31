@@ -297,7 +297,6 @@ public:
     //  A byte the host draws its way, ahead of the match, caret, selection
     //  and byte fills.
     void  SetByteStyle     (ByteStyleFn fn)   { m_painter.m_byteStyle = std::move (fn); }
-    void  SetOnContextMenu (ContextMenuFn fn) { m_onContextMenu = std::move (fn); }
 
     //  Outlines around the source's regions, off unless the host turns them
     //  on. Each region gets a rounded box that follows its values, stepping
@@ -338,10 +337,13 @@ public:
 
     //  Called after the top row or the left edge changes, however it moved.
     void  SetOnScrolled         (std::function<void ()> fn) { m_onScrolled = std::move (fn); }
-    void  ShowContextMenu       (POINT atDip);
 
-    //  The menu's items, the host's included; ShowContextMenu shows them.
-    void  BuildContextMenu (std::vector<DxuiPopupMenuItem> & items);
+    //  The context menu's items, the host's included. A right-click on a byte
+    //  opens the menu at the pointer, and the Menu key and Shift+F10 open it
+    //  under the caret's byte, scrolled into view.
+    void  BuildContextMenu  (std::vector<DxuiPopupMenuItem> & items);
+    bool  TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+
     //  The window a copy names as the clipboard's owner.
     void  SetOwnerWindow (HWND hwnd) { m_hwnd = hwnd; }
 
@@ -487,7 +489,6 @@ private:
     HWND                           m_hwnd           = nullptr;
     TextEncoding                   m_encoding       = TextEncoding::Ascii;
     DxuiDpiScaler                  m_scaler;
-    ContextMenuFn                  m_onContextMenu;
     BuildMenuFn                    m_onBuildMenu;
     SettingsFn                     m_onSettings;
     std::function<void ()>         m_onSelectionChanged;

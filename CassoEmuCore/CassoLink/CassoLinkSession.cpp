@@ -3,6 +3,7 @@
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "CassoLink/LinkFault.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
@@ -375,6 +376,27 @@ std::shared_ptr<LinkOperation> CassoLinkSession::RunSiderReport (LinkOperation::
     operation->hostWork = std::move (work);
 
     return Queue (LinkOperationKind::SiderReport, 0, FilePath(), operation);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::RunDriveTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<LinkOperation> CassoLinkSession::RunDriveTest (int drive, LinkOperation::HostWorkFn work)
+{
+    std::shared_ptr<LinkOperation>  operation = std::make_shared<LinkOperation>();
+
+
+
+    operation->hostWork = std::move (work);
+
+    return Queue (LinkOperationKind::DriveTest, drive, FilePath(), operation);
 }
 
 
@@ -877,10 +899,12 @@ void CassoLinkSession::Run (std::stop_token stop)
     bool                            lost    = false;
     bool                            summary = false;
     std::optional<std::string>      note;
+    std::string                     text;
     const char                    * status  = nullptr;
     bool                            server  = m_settings.IsAdtProServer();
     std::shared_ptr<LinkOperation>  operation;
     BOOL                            raised  = FALSE;
+    bool                            checked = false;
 
 
 
@@ -916,7 +940,7 @@ void CassoLinkSession::Run (std::stop_token stop)
                 for (const std::shared_ptr<LinkOperation> & queued : m_connector.m_queue)
                 {
                     queued->result  = FAILED (hr) ? hr : HRESULT_FROM_WIN32 (ERROR_NOT_CONNECTED);
-                    queued->message = "The Apple did not answer.";
+                    queued->message = "The computer did not answer.";
                     queued->state   = LinkOperationState::Failed;
                     m_sink.OnDone (queued);
                 }
@@ -929,8 +953,16 @@ void CassoLinkSession::Run (std::stop_token stop)
             //  when it is.
             m_connector.ServeUntilRetry (stop);
 
-            hr = stop.stop_requested() ? S_OK : m_connector.ConnectOrBootstrap (stop);
+            hr      = stop.stop_requested() ? S_OK : m_connector.ConnectOrBootstrap (stop);
+            checked = false;
             continue;
+        }
+
+        //  Once a connection, before any queued operation reads a disk.
+        if (!checked)
+        {
+            ReadDriveTestResults();
+            checked = true;
         }
 
         {
@@ -966,7 +998,7 @@ void CassoLinkSession::Run (std::stop_token stop)
 
             m_connector.m_lostReason = FAILED (hr)                          ? DescribeLineFailure (hr)
                          : (m_host->GetSilenceMs() > kSilenceMs) ? std::format ("no packet in {} seconds", kSilenceMs / 1000)
-                         : m_connector.IsPeerGone()                          ? std::string ("DSR went off, the Apple's DTR on most cables")
+                         : m_connector.IsPeerGone()                          ? std::string ("DSR went off, the computer's DTR on most cables")
                                                                  : std::string();
 
             if (!m_connector.m_lostReason.empty())
@@ -998,10 +1030,12 @@ void CassoLinkSession::Run (std::stop_token stop)
         //  has the disks sent.
         if (operation->kind != LinkOperationKind::Enumerate && operation->kind != LinkOperationKind::CheckLinkDisk)
         {
-            bool  isEnded = operation->kind == LinkOperationKind::FullSend && hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED) && !operation->message.empty();
+            bool  isCanceled = hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED);
+            bool  isEnded    = operation->kind == LinkOperationKind::FullSend && isCanceled && !operation->message.empty();
 
             m_sink.OnFinished (*operation, SUCCEEDED (hr) ? std::format ("{}: done", DescribeOperation (*operation))
                                          : isEnded        ? operation->message
+                                         : isCanceled     ? std::format ("{}: canceled", DescribeOperation (*operation))
                                                           : std::format ("{}: failed (error 0x{:08X}){}{}", DescribeOperation (*operation), (uint32_t) hr,
                                                                          operation->message.empty() ? "" : ": ", operation->message));
         }
@@ -1020,9 +1054,22 @@ void CassoLinkSession::Run (std::stop_token stop)
             //  A Full Send's summary fills a history line, so it has no OK.
             status  = (SUCCEEDED (hr) || (operation->kind == LinkOperationKind::FullSend && hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))) ? "OK " : "ERR";
             summary = operation->kind == LinkOperationKind::FullSend && !operation->fullSendSummary.empty() && status[0] == 'O';
+            text    = DescribeOperation (*operation, std::nullopt, SUCCEEDED (hr) || operation->kind == LinkOperationKind::FullSend);
+
+            //  A canceled operation isn't an error: "Canceled testing D1".
+            if (status[0] == 'E' && hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED) && !text.empty())
+            {
+                text[0] = (char) tolower ((unsigned char) text[0]);
+                text    = "Canceled " + text;
+            }
+            else if (!summary)
+            {
+                text = std::format ("{} {}", status, text);
+            }
+
             logged  = m_connector.LogOnApple (FitToApple (*operation,
                                                           summary ? DescribeOperation (*operation, std::nullopt, true)
-                                                                  : std::format ("{} {}", status, DescribeOperation (*operation, std::nullopt, SUCCEEDED (hr) || operation->kind == LinkOperationKind::FullSend)),
+                                                                  : text,
                                                           m_host->GetLogLength()));
             IGNORE_RETURN_VALUE (logged, S_OK);
 
@@ -1184,13 +1231,13 @@ void CassoLinkSession::SetState (LinkState state)
         m_diskTransfer.m_revolutionMs          = {};
         m_diskTransfer.m_isTimedOnWrittenTrack = {};
 
-        m_sink.OnActivity (std::format ("Connected to {}", TextEncoding::WideToNarrow (GetModelName().empty() ? std::wstring (L"the Apple") : GetModelName())));
+        m_sink.OnActivity (std::format ("Connected to {}", TextEncoding::WideToNarrow (GetModelName().empty() ? std::wstring (L"the computer") : GetModelName())));
     }
     else if (state == LinkState::Disconnected && (before == LinkState::Ready || before == LinkState::Busy))
     {
         m_sink.OnActivity (m_stopping           ? std::string ("Disconnected")
-                         : m_connector.m_lostReason.empty() ? std::string ("The Apple stopped answering")
-                                                : "The Apple stopped answering: " + m_connector.m_lostReason);
+                         : m_connector.m_lostReason.empty() ? std::string ("The computer stopped answering")
+                                                : "The computer stopped answering: " + m_connector.m_lostReason);
     }
 
     //  A line waiting for Casso's program is closed and opened again on each
@@ -1237,7 +1284,7 @@ void CassoLinkSession::OnVirtualServed (const std::wstring & model)
 
     if (first || changed)
     {
-        m_sink.OnActivity (std::format ("{} is using the virtual drives", model.empty() ? std::string ("The Apple") : TextEncoding::WideToNarrow (model)));
+        m_sink.OnActivity (std::format ("{} is using the virtual drives", model.empty() ? std::string ("The computer") : "The " + TextEncoding::WideToNarrow (model)));
     }
 }
 
@@ -1291,6 +1338,7 @@ std::string CassoLinkSession::DescribeOperation (const LinkOperation & operation
                                                        : operation.devicesFound == 1 ? std::string ("Found 1 block device")
                                                                                      : std::format ("Found {} block devices", operation.devicesFound); break;
         case LinkOperationKind::SiderReport:     text = finished ? "Wrote a Sider report" : "Writing a Sider report";                     break;
+        case LinkOperationKind::DriveTest:       text = std::format ("{} {}", finished ? "Tested" : "Testing", drive);                     break;
         default:                                 text = "Working";                                                                          break;
     }
 
@@ -1371,6 +1419,10 @@ std::optional<std::string> CassoLinkSession::GetDriveNote (const LinkOperation &
         case LinkOperationKind::RemoveDirectory:
         case LinkOperationKind::Krunch:
             return succeeded ? std::optional<std::string> (std::string()) : std::nullopt;
+
+        //  The test that ran is the drive's note until it ends.
+        case LinkOperationKind::DriveTest:
+            return std::string();
 
         default:
             return std::nullopt;
@@ -1457,8 +1509,9 @@ HRESULT CassoLinkSession::Execute (LinkOperation & operation)
 
 
 
-    //  A Sider report's requests are reads alone, made by the report.
-    if (operation.kind == LinkOperationKind::SiderReport)
+    //  A Sider report's requests are reads alone, made by the report, and a
+    //  drive test's are the drive test module's.
+    if (operation.kind == LinkOperationKind::SiderReport || operation.kind == LinkOperationKind::DriveTest)
     {
         CBRAEx (hasWork, E_INVALIDARG);
 
@@ -1840,7 +1893,7 @@ HRESULT CassoLinkSession::RunKrunch (LinkOperation & operation)
 
     if (IsLineLost (hr))
     {
-        operation.message = "The link to the Apple was lost during the krunch. The krunch runs on the Apple without the link, so it goes on there to its end.";
+        operation.message = "The link to the computer was lost during the krunch. The krunch runs on the computer without the link, so it goes on there to its end.";
     }
 
     CHR (hr);
@@ -1891,6 +1944,76 @@ void CassoLinkSession::Report (LinkOperation & operation, int progress)
     {
         m_sink.OnProgress (running);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::ReadDriveTestResults
+//
+//  The Apple's module is asked for first, as the results are read only from
+//  a diagnostics module. A cassette's round trips take seconds, and the
+//  Apple /// has no drive test module, so neither is asked. A failure leaves
+//  the results as they were; the link goes on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkSession::ReadDriveTestResults()
+{
+    HRESULT            hr       = S_OK;
+    Byte               id       = 0;
+    Byte               version  = 0;
+    std::vector<Byte>  results;
+    CassoLinkStatus    status;
+    bool               skipped  = m_settings.transport == LinkTransport::Cassette || m_host->GetClient().isSos;
+    bool               isModule = false;
+
+
+
+    BAIL_OUT_IF (skipped, S_OK);
+
+    hr = m_host->QueryModule (id, version);
+    CHR (hr);
+
+    isModule = LinkProgram::IsDiagnosticsModule (id, version);
+    BAIL_OUT_IF (!isModule, S_OK);
+
+    hr = m_host->ReadDriveTestResults (results, status);
+    CHR (hr);
+
+    {
+        std::lock_guard<std::mutex>  lock (m_driveTestLock);
+
+        m_driveTestResults = std::move (results);
+    }
+
+    m_sink.OnActivity ("Read the drive test's results from the computer");
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::TryGetDriveTestResults
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkSession::TryGetDriveTestResults (std::vector<Byte> & outResults) const
+{
+    std::lock_guard<std::mutex>  lock (m_driveTestLock);
+
+
+
+    outResults = m_driveTestResults;
+    return !outResults.empty();
 }
 
 

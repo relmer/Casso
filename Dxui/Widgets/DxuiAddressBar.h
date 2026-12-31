@@ -120,10 +120,6 @@ public:
     void  EndEdit   ();
 
     bool                 IsEditing     () const { return m_editing; }
-
-    //  Whether focus shows a ring. Focus from the keyboard does; a click gives
-    //  the bar focus without one, as Explorer's does.
-    void                 SetFocusCue   (bool show) { m_focusCue = show; }
     bool                 IsInteracting () const { return m_pressed.part != Part::None || m_clearPressed; }
     bool                 WantsTick     () const { return m_chevronAngle != m_chevronTarget; }
     const std::wstring & GetEditText   () const { return m_input.GetText(); }
@@ -134,6 +130,7 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
     bool                OnKey             (const DxuiKeyEvent   & ev) override;
+    bool                TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
     void                OnFocusChanged    (bool focused) override;
     void                Tick              (int64_t nowMs) override;
     bool                QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override { return m_editing && m_input.QueryCommand (command, outEnabled); }
@@ -205,7 +202,6 @@ private:
     EditFn         m_onEditText;
     EditKeyFn      m_onEditKey;
     bool           m_focused       = false;
-    bool           m_focusCue      = true;
     int            m_chevronIndex  = -1;
     float          m_chevronAngle  = 0.0f;
     float          m_chevronTarget = 0.0f;

@@ -244,7 +244,7 @@ void FullSendStatus::SetWaiting (bool waiting)
         m_snapshot.drive    = m_resumeDrive;
         NoteIdle();
 
-        AddTimedLine (std::format ("The Apple replied after {:.0f} seconds.", m_seconds() - m_waitBegan));
+        AddTimedLine (std::format ("The computer replied after {:.0f} seconds.", m_seconds() - m_waitBegan));
     }
 }
 

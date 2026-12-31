@@ -159,19 +159,17 @@ bool DiskInspectorWindow::FitsZoom (double zoom)
 //
 //  DiskInspectorWindow::OnRButtonUp
 //
-//  DxuiWindow doesn't dispatch a right-button release, so a right drag on the
-//  platter ends here.
+//  A right drag on the platter ends here, wherever the pointer is. Any other
+//  release opens the menu of the view under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 {
     DxuiMouseEvent     ev;
-    DxuiMessageResult  result = DxuiMessageResult::NotHandled;
+    DxuiMessageResult  result = DxuiMessageResult::Handled;
 
 
-
-    UNREFERENCED_PARAMETER (wParam);
 
     if (m_session.GetActivePlatter()->IsDragging())
     {
@@ -183,8 +181,11 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
         (void) m_session.GetActivePlatter()->OnMouse (ev);
 
-        result = DxuiMessageResult::Handled;
         Invalidate();
+    }
+    else
+    {
+        result = DxuiWindow::OnRButtonUp (wParam, lParam);
     }
 
     return result;

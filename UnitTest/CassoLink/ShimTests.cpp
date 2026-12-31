@@ -169,7 +169,7 @@ public:
     //  not at the 9,600 it was built for, where the host is not.
     TEST_METHOD (AnOlderProgram_ReloadsAtTheLinksSpeed)
     {
-        ProgramRig  rig ({}, {}, 9600);
+        ProgramRig  rig (std::vector<Byte> {}, {}, 9600);
         Word        ready   = 0;
         Byte        version = 0;
         bool        seen    = false;

@@ -488,21 +488,27 @@ private:
     // drive 1...".
     static std::shared_ptr<const DxuiCommand>  MakeRelabeled (const std::shared_ptr<const DxuiCommand> & command, const wchar_t * label);
 
-    // A drive's (0 or 1) or the recorder's (kStorageMenuRecorder) right-click
-    // menu, at a client point.
+    // The window's context menus. ShowContextMenu opens the one for a
+    // right-click, or for the Menu key or Shift+F10 on a focused drive, and
+    // returns false without one.
+    // A storage device is a drive (0 or 1) or the recorder
+    // (kStorageMenuRecorder).
     // A 3.5-inch drive or hard disk on the desk is kStorageMenuDeskExtra plus
     // its index; one on the drive bar is kStorageMenuBar plus its class times
     // ShellDeskScene::kBarDropClassStride plus its place in the class.
     static constexpr int  kStorageMenuRecorder  = 2;
     static constexpr int  kStorageMenuDeskExtra = 32;
     static constexpr int  kStorageMenuBar       = 64;
-    void    ShowStorageContextMenu    (int device, int x, int y);
-    void    ShowDriveBarContextMenu   (int x, int y);
-    void    ShowViewContextMenu       (int x, int y);
-    void    ShowSwitchBarContextMenu  (int x, int y);
+    bool    ShowContextMenu           (const DxuiContextMenuRequest & request, bool isOnDesk);
+    bool    TryGetContextMenu         (const DxuiContextMenuRequest & request, bool isOnDesk, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt);
+    int     GetFocusedStorageDevice   () const;
+    POINT   GetStorageMenuAnchor      (int drive) const;
+    void    AddStorageMenuRows        (int device, std::vector<DxuiPopupMenuItem> & items);
+    void    AddDriveBarMenuRows       (std::vector<DxuiPopupMenuItem> & items);
+    void    AddViewMenuRows           (std::vector<DxuiPopupMenuItem> & items);
     bool    IsOnSwitchBar             (int x, int y) const;
     bool    IsOnDriveBar              (int x, int y) const;
-    void    ShowDriveContextMenu      (const DeskDrive & drive, int x, int y);
+    void    AddDriveMenuRows          (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
 
     // The commands for one drive, which are its submenu of the Storage menu.
     // Its right-click menu has the rows of AddSharedDriveRows after them.

@@ -167,6 +167,30 @@ def platter_pair_path():
             + ring(15.0, 10.0, 4.5, 1.0) + circle(15.0, 10.0, 1.25, True))
 
 
+def monitor_path():
+    """A monitor across the whole icon: the frame, its screen, and the stand."""
+    return (rounded_rect(1.5, 2.5, 18.5, 15.0, 2.0, True)
+            + rounded_rect(2.5, 3.5, 17.5, 14.0, 1.0, False)
+            + rounded_rect(5.0, 16.5, 15.0, 17.5, 0.5, True))
+
+
+def monochrome_path():
+    "A monitor whose screen is half black and half white."
+    return monitor_path() + rounded_rect(10.0, 4.5, 16.5, 13.0, 0.5, True)
+
+
+def color_path():
+    "A monitor whose screen has a red, a green, and a blue bar."
+    return monitor_path() + ''.join(rounded_rect(x, 5.0, x + 3.0, 12.5, 0.5, True) for x in (4.5, 8.5, 12.5))
+
+
+def crt_path():
+    """A monitor with scanlines on its screen. The top and bottom lines stop
+    short of the frame, as the effect leaves a dark row above and below the
+    picture."""
+    return monitor_path() + ''.join(rounded_rect(4.5, y - 0.45, 15.5, y + 0.45, 0.45, True) for y in (5.75, 7.75, 9.75, 11.75))
+
+
 def path_of(name):
     svg = (SOURCE / f'ic_fluent_{name}.svg').read_text(encoding='utf-8')
     paths = re.findall(r'<path[^>]*\sd="([^"]+)"', svg)
@@ -247,8 +271,9 @@ def main():
     out('//')
     out("//  The command bar's and the View menu's icons: Microsoft's Fluent UI")
     out('//  System Icons, MIT licensed, in the two tones File Explorer gives them,')
-    out("//  and the three icon views' frames and the disk inspector's platters,")
-    out('//  which the script draws itself.')
+    out("//  and the three icon views' frames, the disk inspector's platters, and")
+    out("//  the picture bar's Monochrome and CRT buttons, which the script draws")
+    out('//  itself.')
     out('//')
     out(B)
     out('')
@@ -274,6 +299,14 @@ def main():
     entries += [('Inspect', 'drawn by this script', platter_path(), [([0, 1, 5, 6, 7, 8], False, 0, 0), ([2, 3, 4], True, 0, 0)])]
     entries += [('Compare', 'drawn by this script', platter_pair_path(), [([0, 1, 2], False, 0, 0), ([3, 4, 5], True, 0, 0)])]
 
+    #  The picture bar's Monochrome and CRT buttons. Fluent has neither: a
+    #  monitor with a half-black screen, one with red, green, and blue bars,
+    #  and one with green phosphor scanlines.
+    entries += [('Monochrome', 'drawn by this script', monochrome_path(), ALL)]
+    entries += [('PictureColor', 'drawn by this script', color_path(),
+                 [([0, 1, 2], False, 0, 0), ([3], False, 0, 0, 0xFFE0453A), ([4], False, 0, 0, 0xFF2EB82E), ([5], False, 0, 0, 0xFF3A7BE0)])]
+    entries += [('Crt', 'drawn by this script', crt_path(), [([0, 1, 2], False, 0, 0), ([3, 4, 5, 6], False, 0, 0, 0xFF2EB82E)])]
+
     for name, svg, d, layers in entries:
         if layers == ALL:
             layers = [(range(d.count('M') + d.count('m')), False, 0, 0)]
@@ -287,8 +320,9 @@ def main():
         out(f'    static constexpr DxuiVectorIconLayer  s_k{name}Layers[] =')
         out('    {')
 
-        for indices, accent, top, bottom in layers:
-            out(f'        {{ 0x{mask(indices):02X}u, {"true " if accent else "false"}, {top:.1f}f, {bottom:.1f}f }},')
+        for indices, accent, top, bottom, *color in layers:
+            fixed = f', 0x{color[0]:08X}u' if color else ''
+            out(f'        {{ 0x{mask(indices):02X}u, {"true " if accent else "false"}, {top:.1f}f, {bottom:.1f}f{fixed} }},')
 
         out('    };')
         out('')

@@ -1,0 +1,110 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Actions/LinkCompletionGuard.h"
+#include "CassoExplorer/Model/ReadTestDrives.h"
+#include "CassoExplorer/Model/ReadTestRun.h"
+#include "CassoExplorer/Window/DriveTestAreaPane.h"
+#include "CassoExplorer/Window/DiskChoiceView.h"
+#include "CassoExplorer/Window/DiskImageSaver.h"
+#include "CassoExplorer/Window/ReadTestView.h"
+
+
+
+struct ExplorerContext;
+struct ReadCounts;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskReadPage
+//
+//  What the pages of the read test and the recovery scan have in common: the text
+//  before the test, then the choice of the disk and the view of it. The base class
+//  submits the work to the drive's link, cancels it, and saves the image.
+//
+//  A disk with no ID is picked on the page of a saved test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DiskReadPage : public DriveTestAreaPane
+{
+public:
+    static constexpr const wchar_t  * kNeverWrites = L"Never writes to the disk";
+
+    using DriveFn  = std::function<void (const std::string & driveId)>;
+    using DriveRef = ReadTestDrives::DriveRef;
+
+    DiskReadPage (ExplorerContext & context, IDriveTestHost & host);
+
+    //  With services, a saved test's page has the choice of its disk.
+    void  SetServices (DriveTestServices & services) { m_services = &services; }
+
+    //  The page for a drive. A test that has ended is cleared, and one that
+    //  runs is not. With `diskId`, the test is for that disk.
+    virtual void  Open      (const DriveRef & drive, const std::string & diskId = std::string()) = 0;
+    virtual bool  IsRunning () const = 0;
+
+    bool  HandleKey (const DxuiKeyEvent & ev) override;
+
+    //  The time of a running test set again, once a second.
+    void  UpdateTimes ();
+
+    const std::string  & GetDriveId  () const { return m_drive.id; }
+    const std::string  & GetLink     () const { return m_drive.link; }
+    ReadTestView       & GetView     ()       { return m_view; }
+    DiskChoiceView     & GetDiskView ()       { return m_diskView; }
+
+    //  The disk of a run that has no ID on it: the one the page was opened
+    //  for, or the one that was moved here from another drive.
+    const std::string  & GetDiskId   () const { return m_diskId; }
+
+protected:
+    void  CreateSettings () override;
+    int   PlaceSettings  (int left, int right, int top) override;
+    void  PlaceControls  (int left, int right, int top) override;
+
+    //  What the test does, for the text before it starts.
+    virtual std::wstring  GetIntroText () const = 0;
+
+    //  The id the test's report has.
+    virtual Byte          GetTestId    () const = 0;
+
+    IDxuiControl  * TakeFocusTarget () override { return m_diskView.TakeFocusTarget(); }
+
+    //  The state and the time in the status row.
+    virtual void  ApplyStatus () = 0;
+
+    void  AddViewStops   ();
+    void  CreateDiskView ();
+
+    //  Submits the test to the drive's link. Returns false, with `failure` on
+    //  the page, when the link doesn't take it.
+    bool  Submit        (int drive, const ReadTestRun::WorkFn & work, const wchar_t * failure);
+    void  CancelSession ();
+
+    //  The disk image of the saved test, and the link to the last one saved,
+    //  which is under the view's text.
+    void  SaveImage    (const DiskImageSaver::BuildFn & build, const ReadCounts & counts);
+    void  AddImageLink ();
+
+    //  The disk of the saved test, which can be picked after it ends.
+    std::string  FindSavedDisk () const;
+
+    ExplorerContext    & m_context;
+    ReadTestView         m_view;
+    DiskChoiceView       m_diskView;
+    DriveTestServices  * m_services = nullptr;   // non-owning
+    DriveRef             m_drive;
+    std::string          m_diskId;
+    std::string          m_savedRunId;
+    std::wstring         m_failure;
+
+private:
+    LinkCompletionGuard    m_guard;
+    DxuiLabel            * m_intro = nullptr;
+};

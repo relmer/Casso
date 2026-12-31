@@ -145,7 +145,7 @@ HRESULT DxuiRenderIcons::FillVectorIcon (const DxuiVectorIcon & icon, float xDip
         const DxuiVectorIconLayer     & layer    = icon.layers[i];
         ComPtr<ID2D1PathGeometry>       geometry;
         ComPtr<ID2D1SolidColorBrush>    brush;
-        D2D1_COLOR_F                    color    = m_renderer.ColorFromArgb (layer.accent ? accent : foreground);
+        D2D1_COLOR_F                    color    = m_renderer.ColorFromArgb (layer.color != 0 ? layer.color : layer.accent ? accent : foreground);
         bool                            banded   = layer.bandTop != layer.bandBottom;
 
         hr = GetIconLayerGeometry (icon, layer, &geometry);

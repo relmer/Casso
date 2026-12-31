@@ -371,21 +371,6 @@ bool ExplorerToolbars::TryMenuBarKey (const DxuiKeyEvent & ev, bool & outHandled
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerToolbars::WantsTick
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ExplorerToolbars::WantsTick() const
-{
-    return m_menuBar->WantsTick() || m_toolbar->WantsTick() || m_commandBar->WantsTick();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ExplorerToolbars::IsMenuOpen
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -401,18 +386,28 @@ bool ExplorerToolbars::IsMenuOpen() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerToolbars::TickMenus
+//  ExplorerToolbars::GetHistoryButtonAt
 //
-//  Menus slide open and submenus wait out a delay, both on ticks the host
-//  supplies.
+//  The command of the Back or Forward button under the point and the button's
+//  rectangle, or 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerToolbars::TickMenus (int64_t nowMs)
+int ExplorerToolbars::GetHistoryButtonAt (const DxuiToolbar & toolbar, POINT point, RECT & outAnchor)
 {
-    m_menuBar->TickMenus    (nowMs);
-    m_toolbar->TickMenus    (nowMs);
-    m_commandBar->TickMenus (nowMs);
+    int  command = 0;
+
+
+
+    for (int id : { (int) CassoExplorerCommands::kBack, (int) CassoExplorerCommands::kForward })
+    {
+        if (command == 0 && toolbar.TryGetEntryRect (id, outAnchor) && ExplorerLayout::Contains (outAnchor, point))
+        {
+            command = id;
+        }
+    }
+
+    return command;
 }
 
 
@@ -472,17 +467,12 @@ bool ExplorerToolbars::RouteToolbarMouse (DxuiToolbar & toolbar, const DxuiMouse
         case DxuiMouseEventKind::Down:
             took = ev.button == DxuiMouseButton::Left && toolbar.OnToolbarLButtonDown (x, y);
 
-            //  A right-click on Back or Forward lists where each would go, as
-            //  Explorer's does.
-            if (ev.button == DxuiMouseButton::Right && toolbar.TryGetEntryRect (CassoExplorerCommands::kBack, anchor) && ExplorerLayout::Contains (anchor, ev.positionDip))
+            //  A right-click on Back or Forward lists where each would go, on
+            //  the release, as Explorer's does.
+            if (ev.button == DxuiMouseButton::Right)
             {
-                m_context.addressBar.ShowHistoryMenu (false, anchor);
-                took = true;
-            }
-            else if (ev.button == DxuiMouseButton::Right && toolbar.TryGetEntryRect (CassoExplorerCommands::kForward, anchor) && ExplorerLayout::Contains (anchor, ev.positionDip))
-            {
-                m_context.addressBar.ShowHistoryMenu (true, anchor);
-                took = true;
+                m_historyPress = GetHistoryButtonAt (toolbar, ev.positionDip, anchor);
+                took           = m_historyPress != 0;
             }
 
             if (took)
@@ -495,6 +485,19 @@ bool ExplorerToolbars::RouteToolbarMouse (DxuiToolbar & toolbar, const DxuiMouse
 
         case DxuiMouseEventKind::Up:
             took = ev.button == DxuiMouseButton::Left && toolbar.OnToolbarLButtonUp (x, y);
+
+            if (ev.IsRightRelease() && m_historyPress != 0)
+            {
+                took = true;
+
+                if (GetHistoryButtonAt (toolbar, ev.positionDip, anchor) == m_historyPress)
+                {
+                    m_context.addressBar.ShowHistoryMenu (m_historyPress == CassoExplorerCommands::kForward, anchor);
+                }
+
+                m_historyPress = 0;
+            }
+
             break;
 
         case DxuiMouseEventKind::Leave:

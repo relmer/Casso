@@ -399,7 +399,7 @@ std::wstring CassoExplorerDragOut::DescribeCopyFailure (HRESULT hr)
     }
     else if (hr == HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE) || hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT))
     {
-        text = L"the Apple stopped answering while its files were read.";
+        text = L"the computer stopped answering while its files were read.";
     }
     else
     {

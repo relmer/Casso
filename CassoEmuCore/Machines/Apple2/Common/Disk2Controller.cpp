@@ -157,8 +157,123 @@ void Disk2Controller::SetDriveLag (bool isOn)
 
     for (drive = 0; drive < kDriveCount; drive++)
     {
-        m_engine[drive].SetReadLagCells (isOn ? kDriveLagCells : 0);
+        ApplyReadLag (drive);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyReadLag
+//
+//  Sets a drive engine's read lag: the speed fault's when the drive has
+//  one, else the drive lag.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::ApplyReadLag (int drive)
+{
+    const DriveFaultModel  & faults = m_faults[(size_t) drive];
+    int                      cells  = m_isDriveLagOn ? kDriveLagCells : 0;
+
+
+
+    if (faults.HasSpeedOffset())
+    {
+        cells = faults.GetReadLagCells();
+    }
+
+    m_engine[drive].SetReadLagCells (cells);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDriveFaults
+//
+//  Sets a drive's faults for a test. The engine filters bits only while
+//  the drive has bit faults, so a drive without them reads at full speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetDriveFaults (int drive, const DriveFaultModel & faults)
+{
+    size_t  index = static_cast<size_t> (std::clamp (drive, 0, kDriveCount - 1));
+
+
+
+    m_faults[index]    = faults;
+    m_headState[index] = {};
+
+    m_engine[index].SetFaults (m_faults[index].HasBitFaults() ? &m_faults[index] : nullptr);
+    UpdateEngineTrack ((int) index);
+    ApplyReadLag ((int) index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHeadQuarterTrack
+//
+//  Where a drive's head is: the stepper position, moved by the head faults.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Disk2Controller::GetHeadQuarterTrack (int drive) const
+{
+    return m_faults[(size_t) drive].GetEffectiveQuarterTrack (m_quarterTrack[drive], m_headState[(size_t) drive]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateEngineTrack
+//
+//  Moves a drive's engine to the quarter tracks its head reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::UpdateEngineTrack (int drive)
+{
+    int  track      = 0;
+    int  splitTrack = -1;
+
+
+
+    m_faults[(size_t) drive].GetReadTracks (GetHeadQuarterTrack (drive), track, splitTrack);
+
+    m_engine[drive].SetCurrentTrack (track);
+    m_engine[drive].SetSplitTrack   (splitTrack);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDriveCellNs
+//
+//  An IWM drive's cell length: the speed fault's while reading when the
+//  drive has one, else the IWM's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2Controller::GetDriveCellNs (int drive) const
+{
+    return m_iwmDrives[(size_t) drive].GetCellNs();
 }
 
 
@@ -571,6 +686,11 @@ Byte Disk2Controller::IwmDrive::ReadCell (uint64_t cellEndNs)
 
     EndCell();
 
+    if (m_controller.m_isDetached[(size_t) m_drive])
+    {
+        return 0;
+    }
+
     return m_controller.m_engine[m_drive].StepCell (false, 0);
 }
 
@@ -610,16 +730,24 @@ void Disk2Controller::IwmDrive::WriteCell (Byte bit, uint64_t cellEndNs)
 
 uint32_t Disk2Controller::IwmDrive::GetCellNs() const
 {
-    uint64_t  hz        = m_controller.GetIwmHz();
-    uint64_t  cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
-    uint64_t  remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
-    bool      isLagging = m_controller.m_isDriveLagOn && m_controller.m_iwm != nullptr && !m_controller.m_iwm->IsWriting();
+    uint64_t                 hz        = m_controller.GetIwmHz();
+    uint64_t                 cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
+    uint64_t                 remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
+    bool                     isReading = m_controller.m_iwm != nullptr && !m_controller.m_iwm->IsWriting();
+    bool                     isLagging = m_controller.m_isDriveLagOn && isReading;
+    const DriveFaultModel  & faults    = m_controller.m_faults[(size_t) m_drive];
 
 
 
     if (m_carry + remainder >= hz)
     {
         cellNs++;
+    }
+
+    //  A drive turning at the wrong speed reads cells of another length.
+    if (isReading && faults.HasSpeedOffset())
+    {
+        return faults.GetCellNs (static_cast<uint32_t> (cellNs));
     }
 
     if (isLagging)
@@ -861,6 +989,24 @@ void Disk2Controller::HandleSwitch (int offset)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetDriveAttached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetDriveAttached (int drive, bool isAttached)
+{
+    if (drive >= 0 && drive < kDriveCount)
+    {
+        m_isDetached[(size_t) drive] = !isAttached;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HandleReadDispatch
 //
 //  Q7=0, Q6=0: read data latch (returns next assembled nibble).
@@ -912,7 +1058,7 @@ Byte Disk2Controller::HandleReadDispatch()
 
         // During the spin-up window the CPU sees 0x80 (MSB set, data garbage)
         // while the real latch value above still drove the watcher.
-        result = (m_motorSpinupRemaining > 0) ? 0x80 : nibble;
+        result = (m_motorSpinupRemaining > 0 || m_isDetached[(size_t) m_activeDrive]) ? 0x80 : nibble;
     }
     else if (m_q6 && !m_q7)
     {
@@ -931,45 +1077,35 @@ Byte Disk2Controller::HandleReadDispatch()
 //
 //  HandlePhase
 //
-//  Update the phase mask, walk the head toward the newly-energized phase,
-//  clamp to legal range, then push the resulting quarter-track index into
-//  the active drive's engine.
+//  Update the phase mask, move the selected drive's head to where the
+//  energized phases pull it, clamp to legal range, then push the resulting
+//  quarter-track index into the active drive's engine.
+//
+//  The head follows the magnets that are on (UTAIIe ch. 9, Sather p. 9-12).
+//  Phase p's magnets sit at the quarter tracks where qt mod 8 is 2p. With
+//  one phase on, the head rests on that phase's track. With two adjacent
+//  phases on, it rests on the quarter track between them, the only way to a
+//  quarter track. A phase turned off can move the head as well as one
+//  turned on: a DOS seek turns the next phase on before it turns the last
+//  one off, so the head stops on the quarter track between, and the last
+//  one going off finishes the half-track step. A fast seek with three
+//  phases on centers the head on the middle one.
+//
+//  The arm takes milliseconds to move. When the last phase goes off within
+//  kArmReleaseCycles of the one before it, the arm had no time to follow the
+//  phase left on between the two, so the head is back where it was.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::HandlePhase (int phase, bool on)
 {
-    // Stepper model ported clean-room from apple2js (MIT), disk2.ts
-    // setPhase + PHASE_DELTA. UTAIIe ch. 9 / Sather p. 9-12.
-    //
-    // Each drive's cog tracks its last-energized phase magnet (m_phase), NOT
-    // a position-derived magnet index. On each phase-ON event the selected
-    // drive's head moves PHASE_DELTA[m_phase][phase] half-tracks (= *2 quarter-tracks)
-    // toward the newly-energized magnet, then remembers the new phase.
-    // Phase-OFF events do not move the head -- the cog holds its detent.
-    //
-    // Because every delta is an even number of quarter-tracks, a normal
-    // two-phase DOS step lands the head on a whole- or half-track detent
-    // (quarter-track index even); it can never get marooned on an odd
-    // quarter-track between detents. The previous position-derived model
-    // (`(m_quarterTrack / 2) & 3`) could not distinguish qt N from qt N+1
-    // and would leave the head stuck one quarter-track off a real track,
-    // serving unformatted noise on narrow-band protected disks.
-    static constexpr int  kPhaseDelta[kPhaseCount][kPhaseCount] =
-    {
-        {  0,  1,  2, -1 },
-        { -1,  0,  1,  2 },
-        { -2, -1,  0,  1 },
-        {  1, -2, -1,  0 },
-    };
+    int   & quarterTrack = m_quarterTrack[m_activeDrive];
+    int     prevQt       = quarterTrack;
+    int     qtDelta      = 0;
+    int     postRaw      = prevQt;
+    bool    isReleased   = false;
 
 
-
-    int  & quarterTrack = m_quarterTrack[m_activeDrive];
-    int  & cogPhase     = m_phase[m_activeDrive];
-    int    prevQt       = quarterTrack;
-    int    qtDelta      = 0;
-    int    postRaw      = prevQt;
 
     if (on)
     {
@@ -980,26 +1116,32 @@ void Disk2Controller::HandlePhase (int phase, bool on)
         m_phases = static_cast<uint8_t> (m_phases & ~(1 << phase));
     }
 
-    if (on)
+    isReleased = !on && m_phases == 0 && m_release.drive == m_activeDrive && m_cpuCycleSource != nullptr
+                 && *m_cpuCycleSource - m_release.cycle <= kArmReleaseCycles;
+
+    qtDelta      = isReleased ? m_release.quarterTrack - prevQt : GetPull (m_phases, prevQt);
+    postRaw      = prevQt + qtDelta;
+    quarterTrack = std::clamp (postRaw, 0, kMaxQuarterTrack);
+
+    if (on || isReleased)
     {
-        qtDelta  = kPhaseDelta[cogPhase][phase] * 2;
-        cogPhase = phase;
+        m_release.drive = -1;
+    }
+    else if (quarterTrack != prevQt && m_cpuCycleSource != nullptr)
+    {
+        m_release = { m_activeDrive, prevQt, *m_cpuCycleSource, m_headState[(size_t) m_activeDrive] };
     }
 
-    postRaw       = prevQt + qtDelta;
-    quarterTrack += qtDelta;
-
-    if (quarterTrack < 0)
+    if (isReleased)
     {
-        quarterTrack = 0;
+        m_headState[(size_t) m_activeDrive] = m_release.head;
+    }
+    else if (quarterTrack != prevQt)
+    {
+        m_headState[(size_t) m_activeDrive] = m_faults[(size_t) m_activeDrive].AdvanceHead (m_headState[(size_t) m_activeDrive], prevQt, quarterTrack);
     }
 
-    if (quarterTrack > kMaxQuarterTrack)
-    {
-        quarterTrack = kMaxQuarterTrack;
-    }
-
-    m_engine[m_activeDrive].SetCurrentTrack (quarterTrack);
+    UpdateEngineTrack (m_activeDrive);
 
     //  Each arrival at a quarter track counts once per drive, for the
     //  inspector's Reads marks.
@@ -1054,6 +1196,59 @@ void Disk2Controller::HandlePhase (int phase, bool on)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetPull
+//
+//  How far, in quarter tracks, the energized phases move a head at
+//  quarterTrack: the average of each phase's distance to its nearest
+//  magnet, rounded to the nearest quarter track. A phase four quarter tracks
+//  away, directly opposite, is left out, since it pulls neither way. With
+//  none on, or with two opposite ones, the head doesn't move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Disk2Controller::GetPull (uint8_t phases, int quarterTrack)
+{
+    constexpr int  kMagnetCycle = kPhaseCount * 2;
+    constexpr int  kOpposite    = kMagnetCycle / 2;
+    int            sum          = 0;
+    int            count        = 0;
+    int            distance     = 0;
+    int            phase        = 0;
+
+
+
+    for (phase = 0; phase < kPhaseCount; phase++)
+    {
+        if ((phases & (1 << phase)) == 0)
+        {
+            continue;
+        }
+
+        distance = ((phase * 2 - quarterTrack) % kMagnetCycle + kMagnetCycle) % kMagnetCycle;
+
+        if (distance == kOpposite)
+        {
+            continue;
+        }
+
+        sum += (distance > kOpposite) ? distance - kMagnetCycle : distance;
+        count++;
+    }
+
+    if (count == 0)
+    {
+        return 0;
+    }
+
+    return (2 * sum + ((sum >= 0) ? count : -count)) / (2 * count);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UpdateEngineSelection
 //
 //  Drive select changes which engine sees motor-on. The non-selected
@@ -1071,7 +1266,7 @@ void Disk2Controller::UpdateEngineSelection()
 
     m_engine[other].SetMotorOn (false);
     m_engine[m_activeDrive].SetMotorOn (m_motorOn);
-    m_engine[m_activeDrive].SetCurrentTrack (m_quarterTrack[m_activeDrive]);
+    UpdateEngineTrack (m_activeDrive);
     m_engine[m_activeDrive].SetShiftLoadMode (m_q6);
     UpdateEngineWriteMode();
 }
@@ -1620,8 +1815,8 @@ void Disk2Controller::Reset()
 
     for (i = 0; i < kDriveCount; i++)
     {
-        m_phase[i]        = 0;
         m_quarterTrack[i] = 0;
+        m_headState[(size_t) i] = {};
 
         m_engine[i].Reset();
         m_engine[i].SetDiskImage (m_activeDisk[i]);

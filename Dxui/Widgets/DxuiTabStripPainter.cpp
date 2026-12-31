@@ -406,7 +406,7 @@ void DxuiTabStripPainter::PaintStandard (
             painter.FillRect ((float) r.left, (float) r.bottom - underline, width, underline, underlineArgb);
         }
 
-        if (m_strip.m_focused && m_strip.m_focusCueVisible && isSel)
+        if (m_strip.m_focused && m_strip.IsFocusCueVisible() && isSel)
         {
             painter.OutlineRoundedRect ((float) r.left + focusInset, (float) r.top + focusInset,
                                         width - focusInset * 2.0f, height - focusInset * 2.0f,
@@ -607,7 +607,7 @@ void DxuiTabStripPainter::PaintExplorer (
             painter.FillRect (left + width - 1.0f, top + (height - dividerH) * 0.5f, 1.0f, dividerH, dividerArgb);
         }
 
-        if (m_strip.m_focused && m_strip.m_focusCueVisible && isSel)
+        if (m_strip.m_focused && m_strip.IsFocusCueVisible() && isSel)
         {
             painter.OutlineRoundedRect (left + focusInset, top + focusInset,
                                         width - focusInset * 2.0f, height - focusInset * 2.0f,

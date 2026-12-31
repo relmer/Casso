@@ -43,7 +43,9 @@ public:
     void       ExtendSelection    (WPARAM vk);
     void       Copy               ();
     void       CopySector         ();
-    void       ShowContextMenu    (POINT pointPx);
+
+    //  The rows of a tab's context menu, whose Copy acts on that tab.
+    std::vector<DxuiPopupMenuItem>  GetMenuRows (KeyTarget target);
 
     static bool  IsStripKey (WPARAM vk);
 
@@ -55,5 +57,4 @@ private:
     InspectorDialogs                      & m_dialogs;
     FindPart                              & m_findPart;
     StripControls                         & m_stripControls;
-    vector<std::shared_ptr<DxuiCommand>>    m_menuCommands;
 };

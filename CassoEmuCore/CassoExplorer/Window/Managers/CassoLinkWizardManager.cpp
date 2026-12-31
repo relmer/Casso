@@ -616,7 +616,7 @@ void CassoLinkWizardManager::ShowHelp()
 {
     if (m_context.app.help != nullptr)
     {
-        m_context.app.help->ShowHelp (ExplorerHelpTopic::CassoLink, GetOwner(), m_context.theme);
+        m_context.app.help->ShowHelp (ExplorerHelpTopic::CassoLink, std::string(), GetOwner(), m_context.theme);
     }
 }
 

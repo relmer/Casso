@@ -50,7 +50,7 @@ HRESULT CassoLinkHost::ServeReady (const CassoLinkPacket & packet)
 
     if (m_badProgramLoads > 0 && m_adtProServer.m_activity)
     {
-        m_adtProServer.m_activity (std::format ("The program on the Apple failed its CRC check: it computed {:04X}, and the image sent is {:04X}",
+        m_adtProServer.m_activity (std::format ("The program on the computer failed its CRC check: it computed {:04X}, and the image sent is {:04X}",
                                                 m_client.programCrc, CassoLinkCodec::ComputeCrc (m_program)));
     }
 
@@ -77,7 +77,7 @@ HRESULT CassoLinkHost::ServeReady (const CassoLinkPacket & packet)
     {
         if (m_adtProServer.m_activity)
         {
-            m_adtProServer.m_activity ("Updating the CassoLink shim on the Apple to this version of Casso.");
+            m_adtProServer.m_activity ("Updating the CassoLink shim on the computer to this version of Casso.");
         }
 
         hr = LinkProgram::BuildShimUpdate (update);
@@ -91,7 +91,7 @@ HRESULT CassoLinkHost::ServeReady (const CassoLinkPacket & packet)
 
     if (!shimMatches && m_adtProServer.m_activity)
     {
-        m_adtProServer.m_activity ("The CassoLink boot disk on the Apple doesn't match this version of Casso. Make the disk again from the connection's menu.");
+        m_adtProServer.m_activity ("The CassoLink boot disk on the computer doesn't match this version of Casso. Make the disk again from the connection's menu.");
     }
 
     CBREx (intact || shimMatches, HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH));

@@ -125,6 +125,7 @@ template <typename T>
 using ComPtr = Microsoft::WRL::ComPtr<T>;
 #endif
 
+#include "Render/DxuiStroke.h"
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Render/DxuiPainter.h"
@@ -191,6 +192,9 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Widgets/DxuiShadowedText.h"
 #include "Widgets/DxuiInfoTip.h"
 #include "Widgets/DxuiIconButton.h"
+#include "Widgets/DxuiColorFade.h"
+#include "Widgets/DxuiGlow.h"
+#include "Widgets/DxuiStatusDot.h"
 #include "Widgets/DxuiWarningBadge.h"
 #include "Widgets/DxuiSeverityBadge.h"
 #include "Widgets/DxuiInfoBar.h"
@@ -199,6 +203,8 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Widgets/DxuiHudNotice.h"
 #include "Widgets/DxuiOrbitControl.h"
 #include "Widgets/DxuiProgressBar.h"
+#include "Widgets/DxuiStripChart.h"
+#include "Widgets/DxuiHeatMap.h"
 #include "Widgets/DxuiWalkthrough.h"
 #include "Window/DxuiDragDropTarget.h"
 #include "Window/DxuiDragDropSource.h"

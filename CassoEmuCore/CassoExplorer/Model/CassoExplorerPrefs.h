@@ -99,7 +99,7 @@ struct CassoExplorerPrefs
     //  The SOS disks CassoLink SOS disks were made from, newest first.
     std::vector<std::wstring>  linkSosDisks;
 
-    //  How each connection's Apple is started by Bootstrap the Apple, by the
+    //  How each connection's Apple is started by Bootstrap the computer, by the
     //  connection's name.
     std::map<std::string, LinkBootstrapChoices>  linkBootstraps;
 

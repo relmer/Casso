@@ -460,8 +460,8 @@ void DxuiFramebufferView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
     //  its margin around the picture.
     if (!m_display.empty() && m_displayW == dest.right - dest.left + 2 * m_displayPad && m_displayH == dest.bottom - dest.top + 2 * m_displayPad)
     {
-        hr = text.DrawFramebuffer (m_display.data(), m_displayW, m_displayH,
-                                   (float) (dest.left - m_displayPad), (float) (dest.top - m_displayPad), (float) m_displayW, (float) m_displayH);
+        hr = text.DrawIconBitmap (m_display.data(), m_displayW, m_displayH,
+                                  (float) (dest.left - m_displayPad), (float) (dest.top - m_displayPad), (float) m_displayW, (float) m_displayH);
     }
     else
     {

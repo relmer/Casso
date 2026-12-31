@@ -35,6 +35,15 @@ public:
     int      GetMeasuredHeightPx  () const { return m_measuredHeightPx; }
     int      GetEstimatedHeightPx (const DxuiDpiScaler & scaler) const;
 
+    //  How far a heading is below the top, or -1 for no such heading and before
+    //  the first paint. The key is GetHeadingKey of the heading's text.
+    int      GetHeadingTopPx      (const std::string & key) const;
+
+    //  Lowercase, with a hyphen for each run of other characters, as the links
+    //  to a heading are on GitHub: "Read/write test" is "read-write-test".
+    static std::string  GetHeadingKey (const FormattedLine & heading);
+
+
     void     Layout               (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void     Paint                (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool     OnMouse              (const DxuiMouseEvent & ev) override;

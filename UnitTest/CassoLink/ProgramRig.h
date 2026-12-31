@@ -34,19 +34,61 @@ struct ProgramRig
     static constexpr int    kPort     = 2;
     static constexpr int    kSlot     = 6;
 
-    TestMachine                           machine { "Apple2c" };
+    TestMachine                           machine;
     std::shared_ptr<InProcessByteStream>  machineEnd;
     std::shared_ptr<InProcessByteStream>  pcEnd;
     std::shared_ptr<SteppedByteStream>    stream;
     InMemoryCassoLinkFolder               folder;
     std::unique_ptr<CassoLinkHost>        host;
+    int                                   port = kPort;
 
     //  `drive1` and `drive2` as DOS-ordered images, and the shim built for
     //  `shimBaud`. For an empty image, no disk is mounted in that drive.
     explicit ProgramRig (const std::vector<Byte> & drive1, const std::vector<Byte> & drive2 = {}, DWORD shimBaud = kLinkBaud)
+        : machine ("Apple2c")
     {
         std::vector<Byte>  shim;
-        Word               at = LinkProgram::kShimAddress;
+
+
+
+        AssertSucceeded (LinkProgram::BuildShim (shimBaud, shim));
+        Start (drive1, drive2, shim);
+    }
+
+    //  Another machine, `machineId`, with its config passed to `configure`
+    //  before the build, and the shim built for the serial card in slot
+    //  `serialSlot` at kLinkBaud. No disk is mounted.
+    ProgramRig (const std::string & machineId, const std::function<void (MachineConfig &)> & configure, int serialSlot)
+        : machine (machineId, configure),
+          port (serialSlot)
+    {
+        std::vector<Byte>  shim;
+        LinkShimOptions    options;
+
+
+
+        options.baud = kLinkBaud;
+        options.slot = serialSlot;
+
+        AssertSucceeded (LinkProgram::BuildShim (options, shim));
+        Start ({}, {}, shim);
+    }
+
+    //  A new pair of streams on the machine's serial port and a new host on
+    //  them, as when the PC connects again after the line dropped. The
+    //  machine goes on from where it is.
+    void  Reconnect()
+    {
+        InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
+        AssertSucceeded (machine.AttachSerialStream (port, machineEnd));
+
+        stream = std::make_shared<SteppedByteStream> (machine, pcEnd);
+        host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
+    }
+
+    void  Start (const std::vector<Byte> & drive1, const std::vector<Byte> & drive2, const std::vector<Byte> & shim)
+    {
+        Word  at = LinkProgram::kShimAddress;
 
 
 
@@ -64,13 +106,7 @@ struct ProgramRig
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot, 1, "", DiskFormat::Dsk, drive2));
         }
 
-        InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-        AssertSucceeded (machine.AttachSerialStream (kPort, machineEnd));
-
-        stream = std::make_shared<SteppedByteStream> (machine, pcEnd);
-        host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
-
-        AssertSucceeded (LinkProgram::BuildShim (shimBaud, shim));
+        Reconnect();
 
         for (Byte b : shim)
         {

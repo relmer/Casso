@@ -235,7 +235,7 @@ std::vector<FullSendDrive> CassoLinkFullSend::GetBlockDrives()
 Error:
     if (FAILED (hr))
     {
-        Report ("The Apple's block devices could not be listed, so only its 5.25-inch drives are sent.");
+        Report ("The computer's block devices could not be listed, so only its 5.25-inch drives are sent.");
         drives.clear();
         m_disks35.clear();
     }

@@ -270,6 +270,36 @@ public:
     }
 
 
+    //  The stepper test's writes: at each quarter track, one half a track to
+    //  each side, then one at the position. The quarter tracks beside each write
+    //  read it, after every slot has been used.
+    TEST_METHOD (WritesAtEveryQuarterTrack_EachReachTheQuarterTracksBeside)
+    {
+        constexpr int  kLast  = DiskImage::kDefaultTrackCount * 4 - 1;
+        constexpr int  kReach = 2;
+        DiskImage      img;
+        int            slot   = 0;
+
+
+
+        MakeTracks (img);
+
+        for (int position = 0; position <= kLast; position++)
+        {
+            (void) img.PrepareQuarterTrackWrite (position - kReach, 64);
+            (void) img.PrepareQuarterTrackWrite (position + kReach, 64);
+
+            slot = img.PrepareQuarterTrackWrite (position, 64);
+
+            Assert::AreEqual (slot, img.ResolveQuarterTrack (position));
+            Assert::AreEqual (slot, img.ResolveQuarterTrack (position + 1), std::format (L"above {}", position).c_str());
+            Assert::AreEqual (slot, (position > 0) ? img.ResolveQuarterTrack (position - 1) : slot, std::format (L"below {}", position).c_str());
+        }
+
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount(), L"every slot was used");
+    }
+
+
     //  A write at track 2.5 for a quarter of a turn from its middle: tracks 2
     //  and 3 lose that stretch, and the bits before and after it are as they
     //  were written.

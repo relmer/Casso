@@ -117,7 +117,7 @@ public:
     };
 
 
-    DxuiWindow  () = default;
+    DxuiWindow  () { SetFocusCueVisible (false); }
     ~DxuiWindow () override;
 
     //
@@ -297,6 +297,13 @@ protected:
     DxuiFocusManager &  GetFocusManager () { return m_focus; }
 
     //
+    //  The control the keyboard acts on, whose menu the Menu key and
+    //  Shift+F10 open: the text box with the caret, or the focused control. A
+    //  window that tracks its focus without the focus manager overrides this.
+    //
+    virtual IDxuiControl *  GetKeyboardControl () const;
+
+    //
     //  Subclass hooks. OnCreate fires once the backend + HWND exist
     //  (populate children here). OnWindowClose fires on the caption
     //  close box / WM_CLOSE (default hides -- non-modal); override to
@@ -419,19 +426,22 @@ private:
     HWND               GetMouseHwnd        () const override                      { return GetHwnd(); }
     bool               RouteOverlayMouse   (const DxuiMouseEvent & ev) override;
     void               FocusPressedControl (POINT clientPx) override;
-    void               TickDialogMenu      () override;
+    void               HideFocusCue        () override                            { ChangeFocusCue (false); }
     void               BeginMouseBatch     () override                            { BeginPaintBatch(); }
     void               EndMouseBatch       () override                            { EndPaintBatch(); }
     void               InvalidateForMouse  () override                            { Invalidate(); }
+    void               ShowContextMenu     (std::vector<DxuiPopupMenuItem> items, POINT atPx) override;
 
     //  IDxuiKeyRouterHost
-    HWND               GetKeyHwnd          () const override                      { return GetHwnd(); }
-    bool               RouteOverlayKey     (WPARAM vk) override;
-    bool               RouteOverlayChar    (wchar_t ch) override;
-    DxuiPopupMenu *    GetOpenContextMenu  () override;
-    bool               RouteKeyToControls  (const DxuiKeyEvent & ev) override     { return OnKey (ev); }
-    void               BeginKeyBatch       () override                            { BeginPaintBatch(); }
-    void               EndKeyBatch         () override                            { EndPaintBatch(); }
+    HWND               GetKeyHwnd              () const override                  { return GetHwnd(); }
+    bool               RouteOverlayKey         (WPARAM vk) override;
+    bool               RouteOverlayChar        (wchar_t ch) override;
+    DxuiPopupMenu *    GetOpenContextMenu      () override;
+    bool               ShowKeyboardContextMenu () override;
+    bool               RouteKeyToControls      (const DxuiKeyEvent & ev) override { return OnKey (ev); }
+    void               ShowFocusCue            () override                        { ChangeFocusCue (true); }
+    void               BeginKeyBatch           () override                        { BeginPaintBatch(); }
+    void               EndKeyBatch             () override                        { EndPaintBatch(); }
 
     //  IDxuiDialogRunnerHost
     DxuiHwndSource    * GetDialogSource     () const override                      { return m_source.get(); }
@@ -446,6 +456,8 @@ private:
     bool               GetMaxClientSizePx  (SIZE & outSizePx) const override      { return TryGetMaxClientSizePx (outSizePx); }
     bool               GetMaxTrackSizePx   (SIZE & outSizePx) const override      { return TryGetMaxTrackSizePx (outSizePx); }
     bool               GetMinClientSizePx  (SIZE & outSizePx) const override      { return TryGetMinClientSizePx (outSizePx); }
+
+    void               ChangeFocusCue     (bool isVisible);
 
     std::unique_ptr<DxuiHwndSource>    m_source;
     HWND                               m_ownerHwnd       = nullptr;

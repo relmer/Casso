@@ -23,9 +23,10 @@ class MarkdownPane;
 class ExplorerHelpWindow : public DxuiDialogWindow
 {
 public:
-    static std::unique_ptr<ExplorerHelpWindow>  Open (HWND owner, const IDxuiTheme * theme, ExplorerHelpTopic topic);
+    static std::unique_ptr<ExplorerHelpWindow>  Open (HWND owner, const IDxuiTheme * theme, ExplorerHelpTopic topic, const std::string & section);
 
-    void  ShowTopic (ExplorerHelpTopic topic);
+    //  An empty section is the top of the page.
+    void  ShowTopic (ExplorerHelpTopic topic, const std::string & section);
 
 protected:
     void  OnCreate     () override;
@@ -42,6 +43,7 @@ private:
 
     MarkdownPane       * m_pane  = nullptr;
     ExplorerHelpTopic    m_topic = ExplorerHelpTopic::Search;
+    std::string          m_section;
 };
 
 
@@ -60,7 +62,7 @@ private:
 class ExplorerHelp : public IExplorerHelp
 {
 public:
-    void  ShowHelp (ExplorerHelpTopic topic, HWND owner, const IDxuiTheme * theme) override;
+    void  ShowHelp (ExplorerHelpTopic topic, const std::string & section, HWND owner, const IDxuiTheme * theme) override;
 
 private:
     std::unique_ptr<ExplorerHelpWindow>  m_window;

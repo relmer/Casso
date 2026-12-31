@@ -188,6 +188,30 @@ public:
     }
 
 
+    //  With the guest at the keyboard, the Menu key goes to the guest and F10
+    //  moves the keyboard to the menu bar, so neither opens a context menu.
+    TEST_METHOD (MenuKeyReachesTheGuest_F10MovesToTheMenuBar)
+    {
+        std::unique_ptr<TestShell>  shell = std::make_unique<TestShell>();
+        IDxuiHostClient *           host  = shell.get();
+        StubViewport                viewport;
+        AppleKeyboard               keyboard;
+
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        (void) host->OnKeyDown (VK_APPS, 0);
+        Assert::AreEqual (1, viewport.keys, L"the Menu key is the guest's");
+
+        (void) host->OnKeyDown (VK_F10, 0);
+        Assert::AreEqual (1, viewport.keys, L"F10 is not");
+
+        (void) host->OnKeyDown (VK_APPS, 0);
+        Assert::AreEqual (1, viewport.keys, L"and with a menu title focused, the Menu key is not either");
+    }
+
+
     TEST_METHOD (AChromeOwnedKeyDoesNotReachTheGuestAsAKeyEither)
     {
         std::unique_ptr<TestShell>  shell = std::make_unique<TestShell>();

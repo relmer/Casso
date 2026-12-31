@@ -245,6 +245,50 @@ public:
     //  reply is one packet with the same code, as sendpage builds it.
     static constexpr Byte    kSiderProbe       = 0xFE;
 
+    //  The drive test module's requests and replies (DriveTest.s). Their
+    //  bytes are below the other commands', which use $C1 to $FE.
+    static constexpr Byte    kDriveTestSpeed         = 0x80;
+    static constexpr Byte    kDriveTestSpeedReading  = 0x81;
+    static constexpr Byte    kDriveTestVerify        = 0x82;
+    static constexpr Byte    kDriveTestTrack         = 0x83;
+    static constexpr Byte    kDriveTestScan          = 0x84;
+    static constexpr Byte    kDriveTestScanReading   = 0x85;
+    static constexpr Byte    kDriveTestResults       = 0x86;
+    static constexpr Byte    kDriveTestPage          = 0x87;
+
+    //  The PC's keepalive for a running speed test: one byte, outside any
+    //  packet, after each speed reading. The test stops after about 2
+    //  seconds without one.
+    static constexpr Byte    kDriveTestAck           = 0x88;
+
+    //  The step test module's requests and replies (StepTest.s), and the
+    //  disk scan module's (DiskScan.s): kDiskScanRead has the drive, the
+    //  first and last track, and the retries. A read of a track is a
+    //  kDriveTestPage for each sector sent, then kDiskScanTrack: the track,
+    //  its 16 results, the retry, and the angle from the track before
+    //  (TrackAngle).
+    static constexpr Byte    kStepTestStep           = 0x89;
+    static constexpr Byte    kStepTestStepReading    = 0x8A;
+    static constexpr Byte    kStepTestAlign          = 0x8B;
+    static constexpr Byte    kStepTestAlignReading   = 0x8C;
+    static constexpr Byte    kDiskScanRead           = 0x8D;
+    static constexpr Byte    kDiskScanTrack          = 0x8E;
+
+    //  The drive test module's disk check (DriveTest.s): the drive. The reply
+    //  is a CMDDTPAGE for each sector of tracks 0, 1, 2, 3, and 17 that reads,
+    //  then CMDDTCHECKR. The module then waits, motor off, for the go-ahead,
+    //  CMDDTGO, whose payload is a writing command and its request.
+    static constexpr Byte    kDriveTestCheck         = 0x8F;
+    static constexpr Byte    kDriveTestCheckReply    = 0x90;
+    static constexpr Byte    kDriveTestGo            = 0x91;
+
+    //  The format and verify's phase (DriveTest.s): the track, then the
+    //  phase: 0 its write starts, 1 its read, 2 the neighbor-track check's
+    //  reread. Phase 3, with the sector after it, requests that sector's data
+    //  in a pass whose data comes from the PC; the PC sends Sector data or a
+    //  sector of one value.
+    static constexpr Byte    kDriveTestPhase         = 0x92;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -356,6 +400,25 @@ public:
         { kThirteenData,  "CMDSEC13"    },
         { kVirtualBlock,  "CMDVBLOCK"   },
         { kSiderProbe,    "CMDSIDER"    },
+        { kDriveTestSpeed,        "CMDDTSPEED"   },
+        { kDriveTestSpeedReading, "CMDDTSPEEDR"  },
+        { kDriveTestVerify,       "CMDDTVERIFY"  },
+        { kDriveTestTrack,        "CMDDTTRACK"   },
+        { kDriveTestScan,         "CMDDTSCAN"    },
+        { kDriveTestScanReading,  "CMDDTSCANR"   },
+        { kDriveTestResults,      "CMDDTRESULTS" },
+        { kDriveTestPage,         "CMDDTPAGE"    },
+        { kDriveTestAck,          "CMDDTACK"     },
+        { kStepTestStep,          "CMDSTSTEP"    },
+        { kStepTestStepReading,   "CMDSTSTEPR"   },
+        { kStepTestAlign,         "CMDSTALIGN"   },
+        { kStepTestAlignReading,  "CMDSTALIGNR"  },
+        { kDiskScanRead,          "CMDDSREAD"    },
+        { kDiskScanTrack,         "CMDDSTRACK"   },
+        { kDriveTestCheck,        "CMDDTCHECK"   },
+        { kDriveTestCheckReply,   "CMDDTCHECKR"  },
+        { kDriveTestGo,           "CMDDTGO"      },
+        { kDriveTestPhase,        "CMDDTPHASE"   },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);

@@ -10,8 +10,31 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
+- Open a drive's menu with the Menu key or Shift+F10 when the drive has the
+  focus.
+
 #### Casso Explorer
 
+- Add Casso Drive Test for 5.25-inch drives over CassoLink. Choose Drive Test
+  under CassoLink, or right-click a computer's 5.25-inch drive.
+  - Take a tour on an example computer, and read how each test works.
+  - Run the full suite or a shorter quick suite on a scratch disk, or one test
+    at a time: speed, read/write, stepper, and alignment. The speed test
+    updates live while you turn the drive's speed screw. The full suite ends
+    with an optional alignment test on a commercial disk.
+  - Test a disk's files with a read test, which never writes to the disk. It
+    lists the files on any bad sectors, and can save the disk as an image.
+  - Save what can be read from a failing disk with a recovery scan.
+  - Find bad spots on a disk with a surface test, which erases the disk.
+  - Find out whether the disk or the drive is bad after a test fails. Choose
+    Find the cause for a checklist that starts each test for you.
+  - Save every run under its machine, drive, and disk, and compare two drives
+    with a cross-check.
+  - Capture one track to a WOZ image, and export a health report for a drive.
+- Open context menus with the Menu key or Shift+F10, and move to the toolbar
+  with F10.
 - Open a disk image's thumbnail at 100%. Press Space on the image, or click its
   picture in the preview. Drag it to move it, and zoom it with the mouse wheel
   or a two-finger swipe.
@@ -26,10 +49,19 @@ Entries before versioning was introduced use dates only.
   drives. Each drive has a submenu of its commands.
 - Group related commands in the View menu.
 
+#### Casso Explorer
+
+- Draw monitor icons on the picture preview's color and CRT effects buttons.
+- Step through a walkthrough with the mouse's back and forward buttons.
+
 ### Fixed
 
 #### Casso
 
+- Move a 5.25-inch drive's head to where its stepper phases pull it, and stop
+  it between two phases on a quarter track.
+- Fix lost writes to a disk after many of its half tracks were written.
+- Fix a detached floppy drive that programs could find.
 - Fix auto-hidden drives popping up from anywhere along the bottom of the
   window. The pointer has to be under the drives, in a zone half as tall.
 - Fix auto-hidden drives rising smaller than half their size in a narrow
@@ -69,6 +101,13 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Fix CassoLink sector writes that ran too far into the gap before the next
+  sector on a real disk.
+- Fix the blank preview of an empty file, text file, or BASIC program.
+- Show the focus rectangle only after you move with the keyboard, and hide it
+  when you click.
+- Remove the black border around a picture preview with CRT effects.
+- Reopen a context menu when the same spot is right-clicked again.
 - Fix "access denied" when deleting, renaming or moving a folder while one of
   its subfolders is open in Casso Explorer.
 - Fix damaged sectors on some protected disks that CassoLink wrote in a real

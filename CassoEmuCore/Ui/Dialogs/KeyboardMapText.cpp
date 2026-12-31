@@ -50,7 +50,7 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
 
     // True of every model: the Apple has no separate backspace key, so the
     // host's reaches the left arrow, which is the one that erases.
-    row.text = L"Backspace";  row.rightText = L"Left arrow, the Apple's backspace";
+    row.text = L"Backspace";  row.rightText = L"Left arrow, backspace on an Apple II";
     body.push_back (row);
 
     // Ctrl+F12 is on the Machine menu too, but F12 is on no menu, and the two

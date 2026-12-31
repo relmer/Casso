@@ -819,6 +819,8 @@ public:
 
         AssertFailed (ApplesoftTokenizer::Detokenize (program, listing, error),
             L"an empty listing and a file that could not be read are not the same outcome");
+        Assert::AreEqual (std::string (ApplesoftTokenizer::kEmptyProgramReason), error.reason);
+        Assert::IsFalse  (error.hasLineNumber, L"an empty program has no line to point to");
     }
 
 

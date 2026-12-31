@@ -165,6 +165,41 @@ public:
 
 
 
+    TEST_METHOD (MouseBackAndForwardButtonsStep_AndForwardStopsAtTheLastStep)
+    {
+        DxuiWalkthrough  walkthrough;
+        DxuiMouseEvent   back    = Mouse (DxuiMouseEventKind::Up, { 5, 5 });
+        DxuiMouseEvent   forward = Mouse (DxuiMouseEventKind::Up, { 5, 5 });
+
+
+
+        back.button    = DxuiMouseButton::Back;
+        forward.button = DxuiMouseButton::Forward;
+
+        Assert::IsFalse (walkthrough.OnMouse (forward), L"a closed walkthrough doesn't take mouse events");
+
+        walkthrough.Open (MakeSteps (kStepCount));
+
+        Assert::IsTrue   (walkthrough.OnMouse (back));
+        Assert::AreEqual (0, walkthrough.GetStep(), L"the first step has no step before it");
+
+        Assert::IsTrue   (walkthrough.OnMouse (forward));
+        Assert::AreEqual (1, walkthrough.GetStep());
+
+        Assert::IsTrue   (walkthrough.OnMouse (back));
+        Assert::AreEqual (0, walkthrough.GetStep());
+
+        for (int step = 0; step < kStepCount; step++)
+        {
+            Assert::IsTrue (walkthrough.OnMouse (forward));
+        }
+
+        Assert::IsTrue   (walkthrough.IsOpen(), L"the forward button doesn't close the walkthrough");
+        Assert::AreEqual (kStepCount - 1, walkthrough.GetStep());
+    }
+
+
+
     TEST_METHOD (Later_ClosesAndCallsTheLaterHandler_NotTheClosedHandler)
     {
         DxuiWalkthrough       walkthrough;

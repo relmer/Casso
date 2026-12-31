@@ -206,9 +206,9 @@ public:
     //  along the bar.
     void  SetRevealSuppressed (bool on)         { m_revealSuppressed = on; }
 
-    //  True while a submenu is waiting out its delay. The pointer is not
-    //  moving while it waits, so the host's idle loop has nothing to wake it
-    //  and must keep ticking on its own until this goes false.
+    //  True while the open animation runs or a submenu's delay is pending.
+    //  A hosted menu is ticked by its popup; the window that shows it has
+    //  nothing to tick.
     bool  WantsTick () const;
 
     //  The clock the reopen guard reads. Defaults to the tick count; a test
