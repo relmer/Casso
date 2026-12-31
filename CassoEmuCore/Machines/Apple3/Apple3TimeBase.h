@@ -60,6 +60,7 @@ public:
     static constexpr uint32_t  kMasterPerLine        = 912;
     static constexpr uint32_t  kRefreshStatesPerLine = 16;
     static constexpr uint64_t  kMasterClockHz        = 14318180;
+    static constexpr uint64_t  kMsPerSecond          = 1000;
     static constexpr uint64_t  kTicksPerFrame        = (uint64_t) kTicksPerLine * kLinesPerFrame;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', '3', 'T', 'B');
@@ -76,15 +77,30 @@ public:
     uint64_t   GetTicks        () const        { return m_ticks; }
     uint64_t   GetMasterClocks () const;
     uint32_t   GetLine         () const        { return m_line; }
-    uint32_t   GetTickInLine   () const        { return m_tickInLine; }
-    uint32_t   GetStateInLine  () const        { return m_tickInLine / kTicksPerState; }
-    bool       IsDisplayActive () const;
+
+    //  The first line whose displayed part has not started.
+    uint32_t  GetFirstUndrawnLine () const        { return m_line + (GetStateInLine() < kFirstDisplayedState ? 0 : 1); }
+    uint32_t  GetTickInLine       () const        { return m_tickInLine; }
+    uint32_t  GetStateInLine      () const        { return m_tickInLine / kTicksPerState; }
+    bool      IsDisplayActive     () const;
+    bool      IsBlanked           () const        { return m_line >= kDisplayedLines || GetStateInLine() < kFirstDisplayedState; }
 
     //  The first tick count at which GetMasterClocks is at least `master`,
     //  which is not before the current line, and the tick count at which
     //  vertical blank next starts or ends.
     uint64_t   GetTicksAtMaster      (uint64_t master) const;
     uint64_t   GetTicksAtBlankChange () const;
+
+    //  How many times BL has gone from high to low since power on, which is at
+    //  the start of each displayed line, and the tick count at which it will
+    //  have done so `count` more times.
+    uint64_t   GetBlankingEnds       () const;
+    uint64_t   GetTicksAtBlankingEnd (uint32_t count) const;
+
+    //  The time in whole milliseconds, and the tick count at which it next
+    //  changes.
+    uint64_t   GetMilliseconds           () const { return GetMasterClocks() * kMsPerSecond / kMasterClockHz; }
+    uint64_t   GetTicksAtNextMillisecond () const;
 
     //  Whether a state of the line is a RAM refresh state. The decode ROM that
     //  places them is not documented, so the refresh states are spread evenly

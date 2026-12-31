@@ -228,8 +228,8 @@ void Via6522::EndWrite (Byte reg, Byte value)
         break;
 
     case kRegAcr:
-        // The Timer1 continuous-mode bit and the shift register mode change
-        // behavior here. The rest -- T2 pulse counting, PB7 output, port
+        // The Timer1 continuous-mode bit, the Timer 2 mode and the shift
+        // register mode change behavior here. The rest -- PB7 output, port
         // input latching -- are stored for read-back and are otherwise inert.
         //
         // Configuring one is NOT a fault. `LDA #$C0 / STA ACR` is the ordinary
@@ -789,12 +789,64 @@ uint32_t Via6522::GetCyclesToInterrupt() const
         cycles = (m_t1Counter == kT1Underflowed) ? latch + 2 : static_cast<uint32_t> (m_t1Counter) + 1;
     }
 
-    if (m_t2Armed && (pending & kIrqTimer2) != 0)
+    if (m_t2Armed && !IsCountingPulses() && (pending & kIrqTimer2) != 0)
     {
         cycles = std::min (cycles, static_cast<uint32_t> (m_t2Counter) + 1);
     }
 
     return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CountPulses
+//
+//  The flag is set on the pulse after the count is 0, as the clock sets
+//  it in the timed mode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::CountPulses (uint32_t pulses)
+{
+    bool  isUnderflow = pulses > static_cast<uint32_t> (m_t2Counter);
+
+
+
+    if (!IsCountingPulses())
+    {
+        return;
+    }
+
+    m_t2Counter = static_cast<int32_t> ((static_cast<uint32_t> (m_t2Counter) - pulses) & 0xFFFF);
+
+    if (isUnderflow && m_t2Armed)
+    {
+        m_t2Armed = false;
+        SetFlag (kIrqTimer2);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPulsesToInterrupt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Via6522::GetPulsesToInterrupt() const
+{
+    bool  isDue = m_t2Armed && IsCountingPulses() && (m_ier & ~m_ifr & kIrqTimer2) != 0;
+
+
+
+    return isDue ? static_cast<uint32_t> (m_t2Counter) + 1 : kNoInterrupt;
 }
 
 

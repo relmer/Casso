@@ -21,11 +21,14 @@
 //  7), the day of the month and the month. Registers 8 to 15 are the latches.
 //  The chip has no year counter, and February is 28 days.
 //
-//  The counters run on host time, through the time source: each access
-//  advances them by the milliseconds since the last. The status bit is set
-//  when an access advances a counter, and reading it clears it. A status bit
-//  of 1 after reading the counters indicates that a counter changed during
-//  the reads.
+//  The counters run on the machine's time, within kMostApartMs of the host's
+//  time: behind it by more, they are set forward to it, and ahead of it by
+//  more, they stop until the host's time is the same. Without a machine time
+//  they run on the host's time. An access advances them by the milliseconds
+//  since the last, and Sync advances them while an interrupt is enabled. The
+//  status bit is set when a counter advances, and reading it clears it. A
+//  status bit of 1 after reading the counters indicates that a counter
+//  changed during the reads.
 //
 //  A latch nibble of $C or more is ignored in the comparison. SOS stores
 //  the year in the day and month latches; at power on they are set to the
@@ -75,10 +78,15 @@ public:
     static constexpr Byte      kIrqMonth          = 0x80;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('M', '5', '8', 'K');
-    static constexpr uint16_t  kStateVersion = 2;
+    static constexpr uint16_t  kStateVersion = 3;
+
+    static constexpr int64_t   kMostApartMs  = 1000;
 
     //  Local time in milliseconds since 1 January 1970.
     using TimeSource = std::function<int64_t ()>;
+
+    //  The machine's time in milliseconds since it was turned on.
+    using MachineTime = std::function<uint64_t ()>;
 
     struct LocalTime
     {
@@ -104,6 +112,9 @@ public:
     //  Null selects the host's local time.
     void        SetTimeSource (TimeSource source);
 
+    //  Null runs the counters on the host's time.
+    void        SetMachineTime (MachineTime machineTime);
+
     //  Sets the counters, and the year in the day and month latches, from the
     //  time source.
     void        PowerOn       ();
@@ -112,6 +123,11 @@ public:
     void        Write         (Byte reg, Byte value);
     Byte        Peek          (Byte reg) const;
 
+    //  Advances the counters while an interrupt is enabled, so it comes
+    //  without an access.
+    void        Sync          ();
+
+    bool        IsInterruptEnabled  () const { return m_interruptControl != 0; }
     bool        IsInterruptAsserted () const { return (m_interruptStatus & m_interruptControl) != 0; }
 
     //  The time source's time, split into fields.
@@ -135,6 +151,7 @@ private:
     void        AdvanceDays   (int64_t days, Byte & outRolled);
     void        CheckCompare  ();
     int64_t     GetNow        ();
+    int64_t     TakeElapsed   ();
     int64_t     ReadSource    () const;
 
     static int  ToBcd         (int value) { return ((value / 10) << 4) | (value % 10); }
@@ -142,12 +159,16 @@ private:
     static int  GetMonthDays  (int month);
 
     TimeSource                          m_source;
+    MachineTime                         m_machineTime;
     InputJournal                      * m_inputJournal     = nullptr;
     HostInputGate                     * m_gate             = nullptr;
     int64_t                             m_sampledMs        = 0;
     std::array<Byte, kCounterCount>     m_counters         = {};
     std::array<Byte, kCounterCount>     m_latches          = {};
     int64_t                             m_lastMs           = 0;
+    int64_t                             m_lastHostMs       = 0;       // the host's time at the last advance; a replay sets m_sampledMs before it
+    uint64_t                            m_machineMs        = 0;
+    bool                                m_hasMachineMs     = false;
     Byte                                m_interruptStatus  = 0;
     Byte                                m_interruptControl = 0;
     Byte                                m_standby          = 0;

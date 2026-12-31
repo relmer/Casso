@@ -28,6 +28,8 @@ public:
     Byte  Get   (int x, int y) const        { return m_pixels[(size_t) y * kWidth + (size_t) x]; }
     void  Clear ()                          { m_pixels.fill (kBlack); }
 
+    void  CopyLine (const Apple3Screen & from, int y) { std::copy_n (from.m_pixels.begin() + (size_t) y * kWidth, kWidth, m_pixels.begin() + (size_t) y * kWidth); }
+
 private:
     std::array<Byte, (size_t) kWidth * kHeight>  m_pixels = {};
 };

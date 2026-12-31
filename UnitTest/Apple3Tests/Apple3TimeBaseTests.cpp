@@ -236,6 +236,62 @@ public:
     }
 
 
+    TEST_METHOD (Blanking_IsTheStartOfEachDisplayedLine_AndTheLinesBelowTheDisplay)
+    {
+        constexpr uint32_t  kFirstDisplayedTick = Apple3TimeBase::kFirstDisplayedState * Apple3TimeBase::kTicksPerState;
+
+        Apple3TimeBase      timeBase;
+
+
+
+        for (uint64_t tick = 0; tick < Apple3TimeBase::kTicksPerFrame; tick++)
+        {
+            bool  isBlanked = timeBase.GetLine() >= Apple3TimeBase::kDisplayedLines || timeBase.GetTickInLine() < kFirstDisplayedTick;
+
+            if (timeBase.IsBlanked() != isBlanked)
+            {
+                Assert::Fail (std::format (L"line {}, tick {}", timeBase.GetLine(), timeBase.GetTickInLine()).c_str());
+            }
+
+            timeBase.ChargeCycle (Apple3Access::Rom);
+        }
+    }
+
+
+    TEST_METHOD (BlankingEnds_AreCountedOncePerDisplayedLine)
+    {
+        constexpr uint64_t  kFrames = 2;
+
+        Apple3TimeBase  timeBase;
+        uint64_t        ends       = 0;
+        uint64_t        due        = timeBase.GetTicksAtBlankingEnd (1);
+        bool            wasBlanked = true;
+
+
+
+        for (uint64_t tick = 0; tick < Apple3TimeBase::kTicksPerFrame * kFrames; tick++)
+        {
+            timeBase.ChargeCycle (Apple3Access::Rom);
+
+            if (wasBlanked && !timeBase.IsBlanked())
+            {
+                ends++;
+                Assert::AreEqual (due, timeBase.GetTicks());
+                due = timeBase.GetTicksAtBlankingEnd (1);
+            }
+
+            if (ends != timeBase.GetBlankingEnds())
+            {
+                Assert::Fail (std::format (L"line {}, tick {}", timeBase.GetLine(), timeBase.GetTickInLine()).c_str());
+            }
+
+            wasBlanked = timeBase.IsBlanked();
+        }
+
+        Assert::AreEqual (kFrames * Apple3TimeBase::kDisplayedLines, ends);
+    }
+
+
     TEST_METHOD (DeviceTime_FollowsTicksAcrossASpeedSwitch)
     {
         Apple3TimeBase  timeBase;

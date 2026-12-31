@@ -38,6 +38,10 @@ class Apple3SystemVias;
 //  CB2 lines until the display starts again. Flashing characters change
 //  phase every 15 frames, about twice a second.
 //
+//  A program can change the switches or the scroll while the beam is on the
+//  screen, to have a different mode on part of it. So each displayed line's
+//  settings are saved, and a frame that used more than one is drawn from them.
+//
 //  Under the Apple II lockout the display has the Apple II's modes, and the
 //  switches act as an Apple II's: $C050/$C051 graphics or text, $C052/$C053
 //  full screen or mixed, $C054/$C055 page 1 or 2, $C056/$C057 lo-res or
@@ -66,17 +70,36 @@ public:
 
     using SystemReader = std::function<Byte (Word)>;
 
+    //  The switches and the scroll that a line is drawn with.
+    struct Settings
+    {
+        bool  isColor     = false;
+        bool  is80Columns = false;
+        bool  isPage2     = false;
+        bool  isGraphics  = false;
+        bool  isScreenOn  = false;
+        int   scroll      = 0;
+
+        bool  operator== (const Settings &) const = default;
+    };
+
     explicit Apple3Video (Apple3CharacterSet & characterSet);
 
     void     AttachVias        (Apple3SystemVias * vias)   { m_vias = vias; }
     void     SetSystemReader   (SystemReader reader)       { m_readSystem   = std::move (reader); }
     void     SetGraphicsReader (SystemReader reader)       { m_readGraphics = std::move (reader); }
     void     SetScrollSource   (std::function<int ()> source) { m_scrollSource = std::move (source); }
-    void     SetScreenOn       (bool on)                   { m_isScreenOn = on; }
+    void     SetScreenOn       (bool on)                   { if (on != m_isScreenOn) { StoreDrawnLines(); m_isScreenOn = on; } }
     void     SetInterlace      (bool on)                   { m_isInterlaced = on; }
+
+    //  Returns the first line, 0-261, that the beam has not started to draw.
+    void     SetBeamSource     (std::function<uint32_t ()> source) { m_beamSource = std::move (source); }
 
     bool     IsSwitchAddress   (Word address) const;
     void     HandleSwitch      (Word address);
+
+    //  Call before a change to the scroll offset's latches.
+    void     OnScrollChanging  () { if (m_isSmoothScroll) { StoreDrawnLines(); } }
 
     //  The beam's line, 0-261, from the time base.
     __forceinline void  OnBeamLine (uint32_t line)
@@ -91,7 +114,10 @@ public:
 
     void     Render            (Apple3Screen & screen) const;
 
-    const IApple3VideoMode  * GetMode () const;
+    const IApple3VideoMode  * GetMode () const { return GetMode (GetSettings()); }
+
+    //  Whether the last complete frame had lines with different settings.
+    bool     IsSplit           () const { return m_isSplit; }
 
     //  A hash of everything the picture is drawn from: the mode, the flash
     //  phase, the scroll, the glyphs, and the displayed memory. The renderer
@@ -131,6 +157,17 @@ public:
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
+    using LineSettings = std::array<Settings, kDisplayedLines>;
+
+    const IApple3VideoMode  * GetMode (const Settings & settings) const;
+
+    Settings     GetSettings       () const;
+    void         StoreDrawnLines   ();
+    void         StoreLinesBefore  (uint32_t line);
+    void         CompleteFrame     ();
+    void         Decode            (const Settings & settings, Apple3Screen & screen) const;
+    void         RenderSplit       (Apple3Screen & screen) const;
+    void         HashSettings      (const Settings & settings, uint32_t & hash) const;
     std::string  GetModeTitle      () const;
     void         OnBlankChange     (bool isBlank);
     void         SetVerticalBlank  (bool isBlank);
@@ -141,6 +178,15 @@ private:
     SystemReader           m_readSystem;
     SystemReader           m_readGraphics;
     std::function<int ()>  m_scrollSource;
+
+    //  The lines of the frame being drawn, up to m_storedLines, and of the
+    //  last complete frame.
+    std::function<uint32_t ()>  m_beamSource;
+    LineSettings                m_lines;
+    LineSettings                m_frameLines;
+    uint32_t                    m_storedLines = 0;
+    bool                        m_isSplit     = false;
+
     Apple3TextMode         m_text40;
     Apple3ColorTextMode    m_color40;
     Apple380ColTextMode    m_text80;

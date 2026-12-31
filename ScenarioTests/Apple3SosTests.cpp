@@ -8,6 +8,7 @@
 #include "HResultAssert.h"
 #include "Video/MachineFrameRenderer.h"
 #include "Machines/Apple3/Apple2EmulationImage.h"
+#include "Machines/Apple3/Apple3Screen.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -1052,6 +1053,52 @@ public:
 
 
         CheckTokenizer (basic.machine, BusinessBasicRelease::Version::Basic123);
+    }
+
+
+    //  SOS displays a message in the top four rows and turns the screen off
+    //  below them on every frame. Two changes of the Alpha Lock key end the
+    //  message, once the volume is back.
+    TEST_METHOD (Sos_AsksForAVolume_OnTheTopRowsOnly)
+    {
+        constexpr int                  kMessageLines = 32;
+        Basic128K                      basic;
+        std::vector<Byte>              volume = Guest::MakeBlankVolume ("ONE");
+        std::unique_ptr<Apple3Screen>  screen = std::make_unique<Apple3Screen>();
+        std::set<Byte>                 above;
+        std::set<Byte>                 below;
+
+
+
+        Guest::MountBytes    (basic.machine, Guest::kDrive2, "one.dsk", DiskFormat::Dsk, volume);
+        Guest::RunCommand    (basic.machine, "OPEN#1,\"/ONE/F\"");
+        Guest::MountBytes    (basic.machine, Guest::kDrive2, "two.dsk", DiskFormat::Dsk, Guest::MakeBlankVolume ("TWO"));
+        Guest::Type          (basic.machine, "PRINT#1;\"HELLO\":CLOSE#1\r");
+        Guest::RequireScreen (basic.machine, "Insert volume: ONE");
+
+        basic.machine.GetRunner().RunCycles (Guest::kTicksPerSecond);
+        basic.machine.GetApple3()->GetVideo().Render (*screen);
+
+        for (int y = 0; y < Apple3Screen::kHeight; y++)
+        {
+            for (int x = 0; x < Apple3Screen::kWidth; x++)
+            {
+                ((y < kMessageLines) ? above : below).insert (screen->Get (x, y));
+            }
+        }
+
+        Assert::AreEqual ((size_t) 2, above.size(), L"the message is lit");
+        Assert::AreEqual ((size_t) 1, below.size(), L"the screen is off below it");
+
+        Guest::MountBytes (basic.machine, Guest::kDrive2, "one.dsk", DiskFormat::Dsk, volume);
+
+        for (bool isDown : { true, false })
+        {
+            basic.machine.GetRunner().RunCycles (Guest::kTicksPerSecond);
+            basic.machine.GetApple3()->GetKeyboard().SetAlphaLock (isDown);
+        }
+
+        Guest::RequireScreen (basic.machine, "CLOSE#1");
     }
 
 

@@ -71,6 +71,22 @@ public:
     }
 
 
+    TEST_METHOD (EPortBBit6_IsTheBlankingSignal)
+    {
+        constexpr Word  kEPortB = 0xFFE0;
+
+        ViaFixture  f;
+
+
+
+        f.systemVias.SetBlanking (true);
+        Assert::AreEqual ((Byte) 0xFF, f.systemVias.Read (kEPortB));
+
+        f.systemVias.SetBlanking (false);
+        Assert::AreEqual ((Byte) 0xBF, f.systemVias.Read (kEPortB));
+    }
+
+
     TEST_METHOD (DPortB_IsTheZeroPageRegister)
     {
         ViaFixture  f;

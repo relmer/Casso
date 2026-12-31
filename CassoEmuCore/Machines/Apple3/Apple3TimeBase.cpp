@@ -219,6 +219,26 @@ uint64_t Apple3TimeBase::GetTicksAtMaster (uint64_t master) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetTicksAtNextMillisecond
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Apple3TimeBase::GetTicksAtNextMillisecond() const
+{
+    uint64_t  next   = GetMilliseconds() + 1;
+    uint64_t  master = (next * kMasterClockHz + kMsPerSecond - 1) / kMsPerSecond;
+
+
+
+    return GetTicksAtMaster (master);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetTicksAtBlankChange
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -230,6 +250,45 @@ uint64_t Apple3TimeBase::GetTicksAtBlankChange() const
 
 
     return m_ticks - m_tickInLine + (uint64_t) (changeLine - m_line) * kTicksPerLine;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBlankingEnds
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Apple3TimeBase::GetBlankingEnds() const
+{
+    uint64_t  frames = (m_lines - m_line) / kLinesPerFrame;
+
+
+
+    return frames * kDisplayedLines + std::min (GetFirstUndrawnLine(), kDisplayedLines);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTicksAtBlankingEnd
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Apple3TimeBase::GetTicksAtBlankingEnd (uint32_t count) const
+{
+    uint64_t  end  = GetBlankingEnds() + count - 1;
+    uint64_t  line = end / kDisplayedLines * kLinesPerFrame + end % kDisplayedLines;
+
+
+
+    return m_ticks - m_tickInLine + (line - m_lines) * kTicksPerLine + kFirstDisplayedState * kTicksPerState;
 }
 
 

@@ -43,6 +43,7 @@ public:
     static constexpr Byte      kSlot3Irq         = 0x20;
     static constexpr Byte      kLockout          = 0x40;
     static constexpr Byte      kIrqLine          = 0x80;
+    static constexpr Byte      kBlanking         = 0x40;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', '3', 'V', 'I');
     static constexpr uint16_t  kStateVersion = 1;
@@ -72,6 +73,10 @@ public:
     //  whether it is asserted.
     void     SetSlotInterrupt (int slot, bool asserted);
     void     SetInterruptLine (bool asserted) { SetPortAInputBit (kIrqLine, !asserted); }
+
+    //  BL, the video blanking signal, on the E VIA's port B. Programs count
+    //  scan lines with it.
+    void     SetBlanking      (bool isBlanked);
 
     //  The Apple II lockout: the E VIA's bit 6 driven low. As an input it
     //  reads high.

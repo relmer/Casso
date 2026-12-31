@@ -2,6 +2,7 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Devices/Mm58167.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -35,6 +36,19 @@ public:
         Rig()
         {
             clock.SetTimeSource ([this] () { return now; });
+            clock.PowerOn();
+        }
+    };
+
+
+    //  A chip on the machine's time as well as the host's.
+    struct MachineRig : Rig
+    {
+        uint64_t  machineMs = 5000;
+
+        MachineRig()
+        {
+            clock.SetMachineTime ([this] () { return machineMs; });
             clock.PowerOn();
         }
     };
@@ -158,6 +172,137 @@ public:
 
         Assert::AreEqual<int> (Mm58167::kIrqSecond, rig.clock.Read (Mm58167::kInterruptStatus));
         Assert::IsFalse (rig.clock.IsInterruptAsserted());
+    }
+
+
+    TEST_METHOD (MachineTime_AdvancesTheCountersWhileTheHostsTimeIsTheSame)
+    {
+        MachineRig  rig;
+
+
+
+        rig.machineMs += 7;
+
+        Assert::AreEqual<int> (0x20, rig.clock.Read (Mm58167::kThousandths), L"765 ms and 7 more");
+        Assert::AreEqual<int> (0x77, rig.clock.Read (Mm58167::kHundredths));
+    }
+
+
+    TEST_METHOD (MachineTime_CountersStayWithinASecondOfTheHostsTime)
+    {
+        MachineRig  rig;
+
+
+
+        rig.machineMs += 3600000;
+        Assert::AreEqual<int> (0x59, rig.clock.Read (Mm58167::kSeconds), L"one second ahead of the host, and no more");
+
+        rig.now += 60000;
+        Assert::AreEqual<int> (0x58, rig.clock.Read (Mm58167::kSeconds), L"set forward to the host's time");
+        Assert::AreEqual<int> (0x00, rig.clock.Read (Mm58167::kMinutes), L"in the next minute");
+    }
+
+
+    TEST_METHOD (MachineTime_AHostClockSetBackLeavesTheCountersRunning)
+    {
+        MachineRig  rig;
+
+
+
+        rig.now -= 3600000;
+        (void) rig.clock.Read (Mm58167::kSeconds);
+        Assert::AreEqual<int> (0x23, rig.clock.Read (Mm58167::kHours));
+
+        rig.machineMs += 1000;
+        Assert::AreEqual<int> (0x59, rig.clock.Read (Mm58167::kSeconds));
+    }
+
+
+    //  A replay sets the host's time from the journal before the access that
+    //  sampled it.
+    TEST_METHOD (MachineTime_AReplayAdvancesTheCountersAsTheLiveRunDid)
+    {
+        MachineRig   live;
+        MachineRig   replay;
+        StateWriter  writer;
+        InputRecord  record;
+        HRESULT      hr = S_OK;
+
+
+
+        hr = live.clock.SaveState (writer);
+        AssertSucceeded (hr);
+
+        live.machineMs += 5000;
+        live.now       += 2500;
+        (void) live.clock.Read (Mm58167::kSeconds);
+
+        {
+            StateReader  reader (writer.GetBytes());
+
+            hr = replay.clock.LoadState (reader);
+            AssertSucceeded (hr);
+        }
+
+        replay.machineMs = live.machineMs;
+        replay.now       = live.now;
+        record.kind      = InputKind::ClockTime;
+        record.data      = (uint64_t) live.now;
+        Assert::IsTrue (replay.clock.ApplyInput (record));
+
+        for (Byte reg = Mm58167::kThousandths; reg <= Mm58167::kSeconds; reg++)
+        {
+            Assert::AreEqual ((int) live.clock.Read (reg), (int) replay.clock.Read (reg));
+        }
+    }
+
+
+    TEST_METHOD (Sync_AnEnabledInterruptComesWithoutAnAccess)
+    {
+        MachineRig  rig;
+
+
+
+        rig.machineMs += 300;
+        rig.clock.Write (Mm58167::kInterruptControl, Mm58167::kIrqSecond);
+        Assert::IsFalse (rig.clock.IsInterruptAsserted(), L"the time before it was enabled isn't counted");
+
+        for (int i = 0; i < 10; i++)
+        {
+            rig.now       += 100;
+            rig.machineMs += 100;
+            rig.clock.Sync();
+        }
+
+        Assert::IsTrue (rig.clock.IsInterruptAsserted());
+    }
+
+
+    TEST_METHOD (State_RoundTripsTheMachinesTime)
+    {
+        MachineRig   rig;
+        MachineRig   loaded;
+        StateWriter  writer;
+        HRESULT      hr = S_OK;
+
+
+
+        rig.machineMs = 9000;
+        (void) rig.clock.Read (Mm58167::kSeconds);
+
+        hr = rig.clock.SaveState (writer);
+        Assert::AreEqual (S_OK, hr);
+
+        StateReader  reader (writer.GetBytes());
+
+        hr = loaded.clock.LoadState (reader);
+        Assert::AreEqual (S_OK, hr);
+
+        loaded.machineMs = 9003;
+        rig.machineMs    = 9003;
+
+        Assert::AreEqual<int> (rig.clock.Read (Mm58167::kThousandths), loaded.clock.Read (Mm58167::kThousandths));
+        Assert::AreEqual<int> (rig.clock.Read (Mm58167::kSeconds),     loaded.clock.Read (Mm58167::kSeconds));
     }
 
 
