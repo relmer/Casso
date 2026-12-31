@@ -162,7 +162,7 @@
 - [X] T056 Send the owner any label or message that isn't in `contracts/settings.md` for approval, and apply the approved text (FR-038)
 - [X] T057 Run `scripts\CheckStyle.ps1 -Mode Tree`, the unit, scenario, and AddressSanitizer suites with `scripts\RunJob.ps1`, and the 6502 Harte and Dormann suites, and compare with the T001 baseline (FR-039)
 - [X] T058 Update `CHANGELOG.md` and `README.md` last
-- [ ] T064 With the owner's go-ahead, comment on issue 65 with the corrections in the spec
+- [X] T064 With the owner's go-ahead, comment on issue 65 with the corrections in the spec
 
 ---
 
