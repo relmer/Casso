@@ -131,6 +131,7 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Breakpoint & entry)
     info.address       = entry.first;
     info.last          = entry.last;
     info.opcode        = entry.opcode;
+    info.opcodePrefix  = entry.opcodePrefix;
     info.value         = entry.value;
     info.condition     = entry.condition.text;
     info.enabled       = entry.enabled;
@@ -223,7 +224,7 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
     {
     case BreakpointKind::Address:       return cpu + "BP " + (info.symbol.empty() || !info.moreAddresses.empty() ? places : info.symbol) + clause;
     case BreakpointKind::Register:      return cpu + "BPR " + info.condition.substr (0, op) + " " + info.condition.substr (op == std::string::npos ? 0 : op);
-    case BreakpointKind::Opcode:        return std::format ("BRKOP {:02X}", info.opcode) + clause;
+    case BreakpointKind::Opcode:        return cpu + "BRKOP " + Z80Opcode { info.opcodePrefix, info.opcode }.Format() + clause;
     case BreakpointKind::Brk:           return "BRK ON" + clause;
     case BreakpointKind::Interrupt:     return "BRKINT ON" + clause;
     case BreakpointKind::MemoryValue:   return cpu + std::format ("BPMV {} {:02X}", range, info.value.value_or (0)) + clause;
@@ -313,7 +314,7 @@ std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
     {
     case BreakpointKind::Address:       return "exec " + range;
     case BreakpointKind::Register:      return "when " + info.condition;
-    case BreakpointKind::Opcode:        return std::format ("opcode {:02X}", info.opcode);
+    case BreakpointKind::Opcode:        return "opcode " + Z80Opcode { info.opcodePrefix, info.opcode }.Format() + (cpu.empty() ? "" : " on the Z80");
     case BreakpointKind::Brk:           return "BRK";
     case BreakpointKind::Interrupt:     return "interrupt";
     case BreakpointKind::MemoryValue:   return std::format ("write {}={:02X}", range, info.value.value_or (0));
@@ -1132,6 +1133,8 @@ void BreakpointHandlers::ReplaceDefinition (DebugSession & session, const DebugC
         }
     }
 
+    breakpoint.processor = session.GetProcessor();
+
     if (!TryMakeEntry (parsed.command, id, old, breakpoint, watchpoint, isWatchpoint))
     {
         if (command.definition != nullptr)
@@ -1259,9 +1262,8 @@ bool BreakpointHandlers::TryMakeEntry (
         return true;
 
     case DebugVerb::BreakOnOpcode:
-        breakpoint.kind   = BreakpointKind::Opcode;
-        breakpoint.opcode = definition.values.empty() ? 0 : definition.values[0];
-        return definition.values.size() == 1;
+        breakpoint.kind = BreakpointKind::Opcode;
+        return BrkHandlers::TryGetOpcode (definition, breakpoint);
 
     case DebugVerb::BreakOnBrk:
         breakpoint.kind   = BreakpointKind::Brk;

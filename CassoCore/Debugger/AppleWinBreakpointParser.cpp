@@ -7,6 +7,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/IDebugExpressionContext.h"
+#include "Z80/Z80Opcode.h"
 #include "Z80/Z80RegisterNames.h"
 
 
@@ -411,13 +412,16 @@ void AppleWinBreakpointParser::NoteSymbol (const std::string & text, const IDebu
 //
 //  BRKOP [opcode | mnemonic]...: each opcode a byte, into values, and each
 //  mnemonic, upper case, into text separated by spaces, for the handler to
-//  find the opcodes of on the machine's CPU.
+//  find the opcodes of on the machine's CPU. A Z80 opcode is one to three
+//  bytes, with its prefix first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool AppleWinBreakpointParser::TryParseOpcodes (const AppleWinArguments & args, DebugCommand & command, std::string & error)
 {
-    Tokens  bytes;
+    Tokens                  bytes;
+    std::vector<Z80Opcode>  opcodes;
+    bool                    isZ80   = args.context->IsZ80();
 
 
 
@@ -425,7 +429,7 @@ bool AppleWinBreakpointParser::TryParseOpcodes (const AppleWinArguments & args, 
 
     for (const std::string & token : args.tokens)
     {
-        if (!IsMnemonicToken (token))
+        if (isZ80 ? !IsZ80MnemonicToken (token) : !IsMnemonicToken (token))
         {
             bytes.push_back (token);
             continue;
@@ -434,7 +438,12 @@ bool AppleWinBreakpointParser::TryParseOpcodes (const AppleWinArguments & args, 
         command.text += (command.text.empty() ? "" : " ") + AppleWinText::ToUpper (token);
     }
 
-    return AppleWinArgumentForms::TryParseValues (bytes, 0, AppleWinArgumentForms::ValueWidth::Bytes, *args.context, command, error);
+    if (!AppleWinArgumentForms::TryParseValues (bytes, 0, AppleWinArgumentForms::ValueWidth::Bytes, *args.context, command, error))
+    {
+        return false;
+    }
+
+    return !isZ80 || Z80Opcode::TryParse (command.values, opcodes, error);
 }
 
 
@@ -464,6 +473,30 @@ bool AppleWinBreakpointParser::IsMnemonicToken (const std::string & token)
     }
 
     return isWord && (token.size() == kLetters || std::isdigit ((unsigned char) token[kLetters]) != 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinBreakpointParser::IsZ80MnemonicToken
+//
+//  Two letters or more, such as EI, HALT, or DJNZ, that aren't a hex byte. No Z80
+//  mnemonic is one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinBreakpointParser::IsZ80MnemonicToken (const std::string & token)
+{
+    static constexpr size_t  kByteDigits = 2;
+    bool                     isWord      = token.size() >= kByteDigits && std::ranges::all_of (token, [] (char ch) { return std::isalpha ((unsigned char) ch) != 0; });
+    bool                     isByte      = token.size() == kByteDigits && std::ranges::all_of (token, [] (char ch) { return std::isxdigit ((unsigned char) ch) != 0; });
+
+
+
+    return isWord && !isByte;
 }
 
 

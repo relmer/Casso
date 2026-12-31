@@ -7,6 +7,7 @@
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
 #include "Debugger/Z80RegisterText.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -514,6 +515,27 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WinDbgFormatter::DescribeOpcode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WinDbgFormatter::DescribeOpcode (const BreakpointInfo & breakpoint)
+{
+    std::string  opcode = Z80Opcode { breakpoint.opcodePrefix, breakpoint.opcode }.Format();
+
+
+
+    std::ranges::transform (opcode, opcode.begin(), [] (char ch) { return (char) std::tolower ((unsigned char) ch); });
+
+    return "opcode " + opcode + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : "");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WinDbgFormatter::DescribeTarget
 //
 //  What a breakpoint with no address stops on: `opcode ea`, `register A=41`,
@@ -525,7 +547,7 @@ std::string WinDbgFormatter::DescribeTarget (const BreakpointInfo & breakpoint)
 {
     switch (breakpoint.kind)
     {
-    case BreakpointKind::Opcode:        return std::format ("opcode {:02x}", breakpoint.opcode);
+    case BreakpointKind::Opcode:        return DescribeOpcode (breakpoint);
     case BreakpointKind::Register:      return "register " + breakpoint.condition + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : "");
     case BreakpointKind::Brk:           return "brk";
     case BreakpointKind::Interrupt:     return "interrupt";

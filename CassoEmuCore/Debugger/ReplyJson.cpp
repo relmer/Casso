@@ -1577,6 +1577,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
         members.emplace_back ("opcode", MakeNumber (breakpoint.opcode));
     }
 
+    if (breakpoint.opcodePrefix != 0)
+    {
+        members.emplace_back ("prefix", MakeNumber (breakpoint.opcodePrefix));
+    }
+
     if (breakpoint.value.has_value())
     {
         members.emplace_back ("value", MakeNumber (*breakpoint.value));

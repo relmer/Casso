@@ -6,6 +6,7 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/ProjectLevelText.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -594,7 +595,7 @@ std::string BreakpointColumns::GetName (const DebuggerViewSnapshot::BreakpointLi
     switch (info.kind)
     {
     case BreakpointKind::Address:        return sourceLine.empty() ? named : sourceLine;
-    case BreakpointKind::Opcode:         return std::format ("Opcode ${:02X}", info.opcode);
+    case BreakpointKind::Opcode:         return "Opcode " + Z80Opcode { info.opcodePrefix, info.opcode }.Format ("$");
     case BreakpointKind::Register:       return info.condition;
     case BreakpointKind::Brk:            return "BRK";
     case BreakpointKind::Interrupt:      return "Interrupt";

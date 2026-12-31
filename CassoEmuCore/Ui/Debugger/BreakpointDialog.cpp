@@ -6,6 +6,7 @@
 #include "Ui/Debugger/ProjectLevelText.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/Source/SourcePathList.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -378,7 +379,7 @@ std::wstring BreakpointDialog::GetTitle (Type type, std::optional<int> id, const
 
 bool BreakpointDialog::HasProcessor (Type type)
 {
-    return type == Type::Execute || type == Type::Condition || type == Type::Read || type == Type::Write || type == Type::ReadWrite || type == Type::Value;
+    return type == Type::Execute || type == Type::Condition || type == Type::Read || type == Type::Write || type == Type::ReadWrite || type == Type::Value || type == Type::Opcode;
 }
 
 
@@ -825,7 +826,7 @@ BreakpointDialog::Fields BreakpointDialog::GetFields (const BreakpointInfo & inf
     switch (fields.type)
     {
     case Type::Value:    fields.value = std::format ("{:02X}", info.value.value_or (0)); break;
-    case Type::Opcode:   fields.value = std::format ("{:02X}", info.opcode);             break;
+    case Type::Opcode:   fields.value = Z80Opcode { info.opcodePrefix, info.opcode }.Format(); break;
     case Type::Condition: fields.condition = info.condition;                             break;
     case Type::Disk:     fields = GetDiskFields (info, fields);                          break;
     case Type::BasicLine:
@@ -1092,7 +1093,7 @@ void BreakpointDialog::ShowFieldsForType()
 
     case Type::Opcode:
         m_valueLabel.SetText   (L"Opcode");
-        m_value.SetPlaceholder (L"A hex byte or mnemonic: 60 or RTS");
+        m_value.SetPlaceholder ((m_info.processor == DebugProcessor::Z80) ? L"A hex opcode or mnemonic: ED B0 or LDIR" : L"A hex byte or mnemonic: 60 or RTS");
         break;
 
     case Type::Beam:

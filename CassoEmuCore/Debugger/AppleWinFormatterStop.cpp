@@ -24,7 +24,7 @@ std::string AppleWinFormatter::DescribeBeamStop (const StopEvent & stop)
     switch (beam.kind)
     {
     case BeamStopKind::Frame:
-        return std::format ("Frame complete, at ${:04X}", stop.pc);
+        return std::format ("Frame complete, at {}${:04X}", DebugProcessorText::GetPrefix (stop.processor), stop.pc);
 
     case BeamStopKind::Scanline:
         text = (beam.last > beam.scanline) ? std::format ("Scanlines ${:02X}-${:02X}", beam.scanline, beam.last)
@@ -36,7 +36,7 @@ std::string AppleWinFormatter::DescribeBeamStop (const StopEvent & stop)
         break;
     }
 
-    return text + std::format (", at ${:04X}. Breakpoint removed.", stop.pc);
+    return text + std::format (", at {}${:04X}. Breakpoint removed.", DebugProcessorText::GetPrefix (stop.processor), stop.pc);
 }
 
 

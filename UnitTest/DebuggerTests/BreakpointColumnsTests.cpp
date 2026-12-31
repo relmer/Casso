@@ -151,6 +151,8 @@ namespace BreakpointColumnsTests
             Assert::AreEqual (std::string ("Write $0300-$03FF"), Cell (snapshot, 0, Column::Data));
             Assert::AreEqual (std::string ("Opcode $EA"),  Cell (snapshot, 1, Column::Name));
             Assert::AreEqual (std::string (""),            Cell (snapshot, 1, Column::Address), L"an opcode stops anywhere");
+            snapshot.breakpoints[1].info.opcodePrefix = 0xED;
+            Assert::AreEqual (std::string ("Opcode $ED $EA"), Cell (snapshot, 1, Column::Name));
             Assert::AreEqual (std::string ("X=00"),        Cell (snapshot, 2, Column::Name));
             Assert::AreEqual (std::string (""),            Cell (snapshot, 2, Column::Condition), L"the condition is the name");
             Assert::AreEqual (std::string ("BRK"),         Cell (snapshot, 3, Column::Name));

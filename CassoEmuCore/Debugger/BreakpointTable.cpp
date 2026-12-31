@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/BreakpointTable.h"
+#include "Z80/Z80Disassembler.h"
 
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DiskCallVector.h"
@@ -127,6 +128,29 @@ int BreakpointTable::AddOpcode (Byte opcode)
 
     entry.kind   = BreakpointKind::Opcode;
     entry.opcode = opcode;
+    return Add (entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::AddZ80Opcode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointTable::AddZ80Opcode (const Z80Opcode & opcode)
+{
+    Breakpoint  entry;
+
+
+
+    entry.kind         = BreakpointKind::Opcode;
+    entry.processor    = DebugProcessor::Z80;
+    entry.opcode       = opcode.opcode;
+    entry.opcodePrefix = opcode.prefix;
     return Add (entry);
 }
 
@@ -276,7 +300,7 @@ bool BreakpointTable::HasBrk() const
 bool BreakpointTable::HasOpcode (Byte opcode) const
 {
     return std::any_of (m_entries.begin(), m_entries.end(),
-                        [opcode] (const Breakpoint & entry) { return entry.kind == BreakpointKind::Opcode && entry.opcode == opcode; });
+                        [opcode] (const Breakpoint & entry) { return entry.kind == BreakpointKind::Opcode && entry.processor == DebugProcessor::M6502 && entry.opcode == opcode; });
 }
 
 
@@ -1049,7 +1073,11 @@ bool BreakpointTable::TryMatchBeforeInstruction (
     const IDebugExpressionContext & context,
     int                           & hitId)
 {
-    return TryMatchProcessor (DebugProcessor::M6502, pc, opcode, context, hitId);
+    std::optional<Z80Opcode>  read = opcode.has_value() ? std::optional<Z80Opcode> ({ 0, *opcode }) : std::nullopt;
+
+
+
+    return TryMatchProcessor (DebugProcessor::M6502, pc, read, context, hitId);
 }
 
 
@@ -1062,9 +1090,42 @@ bool BreakpointTable::TryMatchBeforeInstruction (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::TryMatchBeforeZ80Instruction (Word pc, int & hitId)
+bool BreakpointTable::TryMatchBeforeZ80Instruction (Word pc, bool isHalted, int & hitId)
 {
-    return m_z80Context != nullptr && TryMatchProcessor (DebugProcessor::Z80, pc, std::nullopt, *m_z80Context, hitId);
+    return m_z80Context != nullptr && TryMatchProcessor (DebugProcessor::Z80, pc, ReadZ80Opcode (pc, isHalted), *m_z80Context, hitId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::ReadZ80Opcode
+//
+//  The opcode at pc, read only when an enabled entry is for one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Z80Opcode> BreakpointTable::ReadZ80Opcode (Word pc, bool isHalted) const
+{
+    std::array<Byte, Z80Disassembler::kMaxInstructionBytes>  bytes  = {};
+    size_t                                                   count  = 0;
+    Z80Opcode                                                opcode;
+
+
+
+    if (!m_hasZ80Opcode || isHalted || m_z80Context == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    while (count < bytes.size() && m_z80Context->TryPeek ((Word) (pc + count), bytes[count]))
+    {
+        count++;
+    }
+
+    return Z80Opcode::TryRead (std::span<const Byte> (bytes.data(), count), opcode) ? std::optional<Z80Opcode> (opcode) : std::nullopt;
 }
 
 
@@ -1080,7 +1141,7 @@ bool BreakpointTable::TryMatchBeforeZ80Instruction (Word pc, int & hitId)
 bool BreakpointTable::TryMatchProcessor (
     DebugProcessor                  processor,
     Word                            pc,
-    std::optional<Byte>             opcode,
+    std::optional<Z80Opcode>        opcode,
     const IDebugExpressionContext & context,
     int                           & hitId)
 {
@@ -1254,8 +1315,9 @@ bool BreakpointTable::IsStopBefore (
     const IDebugExpressionContext & context,
     const std::map<int, Word>     * routines) const
 {
-    std::optional<int32_t>  conditionValue;
-    std::string             conditionError;
+    std::optional<Z80Opcode>  read = opcode.has_value() ? std::optional<Z80Opcode> ({ 0, *opcode }) : std::nullopt;
+    std::optional<int32_t>    conditionValue;
+    std::string               conditionError;
 
 
 
@@ -1269,7 +1331,7 @@ bool BreakpointTable::IsStopBefore (
 
 
 
-        if (entry.enabled && entry.stops && entry.processor == DebugProcessor::M6502 && !isDiskEvent && TryMatchEntry (entry, routine, pc, opcode, context, conditionValue, conditionError))
+        if (entry.enabled && entry.stops && entry.processor == DebugProcessor::M6502 && !isDiskEvent && TryMatchEntry (entry, routine, pc, read, context, conditionValue, conditionError))
         {
             return true;
         }
@@ -1288,10 +1350,11 @@ bool BreakpointTable::IsStopBefore (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::IsStopBeforeZ80 (Word pc) const
+bool BreakpointTable::IsStopBeforeZ80 (Word pc, bool isHalted) const
 {
-    std::optional<int32_t>  conditionValue;
-    std::string             conditionError;
+    std::optional<Z80Opcode>  opcode = ReadZ80Opcode (pc, isHalted);
+    std::optional<int32_t>    conditionValue;
+    std::string               conditionError;
 
 
 
@@ -1303,7 +1366,7 @@ bool BreakpointTable::IsStopBeforeZ80 (Word pc) const
     return std::ranges::any_of (m_entries, [&] (const Breakpoint & entry)
     {
         return entry.enabled && entry.stops && entry.processor == DebugProcessor::Z80 &&
-               TryMatchEntry (entry, entry.resolved, pc, std::nullopt, *m_z80Context, conditionValue, conditionError);
+               TryMatchEntry (entry, entry.resolved, pc, opcode, *m_z80Context, conditionValue, conditionError);
     });
 }
 
@@ -1361,7 +1424,7 @@ bool BreakpointTable::TryMatchEntry (
     const Breakpoint              & entry,
     std::optional<Word>             routine,
     Word                            pc,
-    std::optional<Byte>             opcode,
+    std::optional<Z80Opcode>        opcode,
     const IDebugExpressionContext & context,
     std::optional<int32_t>        & conditionValue,
     std::string                   & conditionError) const
@@ -1383,7 +1446,7 @@ bool BreakpointTable::TryMatchEntry (
 
     case BreakpointKind::Opcode:
     case BreakpointKind::Brk:
-        return opcode.has_value() && *opcode == entry.opcode &&
+        return opcode == Z80Opcode { entry.opcodePrefix, entry.opcode } &&
                ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     case BreakpointKind::Register:
@@ -1431,6 +1494,7 @@ void BreakpointTable::RebuildAddressBits()
 {
     std::ranges::fill (m_addressBits,    false);
     std::ranges::fill (m_z80AddressBits, false);
+    m_hasZ80Opcode = std::ranges::any_of (m_entries, [] (const Breakpoint & entry) { return entry.enabled && entry.kind == BreakpointKind::Opcode && entry.processor == DebugProcessor::Z80; });
 
     for (const Breakpoint & entry : m_entries)
     {

@@ -193,7 +193,7 @@ bool ReverseStopTest::ShouldStopBeforeZ80 (
     m_fetchesLeft    = watches.HasEnabled() ? (Byte) ((1u << Z80AccessPredictor::GetLength (pc, m_contextZ80)) - 1) : (Byte) 0;
     m_storeTarget.reset();
 
-    if (m_session.GetBreakpoints().IsStopBeforeZ80 (pc))
+    if (m_session.GetBreakpoints().IsStopBeforeZ80 (pc, m_session.GetTarget().GetZ80Registers().isHalted))
     {
         return true;
     }

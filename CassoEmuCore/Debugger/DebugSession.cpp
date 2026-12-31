@@ -2485,6 +2485,7 @@ bool DebugSession::IsBreakpointVerb (DebugVerb verb)
     case DebugVerb::SetReadWatchpoint:
     case DebugVerb::SetWriteWatchpoint:
     case DebugVerb::SetValueBreakpoint:
+    case DebugVerb::BreakOnOpcode:
     case DebugVerb::EditBreakpoint:
         return true;
 
@@ -2549,7 +2550,6 @@ bool DebugSession::Is6502StopVerb (DebugVerb verb)
     case DebugVerb::SetBasicLineBreakpoint:
     case DebugVerb::SetBasicVariableBreakpoint:
     case DebugVerb::BreakOnBrk:
-    case DebugVerb::BreakOnOpcode:
     case DebugVerb::BreakOnInterrupt:
         return true;
 

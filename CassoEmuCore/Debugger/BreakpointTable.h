@@ -3,6 +3,7 @@
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/ProcessorAddress.h"
 #include "Debugger/Reply.h"
+#include "Z80/Z80Opcode.h"
 
 class IDebugExpressionContext;
 
@@ -19,25 +20,26 @@ class IDebugExpressionContext;
 //  Opcode; value by MemoryValue. condition is the whole predicate for
 //  Register, and an optional IF expression for Address and MemoryValue,
 //  evaluated only when the address or the write hits. processor is the one
-//  whose addresses and registers those are; only an address, a register, and a
-//  MemoryValue breakpoint can be the Z80's.
+//  whose addresses, registers, and opcodes those are; only an address, a
+//  register, an opcode, and a MemoryValue breakpoint can be the Z80's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct Breakpoint
 {
-    int                          id        = 0;
-    BreakpointKind               kind      = BreakpointKind::Address;
-    DebugProcessor               processor = DebugProcessor::M6502;
-    Word                         first     = 0;
-    Word                         last      = 0;
-    Byte                         opcode    = 0;
+    int                          id           = 0;
+    BreakpointKind               kind         = BreakpointKind::Address;
+    DebugProcessor               processor    = DebugProcessor::M6502;
+    Word                         first        = 0;
+    Word                         last         = 0;
+    Byte                         opcode       = 0;
+    Word                         opcodePrefix = 0;   // a Z80Opcode's
     std::optional<Byte>          value;
     Expression                   condition;
-    bool                         enabled   = true;
-    bool                         temporary = false;   // cleared once it fires
-    bool                         stops     = true;   // false: counts hits only
-    uint32_t                     hits      = 0;
+    bool                         enabled      = true;
+    bool                         temporary    = false;   // cleared once it fires
+    bool                         stops        = true;   // false: counts hits only
+    uint32_t                     hits         = 0;
     std::string                  symbol;   // the symbol an address breakpoint was set by
     std::string                  name;   // BPNAME's; empty for the default
     std::string                  log;   // BPLOG's message; empty for none
@@ -101,6 +103,7 @@ public:
     int   AddAddresses     (std::vector<Word> addresses, const Expression & condition = {}, DebugProcessor processor = DebugProcessor::M6502);
     int   AddMemoryValue   (Word first, Word last, Byte value, const Expression & condition = {}, DebugProcessor processor = DebugProcessor::M6502);
     int   AddOpcode        (Byte opcode);
+    int   AddZ80Opcode     (const Z80Opcode & opcode);
     int   AddCondition     (const Expression & condition, DebugProcessor processor = DebugProcessor::M6502);
     int   AddBrk           ();
     int   AddInterrupt     ();
@@ -136,7 +139,7 @@ public:
     void  SetMainDiskSlot  (int slot) { m_mainDiskSlot = slot; }
     int   GetMainDiskSlot  () const   { return m_mainDiskSlot; }
     bool  HasBrk           () const;
-    bool  HasOpcode        (Byte opcode) const;
+    bool  HasOpcode        (Byte opcode) const;    // the 6502's
 
     //  Puts a breakpoint in a group, or with an empty name in none, the name
     //  written as given; BreakpointGroupHandlers::SetGroup matches it to a group
@@ -182,9 +185,10 @@ public:
                                      const IDebugExpressionContext & context,
                                      int                           & hitId);
 
-    //  The same for the Z80's entries and its instruction at pc.
+    //  The same for the Z80's entries and its instruction at pc, which a halted
+    //  Z80 doesn't run.
     bool  IsZ80AddressHit              (Word pc) const { return m_z80AddressBits[pc]; }
-    bool  TryMatchBeforeZ80Instruction (Word pc, int & hitId);
+    bool  TryMatchBeforeZ80Instruction (Word pc, bool isHalted, int & hitId);
 
     //  True when an enabled MemoryValue entry at address stops on a write
     //  of value, its IF expression, if any, being true. Counts hits as
@@ -218,7 +222,7 @@ public:
     //  has none.
     bool  IsStopBefore     (Word pc, std::optional<Byte> opcode, const IDebugExpressionContext & context,
                             const std::map<int, Word> * routines = nullptr) const;
-    bool  IsStopBeforeZ80  (Word pc) const;
+    bool  IsStopBeforeZ80  (Word pc, bool isHalted) const;
     bool  IsStopOnWrite    (const ProcessorAddress & address, Byte value, const IDebugExpressionContext & context) const;
     bool  IsDiskStop       (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const;
 
@@ -243,20 +247,23 @@ private:
 
     int   Add                (Breakpoint entry);
     void  RebuildAddressBits ();
-    bool  TryMatchProcessor  (DebugProcessor processor, Word pc, std::optional<Byte> opcode, const IDebugExpressionContext & context, int & hitId);
+    bool  TryMatchProcessor  (DebugProcessor processor, Word pc, std::optional<Z80Opcode> opcode, const IDebugExpressionContext & context, int & hitId);
 
     const IDebugExpressionContext &  GetContext (const Breakpoint & entry, const IDebugExpressionContext & context) const { return (entry.processor == DebugProcessor::Z80 && m_z80Context != nullptr) ? *m_z80Context : context; }
-    bool  TryMatchEntry    (const Breakpoint & entry, std::optional<Word> routine, Word pc, std::optional<Byte> opcode,
+    bool  TryMatchEntry    (const Breakpoint & entry, std::optional<Word> routine, Word pc, std::optional<Z80Opcode> opcode,
                             const IDebugExpressionContext & context, std::optional<int32_t> & conditionValue, std::string & conditionError) const;
 
     int                     & m_nextId;
     std::vector<Breakpoint>   m_entries;
     std::vector<std::string>  m_logs;
 
+    std::optional<Z80Opcode>  ReadZ80Opcode (Word pc, bool isHalted) const;
+
     void  NoteLog     (const Breakpoint & entry, const IDebugExpressionContext & context);
     void  NoteFailure (Breakpoint & entry, const std::string & error);
     std::vector<bool>       m_addressBits        = std::vector<bool> (kAddressCount, false);
     std::vector<bool>       m_z80AddressBits     = std::vector<bool> (kAddressCount, false);
+    bool                    m_hasZ80Opcode       = false;
     std::optional<int32_t>  m_lastConditionValue;
     std::string             m_lastConditionError;
     int                     m_mainDiskSlot       = 6;

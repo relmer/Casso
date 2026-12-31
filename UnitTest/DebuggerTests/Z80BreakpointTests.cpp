@@ -378,6 +378,18 @@ namespace DebuggerTests
             Assert::IsTrue (AppleWinFormatter::FormatStop (*stop).find (", by Z80:$0002") != std::string::npos,
                             TextEncoding::NarrowToWide (AppleWinFormatter::FormatStop (*stop)).c_str());
             Assert::IsTrue (json.find ("\"cpu\":\"z80\"") != std::string::npos, TextEncoding::NarrowToWide (json).c_str());
+
+            {
+                StopEvent  paused;
+
+
+
+                paused.pc = 0x0100;
+                Assert::IsTrue (AppleWinFormatter::FormatStop (paused).ends_with (" at $0100"));
+
+                paused.processor = DebugProcessor::Z80;
+                Assert::IsTrue (AppleWinFormatter::FormatStop (paused).ends_with (" at Z80:$0100"));
+            }
         }
 
 
@@ -441,7 +453,175 @@ namespace DebuggerTests
 
 
 
-        //  These have only the 6502's instructions and registers.
+        TEST_METHOD (AnOpcodeBreakpointStopsBeforeTheOpcodeWithItsPrefix)
+        {
+            struct Row
+            {
+                const char  * opcode;
+                Word          pc;
+            };
+
+            static constexpr Row  kRows[] =
+            {
+                { "CB 46",    0x0001 },
+                { "ED 44",    0x0003 },
+                { "DD 21",    0x0005 },
+                { "FD 21",    0x0009 },
+                { "DD CB 46", 0x000D },
+                { "FD CB 46", 0x0011 },
+                { "46",       0x0015 },
+                { "76",       0x0016 },
+            };
+
+
+
+            for (Card card : kCards)
+            {
+                Rig  rig (card);
+
+
+
+                rig.Start();
+                rig.PutZ80 (0x0000, { 0x00,                         // 0000  NOP
+                                      0xCB, 0x46,                   // 0001  BIT 0,(HL)
+                                      0xED, 0x44,                   // 0003  NEG
+                                      0xDD, 0x21, 0x46, 0x76,       // 0005  LD IX,7646H
+                                      0xFD, 0x21, 0xED, 0x44,       // 0009  LD IY,44EDH
+                                      0xDD, 0xCB, 0x76, 0x46,       // 000D  BIT 0,(IX+76H)
+                                      0xFD, 0xCB, 0x76, 0x46,       // 0011  BIT 0,(IY+76H)
+                                      0x46,                         // 0015  LD B,(HL)
+                                      0x76,                         // 0016  HALT
+                                      0x76 });                      // 0017  HALT
+
+                //  Each stops at its instruction alone, from the start.
+                for (const Row & row : kRows)
+                {
+                    rig.RunOk ("R PC 0000");
+                    rig.RunOk (std::string ("BRKOP ") + row.opcode);
+                    rig.CheckStop (StopReason::InvalidOpcode, DebugProcessor::Z80, row.pc, row.opcode);
+                    Assert::AreEqual (1u, rig.session.GetBreakpoints().GetAll().at (0).hits);
+                    rig.RunOk ("BPC *");
+                }
+
+                //  A halted Z80 doesn't run the instruction after its HALT.
+                rig.RunOk ("BRKOP 76");
+                rig.Go();
+                Assert::IsFalse (!rig.sink.stops.empty() && rig.sink.stops.back().reason == StopReason::InvalidOpcode, L"halted");
+            }
+        }
+
+
+
+        TEST_METHOD (AnOpcodeBreakpointIsForOneProcessor)
+        {
+            for (Card card : kCards)
+            {
+                Rig  rig (card);
+
+
+
+                //  LD (nn),A here, and the 6502's program doesn't have its 32.
+                rig.Start();
+                rig.RunOk ("M6502:BRKOP 32");
+                rig.RunOk ("Z80:BRKOP 4C");
+                rig.Go();
+                Assert::IsFalse (!rig.sink.stops.empty() && rig.sink.stops.back().reason == StopReason::InvalidOpcode);
+
+                rig.RunOk ("Z80:BRKOP 18");
+                rig.CheckStop (StopReason::InvalidOpcode, DebugProcessor::Z80, kLoop, "the JR");
+            }
+        }
+
+
+
+        TEST_METHOD (OpcodesAndMnemonicsAreTheCurrentProcessors)
+        {
+            Rig                              rig (Card::SoftCard);
+            const std::vector<Breakpoint>  & all = rig.session.GetBreakpoints().GetAll();
+
+
+
+            rig.RunOk ("CPU Z80");
+            rig.RunOk ("BRKOP ED B0 76 LDIR DD CB 46");
+            Assert::AreEqual ((size_t) 3, all.size(), L"LDIR is ED B0");
+            rig.RunOk ("BRKOP DJNZ");
+            Assert::AreEqual (0x10, (int) all.at (3).opcode);
+
+            for (const Breakpoint & entry : all)
+            {
+                Assert::AreEqual ((int) DebugProcessor::Z80, (int) entry.processor);
+            }
+
+            rig.RunFails ("BRKOP LDA", "unknown mnemonic");
+            Assert::AreEqual ((size_t) 4, all.size());
+            Assert::AreEqual ((int) CommandStatus::Error, (int) rig.Run ("BRKOP ED").status);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) rig.Run ("BRKOP DD ED B0").status);
+
+            //  00 is a NOP, and the 6502's BRK commands are for its entries.
+            rig.RunOk ("BPC *");
+            rig.RunOk ("BRKOP 00 02 20");
+            Assert::AreEqual ((int) BreakpointKind::Opcode, (int) all.at (0).kind);
+            rig.RunOk ("BRK OFF");
+            Assert::AreEqual ((size_t) 3, all.size());
+            rig.RunOk ("BRK ALL OFF");
+            Assert::AreEqual ((size_t) 3, all.size());
+
+            rig.RunOk ("M6502:BRKOP 00");
+            Assert::AreEqual ((int) BreakpointKind::Brk, (int) all.at (3).kind);
+
+            rig.RunOk ("M6502:BRKOP JSR");
+            Assert::AreEqual (0x20,                        (int) all.at (4).opcode);
+            Assert::AreEqual ((int) DebugProcessor::M6502, (int) all.at (4).processor);
+        }
+
+
+
+        TEST_METHOD (AnOpcodeBreakpointsTextIsReadBack)
+        {
+            Rig                              rig (Card::SoftCard);
+            const std::vector<Breakpoint>  & all = rig.session.GetBreakpoints().GetAll();
+            std::string                      json;
+            std::string                      text;
+            Reply                            list;
+
+
+
+            rig.RunOk ("Z80:BRKOP DD CB 46");
+            rig.RunOk ("BRKOP EA");
+
+            list = rig.RunOk ("BPL");
+            json = ReplyJson::WriteReply (list, std::nullopt);
+
+            for (const std::string & line : list.text)
+            {
+                text += line + "\n";
+            }
+
+            Assert::IsTrue (text.find ("on opcode $DD $CB $46 on the Z80") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+            Assert::IsTrue (text.find ("on opcode $EA")                    != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+            Assert::IsTrue (json.find ("\"opcode\":70,\"prefix\":56779")   != std::string::npos, TextEncoding::NarrowToWide (json).c_str());
+
+            rig.RunOk ("SAVE \"all.txt\"");
+            rig.RunOk ("CPU Z80");
+            rig.RunOk ("LOAD \"all.txt\"");
+            Assert::AreEqual (0xDDCB,                      (int) all.at (0).opcodePrefix);
+            Assert::AreEqual (0x46,                        (int) all.at (0).opcode);
+            Assert::AreEqual ((int) DebugProcessor::Z80,   (int) all.at (0).processor);
+            Assert::AreEqual (0xEA,                        (int) all.at (1).opcode);
+            Assert::AreEqual ((int) DebugProcessor::M6502, (int) all.at (1).processor);
+
+            //  An edit is for the breakpoint's processor, whichever is current.
+            rig.RunOk ("CPU 6502");
+            rig.RunOk (std::format ("BPEDIT {} BRKOP ED B0", all.at (0).id));
+            Assert::AreEqual (0xED, (int) all.at (0).opcodePrefix);
+            Assert::AreEqual (0xB0, (int) all.at (0).opcode);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) rig.Run (std::format ("BPEDIT {} BRKOP ED B0 76", all.at (0).id)).status);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) rig.Run (std::format ("BPEDIT {} BRKOP ED B0", all.at (1).id)).status);
+        }
+
+
+
+        //  These have only the 6502's instructions.
         TEST_METHOD (OtherKindsAreThe6502sWhileTheZ80IsCurrent)
         {
             Rig  rig (Card::SoftCard);
@@ -450,14 +630,14 @@ namespace DebuggerTests
 
             rig.RunOk ("CPU Z80");
             rig.RunOk ("BRK ON");
-            rig.RunOk ("BRKOP EA");
+            rig.RunOk ("BRKINT ON");
 
             for (const Breakpoint & entry : rig.session.GetBreakpoints().GetAll())
             {
                 Assert::AreEqual ((int) DebugProcessor::M6502, (int) entry.processor);
             }
 
-            rig.RunFails ("Z80:BRKOP EA", "illegal address");
+            rig.RunFails ("Z80:BRKINT ON", "illegal address");
         }
 
 
@@ -477,9 +657,14 @@ namespace DebuggerTests
             Assert::IsFalse  (rig.session.GetFilter().pages[0x12]);
             Assert::IsFalse  (rig.session.GetFilter().everyInstruction);
 
-            rig.RunOk ("Z80:BPR A =5B");
-            Assert::AreEqual ((ptrdiff_t) 0x100, std::ranges::count (rig.session.GetFilter().z80Pages, true));
-            Assert::IsFalse  (rig.session.GetFilter().everyInstruction);
+            for (const char * line : { "Z80:BPR A =5B", "Z80:BRKOP EA" })
+            {
+                rig.RunOk ("BPC *");
+                rig.RunOk (line);
+                Assert::AreEqual ((ptrdiff_t) 0x100, std::ranges::count (rig.session.GetFilter().z80Pages, true));
+                Assert::IsFalse  (rig.session.GetFilter().everyInstruction);
+                Assert::IsFalse  (rig.session.GetFilter().opcodesStop);
+            }
         }
 
 

@@ -46,6 +46,7 @@ private:
     static bool         TryParseFrameArguments      (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static std::string  CutIfClause                 (const std::string & text);
     static bool         IsMnemonicToken             (const std::string & token);
+    static bool         IsZ80MnemonicToken          (const std::string & token);
 
     //  The window's breakpoint definitions (AppleWinBreakpointParserDefinition.cpp).
     static bool         TryMakeExecute              (const BreakpointDefinition & definition, const IDebugExpressionContext & context, DebugCommand & command, std::string & error);

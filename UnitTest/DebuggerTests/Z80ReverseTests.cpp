@@ -689,6 +689,25 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (ReverseContinue_StopsAtAZ80Opcode)
+        {
+            for (Card card : s_kCards)
+            {
+                Rig              rig      (card);
+                ReverseStopTest  stopTest (rig.session);
+
+
+
+                rig.Record();
+                rig.RunOk ("Z80:BRKOP LDIR");
+
+                AssertSucceeded  (rig.controller.GetSeeker().ReverseContinue (stopTest, rig.result), L"ReverseContinue");
+                rig.CheckLanding (rig.FindBefore (Rig::kSamples, s_kZ80, Program::kBlock), "the LDIR");
+            }
+        }
+
+
+
         //  The other processor's instruction at the same address isn't a stop.
         TEST_METHOD (ReverseContinue_ABreakpointIsForOneProcessor)
         {

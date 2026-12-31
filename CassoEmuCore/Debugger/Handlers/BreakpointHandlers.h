@@ -105,7 +105,7 @@ private:
 
     //  Whether a breakpoint of the kind can be the Z80's. The others are the
     //  6502's.
-    static bool                HasProcessor   (BreakpointKind kind) { return kind == BreakpointKind::Address || kind == BreakpointKind::Register || kind == BreakpointKind::MemoryValue; }
+    static bool                HasProcessor   (BreakpointKind kind) { return kind == BreakpointKind::Address || kind == BreakpointKind::Register || kind == BreakpointKind::MemoryValue || kind == BreakpointKind::Opcode; }
     static void                Change         (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetName        (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetLog         (DebugSession & session, const DebugCommand & command, Reply & reply);

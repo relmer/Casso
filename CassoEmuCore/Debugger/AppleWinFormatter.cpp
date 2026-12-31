@@ -11,6 +11,7 @@
 #include "Debugger/TraceInterruptMarks.h"
 #include "Utils.h"
 #include "Z80/Z80RegisterNames.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -189,7 +190,7 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
         return text;
     }
 
-    text = std::format ("{} at ${:04X}", kReasons[(int) stop.reason], stop.pc);
+    text = std::format ("{} at {}${:04X}", kReasons[(int) stop.reason], DebugProcessorText::GetPrefix (stop.processor), stop.pc);
 
     if (stop.reason == StopReason::UnstableOpcode)
     {
@@ -198,7 +199,7 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 
     if (stop.breakpointId.has_value())
     {
-        text = std::format ("Breakpoint #{} at ${:04X}", *stop.breakpointId, stop.pc);
+        text = std::format ("Breakpoint #{} at {}${:04X}", *stop.breakpointId, DebugProcessorText::GetPrefix (stop.processor), stop.pc);
     }
 
     text += FormatCondition (stop);
@@ -1729,7 +1730,7 @@ std::string AppleWinFormatter::DescribeBreakpoint (const BreakpointInfo & breakp
 
     switch (breakpoint.kind)
     {
-    case BreakpointKind::Opcode:    text = std::format ("on opcode ${:02X}", breakpoint.opcode);                                  break;
+    case BreakpointKind::Opcode:    text = "on opcode " + Z80Opcode { breakpoint.opcodePrefix, breakpoint.opcode }.Format ("$") + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : ""); break;
     case BreakpointKind::Register:  text = "when " + breakpoint.condition + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : ""); break;
     case BreakpointKind::Memory:    text = std::format ("on {} of {}{}", kAccess[(int) breakpoint.access], FormatAddress (breakpoint),
                                                         breakpoint.mode == WatchMode::Before ? ", before the access" : "");     break;

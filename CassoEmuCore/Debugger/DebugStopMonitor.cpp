@@ -195,7 +195,7 @@ bool DebugStopMonitor::ShouldStopBeforeZ80 (Word pc)
 
     m_watchpoints.SetAccessPc (pc, DebugProcessor::Z80);
 
-    if (m_breakpoints.TryMatchBeforeZ80Instruction (pc, hitId))
+    if (m_breakpoints.TryMatchBeforeZ80Instruction (pc, m_target.GetZ80Registers().isHalted, hitId))
     {
         m_lastBreakpointId = hitId;
         return true;
@@ -447,7 +447,8 @@ bool DebugStopMonitor::TryGetUnstableStop (Word pc, std::string & mnemonic) cons
 //  are tested before or during any instruction, and a watchpoint hit reports
 //  the address of the instruction that made it. Otherwise only the pages
 //  with an address breakpoint or the Monitor's return, the opcodes a
-//  breakpoint specifies, and the unstable opcodes while BRKUNSTABLE is on.
+//  breakpoint specifies, and the unstable opcodes while BRKUNSTABLE is on. An
+//  opcode breakpoint of the Z80's is tested before each of its instructions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -495,6 +496,12 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
 
         case BreakpointKind::Opcode:
         case BreakpointKind::Brk:
+            if (entry.processor == DebugProcessor::Z80)
+            {
+                isEveryZ80 = true;
+                break;
+            }
+
             filter.opcodes[entry.opcode] = true;
             filter.opcodesStop           = true;
             break;

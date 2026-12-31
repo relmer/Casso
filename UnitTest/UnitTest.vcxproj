@@ -180,6 +180,7 @@
     <ClCompile Include="Z80\Z80AluTests.cpp" />
     <ClCompile Include="Z80\Z80DisassemblerTests.cpp" />
     <ClCompile Include="Z80\Z80InstructionSemanticsTests.cpp" />
+    <ClCompile Include="Z80\Z80OpcodeTests.cpp" />
     <ClCompile Include="Z80\Z80InterruptTests.cpp" />
     <ClCompile Include="Z80\Z80VectorFile.cpp" />
     <ClCompile Include="Z80\Z80VectorTests.cpp" />

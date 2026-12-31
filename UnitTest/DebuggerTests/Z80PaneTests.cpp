@@ -555,6 +555,32 @@ namespace Z80PaneTests
             snapshot.hasZ80 = false;
             Assert::AreNotEqual (std::string(), BreakpointDefinitionCheck::GetConditionError ("IX=1234", snapshot), L"no Z80");
 
+            {
+                BreakpointInfo  info;
+
+
+
+                info.kind         = BreakpointKind::Opcode;
+                info.processor    = DebugProcessor::Z80;
+                info.opcodePrefix = 0xED;
+                info.opcode       = 0xB0;
+                Assert::AreEqual (std::string ("ED B0"), BreakpointDialog::GetFields (info).value);
+                Assert::AreEqual (BreakpointDialog::GetTitle (BreakpointDialog::Type::Opcode, 3) + L" - Z80", BreakpointDialog::GetTitle (BreakpointDialog::Type::Opcode, 3, L"Z80"));
+
+                definition.type    = BreakpointDefinition::Type::Opcode;
+                snapshot.hasZ80    = true;
+                snapshot.processor = DebugProcessor::Z80;
+
+                for (const char * value : { "ED B0", "LDIR", "HALT", "DD CB 46" })
+                {
+                    definition.value = value;
+                    Assert::AreEqual (std::string(), BreakpointDefinitionCheck::GetError (definition, snapshot, std::nullopt));
+                }
+
+                definition.value = "ED";
+                Assert::AreNotEqual (std::string(), BreakpointDefinitionCheck::GetError (definition, snapshot, std::nullopt));
+            }
+
             Assert::AreEqual ((size_t) 8, FlagsDialog::GetFlags (DebugProcessor::Z80).size());
             Assert::AreNotEqual (FlagsDialog::Describe (0x81), FlagsDialog::Describe (0x81, DebugProcessor::Z80));
         }

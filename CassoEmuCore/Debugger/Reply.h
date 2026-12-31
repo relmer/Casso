@@ -185,25 +185,26 @@ struct DisassemblyData
 
 struct BreakpointInfo
 {
-    int                  id        = 0;
-    BreakpointKind       kind      = BreakpointKind::Address;
-    DebugProcessor       processor = DebugProcessor::M6502;    // whose addresses and registers it uses
-    Word                 address   = 0;
-    Word                 last      = 0;
-    Byte                 opcode    = 0;
-    std::optional<Byte>  value;                     // kind MemoryValue
-    std::string          condition;                 // a register predicate, or an IF expression
-    WatchAccess          access    = WatchAccess::ReadWrite;
-    WatchMode            mode      = WatchMode::After;
-    bool                 enabled   = true;
-    bool                 temporary = false;         // cleared when it fires
-    bool                 stops     = true;          // false: counts hits only
-    uint32_t             hits      = 0;
-    std::string          symbol;                    // the symbol an address breakpoint was set by
-    std::string          name;                      // BPNAME's; empty for the default
-    std::string          log;                       // BPLOG's message; empty for none
-    std::string          group;                     // BPGROUP's group; empty for none
-    ProjectLevel         level     = ProjectLevel::Machine;
+    int                  id           = 0;
+    BreakpointKind       kind         = BreakpointKind::Address;
+    DebugProcessor       processor    = DebugProcessor::M6502;   // whose addresses and registers it uses
+    Word                 address      = 0;
+    Word                 last         = 0;
+    Byte                 opcode       = 0;
+    Word                 opcodePrefix = 0;                       // a Z80Opcode's
+    std::optional<Byte>  value;                                  // kind MemoryValue
+    std::string          condition;                              // a register predicate, or an IF expression
+    WatchAccess          access       = WatchAccess::ReadWrite;
+    WatchMode            mode         = WatchMode::After;
+    bool                 enabled      = true;
+    bool                 temporary    = false;                   // cleared when it fires
+    bool                 stops        = true;                    // false: counts hits only
+    uint32_t             hits         = 0;
+    std::string          symbol;                                 // the symbol an address breakpoint was set by
+    std::string          name;                                   // BPNAME's; empty for the default
+    std::string          log;                                    // BPLOG's message; empty for none
+    std::string          group;                                  // BPGROUP's group; empty for none
+    ProjectLevel         level        = ProjectLevel::Machine;
 
     // A source line breakpoint's addresses after address, ascending.
     std::vector<Word>    moreAddresses;

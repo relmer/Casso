@@ -307,6 +307,7 @@
     <ClCompile Include="Z80\Z80Disassembler.cpp" />
     <ClCompile Include="Z80\Z80InstructionSemantics.cpp" />
     <ClCompile Include="Z80\Z80RegisterNames.cpp" />
+    <ClCompile Include="Z80\Z80Opcode.cpp" />
     <ClCompile Include="Z80\Z80TraceRegisters.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -339,6 +340,7 @@
     <ClInclude Include="Z80\Z80InstructionSemantics.h" />
     <ClInclude Include="Z80\Z80RegisterNames.h" />
     <ClInclude Include="Z80\Z80Registers.h" />
+    <ClInclude Include="Z80\Z80Opcode.h" />
     <ClInclude Include="Z80\Z80TraceRegisters.h" />
     <ClInclude Include="Z80\Z80State.h" />
     <ClInclude Include="CpuOperations.h" />
