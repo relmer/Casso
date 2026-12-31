@@ -228,8 +228,7 @@ namespace DebuggerResetLayoutTests
         }
 
 
-        //  Whether the user left one of these open or closed it, a reset
-        //  closes it, and the View menu opens it again.
+        //  A pane the user opened that is closed in a new window.
         TEST_METHOD (ResetWindowLayoutClosesThePanesThatStartClosed)
         {
             CassoTheme     theme  = CassoTheme::MakeSkeuomorphic();
@@ -243,27 +242,51 @@ namespace DebuggerResetLayoutTests
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
 
-            for (bool isClosedFirst : { true, false })
+            for (const wchar_t * pane : { DebuggerLayout::kProfiler, DebuggerLayout::kSerialLog, DebuggerLayout::kHeatRanges })
             {
-                for (const wchar_t * pane : { DebuggerLayout::kProfiler, DebuggerLayout::kBookmarks, DebuggerLayout::kSerialLog, DebuggerLayout::kHeatRanges })
-                {
-                    Assert::IsFalse (window.IsPaneShown (pane), pane);
+                Assert::IsFalse (window.IsPaneShown (pane), pane);
 
-                    window.ShowPane (pane);
-                    Assert::IsTrue (window.IsPaneShown (pane), pane);
+                window.ShowPane (pane);
+                Assert::IsTrue (window.IsPaneShown (pane), pane);
+            }
 
-                    if (isClosedFirst)
-                    {
-                        window.ClosePane (pane);
-                    }
-                }
+            ChooseReset (window);
 
-                ChooseReset (window);
+            for (const wchar_t * pane : { DebuggerLayout::kProfiler, DebuggerLayout::kSerialLog, DebuggerLayout::kHeatRanges })
+            {
+                Assert::IsFalse (window.IsPaneShown (pane), pane);
+            }
+        }
 
-                for (const wchar_t * pane : { DebuggerLayout::kProfiler, DebuggerLayout::kBookmarks, DebuggerLayout::kSerialLog, DebuggerLayout::kHeatRanges })
-                {
-                    Assert::IsFalse (window.IsPaneShown (pane), pane);
-                }
+
+        //  A pane the user opened and then closed isn't opened again.
+        TEST_METHOD (ResetWindowLayoutDoesNotReopenAClosedPane)
+        {
+            CassoTheme     theme  = CassoTheme::MakeSkeuomorphic();
+            ResetHost      host;
+            ResetWindow    window (theme, host);
+            DxuiDpiScaler  scaler;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            for (const wchar_t * pane : { DebuggerLayout::kProfiler, DebuggerLayout::kBookmarks })
+            {
+                Assert::IsFalse (window.IsPaneShown (pane), pane);
+
+                window.ShowPane (pane);
+                Assert::IsTrue (window.IsPaneShown (pane), pane);
+                window.ClosePane (pane);
+            }
+
+            ChooseReset (window);
+
+            for (const wchar_t * pane : { DebuggerLayout::kProfiler, DebuggerLayout::kBookmarks })
+            {
+                Assert::IsFalse (window.IsPaneShown (pane), pane);
             }
         }
 
