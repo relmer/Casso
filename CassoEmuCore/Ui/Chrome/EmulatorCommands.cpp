@@ -528,7 +528,7 @@ void EmulatorCommands::BindStatusFaces()
 //  reason: "4 MHz (disk 1 MHz)" when the accelerator is slowed, and
 //  "1 MHz (disk Max)" during a fast load. The Apple ///'s 1 MHz mode is
 //  "2 MHz (1 MHz software requested)", half the machine's clock, or
-//  "2 MHz (1 MHz sw req)" when compact. A checked Max is the whole label.
+//  "2 MHz (1 MHz SW REQ)" when compact. A checked Max is the whole label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -582,7 +582,7 @@ std::wstring EmulatorCommands::GetSpeedLabel (bool isCompact) const
 
         if (slowdown == SlowdownReason::SlowClock)
         {
-            return std::format (L"{} ({} {})", label, actual, isCompact ? L"sw req" : L"software requested");
+            return std::format (L"{} ({} {})", label, actual, isCompact ? L"SW REQ" : L"software requested");
         }
 
         switch (slowdown)

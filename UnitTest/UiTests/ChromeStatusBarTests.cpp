@@ -403,7 +403,7 @@ public:
 
         checked = IDM_MACHINE_SPEED_2X;
         Assert::AreEqual (std::wstring (L"4 MHz (2 MHz software requested)"), cell->GetShortText());
-        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz sw req)"), cell->compactLabelText(), L"on a narrow bar");
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz SW REQ)"), cell->compactLabelText(), L"on a narrow bar");
 
         checked = IDM_MACHINE_SPEED_MAX;
         Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());

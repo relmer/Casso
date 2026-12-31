@@ -116,7 +116,7 @@ public:
 
         reading->id               = 1;
         reading->labelText        = [] () { return std::wstring (L"2 MHz (1 MHz software requested)"); };
-        reading->compactLabelText = [] () { return std::wstring (L"2 MHz (1 MHz sw req)"); };
+        reading->compactLabelText = [] () { return std::wstring (L"2 MHz (1 MHz SW REQ)"); };
         other->id                 = 2;
         other->glyph              = L"x";
         other->label              = L"Controller";

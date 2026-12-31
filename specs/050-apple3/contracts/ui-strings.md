@@ -55,7 +55,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Status bar emulation cell, tooltip | Apple II emulation (a change restarts the machine) | awaiting approval |
 | Status bar emulation cell, menu | Off, Applesoft BASIC, Integer BASIC | awaiting approval |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
-| Status bar speed, 1 MHz mode, when the bar is too narrow for every label | 2 MHz (1 MHz sw req) | requested by the owner 2026-12-30 |
+| Status bar speed, 1 MHz mode, when the bar is too narrow for every label | 2 MHz (1 MHz SW REQ) | requested by the owner 2026-12-30 |
 
 ## Messages
 
