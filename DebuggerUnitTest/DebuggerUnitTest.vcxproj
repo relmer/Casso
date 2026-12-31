@@ -545,6 +545,8 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalLongIntegerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalProfileObserverTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalProfilerPaneTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalSourceMapTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalStopMonitorTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalStructurerTests.cpp" />

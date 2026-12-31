@@ -497,6 +497,16 @@ procedure that is running. It updates the current procedure at the fetch
 address when the instruction is a call or a return, and is installed only
 while the Profiler records and the interpreter is present.
 
+**As built**: the frames are a stack of nodes of a second
+`RoutineProfile`, beside the 6502's. At each fetch it pops the frames below MP
+and pushes the new one. A frame whose caller isn't the procedure that was running
+means that history moved the machine, and the frames are read again. The cycles
+of the interpreter itself, with the ROM and drivers it calls, count for the
+procedure whose p-code it is running. An assembly procedure has the cycles from
+its first instruction to the next fetch. The live Profiler and the one made from
+history (`ProfileEventProbe`) use the same class, and `ProfileData` has both lists
+of routines, so the choice in the pane changes nothing in the counts.
+
 **Alternatives**: Deriving the procedure from IPC at every 6502 instruction:
 far more work per instruction for the same answer.
 

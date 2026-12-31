@@ -43,9 +43,10 @@ public:
     static constexpr View    kWholeView = { 0.0, 1.0 };
     static constexpr double  kMinView   = 1e-7;
 
-    using ActivateFn = std::function<void (const DebugAddress & at)>;
-    using SelectFn   = std::function<void (size_t routine)>;
-    using ZoomFn     = std::function<void (size_t node)>;
+    using  ActivateFn          = std::function<void (const DebugAddress & at)>;
+    using  ActivateProcedureFn = std::function<void (const PascalPosition & procedure)>;
+    using  SelectFn            = std::function<void (size_t routine)>;
+    using  ZoomFn              = std::function<void (size_t node)>;
 
     static constexpr int  kRowDip   = 20;
     static constexpr int  kLabelDip = 24;
@@ -58,8 +59,11 @@ public:
 
     void  SetData       (const std::optional<ProfileData> & profile);
     void  SetOnActivate (ActivateFn activate) { m_activate = std::move (activate); }
-    void  SetOnSelect   (SelectFn select)     { m_select   = std::move (select); }
-    void  SetOnZoom     (ZoomFn zoom)         { m_onZoom   = std::move (zoom); }
+
+    //  For a Pascal procedure, which has no address.
+    void  SetOnActivateProcedure (ActivateProcedureFn activate) { m_activateProcedure = std::move (activate); }
+    void  SetOnSelect            (SelectFn select)     { m_select   = std::move (select); }
+    void  SetOnZoom              (ZoomFn zoom)         { m_onZoom   = std::move (zoom); }
     //  A node to zoom to, with all of its width in view; and the part of the
     //  width in view.
     void  SetZoom       (size_t node);
@@ -127,13 +131,14 @@ private:
     std::string                       m_topTip;
     std::function<std::string (const ProfileRoutineEntry & routine)>  m_tipHead;
     std::vector<Bar>       m_bars;
-    size_t                 m_zoom      = 0;
-    View                   m_view      = kWholeView;
+    size_t                 m_zoom              = 0;
+    View                   m_view              = kWholeView;
     std::optional<size_t>  m_selected;
-    bool                   m_isFocused = false;
-    int64_t                m_nowMs     = 0;
+    bool                   m_isFocused         = false;
+    int64_t                m_nowMs             = 0;
     std::optional<Click>   m_click;
     ActivateFn             m_activate;
+    ActivateProcedureFn    m_activateProcedure;
     SelectFn               m_select;
     ZoomFn                 m_onZoom;
     DxuiDpiScaler          m_scaler;

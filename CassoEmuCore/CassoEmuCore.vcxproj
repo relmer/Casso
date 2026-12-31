@@ -533,6 +533,7 @@
     <ClCompile Include="Debugger\Pascal\PascalLabelJson.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalListingFinder.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalMachine.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalProfileObserver.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalSegmentTable.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalSessionWatches.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalSources.cpp" />
@@ -2834,6 +2835,7 @@
     <ClInclude Include="Debugger\Pascal\PascalLabelJson.h" />
     <ClInclude Include="Debugger\Pascal\PascalListingFinder.h" />
     <ClInclude Include="Debugger\Pascal\PascalMachine.h" />
+    <ClInclude Include="Debugger\Pascal\PascalProfileObserver.h" />
     <ClInclude Include="Debugger\Pascal\PascalSegmentTable.h" />
     <ClInclude Include="Debugger\Pascal\PascalSessionWatches.h" />
     <ClInclude Include="Debugger\Pascal\PascalSources.h" />

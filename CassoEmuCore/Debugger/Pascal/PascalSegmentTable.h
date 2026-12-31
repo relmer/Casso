@@ -5,7 +5,8 @@
 #include "Debugger/Pascal/PascalAddress.h"
 #include "Debugger/Pascal/PascalCodeImage.h"
 
-class PascalMachine;
+class  PascalMachine;
+struct PascalCall;
 
 
 
@@ -63,6 +64,10 @@ public:
     //  The address SEG has while a segment runs. False for one that is not in
     //  memory.
     static bool  TryGetAddress (const PascalMachine & machine, int number, PCodeAddress & outLast);
+
+    //  The first instruction of the assembly procedure a call is to. False for
+    //  one of p-code, and for a segment that is not in memory.
+    static bool  TryGetAssembly (const PascalMachine & machine, const PascalCall & call, PCodeAddress & outEnter);
 
 private:
     //  An assembly procedure that was moved: which of outSegment.assembly it is, and

@@ -234,6 +234,7 @@ void ShellDebugView::Gather (DebugViewInput & input, DebuggerViewSnapshot & live
     live.dataBlocks      = session.GetDataBlocks().GetAll();
     live.stepFilters     = session.GetStepFilter().GetEntries();
     live.isProfiling     = controller.GetHandlers().GetExecution().IsProfiling();
+    live.isProfileByProcedure = session.GetPascal().IsProfileByProcedure();
     live.profileProgress = m_eventLogs.GetProfileHistory().GetProgress();
     live.traceFind       = controller.GetTraceFinder().GetState();
     live.projects        = session.GetLevels().GetProjects();

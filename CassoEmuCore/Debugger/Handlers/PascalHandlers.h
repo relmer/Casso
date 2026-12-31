@@ -19,7 +19,7 @@ struct PascalData;
 //
 //  Apple Pascal: PASCAL lists where the program is, its segments, p-code and the
 //  Pascal made from it, variables, registers and evaluation stack, changes a variable, a register or
-//  a stack word, sets what a step goes by, and loads a compiler's listing. BP PASCAL sets the Pascal
+//  a stack word, sets what a step goes by and what the Profiler's routines are, and loads a compiler's listing. BP PASCAL sets the Pascal
 //  breakpoints, which the breakpoint commands then manage as any other.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -50,6 +50,7 @@ private:
     static void                           Query            (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                           Write            (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                           SetStepUnit      (DebugSession & session, const Tokens & tokens, Reply & reply);
+    static void                           SetProfile       (DebugSession & session, const Tokens & tokens, Reply & reply);
     static void                           LoadListing      (DebugSession & session, const std::string & arguments, Reply & reply);
     static std::string                    GetPath          (const std::string & arguments);
     static void                           ListListings     (DebugSession & session, Reply & reply);

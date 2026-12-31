@@ -65,6 +65,12 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
         return;
     }
 
+    if (word == "PROFILE")
+    {
+        SetProfile (session, tokens, reply);
+        return;
+    }
+
     if (word == "LISTING")
     {
         LoadListing (session, command.text, reply);
@@ -111,7 +117,7 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
     else if (!word.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], DECOMPILE [segment procedure or file], LABEL [target identifier : type], UNLABEL target, VARIABLES [frame], REGISTERS, STACK [index value], SET register or variable value, or STEP 6502, PCODE or LINE.");
+                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], DECOMPILE [segment procedure or file], LABEL [target identifier : type], UNLABEL target, VARIABLES [frame], REGISTERS, STACK [index value], SET register or variable value, STEP 6502, PCODE or LINE, or PROFILE PROCEDURES or 6502.");
         return;
     }
 
@@ -452,6 +458,33 @@ void PascalHandlers::ListListings (DebugSession & session, Reply & reply)
     }
 
     reply.data = MessageData { lines };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::SetProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::SetProfile (DebugSession & session, const Tokens & tokens, Reply & reply)
+{
+    constexpr size_t  kArguments = 2;
+    std::string       word       = (tokens.size() == kArguments) ? AppleWinText::ToUpper (tokens[1]) : std::string();
+
+
+
+    if (word != "PROCEDURES" && word != "6502")
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "PASCAL PROFILE takes PROCEDURES or 6502.");
+        return;
+    }
+
+    session.GetPascal().SetProfileByProcedure (word == "PROCEDURES");
+    reply.data = MessageData { { session.GetPascal().IsProfileByProcedure() ? "The profile of a Pascal program is by Pascal procedure." : "The profile of a Pascal program is by 6502 routine." } };
 }
 
 

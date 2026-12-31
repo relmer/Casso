@@ -8,7 +8,9 @@
 #include "Debugger/Reply.h"
 #include "Debugger/RoutineProfile.h"
 
+class MachineDebugTarget;
 class MachineHost;
+class PascalProfileObserver;
 
 
 
@@ -19,7 +21,8 @@ class MachineHost;
 //  ProfileCounts
 //
 //  What the profiler counts: the opcode, penalty and address counts, and the
-//  routines with their call tree and frames.
+//  routines with their call tree and frames, by 6502 routine and by Pascal
+//  procedure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,6 +30,7 @@ struct ProfileCounts
 {
     ProfileTable               table;
     RoutineProfile             routines;
+    RoutineProfile             procedures;
     std::optional<CycleRange>  historyRange;   // the cycles requested of a build from history
     bool                       isFromHistoryStart = false;   // the period begins where history does
 };
@@ -49,8 +53,9 @@ struct ProfileBlock
 {
     ProfileTable::Packed    table;
     RoutineProfile::Packed  routines;
+    RoutineProfile::Packed  procedures;
 
-    size_t  GetSize () const { return table.GetSize() + routines.GetSize(); }
+    size_t  GetSize () const { return table.GetSize() + routines.GetSize() + procedures.GetSize(); }
 };
 
 using ProfileBlockPtr = std::shared_ptr<const ProfileBlock>;
@@ -78,6 +83,7 @@ class ProfileEventProbe : public IDebugEventProbe<ProfileBlockPtr>, public IOpco
 {
 public:
     ProfileEventProbe();
+    ~ProfileEventProbe() override;
 
     //  The period, in CPU cycles, and the counts started again. Only while
     //  no job runs.
@@ -111,6 +117,8 @@ private:
     std::array<bool, 256>                               m_opcodes;
     ProfileCounts                                       m_counts;
     std::optional<Pending>                              m_pending;
+    std::unique_ptr<MachineDebugTarget>                 m_target;                 // the stretch's machine, for m_observer
+    std::unique_ptr<PascalProfileObserver>              m_observer;
     MachineHost                                       * m_machine   = nullptr;
     std::vector<DebugEventEntry<ProfileBlockPtr>>     * m_entries   = nullptr;
     uint64_t                                            m_fromCycle = 0;

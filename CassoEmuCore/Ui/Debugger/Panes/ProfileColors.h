@@ -39,5 +39,5 @@ private:
         bool    isColored = false;
     };
 
-    std::map<std::pair<RoutineKind, Word>, Place>  m_places;
+    std::map<uint64_t, Place>  m_places;     // by ProfileRoutineEntry::GetKey
 };

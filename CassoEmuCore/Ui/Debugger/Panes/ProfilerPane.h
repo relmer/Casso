@@ -40,6 +40,7 @@ public:
     static constexpr int       kTotalsHeightDip  = 22;
     static constexpr int       kProgressWidthDip = 280;
     static constexpr int64_t   kBarDelayMs       = 500;     // a build done before this has no bar, so a quick one doesn't flash it
+    static constexpr int64_t   kSourceWaitMs     = 5000;    // the longest wait for a program to be decompiled
     static constexpr int64_t   kNoBuildMs        = 1000;    // with no build for this long, the profile the machine has is taken whatever its period
     static constexpr uint64_t  kRebuildCycles    = 17030;   // a frame: a stop nearer than this to the last build doesn't rebuild the profile
 
@@ -65,6 +66,7 @@ public:
     static constexpr int  kViewCommand   = 4;
     static constexpr int  kPeriodCommand = 5;
     static constexpr int  kRegionCommand = 6;     // Zoom to region, and Clear region after it
+    static constexpr int  kByCommand     = 8;
     RECT                  GetTimelineRect () const;
 
     ProfileRows::View  GetView () const { return m_view; }
@@ -129,47 +131,60 @@ private:
     //  build does.
     static bool  IsOfPeriod (const CycleRange & range, size_t period);
 
-    bool  ApplySample    (const DebuggerViewSnapshot & snapshot);
-    void  SetBarEntries  ();
-    void  SetViewMenu    ();
-    void  Save           ();
-    void  SortBy         (int column);
+    bool                    ApplySample      (const DebuggerViewSnapshot & snapshot);
+    void                    SetBarEntries    ();
+    void                    SetViewMenu      ();
+    bool                    HasProcedures    () const;
+    bool                    ApplyPascal      (const DebuggerViewSnapshot & snapshot);
+    void                    ChooseBy         (bool isByProcedure);
+    static const wchar_t  * GetByLabel       (bool isByProcedure);
+    void                    ShowProcedure    (const PascalPosition & procedure);
+    bool                    ShowSource       (const PascalPosition & procedure);
+    void                    AddProcedureItem (const std::shared_ptr<const PascalPosition> & procedure, PaneMenuItems & items);
+    void                    Save             ();
+    void                    SortBy           (int column);
 
-    IDebuggerWindowHost * const                & m_windowHost;
-    DxuiWindow                                 & m_paneWindow;
-    IPaneDialogs                               & m_paneDialogs;
-    IPaneLayout                                & m_paneLayout;
-    IPaneRouting                               & m_paneRouting;
-    IPaneNavigator                             & m_paneNavigator;
-    IPaneCommands                              & m_paneCommands;
-    IPaneFocus                                 & m_paneFocus;
-    SymbolComments                             & m_symbolComments;
-    const LatestSnapshot                       & m_latest;
-    PaneBarSlot                                  m_bar;
-    LogOverview                                * m_overview        = nullptr;
-    ProfileTimeline                            * m_timeline        = nullptr;
-    ProfileProgress                            * m_progress        = nullptr;
-    DxuiLabel                                  * m_totals          = nullptr;
-    std::unique_ptr<ToolbarLabelEntry>           m_showLabel;
-    size_t                                       m_period          = 0;
-    std::optional<CycleRange>                    m_cycles;                    // ShowCycles', in place of the period
-    bool                                         m_isPeriodDue     = false;   // the profile on screen is of the period before the one chosen
-    std::optional<int64_t>                       m_waitSinceMs;               // when the build the bar is for began
-    bool                                         m_isBarShown      = false;
-    uint64_t                                     m_symbolRevision  = 0;       // of the symbols set in the profiles
-    int64_t                                      m_lastBuildingMs  = 0;       // when the chosen period was last seen building
-    bool                                         m_isPeriodRead    = false;
-    bool                                         m_isBuilding      = false;
-    bool                                         m_isPaused        = false;
-    std::optional<uint64_t>                      m_stopCycle;   // where the machine is stopped, with history
-    std::optional<uint64_t>                      m_builtCycle;   // the stop the last profile was requested at
-    bool                                         m_isSample        = false;   // a walkthrough's sample is on screen
-    FlameGraphView                             * m_flameGraph      = nullptr;
-    std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
-    ProfileRows::View                            m_view            = ProfileRows::View::Routines;
-    ProfileRows::Sorts                           m_sorts           = ProfileRows::GetDefaultSorts();
-    std::vector<size_t>                          m_order;   // the list's rows as indexes in the profile's entries
-    std::optional<size_t>                        m_selectedRoutine;   // the flame graph's selection, an index in the profile's routines
-    bool                                         m_isOn            = false;
-    ProfileTimelineNavigator                     m_navigator;
+    IDebuggerWindowHost * const                                              & m_windowHost;
+    DxuiWindow                                                               & m_paneWindow;
+    IPaneDialogs                                                             & m_paneDialogs;
+    IPaneLayout                                                              & m_paneLayout;
+    IPaneRouting                                                             & m_paneRouting;
+    IPaneNavigator                                                           & m_paneNavigator;
+    IPaneCommands                                                            & m_paneCommands;
+    IPaneFocus                                                               & m_paneFocus;
+    SymbolComments                                                           & m_symbolComments;
+    const LatestSnapshot                                                     & m_latest;
+    PaneBarSlot                                                                m_bar;
+    LogOverview                                                              * m_overview        = nullptr;
+    ProfileTimeline                                                          * m_timeline        = nullptr;
+    ProfileProgress                                                          * m_progress        = nullptr;
+    DxuiLabel                                                                * m_totals          = nullptr;
+    std::unique_ptr<ToolbarLabelEntry>                                         m_showLabel;
+    size_t                                                                     m_period          = 0;
+    std::optional<CycleRange>                                                  m_cycles;   // ShowCycles', in place of the period
+    bool                                                                       m_isPeriodDue     = false;   // the profile on screen is of the period before the one chosen
+    std::optional<int64_t>                                                     m_waitSinceMs;   // when the build the bar is for began
+    bool                                                                       m_isBarShown      = false;
+    uint64_t                                                                   m_symbolRevision  = 0;   // of the symbols set in the profiles
+    int64_t                                                                    m_lastBuildingMs  = 0;   // when the chosen period was last seen building
+    bool                                                                       m_isPeriodRead    = false;
+    bool                                                                       m_isBuilding      = false;
+    bool                                                                       m_isPaused        = false;
+    std::optional<uint64_t>                                                    m_stopCycle;   // where the machine is stopped, with history
+    std::optional<uint64_t>                                                    m_builtCycle;   // the stop the last profile was requested at
+    bool                                                                       m_isSample        = false;   // a walkthrough's sample is on screen
+    FlameGraphView                                                           * m_flameGraph      = nullptr;
+    std::vector<std::shared_ptr<DxuiCommand>>                                  m_commands;
+    ProfileRows::View                                                          m_view            = ProfileRows::View::Routines;
+    ProfileRows::Sorts                                                         m_sorts           = ProfileRows::GetDefaultSorts();
+    std::vector<size_t>                                                        m_order;   // the list's rows as indexes in the profile's entries
+    std::optional<size_t>                                                      m_selectedRoutine;   // the flame graph's selection, an index in the profile's routines
+    bool                                                                       m_isOn            = false;
+    ProfileTimelineNavigator                                                   m_navigator;
+    bool                                                                       m_isByProcedure   = true;
+    bool                                                                       m_hasProcedures   = false;   // the bar has the choice between procedures and routines
+    std::shared_ptr<const std::vector<std::shared_ptr<const PascalSource>>>    m_pascalSources;   // of the identifiers in the profiles
+    //  A procedure whose Pascal is being made, and until when it is waited for.
+    std::optional<PascalPosition>                m_dueProcedure;
+    int64_t                                      m_dueUntilMs      = 0;
 };

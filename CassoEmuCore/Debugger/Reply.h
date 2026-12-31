@@ -472,6 +472,12 @@ struct ProfileRoutineEntry
     std::optional<size_t>  colorIndex;
     bool                   isColored = false;
 
+    //  A Pascal procedure, which has no address.
+    std::shared_ptr<const PascalPosition>  procedure;
+
+    //  What identifies the routine in another profile.
+    uint64_t  GetKey () const;
+
     //  Top level, the symbol or the address, with BRK or Interrupt ahead of
     //  a routine entered that way.
     std::string  GetName () const;
@@ -501,6 +507,15 @@ struct ProfileFrameEntry
     std::vector<std::pair<size_t, uint64_t>>  shares;
     uint64_t                                  other = 0;
     uint64_t                                  count = 1;     // the frames the bar covers
+};
+
+// The parts of a profile that are by routine.
+struct ProfileRoutineLists
+{
+    std::vector<ProfileRoutineEntry>  routines;
+    std::vector<ProfileTreeEntry>     tree;
+    std::vector<ProfileFrameEntry>    frames;
+    std::vector<ProfileAddressEntry>  topAddresses;
 };
 
 // The table PROFILE LIST prints: by opcode, by address (ADDR), by routine
@@ -541,6 +556,12 @@ struct ProfileData
     //  A profile from history whose period begins where history does, so the
     //  calls open before then are unknown and their cycles are Top level's.
     bool                              isFromHistoryStart = false;
+
+    //  With a Pascal program, whether the routines are its procedures or the
+    //  6502's, and the lists of the other.
+    bool                                isByProcedure = false;
+    std::optional<ProfileRoutineLists>  others;
+    void                                SetByProcedure (bool isWanted);
 
     //  Top level's definition and its hottest addresses, for its tip.
     std::string                       GetTopLevelTip () const;

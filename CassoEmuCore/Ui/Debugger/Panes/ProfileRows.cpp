@@ -44,7 +44,7 @@ const wchar_t * ProfileRows::GetViewLabel (View view)
 
 const wchar_t * ProfileRows::GetRoutineTip()
 {
-    return L"The routine, by its symbol or address. Top level is the cycles in code outside any call seen during the period";
+    return L"The routine, by its symbol or address, or the Pascal procedure. Top level is the cycles in code outside any call seen during the period";
 }
 
 
@@ -349,36 +349,69 @@ std::vector<size_t> ProfileRows::GetOrder (
 
 std::optional<DebugAddress> ProfileRows::GetRowAddress (const std::optional<ProfileData> & profile, View view, int row)
 {
-    size_t                       entry   = (size_t) row;
-    const ProfileRoutineEntry  * routine = nullptr;
+    const ProfileRoutineEntry  * routine = FindRoutine (profile, view, row);
 
 
 
-    if (!profile.has_value() || row < 0)
+    if (view == View::Addresses && profile.has_value() && row >= 0 && (size_t) row < profile->addresses.size())
     {
-        return std::nullopt;
+        return DebugAddress::MakeInSpace (profile->addresses[(size_t) row].at, profile->addresses[(size_t) row].address);
     }
 
-    if (view == View::Addresses)
-    {
-        return (entry < profile->addresses.size()) ? std::optional<DebugAddress> (DebugAddress::MakeInSpace (profile->addresses[entry].at, profile->addresses[entry].address)) : std::nullopt;
-    }
-
-    if (view == View::Routines && entry < profile->routines.size())
-    {
-        routine = &profile->routines[entry];
-    }
-    else if (view == View::Tree && entry < profile->tree.size())
-    {
-        routine = &profile->routines[profile->tree[entry].routine];
-    }
-
-    if (routine == nullptr || routine->kind == RoutineKind::Top)
+    if (routine == nullptr || routine->kind == RoutineKind::Top || routine->procedure != nullptr)
     {
         return std::nullopt;
     }
 
     return routine->GetAt();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileRows::GetRowProcedure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalPosition> ProfileRows::GetRowProcedure (const std::optional<ProfileData> & profile, View view, int row)
+{
+    const ProfileRoutineEntry  * routine = FindRoutine (profile, view, row);
+
+
+
+    return (routine != nullptr) ? routine->procedure : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileRows::FindRoutine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const ProfileRoutineEntry * ProfileRows::FindRoutine (const std::optional<ProfileData> & profile, View view, int row)
+{
+    size_t  entry = (size_t) row;
+
+
+
+    if (!profile.has_value() || row < 0)
+    {
+        return nullptr;
+    }
+
+    if (view == View::Tree)
+    {
+        return (entry < profile->tree.size()) ? &profile->routines[profile->tree[entry].routine] : nullptr;
+    }
+
+    return (view == View::Routines && entry < profile->routines.size()) ? &profile->routines[entry] : nullptr;
 }
 
 

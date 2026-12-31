@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Debugger/ProfileNames.h"
 #include "Ui/Debugger/Panes/DebuggerPaneParts.h"
 #include "Ui/Debugger/Panes/DoublePress.h"
 #include "Ui/Debugger/Panes/LogOverview.h"
@@ -88,6 +89,12 @@ public:
     //  loaded or changed.
     void                 SetSymbols          (const SymbolTable & symbols);
 
+    //  Whether the routines of a Pascal program's profiles are its procedures.
+    void                 SetByProcedure      (bool isByProcedure);
+
+    //  The procedures' identifiers set again in every profile it has.
+    void                 SetProcedureNames   (const ProfileNames::ProcedureNameFn & getName);
+
     //  Whether a build from history was taken or passed over already.
     bool                 IsTaken             (const ProfileData & profile) const { return m_zoom.IsSeen (profile.historyBuild); }
 
@@ -146,7 +153,8 @@ private:
         bool                       isStored  = false;   // the drag's state is on the stack
     };
 
-    void  Take           (const Profiles & profiles, ProfileZoom::Target target);
+    void  Take           (Profiles profiles, ProfileZoom::Target target);
+    void  SetByProcedure (Profiles & ioProfiles) const;
     void  SetLists       (const Profiles & profiles, const std::optional<Range> & range);
     void  SetTimeline    (const std::optional<ProfileData> & profile, const std::optional<Range> & range);
     void  ShowColors     ();
@@ -195,6 +203,7 @@ private:
     std::optional<Range>         m_timelineRange;   // the cycles of the timeline's profile
     std::optional<Range>         m_requestedRange;  // the cycles of the build started last
     std::optional<Range>         m_region;
+    bool                         m_isByProcedure  = true;
     bool                         m_isFlameDue     = false;   // the lists' next profile is drawn at the state's flame graph zoom
     int64_t                      m_lastWheelMs    = 0;
     std::optional<int64_t>       m_zoomDueMs;

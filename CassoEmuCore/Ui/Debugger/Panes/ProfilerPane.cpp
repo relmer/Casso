@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/ProfilerPane.h"
 #include "Ui/Debugger/SymbolComments.h"
 #include "Ui/Debugger/Panes/PaneMenuRows.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/SessionActions.h"
 
 #include "Core/TextEncoding.h"
@@ -29,6 +30,7 @@ static constexpr int  s_kProfileSave   = 3;
 static constexpr int  s_kProfileView   = ProfilerPane::kViewCommand;
 static constexpr int  s_kProfilePeriod = ProfilerPane::kPeriodCommand;
 static constexpr int  s_kZoomToRegion  = ProfilerPane::kRegionCommand;    // and the next one
+static constexpr int  s_kProfileBy     = ProfilerPane::kByCommand;
 
 
 
@@ -117,6 +119,7 @@ void ProfilerPane::CreateControls()
     m_totals->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
 
     m_flameGraph->SetOnActivate ([this] (const DebugAddress & at) { m_paneNavigator.GoToCodeInBank (at); });
+    m_flameGraph->SetOnActivateProcedure ([this] (const PascalPosition & procedure) { ShowProcedure (procedure); });
     m_flameGraph->SetOnSelect   ([this] (size_t routine)  { m_selectedRoutine = routine; });
     m_flameGraph->SetOnZoom     ([this] (size_t node)   { m_navigator.OnFlameZoom (node); });
 
@@ -140,14 +143,19 @@ void ProfilerPane::Configure()
 
     m_list->SetOnActivateRow ([this] (int row)
     {
-        int                          entry   = (row >= 0 && (size_t) row < m_order.size()) ? (int) m_order[(size_t) row] : row;
-        std::optional<DebugAddress>  address = ProfileRows::GetRowAddress ((m_view == ProfileRows::View::Addresses) ? m_navigator.GetLists().byAddress : m_navigator.GetLists().byOpcode, m_view, entry);
+        int                                    entry     = (row >= 0 && (size_t) row < m_order.size()) ? (int) m_order[(size_t) row] : row;
+        std::shared_ptr<const PascalPosition>  procedure = ProfileRows::GetRowProcedure (m_navigator.GetLists().byOpcode, m_view, entry);
+        std::optional<DebugAddress>            address   = ProfileRows::GetRowAddress ((m_view == ProfileRows::View::Addresses) ? m_navigator.GetLists().byAddress : m_navigator.GetLists().byOpcode, m_view, entry);
 
 
 
         if (address.has_value())
         {
             m_paneNavigator.GoToCodeInBank (*address);
+        }
+        else if (procedure != nullptr)
+        {
+            ShowProcedure (*procedure);
         }
     });
 
@@ -326,7 +334,8 @@ void ProfilerPane::SortBy (int column)
 
 void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    ProfileZoom::Target  target = ProfileZoom::Target::None;
+    ProfileZoom::Target  target    = ProfileZoom::Target::None;
+    bool                 isChanged = false;
 
 
 
@@ -337,6 +346,8 @@ void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
     {
         return;
     }
+
+    isChanged = ApplyPascal (snapshot);
 
     if (!IsStale (snapshot))
     {
@@ -354,7 +365,15 @@ void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
         Refresh();
     }
 
-    if (target != ProfileZoom::Target::None || snapshot.isProfiling != m_isOn)
+    if (HasProcedures() != m_hasProcedures)
+    {
+        m_hasProcedures = !m_hasProcedures;
+        SetBarEntries();
+        SetViewMenu();
+        m_paneLayout.Repaint();
+    }
+
+    if (target != ProfileZoom::Target::None || snapshot.isProfiling != m_isOn || isChanged)
     {
         m_isOn = snapshot.isProfiling;
         Refresh();
@@ -400,6 +419,164 @@ bool ProfilerPane::ApplySample (const DebuggerViewSnapshot & snapshot)
 
     Refresh();
     return m_isSample;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::GetByLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * ProfilerPane::GetByLabel (bool isByProcedure)
+{
+    return isByProcedure ? L"Pascal procedures" : L"6502 routines";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::HasProcedures
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfilerPane::HasProcedures() const
+{
+    return m_navigator.GetLists().byOpcode.has_value() && m_navigator.GetLists().byOpcode->others.has_value();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::ApplyPascal
+//
+//  The choice between procedures and routines, the identifiers of a listing that was
+//  loaded since, and the text of a procedure the user went to. Returns whether the
+//  lists changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfilerPane::ApplyPascal (const DebuggerViewSnapshot & snapshot)
+{
+    bool  isChanged = snapshot.isProfileByProcedure != m_isByProcedure;
+
+
+
+    if (isChanged)
+    {
+        m_isByProcedure = snapshot.isProfileByProcedure;
+        m_navigator.SetByProcedure (m_isByProcedure);
+    }
+
+    if (snapshot.source.has_value() && snapshot.source->pascalSources != m_pascalSources)
+    {
+        m_pascalSources = snapshot.source->pascalSources;
+        m_navigator.SetProcedureNames ([&snapshot] (const PascalPosition & procedure) { return PascalSourcePlaces::FindProcedure (snapshot, procedure).value_or (std::string()); });
+        isChanged = true;
+    }
+
+    if (m_dueProcedure.has_value() && (ShowSource (*m_dueProcedure) || (int64_t) GetTickCount64() > m_dueUntilMs))
+    {
+        m_dueProcedure.reset();
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::ChooseBy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfilerPane::ChooseBy (bool isByProcedure)
+{
+    m_paneCommands.RunAction (SessionActions::GetPascalCommand (isByProcedure ? "PROFILE PROCEDURES" : "PROFILE 6502", m_latest.GetMode()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::ShowSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfilerPane::ShowSource (const PascalPosition & procedure)
+{
+    std::optional<PascalSourcePlaces::Line>  line;
+
+
+
+    if (m_latest.Get() != nullptr)
+    {
+        line = PascalSourcePlaces::FindLine (*m_latest.Get(), procedure);
+    }
+
+    if (line.has_value())
+    {
+        m_paneNavigator.OpenSource (line->file, line->line);
+    }
+
+    return line.has_value();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::ShowProcedure
+//
+//  A program with no listing that wasn't stopped in is decompiled first, which the
+//  command does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfilerPane::ShowProcedure (const PascalPosition & procedure)
+{
+    m_dueProcedure.reset();
+
+    if (!ShowSource (procedure))
+    {
+        m_dueProcedure = procedure;
+        m_dueUntilMs   = (int64_t) GetTickCount64() + kSourceWaitMs;
+        m_paneCommands.RunAction (SessionActions::GetPascalCommand (std::format ("DECOMPILE {} {}", procedure.segment, procedure.procedure), m_latest.GetMode()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::AddProcedureItem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfilerPane::AddProcedureItem (const std::shared_ptr<const PascalPosition> & procedure, PaneMenuItems & items)
+{
+    if (procedure != nullptr)
+    {
+        items.push_back ({ L"Go to Pascal source", [this, procedure] { ShowProcedure (*procedure); } });
+    }
 }
 
 
@@ -745,6 +922,13 @@ void ProfilerPane::SetBarEntries()
     command            = add (s_kProfileView, L"Routines", L"Choose the profile's view: routines, the call tree, a flame graph, addresses, or opcodes", DxuiToolbar::Kind::DropDown, 2, [] {});
     command->labelText = [this] { return std::wstring (ProfileRows::GetViewLabel (m_view)); };
 
+
+    if (m_hasProcedures)
+    {
+        command            = add (s_kProfileBy, L"Pascal procedures", L"Choose what the routines of a Pascal program are: its procedures, or the interpreter's 6502 routines", DxuiToolbar::Kind::DropDown, 2, [] {});
+        command->labelText = [this] { return std::wstring (GetByLabel (m_isByProcedure)); };
+    }
+
     m_bar.GetBar()->SetEntries (std::move (entries));
 }
 
@@ -784,6 +968,19 @@ void ProfilerPane::SetViewMenu()
     }
 
     m_bar.GetBar()->SetDropDownItems (s_kProfilePeriod, std::move (views));
+
+    if (m_hasProcedures)
+    {
+        views.clear();
+
+        for (bool isByProcedure : { true, false })
+        {
+            views.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (GetByLabel (isByProcedure), m_isByProcedure == isByProcedure,
+                                                                                      [this, isByProcedure] { ChooseBy (isByProcedure); })));
+        }
+
+        m_bar.GetBar()->SetDropDownItems (s_kProfileBy, std::move (views));
+    }
 }
 
 
@@ -1126,6 +1323,7 @@ bool ProfilerPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & i
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, address->GetAddress(), items);
     }
 
+    AddProcedureItem (ProfileRows::GetRowProcedure (m_navigator.GetLists().byOpcode, m_view, entry), items);
     items.push_back ({ m_isOn ? L"Stop profiling" : L"Start profiling", [this, on = m_isOn] { RunProfile (on ? "OFF" : "ON"); } });
     items.push_back ({ L"Reset",   [this] { RunProfile ("RESET"); } });
     items.push_back ({ L"Save...", [this] { Save(); } });
@@ -1159,7 +1357,11 @@ void ProfilerPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
 
     routine = m_flameGraph->FindRoutineAt (clientPx);
 
-    if (routine.has_value() && *routine < m_navigator.GetLists().byOpcode->routines.size() && m_navigator.GetLists().byOpcode->routines[*routine].kind != RoutineKind::Top)
+    if (routine.has_value() && *routine < m_navigator.GetLists().byOpcode->routines.size() && m_navigator.GetLists().byOpcode->routines[*routine].procedure != nullptr)
+    {
+        AddProcedureItem (m_navigator.GetLists().byOpcode->routines[*routine].procedure, items);
+    }
+    else if (routine.has_value() && *routine < m_navigator.GetLists().byOpcode->routines.size() && m_navigator.GetLists().byOpcode->routines[*routine].kind != RoutineKind::Top)
     {
         items.push_back ({ L"Add symbol here...", [this, at = m_navigator.GetLists().byOpcode->routines[*routine].GetAt()] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at.GetAddress(), GetSymbolSpace (at)); } });
     }
@@ -1196,7 +1398,7 @@ std::string ProfilerPane::GetSymbolSpace (const DebugAddress & at)
 std::string ProfilerPane::GetTipHeadWithComment (const ProfileRoutineEntry & routine) const
 {
     std::string  head    = routine.GetTipHead();
-    std::string  comment = (routine.kind != RoutineKind::Top && !routine.symbol.empty()) ? m_symbolComments.GetComment (m_latest.Get(), m_windowHost, routine.address, routine.symbol) : std::string();
+    std::string  comment = (routine.kind != RoutineKind::Top && routine.procedure == nullptr && !routine.symbol.empty()) ? m_symbolComments.GetComment (m_latest.Get(), m_windowHost, routine.address, routine.symbol) : std::string();
 
 
 

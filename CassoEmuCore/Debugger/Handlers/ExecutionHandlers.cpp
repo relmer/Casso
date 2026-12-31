@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/Pascal/PascalProfileObserver.h"
 #include "Debugger/ProfileNames.h"
 #include "Debugger/AppleWinText.h"
 #include "Debugger/SymbolDescriptions.h"
@@ -12,6 +13,30 @@
 #include "Debugger/DebugSession.h"
 #include "Disassembler.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExecutionHandlers::ExecutionHandlers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExecutionHandlers::ExecutionHandlers() = default;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExecutionHandlers::~ExecutionHandlers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExecutionHandlers::~ExecutionHandlers() = default;
 
 
 
@@ -182,6 +207,7 @@ void ExecutionHandlers::OnMachineChanged (DebugSession & session)
 
     m_profile.Reset();
     m_routines = RoutineProfile();
+    ResetProcedures();
     m_profilePending.reset();
     m_stopwatch.Reset();
 }
@@ -535,6 +561,26 @@ void ExecutionHandlers::ShowBranchRecord (DebugSession & session, Reply & reply)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExecutionHandlers::ResetProcedures
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExecutionHandlers::ResetProcedures()
+{
+    m_procedures = RoutineProfile();
+
+    if (m_observer != nullptr)
+    {
+        m_observer->Restart();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExecutionHandlers::RecordProfile
 //
 //  The hook reports an instruction before it runs, so its cost is billed at
@@ -555,7 +601,18 @@ void ExecutionHandlers::RecordProfile (DebugSession & session, Word pc)
         return;
     }
 
+    //  The first instruction of a run.
+    if (m_observer == nullptr)
+    {
+        m_observer = std::make_unique<PascalProfileObserver> (target, m_procedures);
+    }
+    else if (!m_profilePending.has_value())
+    {
+        m_observer->Resume();
+    }
+
     BillProfile (session);
+    m_observer->OnInstruction (pc);
 
     pending.pc          = pc;
     pending.at          = target.ResolveCurrentView (pc);
@@ -604,6 +661,7 @@ void ExecutionHandlers::BillProfile (DebugSession & session)
     m_profile.Record  (m_profilePending->at, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
     m_routines.Record (m_profilePending->at, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
                        m_profilePending->startCycles, m_routines.GetFrameCycles());
+    m_observer->Record (m_profilePending->at, std::min (cycles, kMaxBilledCycles), m_profilePending->startCycles, m_procedures.GetFrameCycles());
     m_profilePending.reset();
 }
 
@@ -670,14 +728,23 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 
     std::stable_sort (data.opcodes.begin(), data.opcodes.end(), [] (const ProfileEntry & a, const ProfileEntry & b) { return a.cycles > b.cycles; });
 
-    BuildRoutines (data);
+    //  The procedures are counted only while a Pascal interpreter is in memory.
+    if (m_procedures.GetRoutines().size() > 1)
+    {
+        BuildRoutines (m_procedures, data);
+        data.others = ProfileRoutineLists { std::exchange (data.routines, {}), std::exchange (data.tree, {}), std::exchange (data.frames, {}), std::exchange (data.topAddresses, {}) };
+    }
+
+    BuildRoutines (m_routines, data);
 
     if (list == ProfileList::Addresses)
     {
         BuildAddresses (data);
     }
 
-    ProfileNames::Set (data, session.GetSymbols());
+    ProfileNames::Set           (data, session.GetSymbols());
+    ProfileNames::SetProcedures (data, [&session] (const PascalPosition & procedure) { return session.GetPascal().GetProfileName (procedure); });
+    data.SetByProcedure (session.GetPascal().IsProfileByProcedure());
 }
 
 
@@ -766,7 +833,7 @@ void ExecutionHandlers::BuildAddresses (ProfileData & data) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExecutionHandlers::BuildTopAddresses (ProfileData & data) const
+void ExecutionHandlers::BuildTopAddresses (const RoutineProfile & counts, ProfileData & data)
 {
     static constexpr size_t  kTopAddresses = 5;
 
@@ -774,7 +841,7 @@ void ExecutionHandlers::BuildTopAddresses (ProfileData & data) const
 
     data.topAddresses.clear();
 
-    for (const auto & [key, cycles] : m_routines.GetTopCycles())
+    for (const auto & [key, cycles] : counts.GetTopCycles())
     {
         DebugAddress  at = ProfileTable::KeyToAddress (key);
 
@@ -809,12 +876,12 @@ void ExecutionHandlers::BuildTopAddresses (ProfileData & data) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExecutionHandlers::BuildRoutines (ProfileData & data) const
+void ExecutionHandlers::BuildRoutines (const RoutineProfile & counts, ProfileData & data)
 {
-    const std::vector<RoutineProfile::Routine>  & routines     = m_routines.GetRoutines();
-    const std::vector<RoutineProfile::Node>     & nodes        = m_routines.GetNodes();
-    std::vector<uint64_t>                         nodeTotals   = m_routines.GetNodeTotals();
-    std::vector<uint64_t>                         routineTotal = m_routines.GetRoutineTotals();
+    const std::vector<RoutineProfile::Routine>  & routines     = counts.GetRoutines();
+    const std::vector<RoutineProfile::Node>     & nodes        = counts.GetNodes();
+    std::vector<uint64_t>                         nodeTotals   = counts.GetNodeTotals();
+    std::vector<uint64_t>                         routineTotal = counts.GetRoutineTotals();
     std::vector<size_t>                           order (routines.size());
     std::vector<size_t>                           place (routines.size());
     std::vector<std::vector<size_t>>              children (nodes.size());
@@ -832,10 +899,11 @@ void ExecutionHandlers::BuildRoutines (ProfileData & data) const
         entry.address = routines[i].address;
         entry.kind    = routines[i].kind;
         entry.space   = routines[i].space;
+        entry.procedure = routines[i].procedure;
         entry.total   = routineTotal[i];
     }
 
-    BuildTopAddresses (data);
+    BuildTopAddresses (counts, data);
 
     for (size_t i = 0; i < nodes.size(); i++)
     {
@@ -886,9 +954,9 @@ void ExecutionHandlers::BuildRoutines (ProfileData & data) const
         }
     }
 
-    data.frameCycles = m_routines.GetFrameCycles();
+    data.frameCycles = counts.GetFrameCycles();
 
-    for (const RoutineProfile::Frame & frame : m_routines.GetFrames())
+    for (const RoutineProfile::Frame & frame : counts.GetFrames())
     {
         ProfileFrameEntry  entry;
 
@@ -1049,6 +1117,7 @@ void ExecutionHandlers::Profile (DebugSession & session, const DebugCommand & co
     {
         m_profile.Reset();
         m_routines = RoutineProfile();
+        ResetProcedures();
         m_profilePending.reset();
         m_historyRange.reset();
         reply.data = MessageData { { "Profile reset." } };
@@ -1170,6 +1239,8 @@ void ExecutionHandlers::InstallProfile (const ProfileCounts & counts)
 
     m_profile      = counts.table;
     m_routines     = counts.routines;
+    ResetProcedures();
+    m_procedures   = counts.procedures;
     m_historyRange = counts.historyRange;
     m_isFromHistoryStart = counts.isFromHistoryStart;
     m_historyBuilds++;

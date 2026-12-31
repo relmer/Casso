@@ -111,6 +111,16 @@ A code file's preview gets a choice between "P-code" and "Pascal" on its
 toolbar. Copy and export write the view that is selected. "Copy to folder with
 options" has the same choice in a "Pascal code files:" row.
 
+## Profiler
+
+With the profile of a Pascal program, the Profiler's bar has a choice between
+"Pascal procedures" and "6502 routines". A procedure is listed by its identifier,
+or as `<segment> procedure <n>`. Its double-click opens its source. The tip of
+"Top level" is `Top level: the cycles in code outside any Pascal procedure, such
+as the boot ROM or a program that isn't Pascal's.` In JSON, `by` is `procedures`
+or `6502`, and a procedure's `address` is null and it has `segment`, `procedure`,
+and `segmentHash`.
+
 ## Walkthrough
 
 A "Pascal" tour in Help > Walkthroughs. It opens by itself the first time the

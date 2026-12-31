@@ -106,6 +106,8 @@ public:
     using DebuggerWindow::GetFocused;
     using DebuggerWindow::GetPascalNoticeForTest;
     using DebuggerWindow::GetSourceGroup;
+    using DebuggerWindow::GetProfilerPane;
+    using DebuggerWindow::FocusControl;
 
     DebuggerViewState  view;
 

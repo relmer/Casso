@@ -1124,6 +1124,7 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
     std::vector<JsonValue>  routines;
     std::vector<JsonValue>  tree;
     std::vector<JsonValue>  frames;
+    Members                 result;
     auto                    kindName = [] (RoutineKind kind)
     {
         switch (kind)
@@ -1131,6 +1132,7 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
         case RoutineKind::Call:      return "call";
         case RoutineKind::Brk:       return "brk";
         case RoutineKind::Interrupt: return "interrupt";
+        case RoutineKind::Procedure: return "procedure";
         default:                     return "top";
         }
     };
@@ -1159,7 +1161,7 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
 
     for (const ProfileRoutineEntry & entry : data.routines)
     {
-        Members  members { { "address", MakeNumber ((int64_t) entry.address) },
+        Members  members { { "address", (entry.procedure != nullptr) ? JsonValue (nullptr) : MakeNumber ((int64_t) entry.address) },
                            { "kind",    MakeString (kindName (entry.kind)) },
                            { "name",    MakeString (entry.GetName()) },
                            { "self",    MakeNumber ((int64_t) entry.self) },
@@ -1169,6 +1171,14 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
 
 
         AddSpace (entry.space, entry.address, members);
+
+        if (entry.procedure != nullptr)
+        {
+            members.push_back ({ "segment",     MakeNumber (entry.procedure->segment) });
+            members.push_back ({ "procedure",   MakeNumber (entry.procedure->procedure) });
+            members.push_back ({ "segmentHash", MakeString (entry.procedure->segmentHash) });
+        }
+
         routines.push_back (JsonValue (std::move (members)));
     }
 
@@ -1198,19 +1208,27 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
                                                { "other",  MakeNumber ((int64_t) entry.other) } }));
     }
 
-    return JsonValue (Members { { "kind",         MakeString ("profile") },
-                                { "on",           JsonValue (data.isOn) },
-                                { "instructions", MakeNumber ((int64_t) data.instructions) },
-                                { "cycles",       MakeNumber ((int64_t) data.cycles) },
-                                { "opcodes",      JsonValue (std::move (opcodes)) },
-                                { "penalties",    JsonValue (Members { { "pageCross",   MakeNumber ((int64_t) data.pageCross) },
-                                                                       { "branchTaken", MakeNumber ((int64_t) data.branchTaken) },
-                                                                       { "branchCross", MakeNumber ((int64_t) data.branchCross) } }) },
-                                { "addresses",    JsonValue (std::move (addresses)) },
-                                { "routines",     JsonValue (std::move (routines)) },
-                                { "tree",         JsonValue (std::move (tree)) },
-                                { "frames",       JsonValue (std::move (frames)) },
-                                { "frameCycles",  MakeNumber ((int64_t) data.frameCycles) } });
+    result = Members { { "kind",         MakeString ("profile") },
+                        { "on",           JsonValue (data.isOn) },
+                        { "instructions", MakeNumber ((int64_t) data.instructions) },
+                        { "cycles",       MakeNumber ((int64_t) data.cycles) },
+                        { "opcodes",      JsonValue (std::move (opcodes)) },
+                        { "penalties",    JsonValue (Members { { "pageCross",   MakeNumber ((int64_t) data.pageCross) },
+                                                               { "branchTaken", MakeNumber ((int64_t) data.branchTaken) },
+                                                               { "branchCross", MakeNumber ((int64_t) data.branchCross) } }) },
+                        { "addresses",    JsonValue (std::move (addresses)) },
+                        { "routines",     JsonValue (std::move (routines)) },
+                        { "tree",         JsonValue (std::move (tree)) },
+                        { "frames",       JsonValue (std::move (frames)) },
+                        { "frameCycles",  MakeNumber ((int64_t) data.frameCycles) } };
+
+    //  A profile of a Pascal program has two lists of routines.
+    if (data.others.has_value())
+    {
+        result.push_back ({ "by", MakeString (data.isByProcedure ? "procedures" : "6502") });
+    }
+
+    return JsonValue (std::move (result));
 }
 
 

@@ -38,6 +38,7 @@ struct PascalListingGuestRig
 
 
         guest.rig.session.AddHandler (&watches);
+        guest.rig.session.SetInstructionObserver (&guest.execution);
         guest.rig.session.SetBudget (kBudgetCycles);
         AssertSucceeded (guest.rig.files.WriteAllText (guest.rig.session.GetHostFiles().ResolvePath (kFile), text), L"the listing is not written");
         guest.rig.RunOk (std::string ("PASCAL LISTING ") + kFile);

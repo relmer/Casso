@@ -66,6 +66,9 @@ public:
     //  index in the profile's entries, before any sort.
     static std::optional<DebugAddress>  GetRowAddress (const std::optional<ProfileData> & profile, View view, int row);
 
+    //  The Pascal procedure of a row, null for a row of anything else.
+    static std::shared_ptr<const PascalPosition>  GetRowProcedure (const std::optional<ProfileData> & profile, View view, int row);
+
     //  The sort a view opens with: the opcodes and the addresses by cycles,
     //  the routines by self and the call tree by total, most first.
     static Sort                 GetDefaultSort  (View view);
@@ -78,6 +81,7 @@ public:
     static bool                 IsTextColumn    (View view, int column);
 
 private:
+    static const ProfileRoutineEntry  * FindRoutine (const std::optional<ProfileData> & profile, View view, int row);
     //  A row's value in a column, to sort by: a number, or text for a name.
     struct SortKey
     {

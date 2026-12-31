@@ -55,6 +55,14 @@ public:
     //  The procedure's identifier from its source, or `procedure <n>`.
     std::string                        GetProcedureName (const PascalPosition & position) const;
 
+    //  A procedure in the Profiler: its identifier, or its segment and number.
+    std::string                        GetProfileName  (const PascalPosition & position) const;
+
+    //  Whether the Profiler's routines are the Pascal procedures of a Pascal
+    //  program, and not the 6502's.
+    bool                               IsProfileByProcedure  () const        { return m_isProfileByProcedure; }
+    void                               SetProfileByProcedure (bool isByProcedure) { m_isProfileByProcedure = isByProcedure; }
+
     //  Loads a listing and looks for its program on the mounted disks and in
     //  memory. Its path is UTF-8, or VOLUME:FILE.
     HRESULT                            LoadListing     (const std::string & path, const std::string & text, std::string & outError);
@@ -120,6 +128,7 @@ public:
     const std::optional<BackStep>    & GetBackStep     () const                       { return m_backStep; }
 
 private:
+    std::string                          FindIdentifier  (const PascalPosition & position) const;
     void                                 FillFrames      (PascalView & ioView);
     void                                 FillSegments    (PascalView & ioView);
     void                                 FillData        (PascalView & ioView);
@@ -144,5 +153,6 @@ private:
     std::optional<uint64_t>    m_disksStamp;
     std::set<std::string>      m_running;         // the hashes of the segments on the call stack at the last view
     std::optional<BackStep>    m_backStep;
-    bool                       m_isUnrecognizedTaken = false;
+    bool                       m_isUnrecognizedTaken  = false;
+    bool                       m_isProfileByProcedure = true;
 };

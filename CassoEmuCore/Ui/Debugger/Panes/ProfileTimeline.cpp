@@ -324,7 +324,7 @@ std::wstring ProfileTimeline::GetFrameTip (
 
 std::string ProfileTimeline::GetTimelineName (const ProfileRoutineEntry & routine)
 {
-    if (routine.kind == RoutineKind::Top || routine.symbol.empty())
+    if (routine.kind == RoutineKind::Top || routine.procedure != nullptr || routine.symbol.empty())
     {
         return routine.GetName();
     }

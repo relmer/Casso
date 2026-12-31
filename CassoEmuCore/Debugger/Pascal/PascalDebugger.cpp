@@ -204,11 +204,11 @@ std::string PascalDebugger::GetSegmentName (int number, const std::string & hash
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalDebugger::GetProcedureName
+//  PascalDebugger::FindIdentifier
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PascalDebugger::GetProcedureName (const PascalPosition & position) const
+std::string PascalDebugger::FindIdentifier (const PascalPosition & position) const
 {
     for (const std::shared_ptr<const PascalSource> & source : *m_sources.GetAll())
     {
@@ -222,7 +222,45 @@ std::string PascalDebugger::GetProcedureName (const PascalPosition & position) c
         }
     }
 
-    return std::format ("procedure {}", position.procedure);
+    return std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::GetProcedureName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalDebugger::GetProcedureName (const PascalPosition & position) const
+{
+    std::string  identifier = FindIdentifier (position);
+
+
+
+    return !identifier.empty() ? identifier : std::format ("procedure {}", position.procedure);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::GetProfileName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalDebugger::GetProfileName (const PascalPosition & position) const
+{
+    std::string  identifier = FindIdentifier (position);
+
+
+
+    return !identifier.empty() ? identifier : std::format ("{} procedure {}", GetSegmentName (position.segment, position.segmentHash), position.procedure);
 }
 
 

@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/ProfileTimelineNavigator.h"
-#include "Debugger/ProfileNames.h"
 
 #include "Ui/Debugger/Panes/FlameGraphView.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
@@ -358,7 +357,7 @@ bool ProfileTimelineNavigator::Tick (int64_t nowMs)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Target target)
+void ProfileTimelineNavigator::Take (Profiles profiles, ProfileZoom::Target target)
 {
     using Target = ProfileZoom::Target;
 
@@ -370,6 +369,8 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
     {
         return;
     }
+
+    SetByProcedure (profiles);
 
     if (profiles.byOpcode->historyRange.has_value())
     {
@@ -438,6 +439,101 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
     {
         RequestDue();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::SetByProcedure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::SetByProcedure (Profiles & ioProfiles) const
+{
+    for (std::optional<ProfileData> * profile : { &ioProfiles.byOpcode, &ioProfiles.byAddress })
+    {
+        if (profile->has_value())
+        {
+            (*profile)->SetByProcedure (m_isByProcedure);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::SetByProcedure
+//
+//  The profiles have both lists of routines, so nothing is built again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::SetByProcedure (bool isByProcedure)
+{
+    Profiles  lists;
+
+
+
+    if (isByProcedure == m_isByProcedure)
+    {
+        return;
+    }
+
+    m_isByProcedure = isByProcedure;
+
+    for (auto & [range, profiles] : m_built)
+    {
+        SetByProcedure (profiles);
+    }
+
+    SetByProcedure (m_lists);
+    lists = m_lists;
+
+    m_colors.Reset();
+    SetTimeline (GetTimelineProfile(), m_timelineRange);
+    SetLists    (lists,                m_listsRange);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::SetProcedureNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::SetProcedureNames (const ProfileNames::ProcedureNameFn & getName)
+{
+    std::vector<Profiles *>  every = { &m_lists };
+
+
+
+    for (auto & [range, profiles] : m_built)
+    {
+        every.push_back (&profiles);
+    }
+
+    for (Profiles * profiles : every)
+    {
+        for (std::optional<ProfileData> * profile : { &profiles->byOpcode, &profiles->byAddress })
+        {
+            if (profile->has_value())
+            {
+                ProfileNames::SetProcedures (**profile, getName);
+            }
+        }
+    }
+
+    m_timeline->SetData (GetTimelineProfile());
+    ShowColors();
 }
 
 

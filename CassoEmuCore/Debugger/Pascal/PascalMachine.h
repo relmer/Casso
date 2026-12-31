@@ -70,6 +70,30 @@ struct PascalLocation
     PCodeAddress  end        = 0;     // the attribute table's first byte
 };
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalCall
+//
+//  A procedure call. seg is 0 for a call to another segment, which can load at the
+//  call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct PascalCall
+{
+    int           segment   = 0;
+    int           procedure = 0;
+    PCodeAddress  seg       = 0;
+};
+
+
+
+
+
 struct PascalStackWord
 {
     Word  address = 0;
@@ -125,6 +149,7 @@ public:
     //  True when the 6502 is at an instruction that fetches a p-code opcode,
     //  so IPC is the address of the next one and nothing of it has run.
     bool                           IsAtFetch     () const;
+    bool                           IsAtFetch     (Word pc) const;
 
     bool                           TryGetRegisters (PascalRegisters & outRegisters) const;
     bool                           TrySetRegister  (PascalRegister which, Word value);
@@ -134,6 +159,14 @@ public:
 
     //  The same for a frame, from the SEG, JTAB, and IPC it has.
     bool                           TryGetLocation  (PCodeAddress seg, PCodeAddress jtab, PCodeAddress ipc, PascalLocation & outLocation) const;
+
+    //  Whether the instruction at an address reads a segment from the disk: a
+    //  call to one with no other call active, or the program's request.
+    bool                           IsLoadingSegment (PCodeAddress ipc) const;
+
+    //  The procedure the instruction at an address calls, from the segment that
+    //  is running. False for one that is not a call.
+    bool                           TryGetCall      (PCodeAddress ipc, int segment, PCodeAddress seg, PascalCall & outCall) const;
 
     //  The words the running procedure pushed, the newest first.
     void                           GetStack        (std::vector<PascalStackWord> & outWords) const;

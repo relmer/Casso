@@ -587,6 +587,95 @@ public:
     TEST_METHOD (TheListingOnTheDiskOnApple3Pascal11) { CheckListingOnDisk (s_kPascalSystems[7]); }
     TEST_METHOD (TheListingOnTheDiskOnApple3Pascal12) { CheckListingOnDisk (s_kPascalSystems[8]); }
 
+
+
+
+    //  LONGRUN's loop is SHORTRUN's with eight times the iterations.
+    static void CheckProfile (const PascalSystem & system)
+    {
+        static constexpr int    kProgram  = 1;
+        static constexpr int    kShortRun = 2;
+        static constexpr int    kLongRun  = 3;
+        static constexpr int    kClassify = 4;
+        static constexpr int    kPower    = 5;
+        static constexpr double kLeast    = 7.0;
+        static constexpr double kMost     = 8.5;
+        PascalListingGuestRig   listed (system, "loops");
+        std::wstring            label    = system.GetLabel();
+        ProfileData             profile;
+        std::map<int, size_t>   routines;
+        std::vector<size_t>     path;
+        double                  ratio    = 0;
+        uint64_t                self     = 0;
+        int                     nested   = 0;
+
+
+
+        listed.RunTo (listed.FindLine ("TOTAL := 0; COUNT"));
+        listed.guest.rig.RunOk ("PROFILE ON");
+        listed.RunTo (listed.FindLine ("WRITELN ('LOOPS DONE')"));
+        profile = std::get<ProfileData> (listed.guest.rig.RunOk ("PROFILE LIST").data);
+
+        Assert::IsTrue (profile.isByProcedure, label.c_str());
+
+        for (size_t i = 0; i < profile.routines.size(); i++)
+        {
+            const ProfileRoutineEntry  & entry = profile.routines[i];
+
+            self += entry.self;
+
+            if (entry.procedure != nullptr && entry.procedure->segment == 1)
+            {
+                routines[entry.procedure->procedure] = i;
+            }
+
+            Logger::WriteMessage (std::format ("{} {} self {} total {} calls {}\n", system.GetText(), entry.GetName(), entry.self, entry.total, entry.calls).c_str());
+        }
+
+        for (int procedure : { kProgram, kShortRun, kLongRun, kClassify, kPower })
+        {
+            Assert::IsTrue (routines.contains (procedure), std::format (L"{}: procedure {} has no cycles", label, procedure).c_str());
+        }
+
+        Assert::AreEqual (profile.cycles, self, label.c_str());
+        Assert::AreEqual (std::string ("LONGRUN"), profile.routines[routines[kLongRun]].GetName(), label.c_str());
+        Assert::AreEqual ((uint64_t) 1,  profile.routines[routines[kShortRun]].calls, label.c_str());
+        Assert::AreEqual ((uint64_t) 1,  profile.routines[routines[kLongRun]].calls,  label.c_str());
+        Assert::AreEqual ((uint64_t) 10, profile.routines[routines[kClassify]].calls, label.c_str());
+
+        ratio = (double) profile.routines[routines[kLongRun]].self / (double) profile.routines[routines[kShortRun]].self;
+        Assert::IsTrue (ratio >= kLeast && ratio <= kMost, std::format (L"{}: {}", label, ratio).c_str());
+
+        //  Each of them is under the program, which called it.
+        for (const ProfileTreeEntry & entry : profile.tree)
+        {
+            path.resize ((size_t) entry.depth);
+            path.push_back (entry.routine);
+
+            if (entry.depth > 0 && (entry.routine == routines[kPower] || entry.routine == routines[kClassify]))
+            {
+                Assert::AreEqual (routines[kProgram], path[path.size() - 2], label.c_str());
+                nested++;
+            }
+        }
+
+        Assert::AreEqual (2, nested, label.c_str());
+    }
+
+
+
+
+
+    TEST_METHOD (TheProfileOnPascal10)     { CheckProfile (s_kPascalSystems[0]); }
+    TEST_METHOD (TheProfileOnPascal11)     { CheckProfile (s_kPascalSystems[1]); }
+    TEST_METHOD (TheProfileOnPascal12)     { CheckProfile (s_kPascalSystems[2]); }
+    TEST_METHOD (TheProfileOnPascal12128K) { CheckProfile (s_kPascalSystems[3]); }
+    TEST_METHOD (TheProfileOnPascal13)     { CheckProfile (s_kPascalSystems[4]); }
+    TEST_METHOD (TheProfileOnPascal13128K) { CheckProfile (s_kPascalSystems[5]); }
+    TEST_METHOD (TheProfileOnApple3Pascal10) { CheckProfile (s_kPascalSystems[6]); }
+    TEST_METHOD (TheProfileOnApple3Pascal11) { CheckProfile (s_kPascalSystems[7]); }
+    TEST_METHOD (TheProfileOnApple3Pascal12) { CheckProfile (s_kPascalSystems[8]); }
+
     TEST_METHOD (LogsTheCostOfAPascalBreakpoint)
     {
         using Clock = std::chrono::steady_clock;

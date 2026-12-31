@@ -459,6 +459,8 @@ HRESULT ProfileHistory::Build (
     m_merged = 0;
     m_sum->routines.SetFramesCoverAll (true);
     m_sum->routines.SetFrameCycles (GetFrameCycles());
+    m_sum->procedures.SetFramesCoverAll (true);
+    m_sum->procedures.SetFrameCycles (GetFrameCycles());
     m_blockAt.clear();
     m_totalSpan  = 0;
     m_doneSpan   = 0;
@@ -788,8 +790,9 @@ bool ProfileHistory::MergeBlocks()
 
         if (counts != nullptr)
         {
-            m_sum->table.Add      (counts->table);
-            m_sum->routines.Merge (counts->routines);
+            m_sum->table.Add        (counts->table);
+            m_sum->routines.Merge   (counts->routines);
+            m_sum->procedures.Merge (counts->procedures);
         }
 
         m_merged++;

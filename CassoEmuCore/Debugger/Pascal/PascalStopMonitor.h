@@ -159,15 +159,6 @@ private:
         bool                           isSystem = false;     // it began in the operating system
     };
 
-    //  The call the last instruction makes, during a step into. seg is 0 for a call
-    //  to another segment, which can load at the call.
-    struct Call
-    {
-        int           segment   = 0;
-        int           procedure = 0;
-        PCodeAddress  seg       = 0;
-    };
-
     bool         IsArmed     () const;
     static void  MarkFetches (const PascalInterpreterInfo & info, DebugHookFilter::Table & pages);
 
@@ -196,7 +187,7 @@ private:
     std::optional<PascalStop>                  m_stop;
     std::function<void ()>                     m_onLoad;
     bool                                     m_isLoading   = false;
-    std::optional<Call>                      m_call;
+    std::optional<PascalCall>                m_call;                   // the call the last instruction makes, during a step into
     std::shared_ptr<const PascalSourceList>  m_sources     = std::make_shared<const PascalSourceList>();
     PascalExpressionCache                    m_expressions;
     PascalChangeMonitor                      m_changes;

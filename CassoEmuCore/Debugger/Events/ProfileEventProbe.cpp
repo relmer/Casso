@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Debugger/Events/ProfileEventProbe.h"
+#include "Debugger/MachineDebugTarget.h"
+#include "Debugger/Pascal/PascalProfileObserver.h"
 
 #include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineHost.h"
@@ -23,7 +25,20 @@ ProfileEventProbe::ProfileEventProbe()
     m_opcodes.fill (true);
     m_counts.table.SetOn (true);
     m_counts.routines.SetFramesCoverAll (true);
+    m_counts.procedures.SetFramesCoverAll (true);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileEventProbe::~ProfileEventProbe
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ProfileEventProbe::~ProfileEventProbe() = default;
 
 
 
@@ -39,9 +54,11 @@ void ProfileEventProbe::Begin (uint64_t fromCycle, uint64_t toCycle)
 {
     m_fromCycle = fromCycle;
     m_toCycle   = std::max (toCycle, fromCycle + 1);
-    m_counts.routines.SetFrameCycles (RoutineProfile::GetFrameCyclesFor (m_toCycle - m_fromCycle));
+    m_counts.routines.SetFrameCycles   (RoutineProfile::GetFrameCyclesFor (m_toCycle - m_fromCycle));
+    m_counts.procedures.SetFrameCycles (m_counts.routines.GetFrameCycles());
     m_counts.table.Reset();
     m_counts.routines.Reset();
+    m_counts.procedures.Reset();
     m_pending.reset();
     m_progress.store (0.0, std::memory_order_relaxed);
 }
@@ -73,6 +90,10 @@ HRESULT ProfileEventProbe::Attach (MachineHost & machine, std::vector<DebugEvent
     m_pending.reset();
     m_counts.table.Reset();
     m_counts.routines.Reset();
+    m_counts.procedures.Reset();
+
+    m_target   = std::make_unique<MachineDebugTarget>    (machine);
+    m_observer = std::make_unique<PascalProfileObserver> (*m_target, m_counts.procedures);
 
     //  A stretch starting inside calls is billed to them, not to Top level.
     if (m_startCalls.contains (cpu->GetHistoryCycles()))
@@ -115,10 +136,12 @@ void ProfileEventProbe::Detach (MachineHost & machine)
     if (m_entries != nullptr)
     {
         m_entries->push_back ({ DebugEventEntryKind::Event, machine.GetRunner().GetPosition(), (cpu != nullptr) ? cpu->GetHistoryCycles() : 0,
-                                std::make_shared<const ProfileBlock> (ProfileBlock { m_counts.table.Pack(), m_counts.routines.Pack() }), nullptr });
+                                std::make_shared<const ProfileBlock> (ProfileBlock { m_counts.table.Pack(), m_counts.routines.Pack(), m_counts.procedures.Pack() }), nullptr });
     }
 
     m_pending.reset();
+    m_observer.reset();
+    m_target.reset();
     m_machine = nullptr;
     m_entries = nullptr;
 }
@@ -152,6 +175,7 @@ void ProfileEventProbe::OnWatchedFetch (Word pc, Byte sp, Byte opcode)
 
     cycle = cpu->GetHistoryCycles();
     Bill (cycle, sp, cpu->GetCpu6502()->GetLastPenalties());
+    m_observer->OnInstruction (pc);
 
     if (apple3 != nullptr)
     {
@@ -197,5 +221,6 @@ void ProfileEventProbe::Bill (uint64_t cycle, Byte spAfter, Byte penalties)
 
     m_counts.table.Record    (m_pending->at, m_pending->opcode, (Byte) cycles, penalties);
     m_counts.routines.Record (m_pending->at, m_pending->opcode, cycles, spAfter, m_pending->startCycle, m_counts.routines.GetFrameCycles());
+    m_observer->Record       (m_pending->at, cycles, m_pending->startCycle, m_counts.procedures.GetFrameCycles());
     m_pending.reset();
 }

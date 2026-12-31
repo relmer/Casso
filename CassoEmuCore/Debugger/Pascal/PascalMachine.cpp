@@ -186,14 +186,28 @@ void PascalMachine::Clear()
 //
 //  PascalMachine::IsAtFetch
 //
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalMachine::IsAtFetch() const
+{
+    return IsAtFetch (m_memory.GetPc());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalMachine::IsAtFetch
+//
 //  The code at the address is read too, since the language card's other bank
 //  has other code there, as another bank of the Apple /// has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalMachine::IsAtFetch() const
+bool PascalMachine::IsAtFetch (Word pc) const
 {
-    Word  pc     = m_memory.GetPc();
     Byte  opcode = 0;
     Byte  ipc    = 0;
 
@@ -355,6 +369,75 @@ bool PascalMachine::TryGetLocation (PCodeAddress seg, PCodeAddress jtab, PCodeAd
     outLocation = location;
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalMachine::IsLoadingSegment
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalMachine::IsLoadingSegment (PCodeAddress ipc) const
+{
+    Byte  opcode  = 0;
+    Byte  operand = 0;
+    Word  calls   = 0;
+
+
+
+    if (!m_memory.TryPeekCode (ipc, opcode) || (opcode != (Byte) PCodeOp::Cxp && opcode != (Byte) PCodeOp::Csp))
+    {
+        return false;
+    }
+
+    m_memory.TryPeekCode (ipc + 1, operand);
+
+    if (opcode == (Byte) PCodeOp::Csp)
+    {
+        return operand == (Byte) PCodeStandard::LoadSegment;
+    }
+
+    m_memory.TryPeekSystemWord ((Word) (m_info->segmentCounts + operand * 2), calls);
+    return calls == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalMachine::TryGetCall
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalMachine::TryGetCall (PCodeAddress ipc, int segment, PCodeAddress seg, PascalCall & outCall) const
+{
+    Byte  opcode = 0;
+    Byte  first  = 0;
+    Byte  second = 0;
+    bool  isCall = false;
+
+
+
+    m_memory.TryPeekCode (ipc, opcode);
+
+    isCall = opcode == (Byte) PCodeOp::Cxp || opcode == (Byte) PCodeOp::Clp || opcode == (Byte) PCodeOp::Cgp ||
+             opcode == (Byte) PCodeOp::Cip || opcode == (Byte) PCodeOp::Cbp;
+
+    if (isCall)
+    {
+        m_memory.TryPeekCode (ipc + 1, first);
+        m_memory.TryPeekCode (ipc + 2, second);
+
+        outCall = (opcode == (Byte) PCodeOp::Cxp) ? PascalCall { first, second, 0 } : PascalCall { segment, first, seg };
+    }
+
+    return isCall;
 }
 
 

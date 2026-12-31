@@ -217,10 +217,10 @@ written and mark it unapproved where it is added. T126 gets the approval.
 
 **Independent test**: profile `loops` and compare the two loops' procedures' shares with the expected ones.
 
-- [ ] T109 [P] [US8] Unit tests in `UnitTest/DebuggerTests/Pascal/PascalProfileObserverTests.cpp` with a built image: cycles attributed to the running procedure; the current procedure updated at a call and a return; a call tree by Pascal caller; not installed while the Profiler is off or no interpreter is present
-- [ ] T110 [US8] Implement `PascalProfileObserver` in `CassoEmuCore/Debugger/Pascal/PascalProfileObserver.h/.cpp` per R-013, and give procedures their identifiers (listing, label, or segment and number) in `CassoEmuCore/Debugger/ProfileNames.cpp` (FR-070)
-- [ ] T111 [US8] Add the choice between Pascal procedures and 6502 routines to the Profiler's bar, with `pascal profile` in `PascalHandlers.cpp`, and make a double-click on a procedure show it in the source view (US8 scenarios 2 and 3)
-- [ ] T112 [US8] Scenario test in `ScenarioTests/PascalDebuggingTests.cpp` on each version: profile `loops` and check the two procedures' shares against the expected ratio within a tolerance, and the flame graph's nesting by caller
+- [x] T109 [P] [US8] Unit tests in `UnitTest/DebuggerTests/Pascal/PascalProfileObserverTests.cpp` with a built image: cycles attributed to the running procedure; the current procedure updated at a call and a return; a call tree by Pascal caller; not installed while the Profiler is off or no interpreter is present
+- [x] T110 [US8] Implement `PascalProfileObserver` in `CassoEmuCore/Debugger/Pascal/PascalProfileObserver.h/.cpp` per R-013, and give procedures their identifiers (listing, label, or segment and number) in `CassoEmuCore/Debugger/ProfileNames.cpp` (FR-070)
+- [x] T111 [US8] Add the choice between Pascal procedures and 6502 routines to the Profiler's bar, with `pascal profile` in `PascalHandlers.cpp`, and make a double-click on a procedure show it in the source view (US8 scenarios 2 and 3)
+- [x] T112 [US8] Scenario test in `ScenarioTests/PascalDebuggingTests.cpp` on each version: profile `loops` and check the two procedures' shares against the expected ratio within a tolerance, and the flame graph's nesting by caller
 
 ## Phase 13: User Story 10 - Learn it from a walkthrough and a sample (P3)
 

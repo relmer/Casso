@@ -3,6 +3,7 @@
 #include "Debugger/DebugAddress.h"
 
 struct CallStackFrame;
+struct PascalPosition;
 
 
 
@@ -12,7 +13,8 @@ struct CallStackFrame;
 //
 //  RoutineKind
 //
-//  How a routine was entered: Top is the code outside any call.
+//  How a routine was entered: Top is the code outside any call. Procedure is a
+//  Pascal procedure, whose p-code an interpreter runs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -22,6 +24,7 @@ enum class RoutineKind : Byte
     Call,
     Brk,
     Interrupt,
+    Procedure,
 };
 
 
@@ -56,6 +59,9 @@ public:
         Word          address = 0;
         RoutineKind   kind    = RoutineKind::Top;
         DebugAddress  space;                      // the bank address is in; the current view on a machine without banks
+
+        //  A Procedure's, which has no address.
+        std::shared_ptr<const PascalPosition>  procedure;
     };
 
     struct Node
@@ -122,6 +128,12 @@ public:
 
     void  Reset       ();
 
+    //  For PascalProfileObserver, which follows the calls of a Pascal program: the
+    //  node of a procedure under its caller's, with a call counted when isCall,
+    //  and cycles added to a node. Top level's node is 0.
+    int   Enter       (int caller, const PascalPosition & procedure, bool isCall);
+    void  AddCycles   (int node, const DebugAddress & pc, uint64_t cycles, uint64_t startCycle, uint64_t cyclesPerFrame);
+
     //  Every frame since the reset is in a bar, of more than one frame once
     //  there are too many, in place of only the last kFrameCount.
     void  SetFramesCoverAll (bool isAll) { m_isAllFrames = isAll; }
@@ -168,12 +180,13 @@ private:
         Byte         returnSp = 0;
     };
 
-    size_t  FindRoutine  (const DebugAddress & at, RoutineKind kind);
-    int     FindChild    (int parent, size_t routine);
-    void    Begin        (const DebugAddress & pc);
-    void    EndReturned  ();
-    void    AddToFrame   (size_t routine, uint64_t cycles, uint64_t startCycle, uint64_t cyclesPerFrame);
-    void    AddShare     (size_t routine, uint64_t cycles, uint64_t index);
+    size_t  FindRoutine   (const DebugAddress & at, RoutineKind kind);
+    size_t  FindProcedure (const PascalPosition & procedure);
+    int     FindChild     (int parent, size_t routine);
+    void    Begin         (const DebugAddress & pc);
+    void    EndReturned   ();
+    void    AddToFrame    (size_t routine, uint64_t cycles, uint64_t startCycle, uint64_t cyclesPerFrame);
+    void    AddShare      (size_t routine, uint64_t cycles, uint64_t index);
 
     static int64_t  GetSpDrop (Byte from, Byte to);
 
@@ -181,16 +194,17 @@ private:
     static void  Rebucket    (std::deque<Frame> & frames, uint64_t bucket);
     static void  AddShares   (Frame & into, const Frame & from, const std::vector<size_t> & routines);
 
-    std::vector<Routine>                    m_routines;
-    std::unordered_map<uint64_t, size_t>    m_routineIndex;
-    std::vector<Node>                       m_nodes;
-    std::unordered_map<uint64_t, int>       m_children;
-    std::vector<Active>                     m_stack;
-    std::optional<Pending>                  m_pending;
-    std::deque<Frame>                       m_frames;
-    Byte                                    m_lastSp      = 0xFF;
-    Word                                    m_lastPc      = 0;
-    Byte                                    m_lastOpcode  = 0;
+    std::vector<Routine>                                 m_routines;
+    std::unordered_map<uint64_t, size_t>                 m_routineIndex;
+    std::map<std::tuple<std::string, int, int>, size_t>  m_procedureIndex;   // by the segment's hash and number, and the procedure's number
+    std::vector<Node>                                    m_nodes;
+    std::unordered_map<uint64_t, int>                    m_children;
+    std::vector<Active>                                  m_stack;
+    std::optional<Pending>                               m_pending;
+    std::deque<Frame>                                    m_frames;
+    Byte                                                 m_lastSp         = 0xFF;
+    Word                                                 m_lastPc         = 0;
+    Byte                                                 m_lastOpcode     = 0;
     int64_t                                 m_depth       = 0;      // the stack's fall since the start, unwrapped, so a deep frame is not taken for a return
     std::unordered_map<uint32_t, uint64_t>  m_topCycles;
     bool                                    m_isAllFrames = false;

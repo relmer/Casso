@@ -5,6 +5,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/Reply.h"
 #include "Debugger/HeatAccessJump.h"
+#include "Debugger/Pascal/PascalPosition.h"
 #include "Debugger/ProfileTable.h"
 
 
@@ -38,6 +39,7 @@ void RoutineProfile::Reset()
 {
     m_routines.clear();
     m_routineIndex.clear();
+    m_procedureIndex.clear();
     m_nodes.clear();
     m_children.clear();
     m_stack.clear();
@@ -86,13 +88,7 @@ void RoutineProfile::Record (const DebugAddress & pc, Byte opcode, uint64_t cycl
 
     node = m_stack.empty() ? 0 : m_stack.back().node;
 
-    m_nodes[(size_t) node].self += cycles;
-    AddToFrame (m_nodes[(size_t) node].routine, cycles, startCycle, cyclesPerFrame);
-
-    if (node == 0)
-    {
-        m_topCycles[ProfileTable::GetKey (pc)] += cycles;
-    }
+    AddCycles (node, pc, cycles, startCycle, cyclesPerFrame);
 
     //  A TXS can move the stack pointer any distance, so its change is not
     //  read as a signed byte: Applesoft's LDX #$F8, TXS from a deep stack
@@ -112,6 +108,53 @@ void RoutineProfile::Record (const DebugAddress & pc, Byte opcode, uint64_t cycl
     m_lastSp     = spAfter;
     m_lastPc     = pc.GetAddress();
     m_lastOpcode = opcode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RoutineProfile::Enter
+//
+//  With the tree full, the call runs in its caller's node.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RoutineProfile::Enter (int caller, const PascalPosition & procedure, bool isCall)
+{
+    int  node = FindChild (caller, FindProcedure (procedure));
+
+
+
+    if (isCall && node != caller)
+    {
+        m_nodes[(size_t) node].calls++;
+    }
+
+    return node;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RoutineProfile::AddCycles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RoutineProfile::AddCycles (int node, const DebugAddress & pc, uint64_t cycles, uint64_t startCycle, uint64_t cyclesPerFrame)
+{
+    m_nodes[(size_t) node].self += cycles;
+    AddToFrame (m_nodes[(size_t) node].routine, cycles, startCycle, cyclesPerFrame);
+
+    if (node == 0)
+    {
+        m_topCycles[ProfileTable::GetKey (pc)] += cycles;
+    }
 }
 
 
@@ -277,7 +320,8 @@ void RoutineProfile::Merge (const Packed & later)
 
     for (size_t i = 0; i < later.routines.size(); i++)
     {
-        routines[i] = FindRoutine (DebugAddress::MakeInSpace (later.routines[i].space, later.routines[i].address), later.routines[i].kind);
+        routines[i] = (later.routines[i].procedure != nullptr) ? FindProcedure (*later.routines[i].procedure)
+                                                               : FindRoutine (DebugAddress::MakeInSpace (later.routines[i].space, later.routines[i].address), later.routines[i].kind);
     }
 
     for (size_t i = 0; i < later.nodes.size(); i++)
@@ -521,6 +565,30 @@ size_t RoutineProfile::FindRoutine (const DebugAddress & at, RoutineKind kind)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RoutineProfile::FindProcedure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RoutineProfile::FindProcedure (const PascalPosition & procedure)
+{
+    auto  [found, isNew] = m_procedureIndex.try_emplace ({ procedure.segmentHash, procedure.segment, procedure.procedure }, m_routines.size());
+
+
+
+    if (isNew)
+    {
+        m_routines.push_back (Routine { 0, RoutineKind::Procedure, DebugAddress(), std::make_shared<const PascalPosition> (procedure) });
+    }
+
+    return found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RoutineProfile::FindChild
 //
 //  With the tree full, a new call runs in its caller's node.
@@ -737,8 +805,33 @@ std::string ProfileRoutineEntry::GetName() const
     case RoutineKind::Top:       return "Top level";
     case RoutineKind::Brk:       return "BRK " + name;
     case RoutineKind::Interrupt: return "Interrupt " + name;
+    case RoutineKind::Procedure: return !symbol.empty() ? symbol : (procedure != nullptr) ? std::format ("segment {} procedure {}", procedure->segment, procedure->procedure) : std::string();
     default:                     return name;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileRoutineEntry::GetKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t ProfileRoutineEntry::GetKey() const
+{
+    constexpr uint64_t  kProcedure = 1ull << 63;
+
+
+
+    if (procedure != nullptr)
+    {
+        return kProcedure | std::hash<std::string>() (std::format ("{}:{}:{}", procedure->segmentHash, procedure->segment, procedure->procedure));
+    }
+
+    return ((uint64_t) kind << 32) | ProfileTable::GetKey (GetAt());
 }
 
 
@@ -757,7 +850,11 @@ std::string ProfileRoutineEntry::GetTipHead() const
 
 
 
-    if (kind != RoutineKind::Top && !symbol.empty())
+    if (kind == RoutineKind::Procedure && procedure != nullptr)
+    {
+        head += std::format ("\nSegment {}, procedure {}", procedure->segment, procedure->procedure);
+    }
+    else if (kind != RoutineKind::Top && !symbol.empty())
     {
         head += " at " + GetAt().FormatListed();
     }
@@ -768,6 +865,30 @@ std::string ProfileRoutineEntry::GetTipHead() const
     }
 
     return head;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileData::SetByProcedure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileData::SetByProcedure (bool isWanted)
+{
+    if (!others.has_value() || isWanted == isByProcedure)
+    {
+        return;
+    }
+
+    std::swap (routines,     others->routines);
+    std::swap (tree,         others->tree);
+    std::swap (frames,       others->frames);
+    std::swap (topAddresses, others->topAddresses);
+    isByProcedure = isWanted;
 }
 
 
@@ -787,7 +908,14 @@ std::string ProfileData::GetTopLevelTip() const
 
 
 
-    if (historyRange.has_value() && isFromHistoryStart)
+    if (isByProcedure)
+    {
+        tip = "Top level: the cycles in code outside any Pascal procedure, such as the boot ROM or a program that isn't Pascal's.";
+    }
+
+
+
+    if (!isByProcedure && historyRange.has_value() && isFromHistoryStart)
     {
         tip += " The period begins where history does, so a routine called before then is counted here, as its JSR is not in history.";
     }

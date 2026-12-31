@@ -11,6 +11,7 @@
 
 class IDebugTarget;
 class IFileSystem;
+class PascalProfileObserver;
 
 
 
@@ -37,6 +38,9 @@ class ExecutionHandlers : public IDebugCommandHandler,
                           public IInstructionObserver
 {
 public:
+    ExecutionHandlers();
+    ~ExecutionHandlers() override;
+
     //  The commands that set the trace file, the profiler and the stopwatch
     //  as they are now, for a debug project to run again.
     std::vector<std::string>  MakeScript () const;
@@ -138,9 +142,10 @@ private:
 
     void                RecordProfile     (DebugSession & session, Word pc);
     void                BillProfile       (DebugSession & session);
-    void                BuildRoutines     (ProfileData & data) const;
+    static void         BuildRoutines     (const RoutineProfile & counts, ProfileData & data);
+    void                ResetProcedures   ();
     void                BuildAddresses    (ProfileData & data) const;
-    void                BuildTopAddresses (ProfileData & data) const;
+    static void         BuildTopAddresses (const RoutineProfile & counts, ProfileData & data);
     void                SaveProfile       (DebugSession & session, const std::string & name, Reply & reply) const;
     void                RecordTrace       (DebugSession & session, Word pc);
     HRESULT             FlushTrace        (DebugSession & session);
@@ -152,17 +157,19 @@ private:
     //  The list for PROFILE LIST's word: none, ADDR, ROUTINES or TREE.
     static bool  TryGetProfileList (const std::string & word, ProfileList & list);
 
-    TraceState                           m_trace;
-    ProfileTable                         m_profile;
-    RoutineProfile                       m_routines;
-    HistoryProfiler                      m_historyProfiler;
-    CycleStopwatch                       m_stopwatch;
-    std::optional<PendingInstruction>    m_profilePending;
-    std::optional<CycleRange>            m_historyRange;   // the installed profile's, from history
-    bool                                 m_isFromHistoryStart = false;   // and whether its period begins where history does
-    uint64_t                             m_historyBuilds      = 0;   // the builds from history installed
-    uint64_t                             m_builtProfileCount  = 0;   // m_historyBuilds when m_builtProfile was built, or at the last pause
-    std::shared_ptr<const BuiltProfile>  m_builtProfile;
-    std::deque<Byte>                     m_keys;
-    uint64_t                             m_lastRunCycles      = 0;
+    TraceState                              m_trace;
+    ProfileTable                            m_profile;
+    RoutineProfile                          m_routines;
+    RoutineProfile                          m_procedures;   // the same cycles by Pascal procedure
+    std::unique_ptr<PascalProfileObserver>  m_observer;   // while profiling is on
+    HistoryProfiler                         m_historyProfiler;
+    CycleStopwatch                          m_stopwatch;
+    std::optional<PendingInstruction>       m_profilePending;
+    std::optional<CycleRange>               m_historyRange;   // the installed profile's, from history
+    bool                                    m_isFromHistoryStart = false;   // and whether its period begins where history does
+    uint64_t                                m_historyBuilds      = 0;   // the builds from history installed
+    uint64_t                                m_builtProfileCount  = 0;   // m_historyBuilds when m_builtProfile was built, or at the last pause
+    std::shared_ptr<const BuiltProfile>     m_builtProfile;
+    std::deque<Byte>                        m_keys;
+    uint64_t                                m_lastRunCycles      = 0;
 };

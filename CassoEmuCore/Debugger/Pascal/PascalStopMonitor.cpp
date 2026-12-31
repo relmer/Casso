@@ -740,39 +740,20 @@ void PascalStopMonitor::PollChanges (const PascalRegisters & registers, const Pa
 
 void PascalStopMonitor::NoteCall (const PascalRegisters & registers, const PascalLocation & location)
 {
-    const IPascalMemory            & memory    = m_machine.GetMemory();
-    Byte                             opcode    = 0;
-    Byte                             first     = 0;
-    Byte                             second    = 0;
-    bool                             isAtStart = false;
-    bool                             isSkipped = false;
-    std::optional<PascalStepLine>    line;
+    PascalCall                     call;
+    bool                           isAtStart = false;
+    bool                           isSkipped = !m_machine.TryGetCall (registers.ipc, location.segment, registers.seg, call);
+    std::optional<PascalStepLine>  line;
 
 
 
-    memory.TryPeekCode (registers.ipc,              opcode);
-    memory.TryPeekCode (registers.ipc + 1, first);
-    memory.TryPeekCode (registers.ipc + 2, second);
-
-    if (opcode == (Byte) PCodeOp::Cxp)
-    {
-        m_call = Call { first, second, 0 };
-    }
-    else if (opcode == (Byte) PCodeOp::Clp || opcode == (Byte) PCodeOp::Cgp || opcode == (Byte) PCodeOp::Cip || opcode == (Byte) PCodeOp::Cbp)
-    {
-        m_call = Call { location.segment, first, registers.seg };
-    }
-
-    if (m_call.has_value() && m_step->line.has_value())
+    if (!isSkipped && m_step->line.has_value())
     {
         line      = FindLine (location, registers.seg, isAtStart);
         isSkipped = !line.has_value() || (IsSystem (line) && !m_step->isSystem);
     }
 
-    if (isSkipped)
-    {
-        m_call.reset();
-    }
+    m_call = isSkipped ? std::nullopt : std::optional<PascalCall> (call);
 }
 
 
@@ -783,41 +764,24 @@ void PascalStopMonitor::NoteCall (const PascalRegisters & registers, const Pasca
 //
 //  PascalStopMonitor::PollAssembly
 //
-//  The attribute table of an assembly procedure has 0 for its number.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool PascalStopMonitor::PollAssembly (Word pc)
 {
-    const IPascalMemory  & memory   = m_machine.GetMemory();
-    PCodeAddress           seg      = m_call->seg;
-    Word                   last     = 0;
-    Word                   distance = 0;
-    Word                   back     = 0;
-    Word                   number   = 0;
-    PCodeAddress           pointer  = 0;
-    PCodeAddress           table    = 0;
-    PCodeAddress           enter    = 0;
-    bool                   isThere  = seg != 0 || PascalSegmentTable::TryGetAddress (m_machine, m_call->segment, seg);
+    PascalCall    call    = *m_call;
+    PCodeAddress  enter   = 0;
+    bool          isThere = call.seg != 0 || PascalSegmentTable::TryGetAddress (m_machine, call.segment, call.seg);
 
 
 
-    pointer = seg - (PCodeAddress) m_call->procedure * 2;
-    isThere = isThere && memory.TryPeekCodeWord (seg, last) && (last & 0xFF) == m_call->segment && (last >> 8) >= m_call->procedure &&
-              memory.TryPeekCodeWord (pointer, distance);
-    table   = pointer - distance;
-    isThere = isThere && memory.TryPeekCodeWord (table, number) && memory.TryPeekCodeWord (table - 2, back);
-    enter   = PascalAddress::Make (PascalAddress::GetExtension (table), (Word) (table - 2 - back));
-
-    if (!isThere || (number & 0xFF) != 0 || memory.GetMappedPlace (pc) != PascalAddress::GetPlace (enter))
+    if (!isThere || !PascalSegmentTable::TryGetAssembly (m_machine, call, enter) || m_machine.GetMemory().GetMappedPlace (pc) != PascalAddress::GetPlace (enter))
     {
         return false;
     }
 
     m_stop           = PascalStop { .reason = StopReason::PascalStep };
-    m_stop->assembly = PascalPosition { GetHash (seg), m_call->segment, m_call->procedure, 0 };
+    m_stop->assembly = PascalPosition { GetHash (call.seg), call.segment, call.procedure, 0 };
     m_call.reset();
-
     return true;
 }
 
@@ -915,33 +879,7 @@ bool PascalStopMonitor::PollError (const IDebugExpressionContext & context)
 
 void PascalStopMonitor::NoteLoad (PCodeAddress ipc)
 {
-    const PascalInterpreterInfo  & info      = m_machine.GetInterpreter();
-    const IPascalMemory          & memory    = m_machine.GetMemory();
-    Byte                           opcode    = 0;
-    Byte                           operand   = 0;
-    Word                           calls     = 0;
-    bool                           isLoading = false;
-
-
-
-    if (!memory.TryPeekCode (ipc, opcode) || (opcode != (Byte) PCodeOp::Cxp && opcode != (Byte) PCodeOp::Csp))
-    {
-        return;
-    }
-
-    memory.TryPeekCode (ipc + 1, operand);
-
-    if (opcode == (Byte) PCodeOp::Csp)
-    {
-        isLoading = operand == (Byte) PCodeStandard::LoadSegment;
-    }
-    else
-    {
-        memory.TryPeekSystemWord ((Word) (info.segmentCounts + operand * 2), calls);
-        isLoading = calls == 0;
-    }
-
-    if (isLoading)
+    if (m_machine.IsLoadingSegment (ipc))
     {
         m_segments.clear();
         m_isLoading = true;

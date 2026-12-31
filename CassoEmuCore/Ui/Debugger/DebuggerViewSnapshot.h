@@ -570,6 +570,9 @@ struct DebuggerViewSnapshot
     //  Whether the profile is a walkthrough's sample, not the machine's.
     bool                                  isSampleProfile = false;
 
+    //  Whether the routines of a Pascal program's profile are its procedures.
+    bool                                  isProfileByProcedure = true;
+
     //  How much of a profile built from history is done, 0 to 1, while one
     //  builds.
     std::optional<double>                 profileProgress;

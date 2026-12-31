@@ -266,3 +266,35 @@ bool PascalSegmentTable::TryGetAddress (const PascalMachine & machine, int numbe
 
     return isRead && last != 0;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSegmentTable::TryGetAssembly
+//
+//  The attribute table of an assembly procedure has 0 for its number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSegmentTable::TryGetAssembly (const PascalMachine & machine, const PascalCall & call, PCodeAddress & outEnter)
+{
+    const IPascalMemory  & memory   = machine.GetMemory();
+    Word                   last     = 0;
+    Word                   distance = 0;
+    Word                   back     = 0;
+    Word                   number   = 0;
+    PCodeAddress           pointer  = call.seg - (PCodeAddress) call.procedure * 2;
+    PCodeAddress           table    = 0;
+    bool                   isThere  = memory.TryPeekCodeWord (call.seg, last) && (last & 0xFF) == call.segment && (last >> 8) >= call.procedure &&
+                                      memory.TryPeekCodeWord (pointer, distance);
+
+
+
+    table    = pointer - distance;
+    isThere  = isThere && memory.TryPeekCodeWord (table, number) && memory.TryPeekCodeWord (table - 2, back) && (number & 0xFF) == 0;
+    outEnter = PascalAddress::Make (PascalAddress::GetExtension (table), (Word) (table - 2 - back));
+    return isThere;
+}
