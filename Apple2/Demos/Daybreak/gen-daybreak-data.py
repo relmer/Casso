@@ -233,6 +233,8 @@ def main ():
     table ('arcSky',    DAY)
     table ('starCol',   stars)
     addresses ('body',  [f'bodies+{i * BODY_LINES * BODY_BYTES + BODY_BYTES}' for i in range (2 * SHIFTS)])
+    table ('lineLo',    [i * BODY_BYTES & 255 for i in range (BODY_LINES)])
+    table ('lineHi',    [i * BODY_BYTES >> 8 for i in range (BODY_LINES)])
     table ('bodies',    [value for body in bodies for value in body])
     table ('skyEven',   even)
     table ('skyOdd',    odd)
