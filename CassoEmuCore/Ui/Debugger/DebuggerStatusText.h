@@ -82,9 +82,9 @@ public:
     static std::wstring  GetReplayText   (const ReplayProgress & progress, const std::string & runNotice);
     static std::wstring  GetReplayText   (const ReplayProgress & progress, const std::string & runNotice, const std::wstring & stopText);
 
-    //  Why the machine stopped, as "Stopped: Breakpoint #1 at $228F", for a
-    //  stop the user didn't ask for one instruction at a time; empty after a
-    //  step, a run to a line, or a budget.
+    //  Why the machine stopped, as "Stopped: Breakpoint #1 at $228F" or
+    //  "Paused at $0300", for a stop the user didn't ask for one instruction
+    //  at a time; empty after a step, a run to a line, or a budget.
     static std::wstring  GetStopText     (StopReason reason, const std::string & describe);
 
     //  Emulated time for a cycle count: seconds to a tenth under a minute,

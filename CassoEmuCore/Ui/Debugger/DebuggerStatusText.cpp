@@ -385,7 +385,7 @@ std::wstring DebuggerStatusText::GetStopText (StopReason reason, const std::stri
         return std::wstring();
     }
 
-    return L"Stopped: " + TextEncoding::NarrowToWide (describe);
+    return ((reason == StopReason::Pause) ? L"" : L"Stopped: ") + TextEncoding::NarrowToWide (describe);
 }
 
 

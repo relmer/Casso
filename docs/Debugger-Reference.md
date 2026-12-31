@@ -1031,7 +1031,7 @@ Stopped: Breakpoint #6 on opcode $6C, at $1205
 Stopped: Data breakpoint #2 "score" on write of $0400-$04FF: wrote $05 to $0412, by $1203
 Stopped: Beam position, scanline $54, cycle $30, at $1205. Breakpoint removed.
 Stopped: Scanline $54, at $1205. Breakpoint removed.
-Stopped: Pause at $1205
+Paused at $1205
 ```
 
 `CassoCli debug` prints the line without `Stopped:`, and prints one for a step

@@ -114,7 +114,7 @@ std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
 
 std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 {
-    static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Pause", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
+    static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Paused", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
                                                  "BASIC step", "BASIC error", "Unstable opcode" };
     std::string                   text;
 
