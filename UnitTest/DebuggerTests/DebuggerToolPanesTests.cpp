@@ -2632,15 +2632,14 @@ namespace DebuggerToolPanesTests
         //  on a control, focuses it, and so does the panel's main control.
         TEST_METHOD (APressOnADevicePanelsGraphicFocusesIt)
         {
-            CassoTheme               theme  = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost        host;
-            ToolWindow               window (theme, host);
-            DxuiDpiScaler            scaler;
-            DiagnosticsSoundBoard    board;
-            DiagnosticsSnapshot      sound;
-            DiagnosticsSnapshot      memory;
-            auto                     snapshot = std::make_shared<DebuggerViewSnapshot>();
-            DxuiMouseEvent           press;
+            CassoTheme                        theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                 host;
+            ToolWindow                        window   (theme, host);
+            DxuiDpiScaler                     scaler;
+            DiagnosticsSoundBoard             board;
+            std::vector<DiagnosticsSnapshot>  panels   (2);
+            auto                              snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DxuiMouseEvent                    press;
 
 
 
@@ -2648,21 +2647,21 @@ namespace DebuggerToolPanesTests
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
 
             board.halves.resize (1);
-            sound.id     = "mockingboard";
-            sound.visual = board;
-            memory.id     = "mmu";
-            memory.visual = DiagnosticsMemoryMap {};
+            panels[0].id     = "mockingboard";
+            panels[0].visual = board;
+            panels[1].id     = "mmu";
+            panels[1].visual = DiagnosticsMemoryMap {};
 
             press.kind   = DxuiMouseEventKind::Down;
             press.button = DxuiMouseButton::Left;
 
-            for (const DiagnosticsSnapshot & panel : { sound, memory })
+            for (const DiagnosticsSnapshot & panel : panels)
             {
                 std::wstring   pane    = DebuggerLayout::GetDiagnosticsPaneId (panel.id);
                 IDxuiControl * graphic = nullptr;
                 IDxuiControl * box     = window.FindPaneForTest (DebuggerLayout::kConsole)->GetMainControl();
 
-                snapshot->diagnostics = { panel };
+                snapshot->diagnostics.assign (1, panel);
                 snapshot->panels      = { { panel.id, "Panel", true } };
                 window.TakeSnapshot (snapshot);
                 window.ShowPane     (pane);
