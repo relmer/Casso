@@ -368,7 +368,7 @@ Blocked until a merge from `035-debugger` includes 048.
 - [ ] T142 Run the quickstart's in-app checks with the owner's go-ahead for anything on screen, and fix what they find Walked 2026-12-30 on a test copy by posted input. Open: dropping a disk on a drive, which needs real mouse input, and `BASICLOAD` and `BASICCLEAR` for Business BASIC (FR-076), which fail with a message.
 - [x] T143 Confirm each Apple II machine's unlimited-speed throughput, the best of five runs, is within 1% of the same measurement before the feature (SC-011) and store the numbers in `specs/050-apple3/validation/performance.md`
 - [x] T144 [P] Document the Apple /// in `docs/` (machine, settings, debugger addresses) and update the agent doc for `CassoCli --attach` with the address text form. The machine and Apple II emulation are in `docs/Apple3.md`, and the debugger in `docs/Debugger-Reference.md`
-- [ ] T145 Write the `CHANGELOG.md` and `README.md` entries last and get the owner's approval of the text
+- [x] T145 Write the `CHANGELOG.md` and `README.md` entries last and get the owner's approval of the text
 - [ ] T146 Merge `035-debugger`, run `scripts/CheckStyle.ps1 -Mode Tree`, then `scripts/RunMergeGate.ps1`, Dormann and full-depth Harte
 - [ ] T147 Run `/checkpoint` to reconcile spec, plan and tasks with what was built
 

@@ -42,6 +42,12 @@ Entries before versioning was introduced use dates only.
   symbols are saved for each machine, disk, and program.
 - Type commands as in AppleWin, the Apple II Monitor, GSSquared, or WinDbg, and
   use Visual Studio's, AppleWin's, or GSSquared's keys.
+- Debug the Apple ///. Put a bank ahead of an address, as in `BANK2:3000`, and
+  view the machine's devices in panes. SOS calls are one line each in the
+  disassembly.
+- Stop when the bank, environment, or zero page register changes, with `BPREG`.
+- Debug Business BASIC programs on the Apple ///, from release 1.0 to 1.3. Set
+  breakpoints on lines, step by line, view variables, and load listings.
 
 #### Casso
 
@@ -79,6 +85,25 @@ Entries before versioning was introduced use dates only.
 - Load an Applesoft BASIC program by dropping its file on the Casso window.
 - Open a drive's menu with the Menu key or Shift+F10 when the drive has the
   focus.
+- Add the Apple /// and the Apple /// Plus. They boot SOS disks and run Business
+  BASIC. See [docs/Apple3.md](docs/Apple3.md).
+- Run Apple II software on an Apple /// in Apple II emulation, with Applesoft
+  BASIC or Integer BASIC in ROM. Click Emulation on the status bar to turn it
+  on.
+- Connect up to three external Disk /// drives to an Apple ///, on the Ports
+  tab. The new `--disk3` and `--disk4` options insert disks in the last two.
+- Add a 5 MB or 10 MB ProFile hard disk for the Apple ///, on the Slots tab. The
+  Apple /// SOS drivers disk is in the startup disk list.
+- Choose the player for each Apple /// joystick port on the Machine tab.
+- Connect a printer, a modem, a COM port, or a TCP connection to the Apple ///'s
+  serial port.
+- Add an Apple /// with a Monitor ///, Disk /// drives, and a ProFile to the 3D
+  desk.
+- Add the Apple /// Plus's text interlace. Click the switch on its case, or use
+  the Machine tab.
+- Press F12 for the Apple ///'s Reset key. Ctrl+F12 is Control-Reset.
+- Choose where the two Apple keys are on the Keyboard tab. An Apple /// has both
+  to the left of the space bar.
 
 #### Casso Explorer
 
@@ -112,6 +137,8 @@ Entries before versioning was introduced use dates only.
 - Open a disk image's thumbnail at 100%. Press Space on the image, or click its
   picture in the preview. Drag it to move it, and zoom it with the mouse wheel
   or a two-finger swipe.
+- Check Apple /// disks on an Apple ///, for the thumbnail and the result.
+- Label SOS disks in the file list and the preview.
 
 #### Debugger
 
@@ -146,6 +173,7 @@ Entries before versioning was introduced use dates only.
   goes in the `.lst` file beside the object. Local labels and the assembler's
   own predefined symbols are left out, so the table holds the source's own
   top-level symbols.
+- Start an Apple /// with `--machine Apple3` or `--machine Apple3Plus`.
 
 ### Changed
 
@@ -294,6 +322,9 @@ Entries before versioning was introduced use dates only.
 - Fix the Shift key on the //e reading backward at `$C063`. Bit 7 is now 1 with
   Shift up and 0 with it down, as on later //e boards. A controller's PB2 button
   does nothing on a //e, because the Shift key uses that input.
+- Detect a `.dsk` file in ProDOS order. It was read in DOS order.
+- Fix drive speed tests that failed on a disk image made of sectors, such as a
+  `.dsk`. Its tracks were about 1% too short.
 
 #### Casso Explorer
 

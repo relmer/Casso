@@ -14,7 +14,7 @@ DirectX rendering and a multithreaded core.
 
 <p align="center">Pick an Apple II and watch the whole desk change to match, from the 1977 ][ to the //c Plus.<br />Then download Casso and fire it up for real.</p>
 
-Today it emulates the Apple II family:
+Today it emulates the Apple II family and the Apple ///:
 
 - Apple ][
 - Apple ][+
@@ -22,10 +22,11 @@ Today it emulates the Apple II family:
 - Apple //e Enhanced
 - Apple //c
 - Apple //c Plus
+- Apple ///
+- Apple /// Plus
 
 On the horizon:
 
-- Apple ///, Apple /// plus
 - Apple IIgs
 - Atari 400/800
 - Commodore VIC-20, 64
@@ -71,6 +72,7 @@ for either reads as noise on the other. Here it is in three of the built-in them
 - [Requirements](#requirements)
 - [Quick Start](#quick-start)
 - [Project Structure](#project-structure)
+- [Apple ///](docs/Apple3.md)
 - [Assembler](docs/Assembler.md)
 - [Debugger tutorial](docs/Debugger-Tutorial.md)
 - [Debugger reference](docs/Debugger-Reference.md)
@@ -766,6 +768,11 @@ driven by the machine's own mouse firmware. Its two latching case switches are
 modeled on a control strip: **80/40** drives `$C060`, and the **keyboard** switch
 flips the typed stream to Dvorak. The ][, ][+, //e and Enhanced //e support
 Apple's Super Serial Card in slot 2.
+
+The Apple /// and Apple /// Plus boot SOS disks, run Business BASIC, and run
+Apple II software in Apple II emulation. They have up to 256 KB of memory, four
+Disk /// drives, and a ProFile hard disk of 5 MB or 10 MB.
+[docs/Apple3.md](docs/Apple3.md) covers their settings, drives, and keys.
 
 On first launch Casso fetches the ROMs and Disk II audio samples it needs, with
 your consent, and its boot disk picker offers the DOS 3.3 System Master and
