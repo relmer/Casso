@@ -38,23 +38,23 @@ namespace DebuggerTests
         TEST_METHOD (Another_compilers_program_is_debugged_by_p_code)
         {
             PascalSessionRig  rig (MakeFortran());
-            PascalPaneWindow  window;
+            std::unique_ptr<PascalPaneWindow>  window = std::make_unique<PascalPaneWindow>();
 
 
 
             rig.InsertDisk (MakeFortran());
-            window.OnCreate();
-            window.Show (window.MakeSnapshot (rig.session));
+            window->OnCreate();
+            window->Show (window->MakeSnapshot (rig.session));
 
             Assert::IsTrue (rig.GetText (rig.RunOk ("PASCAL PCODE")).contains ("SRO"));
-            Assert::IsTrue (window.GetPCode()->GetMarkedRow() >= 0, L"the next instruction");
-            Assert::IsTrue (window.GetLocals()->GetLists().front()->GetRowCount() > 0, L"words by offset");
+            Assert::IsTrue (window->GetPCode()->GetMarkedRow() >= 0, L"the next instruction");
+            Assert::IsTrue (window->GetLocals()->GetLists().front()->GetRowCount() > 0, L"words by offset");
 
             rig.RunOk ("PASCAL STEP PCODE");
             Assert::IsTrue (rig.session.GetFiles().GetStepUnit() == StepUnit::PCode);
 
             rig.RunOk ("BP PASCAL MAINSEGX.2+0");
-            Assert::AreEqual ((size_t) 1, window.MakeSnapshot (rig.session)->breakpoints.size());
+            Assert::AreEqual ((size_t) 1, window->MakeSnapshot (rig.session)->breakpoints.size());
         }
 
         TEST_METHOD (Each_of_its_procedures_has_the_reason_it_is_not_Pascal)

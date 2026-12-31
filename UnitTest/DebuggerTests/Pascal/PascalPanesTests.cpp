@@ -38,20 +38,20 @@ namespace DebuggerTests
 
         TEST_METHOD (The_panes_are_open_only_with_a_program_in_memory)
         {
-            PascalSessionRig  rig;
-            PascalPaneWindow  window;
-            auto              snapshot = window.MakeSnapshot (rig.session);
-            auto              without  = std::make_shared<DebuggerViewSnapshot>();
+            PascalSessionRig                   rig;
+            std::unique_ptr<PascalPaneWindow>  window   = std::make_unique<PascalPaneWindow>();
+            auto                               snapshot = window->MakeSnapshot (rig.session);
+            auto                               without  = std::make_shared<DebuggerViewSnapshot>();
 
 
 
-            window.OnCreate();
+            window->OnCreate();
             Assert::IsTrue (snapshot->hasPascal);
             Assert::IsTrue (snapshot->pascalView != nullptr);
 
             for (const wchar_t * id : { DebuggerLayout::kPCode, DebuggerLayout::kPascalRegisters, DebuggerLayout::kPascalStack, DebuggerLayout::kLocals })
             {
-                IDebuggerPane  * pane = window.FindPaneForTest (id);
+                IDebuggerPane  * pane = window->FindPaneForTest (id);
 
 
 
@@ -76,72 +76,72 @@ namespace DebuggerTests
 
         TEST_METHOD (The_p_code_pane_has_the_procedure_and_marks_the_next_instruction)
         {
-            PascalSessionRig          rig;
-            PascalPaneWindow          window;
-            std::vector<PCodeLine>    expected;
-            auto                      snapshot = window.MakeSnapshot (rig.session);
-            const PascalFrameView   & frame    = snapshot->pascalView->frames.front();
+            PascalSessionRig                     rig;
+            std::unique_ptr<PascalPaneWindow>    window   = std::make_unique<PascalPaneWindow>();
+            std::vector<PCodeLine>               expected;
+            auto                                 snapshot = window->MakeSnapshot (rig.session);
+            const PascalFrameView              & frame    = snapshot->pascalView->frames.front();
 
 
 
-            window.OnCreate();
-            window.Show (snapshot);
+            window->OnCreate();
+            window->Show (snapshot);
             snapshot->pascalView->FindSegment (frame.position.segment)->code->GetInstructions (frame.position.procedure, expected);
 
             Assert::IsTrue   (!expected.empty());
-            Assert::AreEqual (expected.size(), window.GetPCode()->GetLines().size());
-            Assert::IsTrue   (window.GetPCode()->GetMarkedRow() >= 0);
-            Assert::AreEqual ((size_t) 3, window.GetPCode()->GetLines()[(size_t) window.GetPCode()->GetMarkedRow()].offset);
-            Assert::AreEqual (window.GetPCode()->GetMarkedRow(), window.GetPCode()->GetList()->GetSelectedRow());
-            Assert::IsTrue   (window.GetPCode()->GetHeading()->GetText().find (L"procedure 2") != std::wstring::npos);
+            Assert::AreEqual (expected.size(), window->GetPCode()->GetLines().size());
+            Assert::IsTrue   (window->GetPCode()->GetMarkedRow() >= 0);
+            Assert::AreEqual ((size_t) 3, window->GetPCode()->GetLines()[(size_t) window->GetPCode()->GetMarkedRow()].offset);
+            Assert::AreEqual (window->GetPCode()->GetMarkedRow(), window->GetPCode()->GetList()->GetSelectedRow());
+            Assert::IsTrue   (window->GetPCode()->GetHeading()->GetText().find (L"procedure 2") != std::wstring::npos);
         }
 
         TEST_METHOD (A_breakpoint_is_set_and_cleared_on_the_selected_instruction)
         {
-            PascalSessionRig  rig;
-            PascalPaneWindow  window;
-            auto              snapshot = window.MakeSnapshot (rig.session);
+            PascalSessionRig                   rig;
+            std::unique_ptr<PascalPaneWindow>  window   = std::make_unique<PascalPaneWindow>();
+            auto                               snapshot = window->MakeSnapshot (rig.session);
 
 
 
-            window.OnCreate();
-            window.Show (snapshot);
-            window.GetPCode()->ToggleBreakpoint (window.GetPCode()->GetMarkedRow());
-            Assert::AreEqual ((size_t) 1, window.host.actions.size());
-            (void) window.RunActions (rig.session);
-            snapshot = window.MakeSnapshot (rig.session);
+            window->OnCreate();
+            window->Show (snapshot);
+            window->GetPCode()->ToggleBreakpoint (window->GetPCode()->GetMarkedRow());
+            Assert::AreEqual ((size_t) 1, window->host.actions.size());
+            (void) window->RunActions (rig.session);
+            snapshot = window->MakeSnapshot (rig.session);
 
             Assert::AreEqual ((size_t) 1, snapshot->breakpoints.size());
             Assert::IsTrue   (snapshot->breakpoints[0].info.kind == BreakpointKind::PascalCode);
             Assert::AreEqual (3, snapshot->breakpoints[0].info.pascalSpec->position.offset);
 
-            window.Show (snapshot);
-            window.GetPCode()->ToggleBreakpoint (window.GetPCode()->GetMarkedRow());
-            (void) window.RunActions (rig.session);
-            Assert::IsTrue (window.MakeSnapshot (rig.session)->breakpoints.empty(), L"the second one clears it");
+            window->Show (snapshot);
+            window->GetPCode()->ToggleBreakpoint (window->GetPCode()->GetMarkedRow());
+            (void) window->RunActions (rig.session);
+            Assert::IsTrue (window->MakeSnapshot (rig.session)->breakpoints.empty(), L"the second one clears it");
         }
 
         TEST_METHOD (A_breakpoint_on_a_variable_is_not_on_an_instruction)
         {
-            PascalSessionRig  rig;
-            PascalPaneWindow  window;
-            auto              snapshot = window.MakeSnapshot (rig.session);
+            PascalSessionRig                   rig;
+            std::unique_ptr<PascalPaneWindow>  window   = std::make_unique<PascalPaneWindow>();
+            auto                               snapshot = window->MakeSnapshot (rig.session);
 
 
 
-            window.OnCreate();
-            window.Show (snapshot);
-            window.GetPCode()->ToggleBreakpoint (window.GetPCode()->GetMarkedRow());
-            (void) window.RunActions (rig.session);
-            snapshot = window.MakeSnapshot (rig.session);
+            window->OnCreate();
+            window->Show (snapshot);
+            window->GetPCode()->ToggleBreakpoint (window->GetPCode()->GetMarkedRow());
+            (void) window->RunActions (rig.session);
+            snapshot = window->MakeSnapshot (rig.session);
 
             snapshot->breakpoints[0].info.kind             = BreakpointKind::PascalChange;
             snapshot->breakpoints[0].info.pascalSpec->kind = PascalBreakSpec::Kind::Change;
-            window.Show (snapshot);
-            window.GetPCode()->ToggleBreakpoint (window.GetPCode()->GetMarkedRow());
+            window->Show (snapshot);
+            window->GetPCode()->ToggleBreakpoint (window->GetPCode()->GetMarkedRow());
 
-            (void) window.RunActions (rig.session);
-            Assert::IsFalse (window.MakeSnapshot (rig.session)->breakpoints.empty(), L"the instruction has no breakpoint to clear");
+            (void) window->RunActions (rig.session);
+            Assert::IsFalse (window->MakeSnapshot (rig.session)->breakpoints.empty(), L"the instruction has no breakpoint to clear");
         }
 
         TEST_METHOD (The_registers_and_the_stack_have_the_views_values)
@@ -180,14 +180,14 @@ namespace DebuggerTests
 
         TEST_METHOD (An_edited_register_and_stack_word_are_written_to_memory)
         {
-            PascalSessionRig  rig;
-            PascalPaneWindow  window;
+            PascalSessionRig                   rig;
+            std::unique_ptr<PascalPaneWindow>  window = std::make_unique<PascalPaneWindow>();
 
 
 
             rig.builder.Push (0x1111);
-            window.view.GetCommands().ExecuteAction (rig.session, SessionActions::GetPascalWrite ("SET NP",  0x2345, CommandMode::AppleWin));
-            window.view.GetCommands().ExecuteAction (rig.session, SessionActions::GetPascalWrite ("STACK 0", 0x4321, CommandMode::AppleWin));
+            window->view.GetCommands().ExecuteAction (rig.session, SessionActions::GetPascalWrite ("SET NP",  0x2345, CommandMode::AppleWin));
+            window->view.GetCommands().ExecuteAction (rig.session, SessionActions::GetPascalWrite ("STACK 0", 0x4321, CommandMode::AppleWin));
 
             Assert::AreEqual (0x2345, (int) rig.session.GetPascalView()->registers.Get (PascalRegister::Np));
             Assert::AreEqual (0x4321, (int) rig.session.GetPascalView()->stack.front().value);
@@ -195,17 +195,17 @@ namespace DebuggerTests
 
         TEST_METHOD (The_locals_pane_lists_the_words_of_the_procedure)
         {
-            PascalSessionRig  rig;
-            PascalPaneWindow  window;
-            auto              snapshot = window.MakeSnapshot (rig.session);
-            size_t            words    = snapshot->pascalView->frames.front().words.size();
+            PascalSessionRig                   rig;
+            std::unique_ptr<PascalPaneWindow>  window   = std::make_unique<PascalPaneWindow>();
+            auto                               snapshot = window->MakeSnapshot (rig.session);
+            size_t                             words    = snapshot->pascalView->frames.front().words.size();
 
 
 
-            window.OnCreate();
-            window.Show (snapshot);
+            window->OnCreate();
+            window->Show (snapshot);
             Assert::IsTrue   (words > 0);
-            Assert::AreEqual (words, (size_t) window.GetLocals()->GetLists().front()->GetRowCount());
+            Assert::AreEqual (words, (size_t) window->GetLocals()->GetLists().front()->GetRowCount());
         }
 
         TEST_METHOD (A_pascal_row_of_the_call_stack_selects_its_frame)
@@ -248,10 +248,10 @@ namespace DebuggerTests
 
         TEST_METHOD (The_step_units_follow_what_is_in_memory)
         {
-            PascalSessionRig      rig;
-            PascalPaneWindow      window;
-            DebuggerViewSnapshot  none;
-            auto                  snapshot = window.MakeSnapshot (rig.session);
+            PascalSessionRig                   rig;
+            std::unique_ptr<PascalPaneWindow>  window   = std::make_unique<PascalPaneWindow>();
+            DebuggerViewSnapshot               none;
+            auto                               snapshot = window->MakeSnapshot (rig.session);
 
 
 

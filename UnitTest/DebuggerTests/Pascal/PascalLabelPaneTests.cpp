@@ -98,12 +98,12 @@ namespace DebuggerTests
 
         struct PaneRig : PascalSessionRig
         {
-            PascalPaneWindow  window;
+            std::unique_ptr<PascalPaneWindow>  window = std::make_unique<PascalPaneWindow>();
 
             PaneRig() : PascalSessionRig (MakeProgram())
             {
                 InsertDisk (MakeProgram());
-                window.OnCreate();
+                window->OnCreate();
                 Show();
             }
 
@@ -121,12 +121,12 @@ namespace DebuggerTests
 
             void Show()
             {
-                window.Show (window.MakeSnapshot (session));
+                window->Show (window->MakeSnapshot (session));
             }
 
             void Choose (const std::wstring & text, const std::string & identifier, const std::string & type = "")
             {
-                window.pickLabel = [=] (const PascalLabelChoices & choices)
+                window->pickLabel = [=] (const PascalLabelChoices & choices)
                 {
                     size_t  at = 0;
 
@@ -145,9 +145,9 @@ namespace DebuggerTests
             //  The key in a pane, and what the user picked run.
             void Press (const std::wstring & id)
             {
-                window.FocusPaneForTest (id);
-                Assert::IsTrue (window.OnMappedCommand ((int) Action::LabelPascal), id.c_str());
-                window.RunActions (session);
+                window->FocusPaneForTest (id);
+                Assert::IsTrue (window->OnMappedCommand ((int) Action::LabelPascal), id.c_str());
+                window->RunActions (session);
                 Show();
             }
 
@@ -165,7 +165,7 @@ namespace DebuggerTests
             //  the line it is.
             std::pair<int, int> FindText (const std::string & wanted)
             {
-                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (session);
+                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window->MakeSnapshot (session);
                 const std::string                    * text     = snapshot->source->FindText (snapshot->source->fileId);
                 size_t                                 at       = (text != nullptr) ? text->find (wanted) : std::string::npos;
 
@@ -177,7 +177,7 @@ namespace DebuggerTests
 
             std::string GetText()
             {
-                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (session);
+                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window->MakeSnapshot (session);
 
 
 
@@ -188,7 +188,7 @@ namespace DebuggerTests
         TEST_METHOD (A_line_has_its_identifiers_and_its_procedure)
         {
             PaneRig                                rig;
-            std::shared_ptr<DebuggerViewSnapshot>  snapshot = rig.window.MakeSnapshot (rig.session);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = rig.window->MakeSnapshot (rig.session);
             auto                                   place    = rig.FindText ("L2 := P1");
             PascalLabelChoices                     choices  = PascalLabelChoices::FindInLine (*snapshot, snapshot->source->fileId, place.first, place.second + 6);
             PascalLabelChoices                     heading;
@@ -212,7 +212,7 @@ namespace DebuggerTests
         TEST_METHOD (Only_what_the_user_changed_is_in_the_command)
         {
             PaneRig                                rig;
-            std::shared_ptr<DebuggerViewSnapshot>  snapshot = rig.window.MakeSnapshot (rig.session);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = rig.window->MakeSnapshot (rig.session);
             auto                                   place    = rig.FindText ("L2 := P1");
             PascalLabelChoices                     choices  = PascalLabelChoices::FindInLine (*snapshot, snapshot->source->fileId, place.first, place.second);
             std::vector<std::string>               none;
@@ -232,7 +232,7 @@ namespace DebuggerTests
 
             //  With a label, the type alone can go away.
             rig.RunOk ("PASCAL LABEL l2 done : boolean");
-            snapshot = rig.window.MakeSnapshot (rig.session);
+            snapshot = rig.window->MakeSnapshot (rig.session);
             place    = rig.FindText ("DONE := ");
             choices  = PascalLabelChoices::FindInLine (*snapshot, snapshot->source->fileId, place.first, place.second);
             Assert::IsTrue   (choices.GetAll()[0].hasLabel);
@@ -256,16 +256,16 @@ namespace DebuggerTests
             auto          place  = rig.FindText ("L2 := P1");
 
             //  The source document, on the caret's line.
-            source = &rig.window.GetSourceGroup().GetDocument (0).GetModel();
-            rig.window.GetSourceGroup().Open (source->GetFileId(), place.first, true);
+            source = &rig.window->GetSourceGroup().GetDocument (0).GetModel();
+            rig.window->GetSourceGroup().Open (source->GetFileId(), place.first, true);
             source->GetView()->SetFocusRow (place.first - 1);
             rig.Choose (L"Variable L2", "TOTAL");
-            rig.Press (rig.window.GetSourceGroup().GetDocument (0).GetId());
+            rig.Press (rig.window->GetSourceGroup().GetDocument (0).GetId());
             Assert::IsTrue (rig.GetText().contains ("TOTAL := P1"), TextEncoding::NarrowToWide (rig.GetText()).c_str());
 
             //  The p-code's procedure.
             rig.Choose (L"Procedure PROC2", "ADDUP");
-            Assert::IsTrue (PaneRig::HasRow (*rig.window.GetPCode(), L"Label PROC2..."));
+            Assert::IsTrue (PaneRig::HasRow (*rig.window->GetPCode(), L"Label PROC2..."));
             rig.Press (DebuggerLayout::kPCode);
             Assert::IsTrue (rig.GetText().contains ("PROCEDURE ADDUP"));
         }
@@ -278,7 +278,7 @@ namespace DebuggerTests
 
 
 
-            locals = rig.window.GetLocals();
+            locals = rig.window->GetLocals();
             Assert::IsTrue (locals->GetLists().front()->GetRowCount() > 0, L"no locals");
             locals->GetLists().front()->SetSelectedRow (0);
             Assert::IsTrue (PaneRig::HasRow (*locals, L"Label P1..."));
@@ -287,7 +287,7 @@ namespace DebuggerTests
             Assert::IsTrue (rig.GetText().contains ("L2 := AMOUNT"));
 
             //  The caller, and then its label removed.
-            calls = rig.window.FindPaneForTest (DebuggerLayout::kCallStack);
+            calls = rig.window->FindPaneForTest (DebuggerLayout::kCallStack);
             calls->GetLists().front()->SetSelectedRow (0);
             Assert::IsTrue (PaneRig::HasRow (*calls, L"Label PROC2..."));
             rig.Choose (L"Procedure PROC2", "ADDUP");
@@ -301,7 +301,7 @@ namespace DebuggerTests
         TEST_METHOD (A_program_with_a_listing_has_nothing_to_label)
         {
             PascalSessionRig                       rig;
-            PascalPaneWindow                       window;
+            std::unique_ptr<PascalPaneWindow>      window   = std::make_unique<PascalPaneWindow>();
             std::shared_ptr<DebuggerViewSnapshot>  snapshot;
             PascalPosition                         position;
 
@@ -310,7 +310,7 @@ namespace DebuggerTests
             rig.InsertDisk (PascalListingRig::MakeSegment());
             AssertSucceeded (rig.files.WriteAllText (rig.session.GetHostFiles().ResolvePath ("loops.lst"), PascalListingRig::MakeLoops()), L"the listing is not written");
             rig.RunOk ("PASCAL LISTING loops.lst");
-            snapshot = window.MakeSnapshot (rig.session);
+            snapshot = window->MakeSnapshot (rig.session);
             position = snapshot->pascalView->frames.front().position;
 
             Assert::IsTrue (PascalLabelChoices::FindProcedure (*snapshot, position).IsEmpty());
@@ -320,40 +320,40 @@ namespace DebuggerTests
         TEST_METHOD (The_dialog_checks_the_label_and_has_no_type_for_a_procedure)
         {
             PaneRig                                rig;
-            std::shared_ptr<DebuggerViewSnapshot>  snapshot = rig.window.MakeSnapshot (rig.session);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = rig.window->MakeSnapshot (rig.session);
             auto                                   place    = rig.FindText ("L2 := P1");
-            LabelDialog                            variable (PascalLabelChoices::FindInLine (*snapshot, snapshot->source->fileId, place.first, place.second));
-            LabelDialog                            procedure (PascalLabelChoices::FindProcedure (*snapshot, snapshot->pascalView->frames.front().position));
-            std::vector<DxuiTextInput *>           fields   = variable.GetFields();
+            std::unique_ptr<LabelDialog>  variable  = std::make_unique<LabelDialog> (PascalLabelChoices::FindInLine (*snapshot, snapshot->source->fileId, place.first, place.second));
+            std::unique_ptr<LabelDialog>  procedure = std::make_unique<LabelDialog> (PascalLabelChoices::FindProcedure (*snapshot, snapshot->pascalView->frames.front().position));
+            std::vector<DxuiTextInput *>  fields    = variable->GetFields();
 
 
 
             //  The choice, the identifier, the type, OK and Cancel, with nothing to
             //  remove.
-            Assert::AreEqual  ((size_t) 5, variable.GetStops().size());
-            Assert::IsNotNull (dynamic_cast<DxuiComboBox *> (variable.GetStops()[0]));
+            Assert::AreEqual  ((size_t) 5, variable->GetStops().size());
+            Assert::IsNotNull (dynamic_cast<DxuiComboBox *> (variable->GetStops()[0]));
             Assert::AreEqual  ((size_t) 2, fields.size());
             Assert::AreEqual  (std::wstring (L"L2"),      fields[0]->GetText());
             Assert::AreEqual  (std::wstring (L"INTEGER"), fields[1]->GetText());
-            Assert::IsNull    (variable.GetButton (L"Remove label"));
+            Assert::IsNull    (variable->GetButton (L"Remove label"));
 
-            Assert::AreEqual  ((size_t) 4, procedure.GetStops().size());
-            Assert::AreEqual  ((size_t) 1, procedure.GetFields().size());
+            Assert::AreEqual  ((size_t) 4, procedure->GetStops().size());
+            Assert::AreEqual  ((size_t) 1, procedure->GetFields().size());
 
             fields[0]->SetText (L"BEGIN");
-            variable.GetButton (L"OK")->Click();
-            Assert::IsTrue (variable.GetResult().empty());
+            variable->GetButton (L"OK")->Click();
+            Assert::IsTrue (variable->GetResult().empty());
 
             fields[0]->SetText (L"Count");
-            variable.GetButton (L"OK")->Click();
-            Assert::IsTrue (variable.GetResult() == std::vector<std::string> { "LABEL WORK:LOOPS.CODE/PROC2.L2 COUNT" });
+            variable->GetButton (L"OK")->Click();
+            Assert::IsTrue (variable->GetResult() == std::vector<std::string> { "LABEL WORK:LOOPS.CODE/PROC2.L2 COUNT" });
 
             rig.RunOk ("PASCAL LABEL proc2 addup");
-            snapshot = rig.window.MakeSnapshot (rig.session);
-            LabelDialog  labeled (PascalLabelChoices::FindProcedure (*snapshot, snapshot->pascalView->frames.front().position));
-            Assert::IsNotNull (labeled.GetButton (L"Remove label"));
-            labeled.GetButton (L"Remove label")->Click();
-            Assert::IsTrue (labeled.GetResult() == std::vector<std::string> { "UNLABEL WORK:LOOPS.CODE/1.2" });
+            snapshot = rig.window->MakeSnapshot (rig.session);
+            std::unique_ptr<LabelDialog>  labeled = std::make_unique<LabelDialog> (PascalLabelChoices::FindProcedure (*snapshot, snapshot->pascalView->frames.front().position));
+            Assert::IsNotNull (labeled->GetButton (L"Remove label"));
+            labeled->GetButton (L"Remove label")->Click();
+            Assert::IsTrue (labeled->GetResult() == std::vector<std::string> { "UNLABEL WORK:LOOPS.CODE/1.2" });
         }
     };
 }

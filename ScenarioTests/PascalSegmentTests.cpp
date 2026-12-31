@@ -121,24 +121,24 @@ public:
         {
             for (bool hasUnit : { true, false })
             {
-                PascalListingGuestRig  rig (system, "segments", hasUnit ? std::span<const char * const> (kUnits) : std::span<const char * const>());
-                std::wstring           label = system.GetLabel() + (hasUnit ? L"" : L" with no listing");
-                int                    call  = rig.FindLine ("PLACE (FINISH, 10, 20)");
-                std::string            text;
+                std::unique_ptr<PascalListingGuestRig>  rig   = std::make_unique<PascalListingGuestRig> (system, "segments", hasUnit ? std::span<const char * const> (kUnits) : std::span<const char * const>());
+                std::wstring                            label = system.GetLabel() + (hasUnit ? L"" : L" with no listing");
+                int                                     call  = rig->FindLine ("PLACE (FINISH, 10, 20)");
+                std::string                             text;
 
 
 
                 if (hasUnit)
                 {
-                    LoadUnitListing (rig, system);
+                    LoadUnitListing (*rig, system);
                 }
 
-                rig.guest.rig.RunOk ("PASCAL STEP LINE");
-                rig.RunTo (call);
-                rig.guest.rig.RunOk ("T");
+                rig->guest.rig.RunOk ("PASCAL STEP LINE");
+                rig->RunTo (call);
+                rig->guest.rig.RunOk ("T");
 
-                const PascalFrameView                 frame  = rig.guest.rig.session.GetPascalView()->frames.front();
-                std::shared_ptr<const PascalSource>   source = PascalSources::FindFile (*rig.guest.rig.session.GetPascalSources(), frame.file);
+                const PascalFrameView                 frame  = rig->guest.rig.session.GetPascalView()->frames.front();
+                std::shared_ptr<const PascalSource>   source = PascalSources::FindFile (*rig->guest.rig.session.GetPascalSources(), frame.file);
 
                 Assert::IsTrue   (source != nullptr, label.c_str());
                 Assert::AreEqual (hasUnit ? std::string (kUnitFile) : std::string ("SYSTEM.STARTUP"), frame.file, label.c_str());
@@ -152,26 +152,26 @@ public:
 
                 Assert::IsTrue (text.contains (hasUnit ? "P.X := NEWX" : " := P2;"), (label + TextEncoding::NarrowToWide (text)).c_str());
 
-                rig.guest.rig.RunOk ("RTS");
-                CheckPlace (rig, rig.kFile, call + 1, label + L" after a step out");
+                rig->guest.rig.RunOk ("RTS");
+                CheckPlace (*rig, rig->kFile, call + 1, label + L" after a step out");
             }
 
-            PascalListingGuestRig  rig (system, "segments");
-            int                    call = rig.FindLine ("PLACE (FINISH, 10, 20)");
+            std::unique_ptr<PascalListingGuestRig>  rig  = std::make_unique<PascalListingGuestRig> (system, "segments");
+            int                                     call = rig->FindLine ("PLACE (FINISH, 10, 20)");
 
 
 
-            rig.guest.rig.RunOk ("PASCAL STEP LINE");
-            rig.RunTo (call);
-            rig.guest.rig.RunOk ("P");
-            CheckPlace (rig, rig.kFile, call + 1, system.GetLabel() + L" after a step over");
+            rig->guest.rig.RunOk ("PASCAL STEP LINE");
+            rig->RunTo (call);
+            rig->guest.rig.RunOk ("P");
+            CheckPlace (*rig, rig->kFile, call + 1, system.GetLabel() + L" after a step over");
 
             //  With the unit's listing and without its code file, the program's listing
             //  has the places of the interface's variables, and nothing has the others'.
-            LoadUnitListing (rig, system);
-            rig.guest.rig.RunOk (std::format ("BP PASCAL {}:{}", kUnitFile, 29));
-            rig.guest.rig.RunOk ("G");
-            rig.Check (system, { { "MOVES", "4" }, { "LASTMOVE", "LASTMOVE is a unit's variable, and Casso can't find where the program has it." } });
+            LoadUnitListing (*rig, system);
+            rig->guest.rig.RunOk (std::format ("BP PASCAL {}:{}", kUnitFile, 29));
+            rig->guest.rig.RunOk ("G");
+            rig->Check (system, { { "MOVES", "4" }, { "LASTMOVE", "LASTMOVE is a unit's variable, and Casso can't find where the program has it." } });
         }
     }
 
@@ -185,27 +185,27 @@ public:
 
         for (const PascalSystem & system : s_kPascalSystems)
         {
-            PascalGuestRig   guest (system, "loops", kOthers);
-            PascalCodeImage  loops  = PascalGuestRig::ReadCode (system, "loops");
-            PascalCodeImage  other  = PascalGuestRig::ReadCode (system, "loops2");
-            std::wstring     label  = system.GetLabel();
+            std::unique_ptr<PascalGuestRig>  guest = std::make_unique<PascalGuestRig> (system, "loops", kOthers);
+            PascalCodeImage                  loops = PascalGuestRig::ReadCode (system, "loops");
+            PascalCodeImage                  other = PascalGuestRig::ReadCode (system, "loops2");
+            std::wstring                     label = system.GetLabel();
 
 
 
             Assert::AreNotEqual (loops.FindSegment (1)->hash, other.FindSegment (1)->hash, label.c_str());
-            guest.rig.RunOk (std::format ("BP PASCAL 1.4+0 IN {}", other.FindSegment (1)->hash));
-            guest.rig.RunOk (std::format ("BP PASCAL 1.1+0 IN {}", other.FindSegment (1)->hash));
-            guest.RunUntilScreenHas ("LOOPS DONE");
-            Assert::IsTrue  (guest.rig.sink.stops.empty(), label.c_str());
+            guest->rig.RunOk (std::format ("BP PASCAL 1.4+0 IN {}", other.FindSegment (1)->hash));
+            guest->rig.RunOk (std::format ("BP PASCAL 1.1+0 IN {}", other.FindSegment (1)->hash));
+            guest->RunUntilScreenHas ("LOOPS DONE");
+            Assert::IsTrue  (guest->rig.sink.stops.empty(), label.c_str());
 
             //  The same breakpoint of the program that runs stops it.
-            PascalGuestRig  running (system, "loops", kOthers);
+            std::unique_ptr<PascalGuestRig>  running = std::make_unique<PascalGuestRig> (system, "loops", kOthers);
 
 
 
-            running.rig.RunOk (std::format ("BP PASCAL 1.4+0 IN {}", loops.FindSegment (1)->hash));
-            running.rig.RunOk ("G");
-            Assert::AreEqual (loops.FindSegment (1)->hash, running.rig.LastStop().pascalReport->position.segmentHash, label.c_str());
+            running->rig.RunOk (std::format ("BP PASCAL 1.4+0 IN {}", loops.FindSegment (1)->hash));
+            running->rig.RunOk ("G");
+            Assert::AreEqual (loops.FindSegment (1)->hash, running->rig.LastStop().pascalReport->position.segmentHash, label.c_str());
         }
     }
 

@@ -479,21 +479,15 @@ namespace DebuggerTests
 
         TEST_METHOD (EveryDataKind_Serializes)
         {
-            std::vector<ReplyData> kinds =
+            std::vector<ReplyData>  kinds;
+            std::set<std::string>   names;
+
+
+
+            [&]<size_t... kKinds> (std::index_sequence<kKinds...>)
             {
-                MessageData(), RegistersData(), MemoryData(), DisassemblyData(), BreakpointSetData(), BreakpointListData(),
-                WatchListData(), SearchHitsData(), StackData(), SoftSwitchData(), SymbolData(), CyclesData(), ModeData(), FileIoData(),
-                CompareData(), DataBlockListData(), VideoInfoData(), BranchRecordData(), ProfileData(), CalcData(), StepFilterData(),
-                CallStackData(), CallStackModeData(),
-                TraceData(), BasicVariablesData(), BasicStackData(), PascalData(), ProjectData(),
-                TextScreenData(), PanelData(), ScreenshotData(), BreakpointMessagesData(),
-            };
-
-            std::set<std::string>  names;
-
-
-
-            Assert::AreEqual (std::variant_size_v<ReplyData>, kinds.size());
+                (kinds.emplace_back (std::in_place_index<kKinds>), ...);
+            } (std::make_index_sequence<std::variant_size_v<ReplyData>>());
 
             for (const ReplyData & data : kinds)
             {

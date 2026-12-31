@@ -91,20 +91,20 @@ namespace DebuggerTests
 
         TEST_METHOD (Every_place_with_the_program_has_the_labels)
         {
-            LabelRig                               rig;
-            PascalPaneWindow                       window;
-            std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (rig.session);
-            int                                    id       = snapshot->source->fileId;
-            int                                    line     = snapshot->source->line;
-            const std::string                    * text     = nullptr;
-            std::shared_ptr<const PascalView>      view;
+            LabelRig                                 rig;
+            std::unique_ptr<PascalPaneWindow>        window   = std::make_unique<PascalPaneWindow>();
+            std::shared_ptr<DebuggerViewSnapshot>    snapshot = window->MakeSnapshot (rig.session);
+            int                                      id       = snapshot->source->fileId;
+            int                                      line     = snapshot->source->line;
+            const std::string                      * text     = nullptr;
+            std::shared_ptr<const PascalView>        view;
 
 
 
             rig.RunOk ("WA EXPR P1");
             rig.RunOk ("PASCAL LABEL proc2 setscore");
             rig.RunOk ("PASCAL LABEL p1 score");
-            snapshot = window.MakeSnapshot (rig.session);
+            snapshot = window->MakeSnapshot (rig.session);
 
             Assert::AreEqual (id,   snapshot->source->fileId);
             Assert::AreEqual (line, snapshot->source->line);

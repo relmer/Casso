@@ -44,20 +44,20 @@ namespace DebuggerTests
         TEST_METHOD (Locals_has_the_variables_of_the_selected_frame)
         {
             PascalVariableRig                      rig;
-            PascalPaneWindow                       window;
+            std::unique_ptr<PascalPaneWindow>      window   = std::make_unique<PascalPaneWindow>();
             std::shared_ptr<DebuggerViewSnapshot>  snapshot;
 
 
 
-            window.OnCreate();
-            snapshot = window.MakeSnapshot (rig.session);
-            window.Show (snapshot);
-            Assert::AreEqual (3,                      window.GetLocals()->GetLists().front()->GetRowCount());
-            Assert::AreEqual (std::wstring (L"TAG"),  window.GetLocals()->GetLists().front()->GetCellsOfRow (0)[1].text);
-            Assert::AreEqual (std::wstring (L"'IN'"), window.GetLocals()->GetLists().front()->GetCellsOfRow (0)[2].text);
+            window->OnCreate();
+            snapshot = window->MakeSnapshot (rig.session);
+            window->Show (snapshot);
+            Assert::AreEqual (3,                      window->GetLocals()->GetLists().front()->GetRowCount());
+            Assert::AreEqual (std::wstring (L"TAG"),  window->GetLocals()->GetLists().front()->GetCellsOfRow (0)[1].text);
+            Assert::AreEqual (std::wstring (L"'IN'"), window->GetLocals()->GetLists().front()->GetCellsOfRow (0)[2].text);
 
-            window.view.SetCFrame (2);
-            snapshot = window.MakeSnapshot (rig.session);
+            window->view.SetCFrame (2);
+            snapshot = window->MakeSnapshot (rig.session);
             Assert::AreEqual (std::string ("7"),       GetValues (snapshot->cLocals)["TOTAL"]);
             Assert::AreEqual (std::string ("1.50000"), GetValues (snapshot->cLocals)["X"]);
             Assert::AreEqual (PascalVariableRig::kOuterLine, snapshot->source->line);
@@ -68,7 +68,7 @@ namespace DebuggerTests
         TEST_METHOD (A_watch_follows_the_selected_frame)
         {
             PascalVariableRig                      rig;
-            PascalPaneWindow                       window;
+            std::unique_ptr<PascalPaneWindow>      window   = std::make_unique<PascalPaneWindow>();
             std::shared_ptr<DebuggerViewSnapshot>  snapshot;
 
 
@@ -78,7 +78,7 @@ namespace DebuggerTests
                 rig.RunOk (command);
             }
 
-            snapshot = window.MakeSnapshot (rig.session);
+            snapshot = window->MakeSnapshot (rig.session);
             Assert::AreEqual ((size_t) 4, snapshot->watches.size());
             Assert::AreEqual (std::string ("11"),      snapshot->watches[0].value);
             Assert::AreEqual (std::string ("1.50000"), snapshot->watches[1].value);
@@ -86,12 +86,12 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("30"),      snapshot->watches[3].value);
             Assert::IsTrue   (snapshot->watches[0].isValueEditable);
 
-            window.view.SetCFrame (1);
-            snapshot = window.MakeSnapshot (rig.session);
+            window->view.SetCFrame (1);
+            snapshot = window->MakeSnapshot (rig.session);
             Assert::AreEqual (std::string ("12"), snapshot->watches[0].value);
 
-            window.view.SetCFrame (3);
-            snapshot = window.MakeSnapshot (rig.session);
+            window->view.SetCFrame (3);
+            snapshot = window->MakeSnapshot (rig.session);
             Assert::IsFalse  (snapshot->watches[0].error.empty());
             Assert::AreEqual (std::string ("0"), snapshot->watches[1].value);
         }
@@ -103,8 +103,8 @@ namespace DebuggerTests
             for (const PascalInterpreterTable::Row * row : PascalVariableRig::GetLayouts())
             {
                 PascalVariableRig                      rig (5, *row);
-                PascalPaneWindow                       window;
-                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (rig.session);
+                std::unique_ptr<PascalPaneWindow>      window   = std::make_unique<PascalPaneWindow>();
+                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window->MakeSnapshot (rig.session);
                 std::vector<DebuggerAction>            actions;
                 std::string                            error;
 
@@ -116,7 +116,7 @@ namespace DebuggerTests
 
                 for (const DebuggerAction & action : actions)
                 {
-                    window.view.GetCommands().ExecuteAction (rig.session, action);
+                    window->view.GetCommands().ExecuteAction (rig.session, action);
                 }
 
                 Assert::AreEqual ((Word) -2, rig.PeekWord (PascalVariableRig::kInner + 20));
@@ -130,8 +130,8 @@ namespace DebuggerTests
         TEST_METHOD (A_tip_is_of_the_variable_the_line_has_in_scope)
         {
             PascalVariableRig                      rig;
-            PascalPaneWindow                       window;
-            std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (rig.session);
+            std::unique_ptr<PascalPaneWindow>      window   = std::make_unique<PascalPaneWindow>();
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = window->MakeSnapshot (rig.session);
             int                                    source   = rig.session.GetPascalSources()->front()->id;
             auto                                   getTip   = [&] (int line, const char * text, size_t column) { return snapshot->pascalTips->Get (source, line, text, column); };
 

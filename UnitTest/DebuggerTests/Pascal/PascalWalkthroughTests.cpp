@@ -139,9 +139,9 @@ namespace DebuggerTests
         TEST_METHOD (The_sample_is_only_for_a_machine_with_no_Pascal_program_stopped)
         {
             PascalSessionRig                       rig;
-            PascalPaneWindow                       window;
+            std::unique_ptr<PascalPaneWindow>      window  = std::make_unique<PascalPaneWindow>();
             std::shared_ptr<DebuggerViewSnapshot>  plain   = MakePlain();
-            std::shared_ptr<DebuggerViewSnapshot>  stopped = window.MakeSnapshot (rig.session);
+            std::shared_ptr<DebuggerViewSnapshot>  stopped = window->MakeSnapshot (rig.session);
             WalkthroughSamples                     samples;
 
 
@@ -156,54 +156,54 @@ namespace DebuggerTests
 
         TEST_METHOD (Each_card_has_its_pane_open_with_rows)
         {
-            TourWindow  window;
+            std::unique_ptr<TourWindow>  window = std::make_unique<TourWindow>();
 
 
 
-            window.Show (MakePlain());
-            window.GetWalkthroughsForTest().Start (DebuggerTopic::PascalDebugging);
-            Assert::IsNotNull (window.GetLatestForTest().pascalView.get());
+            window->Show (MakePlain());
+            window->GetWalkthroughsForTest().Start (DebuggerTopic::PascalDebugging);
+            Assert::IsNotNull (window->GetLatestForTest().pascalView.get());
 
             for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::PascalDebugging).steps)
             {
                 std::wstring          pane    = DebuggerWalkthroughTopics::GetPaneId (step.area);
-                const IDxuiControl  * content = pane.empty() ? nullptr : window.GetPaneContentForTest (pane);
-                RECT                  area    = window.GetWalkthroughAreaForTest (step.area);
+                const IDxuiControl  * content = pane.empty() ? nullptr : window->GetPaneContentForTest (pane);
+                RECT                  area    = window->GetWalkthroughAreaForTest (step.area);
 
                 Assert::IsTrue  (pane.empty() || (content != nullptr && content->IsVisible()), step.title);
                 Assert::IsFalse (IsRectEmpty (&area), step.title);
 
-                Assert::IsTrue   (window.GetPCode()->GetMarkedRow() >= 0, step.title);
-                Assert::IsTrue   (window.GetRegisters()->GetRows().size() >= (size_t) PascalRegister::Count_, step.title);
-                Assert::AreEqual ((size_t) 3, window.GetStack()->GetRows().size(), step.title);
-                Assert::IsTrue   (window.GetLocals()->GetLists().front()->GetRowCount() > 0, step.title);
+                Assert::IsTrue   (window->GetPCode()->GetMarkedRow() >= 0, step.title);
+                Assert::IsTrue   (window->GetRegisters()->GetRows().size() >= (size_t) PascalRegister::Count_, step.title);
+                Assert::AreEqual ((size_t) 3, window->GetStack()->GetRows().size(), step.title);
+                Assert::IsTrue   (window->GetLocals()->GetLists().front()->GetRowCount() > 0, step.title);
 
                 //  The last card's Next closes the walkthrough.
-                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+                window->GetWalkthroughsForTest().GetWalkthrough().Next();
             }
 
-            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen());
-            Assert::IsNull (window.GetLatestForTest().pascalView.get(), L"the machine's data is back");
+            Assert::IsFalse (window->GetWalkthroughsForTest().IsOpen());
+            Assert::IsNull (window->GetLatestForTest().pascalView.get(), L"the machine's data is back");
         }
 
         TEST_METHOD (The_first_stop_in_a_program_opens_the_walkthrough_once)
         {
-            PascalSessionRig  rig;
-            TourWindow        window;
+            PascalSessionRig             rig;
+            std::unique_ptr<TourWindow>  window = std::make_unique<TourWindow>();
 
 
 
-            window.Show (MakePlain());
-            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"no Pascal program is stopped");
+            window->Show (MakePlain());
+            Assert::IsFalse (window->GetWalkthroughsForTest().IsOpen(), L"no Pascal program is stopped");
 
-            window.Show (window.MakeSnapshot (rig.session));
-            Assert::IsTrue  (window.GetWalkthroughsForTest().IsOpen());
-            Assert::IsTrue  (window.GetWalkthroughsForTest().GetTopic() == DebuggerTopic::PascalDebugging);
-            Assert::AreEqual ((size_t) 1, window.GetLatestForTest().pascalView->frames.size(), L"it is about the program that is stopped");
+            window->Show (window->MakeSnapshot (rig.session));
+            Assert::IsTrue  (window->GetWalkthroughsForTest().IsOpen());
+            Assert::IsTrue  (window->GetWalkthroughsForTest().GetTopic() == DebuggerTopic::PascalDebugging);
+            Assert::AreEqual ((size_t) 1, window->GetLatestForTest().pascalView->frames.size(), L"it is about the program that is stopped");
 
-            window.GetWalkthroughsForTest().GetWalkthrough().Close();
-            window.Show (window.MakeSnapshot (rig.session));
-            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"the user has seen it");
+            window->GetWalkthroughsForTest().GetWalkthrough().Close();
+            window->Show (window->MakeSnapshot (rig.session));
+            Assert::IsFalse (window->GetWalkthroughsForTest().IsOpen(), L"the user has seen it");
         }
     };
 }

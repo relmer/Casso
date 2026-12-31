@@ -287,16 +287,16 @@ namespace DebuggerTests
 
         TEST_METHOD (The_infobar_that_was_closed_stays_down_for_the_next_run)
         {
-            DiskRig                rig;
-            PascalPaneWindow       window;
-            PascalNoticeInfobar  * infobar = nullptr;
+            DiskRig                              rig;
+            std::unique_ptr<PascalPaneWindow>    window  = std::make_unique<PascalPaneWindow>();
+            PascalNoticeInfobar                * infobar = nullptr;
 
 
 
             rig.Insert ({ DiskRig::MakeDisk (Rig::MakeLoops()) });
-            window.OnCreate();
-            window.Show (window.MakeSnapshot (rig.session));
-            infobar = window.GetPascalNoticeForTest();
+            window->OnCreate();
+            window->Show (window->MakeSnapshot (rig.session));
+            infobar = window->GetPascalNoticeForTest();
             Assert::IsTrue  (infobar->IsShown());
 
             infobar->GetCloseButton()->Click();

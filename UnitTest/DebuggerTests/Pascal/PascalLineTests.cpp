@@ -145,7 +145,7 @@ namespace DebuggerTests
         TEST_METHOD (A_listing_of_another_version_has_a_notice_and_decompiled_Pascal_in_its_place)
         {
             LineRig                                  rig (Rig::MakeLoops (20));
-            PascalPaneWindow                         window;
+            std::unique_ptr<PascalPaneWindow>        window  = std::make_unique<PascalPaneWindow>();
             std::string                              text;
             std::shared_ptr<const PascalView>        view;
             std::shared_ptr<const PascalSourceList>  sources;
@@ -162,29 +162,29 @@ namespace DebuggerTests
             Assert::AreEqual (sources->front()->file, view->frames.front().file);
             Assert::IsTrue   (view->frames.front().line > 0);
 
-            window.OnCreate();
-            window.Show (window.MakeSnapshot (rig.session));
-            Assert::IsTrue (window.GetPascalNoticeForTest()->IsShown());
+            window->OnCreate();
+            window->Show (window->MakeSnapshot (rig.session));
+            Assert::IsTrue (window->GetPascalNoticeForTest()->IsShown());
 
             //  Closed, it stays down until the text changes.
-            window.GetPascalNoticeForTest()->GetCloseButton()->Click();
-            Assert::IsFalse (window.GetPascalNoticeForTest()->IsShown());
-            window.Show (window.MakeSnapshot (rig.session));
-            Assert::IsFalse (window.GetPascalNoticeForTest()->IsShown());
+            window->GetPascalNoticeForTest()->GetCloseButton()->Click();
+            Assert::IsFalse (window->GetPascalNoticeForTest()->IsShown());
+            window->Show (window->MakeSnapshot (rig.session));
+            Assert::IsFalse (window->GetPascalNoticeForTest()->IsShown());
         }
 
         TEST_METHOD (The_source_state_has_the_listing_its_line_and_its_breakpoints)
         {
-            LineRig                                    rig;
-            PascalPaneWindow                           window;
-            std::shared_ptr<DebuggerViewSnapshot>      snapshot;
-            int                                        file = -1;
+            LineRig                                rig;
+            std::unique_ptr<PascalPaneWindow>      window   = std::make_unique<PascalPaneWindow>();
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot;
+            int                                    file     = -1;
 
 
 
             rig.RunOk ("PASCAL LISTING loops.lst");
             rig.RunOk ("BP PASCAL loops.lst:9");
-            snapshot = window.MakeSnapshot (rig.session);
+            snapshot = window->MakeSnapshot (rig.session);
 
             Assert::IsTrue   (snapshot->source.has_value());
             Assert::AreEqual ((size_t) 1, snapshot->source->files.size());
@@ -203,75 +203,75 @@ namespace DebuggerTests
 
         TEST_METHOD (A_loaded_listing_opens_and_a_new_one_takes_its_place)
         {
-            LineRig           rig;
-            PascalPaneWindow  window;
-            SourcePane      * pane  = nullptr;
-            int               first = 0;
+            LineRig                              rig;
+            std::unique_ptr<PascalPaneWindow>    window = std::make_unique<PascalPaneWindow>();
+            SourcePane                         * pane   = nullptr;
+            int                                  first  = 0;
 
 
 
-            window.OnCreate();
-            window.Show (window.MakeSnapshot (rig.session));
+            window->OnCreate();
+            window->Show (window->MakeSnapshot (rig.session));
             rig.RunOk ("PASCAL LISTING loops.lst");
-            window.Show (window.MakeSnapshot (rig.session));
+            window->Show (window->MakeSnapshot (rig.session));
 
-            pane = &window.GetSourceGroup().GetDocument (0).GetModel();
-            Assert::IsTrue   (window.GetSourceGroup().GetDocument (0).IsShown(), L"the line at PC opens the listing");
+            pane = &window->GetSourceGroup().GetDocument (0).GetModel();
+            Assert::IsTrue   (window->GetSourceGroup().GetDocument (0).IsShown(), L"the line at PC opens the listing");
             Assert::AreEqual (5, pane->GetShownLine());
             first = pane->GetShownFileId();
 
             rig.RunOk ("PASCAL LISTING loops.lst");
-            window.Show (window.MakeSnapshot (rig.session));
-            pane = &window.GetSourceGroup().GetDocument (0).GetModel();
-            Assert::IsTrue      (window.GetSourceGroup().GetDocument (0).IsShown());
+            window->Show (window->MakeSnapshot (rig.session));
+            pane = &window->GetSourceGroup().GetDocument (0).GetModel();
+            Assert::IsTrue      (window->GetSourceGroup().GetDocument (0).IsShown());
             Assert::AreNotEqual (first, pane->GetShownFileId());
             Assert::AreEqual    (5, pane->GetShownLine());
         }
 
         TEST_METHOD (A_key_goes_from_a_line_to_its_p_code_and_back)
         {
-            LineRig           rig;
-            PascalPaneWindow  window;
-            PCodePane       * pcode = nullptr;
-            SourcePane      * pane  = nullptr;
+            LineRig                              rig;
+            std::unique_ptr<PascalPaneWindow>    window = std::make_unique<PascalPaneWindow>();
+            PCodePane                          * pcode  = nullptr;
+            SourcePane                         * pane   = nullptr;
 
 
 
             rig.RunOk ("PASCAL LISTING loops.lst");
-            window.OnCreate();
-            window.Show (window.MakeSnapshot (rig.session));
-            pcode = window.GetPCode();
-            pane  = &window.GetSourceGroup().GetDocument (0).GetModel();
+            window->OnCreate();
+            window->Show (window->MakeSnapshot (rig.session));
+            pcode = window->GetPCode();
+            pane  = &window->GetSourceGroup().GetDocument (0).GetModel();
             Assert::AreEqual (2, pcode->GetPosition().procedure);
 
             //  Line 9 is the program's statement.
-            window.GetSourceGroup().Open (pane->GetFileId(), 9, true);
+            window->GetSourceGroup().Open (pane->GetFileId(), 9, true);
             pane->GetView()->SetFocusRow (8);
-            window.FocusPaneForTest (window.GetSourceGroup().GetDocument (0).GetId());
+            window->FocusPaneForTest (window->GetSourceGroup().GetDocument (0).GetId());
             Assert::AreEqual (9, pane->GetFocusLine());
-            Assert::IsTrue (window.OnMappedCommand ((int) DebuggerKeySchemes::Action::SwitchPascalView));
+            Assert::IsTrue (window->OnMappedCommand ((int) DebuggerKeySchemes::Action::SwitchPascalView));
 
             Assert::AreEqual (1,  pcode->GetPosition().procedure);
             Assert::AreEqual (0,  pcode->GetList()->GetSelectedRow());
             Assert::AreEqual (-1, pcode->GetMarkedRow(), L"the program is in the other procedure");
-            Assert::IsTrue   (window.GetFocused() == pcode->GetList());
+            Assert::IsTrue   (window->GetFocused() == pcode->GetList());
 
-            Assert::IsTrue (window.OnMappedCommand ((int) DebuggerKeySchemes::Action::SwitchPascalView));
-            Assert::IsTrue (window.GetFocused() == pane->GetView());
+            Assert::IsTrue (window->OnMappedCommand ((int) DebuggerKeySchemes::Action::SwitchPascalView));
+            Assert::IsTrue (window->GetFocused() == pane->GetView());
 
             //  The next stop is in the running procedure again.
             rig.RunOk ("PASCAL STEP PCODE");
-            window.Show (window.MakeSnapshot (rig.session));
+            window->Show (window->MakeSnapshot (rig.session));
             Assert::AreEqual (1, pcode->GetPosition().procedure, L"no stop since");
             rig.target.cycleCount++;
-            window.Show (window.MakeSnapshot (rig.session));
+            window->Show (window->MakeSnapshot (rig.session));
             Assert::AreEqual (2, pcode->GetPosition().procedure);
         }
 
         TEST_METHOD (A_listing_and_the_decompiled_Pascal_are_views_of_each_other)
         {
             LineRig                                  rig;
-            PascalPaneWindow                         window;
+            std::unique_ptr<PascalPaneWindow>        window   = std::make_unique<PascalPaneWindow>();
             std::shared_ptr<DebuggerViewSnapshot>    snapshot;
             std::optional<PascalSourcePlaces::Line>  other;
             std::optional<PascalSourcePlaces::Line>  back;
@@ -280,7 +280,7 @@ namespace DebuggerTests
 
             rig.InsertDisk (Rig::MakeSegment());
             rig.RunOk ("PASCAL LISTING loops.lst");
-            snapshot = window.MakeSnapshot (rig.session);
+            snapshot = window->MakeSnapshot (rig.session);
             Assert::AreEqual ((size_t) 2, snapshot->source->files.size());
             Assert::AreEqual (std::string (kFile), snapshot->source->files.front().name, L"the listing is the source");
             Assert::AreEqual (snapshot->source->files.front().id, snapshot->source->fileId);

@@ -1245,14 +1245,14 @@ public:
         Assert::IsNotNull (file.cDebugInfo.get(), L"the ELF has C debug info");
         Assert::IsTrue    (loadMs < kMaxLoadMilliseconds, std::format (L"the load took {:.1f} ms", loadMs).c_str());
 
-        CSession  s ("bounce.sys.elf");
+        std::unique_ptr<CSession>  s = std::make_unique<CSession> ("bounce.sys.elf");
 
         for (int i = 0; i < kWatchCount; i++)
         {
-            s.Run (std::format ("W EXPR {}", kpszWatches[i % std::size (kpszWatches)]));
+            s->Run (std::format ("W EXPR {}", kpszWatches[i % std::size (kpszWatches)]));
         }
 
-        s.Run (std::format ("BP {:04X}", FindStepStatements (s, kTurnLine)[0]));
+        s->Run (std::format ("BP {:04X}", FindStepStatements (*s, kTurnLine)[0]));
 
         for (int sample = 0; sample < kStopSamples; sample++)
         {
@@ -1260,13 +1260,13 @@ public:
             DebuggerViewSnapshot   snapshot;
             double                 elapsed = 0.0;
 
-            s.Run ("G");
+            s->Run ("G");
 
             elapsed = MeasureMilliseconds ([&]
             {
-                list               = s.session.ExecuteLine ("WL");
-                snapshot.callStack = s.session.GetCallStack();
-                AutoWatchBuilder().BuildCWatches (s.session, 0, snapshot);
+                list               = s->session.ExecuteLine ("WL");
+                snapshot.callStack = s->session.GetCallStack();
+                AutoWatchBuilder().BuildCWatches (s->session, 0, snapshot);
             });
 
             Assert::AreEqual ((int) CommandStatus::Ok, (int) list.status, L"WL");

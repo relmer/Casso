@@ -1059,16 +1059,16 @@ namespace DebuggerTests
         //  labels for them, and the //c's two ports at theirs.
         TEST_METHOD (TheCardsDescribeTheirRegistersForTips)
         {
-            TestMachine         cards ("Apple2e", [] (MachineConfig & config)
+            std::unique_ptr<TestMachine>  cards      = std::make_unique<TestMachine> ("Apple2e", [] (MachineConfig & config)
             {
                 EnableSlotDevice (config, kpszSuperSerialCardDevice);
                 EnableSlotDevice (config, "uthernet2");
             });
-            TestMachine         iic   ("Apple2c");
-            MachineDebugTarget  cardTarget (cards);
-            MachineDebugTarget  iicTarget  (iic);
-            DebugMachineInfo    cardInfo   = cardTarget.GetMachineInfo();
-            DebugMachineInfo    iicInfo    = iicTarget.GetMachineInfo();
+            std::unique_ptr<TestMachine>  iic        = std::make_unique<TestMachine> ("Apple2c");
+            MachineDebugTarget            cardTarget (*cards);
+            MachineDebugTarget            iicTarget  (*iic);
+            DebugMachineInfo              cardInfo   = cardTarget.GetMachineInfo();
+            DebugMachineInfo              iicInfo    = iicTarget.GetMachineInfo();
 
 
 

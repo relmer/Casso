@@ -22,15 +22,16 @@
 //
 //  The machine holds LDA #$41 / STA $0400 / RTS at $0300, with the PC on it.
 //
-//  The controller and the view state are on the heap, so a test with the rig
-//  on its stack is inside code analysis's 16 KB stack limit.
+//  The machine, the controller, and the view state are on the heap, so a test with
+//  the rig on its stack is inside code analysis's 16 KB stack limit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class ControllerRig
 {
 public:
-    TestMachine                          machine;
+    std::unique_ptr<TestMachine>         machineOwner;
+    TestMachine                        & machine;
     CpuManager                           cpuManager;
     InMemoryPipeTransport                transport;
     InMemoryFileSystem                   files;
@@ -42,7 +43,8 @@ public:
 
 
     explicit ControllerRig (const std::string & machineName = "Apple2e", TestMachine::Slots slots = TestMachine::Slots::Empty) :
-        machine         (machineName, slots),
+        machineOwner    (std::make_unique<TestMachine> (machineName, slots)),
+        machine         (*machineOwner),
         controllerOwner (std::make_unique<DebuggerController> (machine, Paused (cpuManager), transport, files, nullptr, 1)),
         controller      (*controllerOwner),
         viewOwner       (std::make_unique<DebuggerViewState>()),

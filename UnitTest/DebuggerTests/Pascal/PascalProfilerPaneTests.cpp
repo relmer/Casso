@@ -34,8 +34,8 @@ namespace DebuggerTests
         //  The program calls procedure 2, which takes ten times as many cycles as the rest of it.
         struct Rig : PascalSessionRig
         {
-            ExecutionHandlers  execution;
-            PascalPaneWindow   window;
+            ExecutionHandlers                  execution;
+            std::unique_ptr<PascalPaneWindow>  window    = std::make_unique<PascalPaneWindow>();
 
             Rig()
             {
@@ -75,7 +75,7 @@ namespace DebuggerTests
 
             void Show()
             {
-                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (session);
+                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window->MakeSnapshot (session);
 
 
 
@@ -85,7 +85,7 @@ namespace DebuggerTests
                 snapshot->isProfileByProcedure = session.GetPascal().IsProfileByProcedure();
                 execution.BuildProfile (session, ProfileList::Opcodes,   *snapshot->profile);
                 execution.BuildProfile (session, ProfileList::Addresses, *snapshot->profileByAddress);
-                window.Show (snapshot);
+                window->Show (snapshot);
             }
 
             std::vector<std::string> GetRoutines()
@@ -94,9 +94,9 @@ namespace DebuggerTests
 
 
 
-                Assert::IsTrue (window.GetProfilerPane().GetNavigator().GetLists().byOpcode.has_value());
+                Assert::IsTrue (window->GetProfilerPane().GetNavigator().GetLists().byOpcode.has_value());
 
-                for (const ProfileRoutineEntry & entry : window.GetProfilerPane().GetNavigator().GetLists().byOpcode->routines)
+                for (const ProfileRoutineEntry & entry : window->GetProfilerPane().GetNavigator().GetLists().byOpcode->routines)
                 {
                     names.push_back (entry.GetName());
                 }
@@ -107,7 +107,7 @@ namespace DebuggerTests
             //  The drop-down's label, or empty with no drop-down.
             std::wstring GetChoice()
             {
-                for (const std::shared_ptr<DxuiCommand> & command : window.GetProfilerPane().GetCommands())
+                for (const std::shared_ptr<DxuiCommand> & command : window->GetProfilerPane().GetCommands())
                 {
                     if (command->id == ProfilerPane::kByCommand)
                     {
@@ -181,8 +181,8 @@ namespace DebuggerTests
 
 
 
-            rig.window.OnCreate();
-            rig.window.Show (rig.window.MakeSnapshot (rig.session));
+            rig.window->OnCreate();
+            rig.window->Show (rig.window->MakeSnapshot (rig.session));
             Assert::AreEqual (std::wstring(), rig.GetChoice(), L"there is no profile");
 
             rig.Show();
@@ -222,7 +222,7 @@ namespace DebuggerTests
 
 
 
-                rig.window.OnCreate();
+                rig.window->OnCreate();
 
                 if (source == Source::Listing)
                 {
@@ -234,29 +234,29 @@ namespace DebuggerTests
                 }
 
                 rig.Show();
-                list = rig.window.GetProfilerPane().GetList();
+                list = rig.window->GetProfilerPane().GetList();
                 Assert::AreEqual (3, list->GetRowCount());
 
                 //  By self, the most first: procedure 2, procedure 1, Top level.
-                rig.window.FocusControl (list);
+                rig.window->FocusControl (list);
                 list->SetSelectedRow (0);
                 key.kind = DxuiKeyEventKind::Down;
                 key.vk   = VK_RETURN;
                 Assert::IsTrue (list->OnKey (key), L"Enter");
 
-                Assert::AreEqual ((size_t) ((source == Source::LaterDisk) ? 1 : 0), rig.window.host.actions.size());
+                Assert::AreEqual ((size_t) ((source == Source::LaterDisk) ? 1 : 0), rig.window->host.actions.size());
 
                 if (source == Source::LaterDisk)
                 {
                     rig.InsertDisk (PascalSessionRig::MakeLoops());
-                    (void) rig.window.RunActions (rig.session);
+                    (void) rig.window->RunActions (rig.session);
                     rig.Show();
                 }
 
-                Assert::IsTrue (rig.window.GetSourceGroup().GetDocument (0).IsShown());
-                Assert::IsTrue (rig.window.GetSourceGroup().GetDocument (0).GetModel().GetShownLine() > 0);
+                Assert::IsTrue (rig.window->GetSourceGroup().GetDocument (0).IsShown());
+                Assert::IsTrue (rig.window->GetSourceGroup().GetDocument (0).GetModel().GetShownLine() > 0);
 
-                rig.window.GetProfilerPane().AddMenuItems (list, 0, items);
+                rig.window->GetProfilerPane().AddMenuItems (list, 0, items);
                 Assert::IsTrue (std::ranges::any_of  (items, [] (const auto & item) { return item.first == L"Go to Pascal source"; }));
                 Assert::IsTrue (std::ranges::none_of (items, [] (const auto & item) { return item.first == L"Add symbol here..."; }));
             }

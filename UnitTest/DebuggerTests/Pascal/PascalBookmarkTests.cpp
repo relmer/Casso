@@ -29,14 +29,14 @@ namespace DebuggerTests
 
         struct Rig : PascalSessionRig
         {
-            WatchHandlers     watches;
-            PascalPaneWindow  window;
+            WatchHandlers                      watches;
+            std::unique_ptr<PascalPaneWindow>  window  = std::make_unique<PascalPaneWindow>();
 
             Rig() : PascalSessionRig (MakeProgram())
             {
                 session.AddHandler (&watches);
                 InsertDisk (MakeProgram());
-                window.OnCreate();
+                window->OnCreate();
                 Show();
             }
 
@@ -54,31 +54,31 @@ namespace DebuggerTests
 
             std::shared_ptr<DebuggerViewSnapshot> Show()
             {
-                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (session);
+                std::shared_ptr<DebuggerViewSnapshot>  snapshot = window->MakeSnapshot (session);
 
 
 
-                window.Show (snapshot);
+                window->Show (snapshot);
                 return snapshot;
             }
 
             std::shared_ptr<DebuggerViewSnapshot> Press (Action action)
             {
-                Assert::IsTrue (window.OnMappedCommand ((int) action));
-                (void) window.RunActions (session);
+                Assert::IsTrue (window->OnMappedCommand ((int) action));
+                (void) window->RunActions (session);
                 return Show();
             }
 
             SourcePane & GetSource()
             {
-                return window.GetSourceGroup().GetDocument (0).GetModel();
+                return window->GetSourceGroup().GetDocument (0).GetModel();
             }
 
             void FocusLine (int line)
             {
-                window.GetSourceGroup().Open (GetSource().GetFileId(), line, true);
+                window->GetSourceGroup().Open (GetSource().GetFileId(), line, true);
                 GetSource().GetView()->SetFocusRow (line - 1);
-                window.FocusPaneForTest (window.GetSourceGroup().GetDocument (0).GetId());
+                window->FocusPaneForTest (window->GetSourceGroup().GetDocument (0).GetId());
             }
         };
 
@@ -90,8 +90,8 @@ namespace DebuggerTests
 
 
 
-            rig.window.FocusPaneForTest (DebuggerLayout::kPCode);
-            rig.window.GetPCode()->GetLists().front()->SetSelectedRow (rig.window.GetPCode()->GetMarkedRow());
+            rig.window->FocusPaneForTest (DebuggerLayout::kPCode);
+            rig.window->GetPCode()->GetLists().front()->SetSelectedRow (rig.window->GetPCode()->GetMarkedRow());
             snapshot = rig.Press (Action::ToggleBookmark);
             Assert::AreEqual ((size_t) 1, snapshot->bookmarks.size());
 
@@ -117,9 +117,9 @@ namespace DebuggerTests
             //  The window has no paint, so the line waits to be the top one.
             rig.FocusLine (1);
             Assert::AreEqual (1, rig.GetSource().GetTopSourceLine());
-            Assert::IsTrue   (rig.window.OnMappedCommand ((int) Action::NextBookmark));
+            Assert::IsTrue   (rig.window->OnMappedCommand ((int) Action::NextBookmark));
             Assert::AreEqual (line, rig.GetSource().GetTopSourceLine());
-            Assert::IsTrue   (rig.window.GetFocused() == rig.GetSource().GetView());
+            Assert::IsTrue   (rig.window->GetFocused() == rig.GetSource().GetView());
         }
 
         TEST_METHOD (A_bookmark_outside_the_program_has_no_line)
