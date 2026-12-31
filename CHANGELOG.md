@@ -16,16 +16,29 @@ Entries before versioning was introduced use dates only.
   picture in the preview. Drag it to move it, and zoom it with the mouse wheel
   or a two-finger swipe.
 
+### Changed
+
+#### Casso
+
+- Magnify auto-hidden drives less under the pointer.
+
 ### Fixed
 
 #### Casso
 
 - Fix auto-hidden drives popping up from anywhere along the bottom of the
   window. The pointer has to be under the drives, in a zone half as tall.
+- Fix auto-hidden drives rising smaller than half their size in a narrow
+  window.
+- Magnify the auto-hidden drive that has the keyboard focus, as the pointer
+  does.
+- Fix auto-hidden drives rising farther into the window than needed to clear
+  the status bar and the drive bar.
 - Fix clicks on the volume popup also turning the desk, where the popup
   overlaps the compass.
 - Fix the mouse wheel over the volume popup zooming the desk. It changes the
   volume instead.
+- Fix auto-hidden floppy drives being drawn behind the drive bar as it rises.
 - GH #165: Fix settings being lost when several Cassos run at once. Saving one
   Casso's settings put old values back over changes made in another.
 - GH #96: Fix saved settings that a machine switch ignored until the next launch:

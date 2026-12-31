@@ -281,11 +281,19 @@ public:
                                         const DeskSceneMetrics     & metrics,
                                         LONG                       & outTopPx);
 
-    // The screen x range of the sliding devices: the drives, the recorder and
+    // The screen bounds of the sliding devices: the drives, the recorder and
     // the docked extra drives. False when there are none.
-    static bool     GetSlideSpanPx (const DeskSceneComposition & comp,
-                                    LONG                       & outLeftPx,
-                                    LONG                       & outRightPx);
+    static bool     GetSlideBoundsPx (const DeskSceneComposition & comp, RECT & outBoundsPx);
+
+    // How far up the drive bar is, as a share of its height, so that it stays
+    // `gapPx` under the sliding devices: 0 until their bottom is that far
+    // above the box's bottom, 1 once it is the bar's height farther. With no
+    // sliding devices, `progress`.
+    static float    GetBarShareUnderDevices (const DeskSceneComposition & comp,
+                                             LONG                         boxBottomPx,
+                                             int                          gapPx,
+                                             int                          barHeightPx,
+                                             float                        progress);
 
     // Magnify and shift a projection in CLIP SPACE, which is what lets the
     // user's framing ride on top of the fitted composition without disturbing
@@ -413,14 +421,14 @@ public:
     // the full screen width it covered too much of the picture.
     static constexpr float  kFullscreenSlideScale  = 0.175f;
 
-    // In a window the fitted row is shrunk to half its size, so the drives
-    // cover less of the monitor when they rise.
+    // In a window the row rises at half its true size, so the drives cover
+    // less of the monitor, and smaller only where that doesn't fit.
     static constexpr float  kWindowedSlideScale    = 0.5f;
 
     // The dock magnifies the device under the pointer to this share of its
     // true size, and its neighbors less, out to this many average device
     // widths.
-    static constexpr float  kDockMostOfFullSize    = 0.75f;
+    static constexpr float  kDockMostOfFullSize    = 0.6f;
     static constexpr float  kDockReachWidths       = 2.0f;
     static constexpr float  kNoSlide               = -1.0f;
     static constexpr float  kContainMargin         = 1.005f;
@@ -654,7 +662,8 @@ private:
                                       float                        slideProgress,
                                       int                          slideClearPx,
                                       float                        centerXMm,
-                                      float                        extraScale);
+                                      float                        trueSizeShare,
+                                      float                        fittedShare);
 
     // Grows the docked devices near the pointer, as a macOS dock does, and
     // spreads the row to make room. `tanHalfX` and `viewportPx` map the
@@ -711,6 +720,13 @@ private:
                                        float                       factor,
                                        float                       pivotX,
                                        float                       pivotZ);
+
+    // The offset, up or down, that puts the sliding devices' lowest point on
+    // a vertical tangent.
+    static float    SolveFloorOffset (const DeskSceneComposition & comp,
+                                      const DeskSceneMetrics     & metrics,
+                                      int                          driveCount,
+                                      float                        floorTan);
 
     // How far the sliding devices are moved up or down to put them past a
     // vertical tangent.

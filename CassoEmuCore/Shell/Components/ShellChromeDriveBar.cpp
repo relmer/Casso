@@ -300,12 +300,11 @@ bool ShellChrome::IsPointInDriveColumn (POINT pt) const
     };
     auto                  addDevices = [&] (const DeskSceneComposition & devices)
     {
-        LONG  left  = 0;
-        LONG  right = 0;
+        RECT  bounds = {};
 
-        if (DeskSceneLayout::GetSlideSpanPx (devices, left, right))
+        if (DeskSceneLayout::GetSlideBoundsPx (devices, bounds))
         {
-            add (left, right);
+            add (bounds.left, bounds.right);
         }
     };
 

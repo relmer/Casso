@@ -992,7 +992,7 @@ bool ShellRenderer::TryPresentUiFrame()
             if (progress != m_shell.m_chrome->m_deskSlideProgress)
             {
                 m_shell.m_chrome->ComposeDeskSlide (progress);
-                m_shell.m_chrome->SlideDriveBar (progress);
+                m_shell.m_chrome->SlideDriveBar (m_shell.m_chrome->GetDriveBarSlideForDesk (progress));
                 m_d3dRenderer.MarkRedrawNeeded();
             }
 

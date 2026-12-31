@@ -272,8 +272,7 @@ public:
         DeskSceneMetrics      metrics = MakeMetrics();
         RECT                  vp      = { 0, 0, 1120, 768 };
         DeskSceneComposition  comp;
-        LONG                  left    = 0;
-        LONG                  right   = 0;
+        RECT                  bounds  = {};
 
 
 
@@ -281,11 +280,11 @@ public:
 
         AssertSucceeded (DeskSceneLayout::ComputeSliding (vp, 96, 2, metrics, 1.0f, kSlideClearPx, comp));
 
-        Assert::IsTrue (DeskSceneLayout::GetSlideSpanPx (comp, left, right));
-        Assert::AreEqual (std::min (comp.driveRectPx[0].left,  comp.driveRectPx[1].left),  left);
-        Assert::AreEqual (std::max (comp.driveRectPx[0].right, comp.driveRectPx[1].right), right);
-        Assert::IsTrue (left > comp.extraRectPx[0].left, L"the hard disk on the desk does not slide");
-        Assert::IsTrue (left > vp.left && right < vp.right, L"the span is narrower than the window");
+        Assert::IsTrue (DeskSceneLayout::GetSlideBoundsPx (comp, bounds));
+        Assert::AreEqual (std::min (comp.driveRectPx[0].left,  comp.driveRectPx[1].left),  bounds.left);
+        Assert::AreEqual (std::max (comp.driveRectPx[0].right, comp.driveRectPx[1].right), bounds.right);
+        Assert::IsTrue (bounds.left > comp.extraRectPx[0].left, L"the hard disk on the desk does not slide");
+        Assert::IsTrue (bounds.left > vp.left && bounds.right < vp.right, L"the bounds are narrower than the window");
     }
 
     TEST_METHOD (Slide_Span_Is_Empty_With_The_Slide_Down)
@@ -293,15 +292,57 @@ public:
         DeskSceneMetrics      metrics = MakeMetrics();
         RECT                  vp      = { 0, 0, 1120, 768 };
         DeskSceneComposition  comp;
-        LONG                  left    = 0;
-        LONG                  right   = 0;
+        RECT                  bounds  = {};
 
 
 
         AssertSucceeded (DeskSceneLayout::ComputeSliding (vp, 96, 2, metrics, 0.0f, kSlideClearPx, comp));
 
-        Assert::IsFalse (DeskSceneLayout::GetSlideSpanPx (comp, left, right));
+        Assert::IsFalse (DeskSceneLayout::GetSlideBoundsPx (comp, bounds));
     }
+
+    // The drive bar is drawn over the scene, so it must stay under the drives
+    // all the way up.
+    TEST_METHOD (Sliding_Drive_Bar_Stays_Under_The_Rising_Drives)
+    {
+        constexpr int     kBarPx  = 90;
+        constexpr int     kGapPx  = 8;
+        DeskSceneMetrics  metrics = MakeMetrics();
+        RECT              vp      = { 0, 0, 1120, 768 };
+        float             before  = 0.0f;
+
+
+
+        for (int step = 1; step <= 20; step++)
+        {
+            float                 progress = (float) step / 20.0f;
+            float                 share    = 0.0f;
+            DeskSceneComposition  comp;
+            RECT                  bounds   = {};
+
+            AssertSucceeded (DeskSceneLayout::ComputeSliding (vp, 96, 2, metrics, progress, kBarPx + kGapPx, comp));
+
+            share = DeskSceneLayout::GetBarShareUnderDevices (comp, vp.bottom, kGapPx, kBarPx, progress);
+
+            Assert::IsTrue (DeskSceneLayout::GetSlideBoundsPx (comp, bounds));
+            Assert::IsTrue (share >= before, L"the bar only rises");
+            Assert::IsTrue (share == 0.0f || (float) vp.bottom - share * kBarPx >= (float) bounds.bottom - 1.0f,
+                            L"the bar's top is under the drives");
+
+            before = share;
+        }
+
+        Assert::AreEqual (1.0f, before, L"the bar ends fully up");
+    }
+
+
+    TEST_METHOD (Sliding_Drive_Bar_Follows_The_Progress_With_No_Sliding_Devices)
+    {
+        DeskSceneComposition  comp;
+
+        Assert::AreEqual (0.4f, DeskSceneLayout::GetBarShareUnderDevices (comp, 768, 8, 90, 0.4f));
+    }
+
 
     TEST_METHOD (Sliding_Raises_The_Drives_In_Front_Of_The_Monitor)
     {
@@ -324,7 +365,6 @@ public:
         Assert::IsTrue (half.driveRectPx[0].top > full.driveRectPx[0].top);
         Assert::IsTrue (full.driveRectPx[0].top < vp.bottom, L"fully up, the drives are in the frame");
         Assert::IsTrue (full.driveRectPx[0].bottom <= vp.bottom - kSlideClearPx + 1, L"fully up, the fronts and the labels are inside the frame");
-        Assert::IsTrue (full.driveWorld[0][13] >= 0.0f, L"fully up, the drives are on the desk or raised off it, never sunk into it");
 
         // Model Y points back and maps to world -Z at the row's scale (cell 0),
         // so a drive's back is its world Z less its scaled rearmost model Y.
@@ -482,6 +522,43 @@ public:
         left = lo[0];
         GetWorldBox (full.extraWorld[1], metrics.extras[1].min, metrics.extras[1].max, lo, hi);
         Assert::IsTrue (std::abs ((left + hi[0]) * 0.5f) < 1.0f, L"the row is centered under the monitor");
+    }
+
+    // In a tall frame the desk is far above the bottom, and the drives stop
+    // below it, at the floor.
+    TEST_METHOD (Sliding_Drives_Stop_At_The_Floor_Of_A_Tall_Frame)
+    {
+        DeskSceneMetrics      metrics = MakeMetrics();
+        RECT                  vp      = { 0, 0, 1120, 1400 };
+        DeskSceneComposition  comp;
+
+
+
+        AssertSucceeded (DeskSceneLayout::ComputeSliding (vp, 96, 2, metrics, 1.0f, kSlideClearPx, comp));
+
+        Assert::IsTrue (comp.driveRectPx[0].bottom <= vp.bottom - kSlideClearPx + 1, L"clear of the floor");
+        Assert::IsTrue (comp.driveRectPx[0].bottom >= vp.bottom - kSlideClearPx - 2, L"and no farther above it");
+    }
+
+
+    TEST_METHOD (Sliding_Row_Rests_At_Half_True_Size_When_That_Fits)
+    {
+        DeskSceneMetrics      metrics = MakeMetrics();
+        RECT                  vp      = { 0, 0, 1120, 768 };
+        DeskSceneComposition  comp;
+
+
+
+        // With this recorder, the row at its true size is wider than the frame,
+        // and at half that size it is not.
+        metrics.hasRecorder    = true;
+        metrics.recorderMin[0] = 0.0f;   metrics.recorderMax[0] = 230.0f;
+        metrics.recorderMin[1] = 0.0f;   metrics.recorderMax[1] = 150.0f;
+        metrics.recorderMin[2] = 0.0f;   metrics.recorderMax[2] = 50.0f;
+
+        AssertSucceeded (DeskSceneLayout::ComputeSliding (vp, 96, 2, metrics, 1.0f, kSlideClearPx, comp));
+
+        Assert::AreEqual (comp.dockFullScale * 0.5f, comp.driveWorld[0][0], 0.001f);
     }
 
     TEST_METHOD (Sliding_Row_Fits_Within_The_Frame)

@@ -60,7 +60,7 @@ public:
 
     // The height the status bar takes along the bottom edge in fullscreen,
     // or 0 when it is turned off.
-    int  GetFullscreenStatusPx ();
+    int  GetFullscreenStatusPx () const;
     //  How many bands peel an edge off the client area before the emulator
     //  viewport gets the rest. Named so the two directions that walk them
     //  cannot size their arrays differently.
@@ -142,7 +142,11 @@ public:
     // again at the slide's progress. The slide remains up while the pointer
     // is on the bar or on its fan.
     void    SlideDriveBar          (float progress);
-    bool    IsPointOnDriveBar      (POINT pt) const;
+
+    // The drive bar's slide progress for the desk's progress, which puts the
+    // bar under the rising drives.
+    float  GetDriveBarSlideForDesk (float deskProgress) const;
+    bool   IsPointOnDriveBar       (POINT pt) const;
 
     // Whether a point is left to right within the auto-hidden drives, wherever
     // their slide is.
@@ -367,8 +371,9 @@ private:
         bool  showTape     = false;
     };
 
-    FlatDriveRow  MeasureFlatDriveRow (int clientW, const DxuiDpiScaler & scaler, int visibleCount) const;
-    HRESULT       ComposeSlideScene   (float progress, const DeskDockHover & dock, DeskSceneComposition & comp) const;
+    FlatDriveRow  MeasureFlatDriveRow    (int clientW, const DxuiDpiScaler & scaler, int visibleCount) const;
+    HRESULT       ComposeSlideScene      (float progress, const DeskDockHover & dock, DeskSceneComposition & comp) const;
+    bool          TryGetFocusedDockPoint (POINT & outPoint) const;
 
     DxuiTooltip          m_toolbarTooltip;   // labels for the toolbar's icon-only mode
     DxuiTooltip          m_statusTooltip;    // and for the status bar's

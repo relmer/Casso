@@ -15,6 +15,7 @@
 #include "Shell/EmulatorShellInternal.h"
 #include "Ui/Chrome/DriveWidget.h"
 #include "Ui/Chrome/TapeDeckWidget.h"
+#include "Shell/Input/ChromeFocusOrder.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
@@ -1268,25 +1269,28 @@ void ShellChrome::ComposeStripScene (const RECT & stripRect, DeskSceneCompositio
 //  ShellChrome::UpdateDockHover
 //
 //  The magnification grows over s_kDockEaseMs once the dock is fully up and the
-//  pointer is over it, and shrinks back over the same time once the pointer
-//  is off it, about the pointer's last place so the row settles where it
-//  was.
+//  pointer is over it, or one of its devices has the keyboard focus. It shrinks
+//  back over the same time afterward, about the last place so the row settles
+//  where it was. The pointer on the dock overrides the focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
 {
     DeskDockHover  next      = m_dockHover;
-    bool           isNear    = isOverDock && m_deskSlideProgress >= 1.0f;
+    POINT          at        = cursor;
+    bool           isNear    = false;
     bool           isChanged = false;
 
 
+
+    isNear = (isOverDock || TryGetFocusedDockPoint (at)) && m_deskSlideProgress >= 1.0f;
 
     m_dockFade.SetNear (isNear, nowMs);
 
     if (isNear)
     {
-        next.pointerPx = (float) cursor.x;
+        next.pointerPx = (float) at.x;
     }
 
     next.strength = m_dockFade.GetStrength (nowMs);
@@ -1308,34 +1312,109 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::TryGetFocusedDockPoint
+//
+//  Where the pointer would be to magnify the docked device with the keyboard
+//  focus: the middle of its bounds in the row at rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellChrome::TryGetFocusedDockPoint (POINT & outPoint) const
+{
+    HRESULT               hr    = S_OK;
+    DeskSceneComposition  comp;
+    ChromeFocusOrder      order = m_shell.GetChromeFocusOrder();
+    int                   stop  = m_shell.m_chromeFocusIndex;
+    int                   drive = order.GetDrive (stop);
+    int                   extra = order.GetExtra (stop);
+    bool                  found = false;
+    RECT                  rect  = {};
+
+
+
+    BAIL_OUT_IF (drive < 0 && extra < 0 && !order.IsTape (stop), S_OK);
+
+    hr = ComposeSlideScene (1.0f, DeskDockHover {}, comp);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (drive >= 0 && drive < comp.driveCount)
+    {
+        rect = comp.driveRectPx[drive];
+    }
+    else if (order.IsTape (stop) && comp.hasRecorder != 0)
+    {
+        rect = comp.recorderRectPx;
+    }
+    else if (extra >= 0 && extra < comp.extraCount && comp.extraDocked[extra] != 0)
+    {
+        rect = comp.extraRectPx[extra];
+    }
+
+    found = rect.right > rect.left;
+
+    if (found)
+    {
+        outPoint = { (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 };
+    }
+
+Error:
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::GetDeskSlideClearPx
 //
-//  How much room under the sliding devices has to be inside the frame for
-//  their labels: the disk name row, the caption row under it and their gap,
-//  and the recorder's counter row when the recorder is attached. Room for
-//  one row moved both rows onto the front of a magnified drive. When the
-//  drive bar has drives or the recorder, both label rows and a gap go
-//  between the drives and the bar.
+//  How far above the bottom of the scene box the sliding devices stop: clear
+//  of the drive bar when it has drives or the recorder, and in fullscreen of
+//  the status bar, which is over the scene and rises with them. Each drive's
+//  disk label is on its front, so only the recorder, with its tape label and
+//  counter under it, needs label rows there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int ShellChrome::GetDeskSlideClearPx() const
 {
-    int  clearPx = m_shell.m_scaler.ToPx (2 * s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
+    int  clearPx = m_shell.m_scaler.ToPx (2 * s_kSceneDriveLabelGapDp) + m_driveBarSlideHeightPx;
 
 
 
     if (m_shell.m_scene->GetScene().HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
     {
-        clearPx += m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
+        clearPx += m_shell.m_scaler.ToPx (2 * s_kSceneDriveLabelStripDp);
     }
 
-    if (m_driveBarSlideHeightPx > 0)
+    if (m_shell.m_renderer->GetD3D().IsFullscreen())
     {
-        clearPx += m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp) + m_driveBarSlideHeightPx;
+        clearPx += GetFullscreenStatusPx();
     }
 
     return clearPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::GetDriveBarSlideForDesk
+//
+//  Reads the composition ComposeDeskSlide made for this progress, so call it
+//  after that. The bar stays as far under the drives as it is once both are
+//  up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float ShellChrome::GetDriveBarSlideForDesk (float deskProgress) const
+{
+    return DeskSceneLayout::GetBarShareUnderDevices (m_shell.m_scene->GetScene().Composition(), m_deskSlideBox.bottom,
+                                                     GetDeskSlideClearPx() - m_driveBarSlideHeightPx,
+                                                     m_driveBarSlideHeightPx, deskProgress);
 }
 
 
@@ -2508,7 +2587,7 @@ void ShellChrome::SetStandInOverlaysHidden (bool hidden)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int ShellChrome::GetFullscreenStatusPx()
+int ShellChrome::GetFullscreenStatusPx() const
 {
     return m_shell.m_settings->GetPrefs().showStatusBar ? m_shell.m_scaler.ToPx (m_status.GetBar().GetBandDp()) : 0;
 }
