@@ -272,9 +272,9 @@ the 140K disk now boots from storage cards too.
 
 A new wizard makes setting up CassoLink the first time incredibly easy. Click
 Get started, check off what you have, and the wizard picks the easiest way to
-get CassoLink up and running on your Apple, then walks you through each step.
+get CassoLink up and running on your Apple computer, then walks you through each step.
 Have a Floppy Emu or a storage card? Save the disk image and boot it. Just a
-serial cable? Type one short command on your Apple, and the wizard writes the
+serial cable? Type one short command on the computer, and the wizard writes the
 CassoLink disk over the cable. In a few clicks your fresh boot disk is ready to
 go. From then on, getting connected is as easy as booting that disk, with zero
 keystrokes required.
@@ -483,6 +483,13 @@ boot screen.
 whole: every nibble of every track, quarter tracks included, with the timing
 between them. It saves the disk as a WOZ image that boots in Casso the way the
 floppy boots on the Apple.
+
+**Is it the disk or the drive?** Casso Drive Test checks a real 5.25-inch drive's
+speed, stepper, and alignment, and how well it reads and writes. The speed updates
+live while you turn the adjustment screw. The read test checks a disk without
+writing to it and lists the files that have errors. A recovery scan saves what it can from a failing disk.
+Choose Drive Test under CassoLink to open it, or to take a tour on an example
+computer first.
 
 <p align="center"><img src="Assets/cassolink-1-33-drives.png" alt="Casso Explorer in the Dark theme, connected to a real Apple //c over a serial cable. The //c's two 5.25-inch drives are listed under CassoLink in the navigation pane: a DOS 3.3 disk in the internal drive and the CassoLink disk in drive 2. The DOS 3.3 disk is open, and HELLO, read from the Apple, is listed in the preview pane as Applesoft BASIC." width="100%" /><br /><sub>A real Apple //c's drives in the navigation pane, over a serial cable</sub></p>
 

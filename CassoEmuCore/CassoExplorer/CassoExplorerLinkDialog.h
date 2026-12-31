@@ -115,13 +115,13 @@ public:
     //  The lines under the port, above the bootstrap speed and above the
     //  folder, and the info tip beside the handshake.
     static constexpr const wchar_t *  kPortNote      = L"With Any, each port is searched in turn.";
-    static constexpr const wchar_t *  kBootstrapNote = L"Bootstrapping gets CassoLink running on an Apple with no CassoLink boot disk. Choose "
-                                                       L"Bootstrap the Apple on the connection's menu, and Casso Explorer types a small loader "
-                                                       L"into the Apple at this speed. Transfers then run at the transfer speed.";
+    static constexpr const wchar_t *  kBootstrapNote = L"Bootstrapping gets CassoLink running on an Apple computer with no CassoLink boot disk. Choose "
+                                                       L"Bootstrap the computer on the connection's menu, and Casso Explorer types a small loader "
+                                                       L"into the computer at this speed. Transfers then run at the transfer speed.";
     static constexpr const wchar_t *  kFolderNote    = L"ADTPro's client reads and writes disk images in this folder and its subfolders only.";
-    static constexpr const wchar_t *  kDrivesNote    = L"Boot a CassoLink virtual drives disk on the Apple to get two virtual drives, "
+    static constexpr const wchar_t *  kDrivesNote    = L"Boot a CassoLink virtual drives disk on the computer to get two virtual drives, "
                                                        L"which read and write the disk images below over the CassoLink connection.";
-    static constexpr const wchar_t *  kSoundNote     = L"Turn this PC's output most of the way up. The level is red when the Apple's "
+    static constexpr const wchar_t *  kSoundNote     = L"Turn this PC's output most of the way up. The level is red when the computer's "
                                                        L"output is too quiet to read or loud enough to clip.";
     static constexpr const wchar_t *  kHandshakeTip = L"Start with it off. Many null-modem cables do not connect RTS and CTS, or "
                                                       L"connect each end's to each other, and a //c's serial chip has CTS tied on. A "

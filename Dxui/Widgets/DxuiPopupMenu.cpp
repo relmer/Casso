@@ -444,7 +444,9 @@ void DxuiPopupMenu::ShowCore (
 
 
 
-    if (m_parent == nullptr && m_reopenGuard && !m_isDisplayOnly && IsReopenSuppressed (anchor))
+    //  A menu at a point has no button to toggle: a second right-click there
+    //  closes the open menu and opens it again.
+    if (m_parent == nullptr && m_reopenGuard && !m_isDisplayOnly && anchoring != Anchoring::AtPoint && IsReopenSuppressed (anchor))
     {
         return;
     }
@@ -621,6 +623,12 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     params.onWheel          = [this] (int delta)     { m_layout.ScrollByRows (-m_wheel.Take (delta) * s_kWheelRows); };
     params.onClosed         = [this] () { Hide(); };
     params.onClickOutside   = m_onClickOutside;
+
+    //  The root ticks the whole chain of open submenus.
+    if (m_parent == nullptr)
+    {
+        params.onTick = [this] () { Tick ((int64_t) GetTickCount64()); };
+    }
 
     switch (anchoring)
     {
@@ -1429,10 +1437,9 @@ void DxuiPopupMenu::DisarmChild()
 //
 //  DxuiPopupMenu::WantsTick
 //
-//  Asked by a host whose idle loop parks when no input arrives. A submenu
-//  waiting out its delay is precisely the case where no input is coming --
-//  the pointer is resting -- so the host has to keep ticking until this goes
-//  false or the child will never open.
+//  True while the open animation runs or a submenu's open or close delay is
+//  pending. The menu's popup ticks it while it is open, so a window that
+//  shows a menu has nothing to tick.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

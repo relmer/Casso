@@ -112,7 +112,7 @@ void OverlayChip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
         text.DrawString (m_label.c_str(), textX, y, x + w - textX, h, !IsEnabled() ? theme.ForegroundDisabled() : (m_isOn || m_isHover) ? theme.Foreground() : theme.ForegroundMuted(),
                          m_scaler.ToPxf (kTextDip), DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 
-        if (m_isFocused && m_focusCueVisible)
+        if (m_isFocused && IsFocusCueVisible())
         {
             painter.OutlineRoundedRect (x - ring, y - ring, w + 2 * ring, h + 2 * ring, corner + ring, m_scaler.ToPxf (1.0f), theme.FocusRing());
         }

@@ -183,9 +183,10 @@ protected:
     bool     OnFilesDropped           (const std::vector<std::wstring> & paths) override;
     LPCWSTR  GetCursorForPoint        (POINT clientPx) const override;
 
-    //  OnMouse opens a box's menu, for this window and the floating ones whose
-    //  presses it is given.
-    bool  TryShowTextBoxMenu   (POINT clientPx) override { (void) clientPx; return false; }
+    //  RouteDockKey opens the menu for the Menu key and Shift+F10, for this
+    //  window and the floating ones whose keys it is given.
+    bool  ShowKeyboardContextMenu() override { return false; }
+
     void  PaintTopLayer        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  HasTopLayer          () const override;
     void  PaintDragLayer       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;

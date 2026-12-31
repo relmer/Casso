@@ -22,13 +22,13 @@ static constexpr const wchar_t *  s_kModels[] =
 static constexpr LinkWizardChecklistPage::ItemText  s_kItems[] =
 {
     { LinkWizardItem::SuperSerialCard, L"Super Serial Card",                                                                            true  },
-    { LinkWizardItem::BuiltInSerial,   L"Your Apple's built-in serial port",                                                            true  },
+    { LinkWizardItem::BuiltInSerial,   L"The computer's built-in serial port",                                                            true  },
     { LinkWizardItem::NullModemCable,  L"A null-modem serial cable",                                                                    true  },
     { LinkWizardItem::WifiModem,       L"A Wi-Fi modem",                                                                                true  },
     { LinkWizardItem::AudioCable,      L"An audio cable to the cassette port",                                                          true  },
     { LinkWizardItem::Uthernet2,       L"Uthernet II",                                                                                  true  },
     { LinkWizardItem::Uthernet,        L"Uthernet or LANceGS",                                                                          true  },
-    { LinkWizardItem::AdtProDisk,      L"An ADTPro disk that boots on your Apple",                                                      false },
+    { LinkWizardItem::AdtProDisk,      L"An ADTPro disk that boots on the computer",                                                      false },
     { LinkWizardItem::Blank525,        L"Blank 5.25\" floppies",                                                                        false },
     { LinkWizardItem::Blank35,         L"Blank 3.5\" disks",                                                                            false },
     { LinkWizardItem::FloppyEmulator,  L"A floppy emulator that reads image files, such as Floppy Emu",                                 false },

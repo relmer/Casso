@@ -119,6 +119,10 @@ struct ApplesoftListingError
 class ApplesoftTokenizer
 {
 public:
+    //  The reason Detokenize returns for a program with no lines before its
+    //  end marker.
+    static constexpr const char *  kEmptyProgramReason = "the program is empty";
+
     //  Host text listing to the bytes a guest loads at $0801, links included.
     static HRESULT  Tokenize   (const std::string        & hostListing,
                                 std::vector<Byte>        & outBytes,

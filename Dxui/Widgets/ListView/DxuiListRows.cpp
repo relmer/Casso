@@ -1152,7 +1152,7 @@ void DxuiListRows::Paint (
         //  tip read as one block.
         bool                                          isLit      = r == m_list.m_highlightRow;
         bool                                          isKey      = m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0;
-        DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov && !isLit, m_list.m_listFocused);
+        DxuiRowLook                                   look       = m_list.GetRowLook (isSel, isKey, isHov && !isLit);
         size_t                                        lastColumn = 0;
         float                                         rowInsetY  = boxInsetY;
         bool                                          isJoinedUp = isSel && IsSelectionJoined (r, r - 1);
@@ -1162,14 +1162,14 @@ void DxuiListRows::Paint (
         CellSpot                                      place;
 
         //  In a selection of several rows, the row the keyboard is on has the
-        //  strong outline, as a focus rectangle marks it, and the others have
-        //  the plain selection's.
+        //  strong outline while the focus rectangle is shown, and the others
+        //  have the plain selection's.
         if (isSel && m_list.m_listFocused && m_list.m_multiSelect && m_list.m_selectedRows.size() > 1)
         {
-            look.edge = (r == m_list.m_selectedRow) ? m_list.m_theme->ContentSelectionMultiEdge() : m_list.m_theme->ContentSelectionEdge();
+            look.edge = (r == m_list.m_selectedRow && m_list.IsFocusCueVisible()) ? m_list.m_theme->ContentSelectionMultiEdge() : m_list.m_theme->ContentSelectionEdge();
         }
 
-        if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused)
+        if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused && m_list.IsFocusCueVisible())
         {
             look.edge = m_list.m_theme->FocusRing();
         }

@@ -226,4 +226,40 @@ public:
         control.SetSegments ({ L"A", L"B" });
         Assert::IsTrue (control.IsSegmentEnabled (1), L"new segments start enabled");
     }
+
+
+
+
+
+    //  Five labels of different lengths at the control's narrowest width: the
+    //  segments are as wide as their labels, so none touches a pill's end.
+    TEST_METHOD (AtTheNarrowestWidth_EachSegmentIsSizedToItsLabel)
+    {
+        DxuiSegmentedControl        control;
+        DxuiDpiScaler               scaler;
+        DxuiSegmentedControl::Span  longest;
+        DxuiSegmentedControl::Span  shortest;
+        DxuiSegmentedControl::Span  middle;
+        int                         width    = 0;
+
+
+
+        control.SetSegments ({ L"Track identity", L"Dense", L"Sparse", L"Random", L"Alternating" });
+        width = control.GetMinWidthPx (scaler);
+        control.Layout ({ 0, 0, width, 30 }, scaler);
+
+        longest  = control.GetSegmentSpan (0.0f);
+        shortest = control.GetSegmentSpan (1.0f);
+        middle   = control.GetSegmentSpan (0.5f);
+
+        Assert::IsTrue   (longest.width > shortest.width + 20.0f);
+        Assert::AreEqual (longest.left + longest.width, shortest.left, 0.01f);
+        Assert::AreEqual ((longest.width + shortest.width) / 2.0f, middle.width, 0.01f, L"the pill's width changes as it slides");
+        Assert::AreEqual (0, control.HitTest ((int) shortest.left - 1, 15));
+        Assert::AreEqual (1, control.HitTest ((int) shortest.left + 1, 15));
+        Assert::AreEqual (4, control.HitTest (width - 1, 15));
+
+        control.Layout ({ 0, 0, width * 3, 30 }, scaler);
+        Assert::AreEqual (control.GetSegmentSpan (0.0f).width, control.GetSegmentSpan (1.0f).width, 0.01f, L"with room, the segments are equal");
+    }
 };

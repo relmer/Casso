@@ -134,10 +134,17 @@ void CaptureBootHelper::CaptureGame (const wchar_t * name, uint32_t seed, int & 
 
     for (int quarter = 0; quarter <= CassoLinkCapture::kLastPosition; quarter += 4)
     {
-        bool  hasData = !GetBits (original, quarter).empty();
+        Bits  fromSource = GetBits (original, quarter);
+        Bits  got        = GetBits (captured, quarter);
+        bool  hasData    = !fromSource.empty();
 
         outTracks += hasData ? 1 : 0;
-        outFound  += (hasData && !GetBits (captured, quarter).empty()) ? 1 : 0;
+        outFound  += (hasData && !got.empty()) ? 1 : 0;
+
+        if (hasData && !got.empty() && RotateTo (got, fromSource) != fromSource)
+        {
+            Logger::WriteMessage (std::format ("  track {}: source {} bits, capture {} bits, not a rotation\n", quarter / 4, fromSource.size(), got.size()).c_str());
+        }
     }
 
     AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, report, machine, missing));

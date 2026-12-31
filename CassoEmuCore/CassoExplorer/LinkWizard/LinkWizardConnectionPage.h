@@ -59,13 +59,13 @@ public:
     static constexpr const wchar_t *  kpszSound     = L"Choose the sound devices your audio cable is plugged into.";
     static constexpr const wchar_t *  kpszOutput    = L"Sound output";
     static constexpr const wchar_t *  kpszInput     = L"Sound input";
-    static constexpr const wchar_t *  kpszWifi      = L"There's nothing to set up on your PC. On your Apple, have your Wi-Fi modem dial one of these addresses:";
+    static constexpr const wchar_t *  kpszWifi      = L"There's nothing to set up on your PC. On the computer, have your Wi-Fi modem dial one of these addresses:";
     static constexpr const wchar_t *  kpszDial      = L"{}:{}";
     static constexpr const wchar_t *  kpszModemBaud = L"Choose the speed your Wi-Fi modem is set to:";
     static constexpr const wchar_t *  kpszModemPort = L"Plug your Wi-Fi modem into port 2, the modem port.";
     static constexpr const wchar_t *  kpszJumper    = L"On the Super Serial Card, point the jumper block toward MODEM.";
     static constexpr const wchar_t *  kpszNoAddress = L"Your PC isn't on a network. Connect it to the network your Wi-Fi modem uses.";
-    static constexpr const wchar_t *  kpszNone      = L"You haven't checked a connection. Go back and check how your Apple connects to your PC.";
+    static constexpr const wchar_t *  kpszNone      = L"You haven't checked a connection. Go back and check how the computer connects to your PC.";
 
     static constexpr int  kLabelWidthDip = 120;
     static constexpr int  kFieldWidthDip = 260;

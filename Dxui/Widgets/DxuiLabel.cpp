@@ -49,6 +49,7 @@ void DxuiLabel::Paint (IDxuiTextRenderer & text) const
 void DxuiLabel::Paint (IDxuiPainter & /*painter*/, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
     uint32_t  argb = !IsEnabled()     ? theme.ForegroundDisabled()
+                   : m_colorFn        ? m_colorFn (theme)
                    : m_useThemeRole   ? (uint32_t) theme.TextColor (m_role)
                                       : m_argb;
     float     dip  = (m_fontDip > 0.0f) ? m_fontDip : theme.BodyFont().sizeDip;

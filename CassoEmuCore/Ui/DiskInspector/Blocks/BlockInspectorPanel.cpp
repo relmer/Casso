@@ -157,22 +157,8 @@ void BlockInspectorPanel::InitHexMenu (HWND hwnd)
 
 
 
-        view->SetOwnerWindow   (hwnd);
-        view->SetOnContextMenu ([this, hwnd, isB] (POINT atDip)
-        {
-            DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (hwnd);
-            std::vector<DxuiPopupMenuItem>  items;
-
-
-
-            if (host == nullptr)
-            {
-                return;
-            }
-
-            BuildHexMenu (isB, items);
-            DxuiContextMenu::Show (*host, atDip.x, atDip.y, std::move (items));
-        });
+        view->SetOwnerWindow        (hwnd);
+        view->SetOnBuildContextMenu ([this, isB] (std::vector<DxuiPopupMenuItem> & items) { AddHexMenuItems (isB, items); });
     }
 }
 
@@ -182,7 +168,7 @@ void BlockInspectorPanel::InitHexMenu (HWND hwnd)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::BuildHexMenu
+//  BlockInspectorPanel::AddHexMenuItems
 //
 //  While comparing, each view's hex menu copies the other image's block
 //  into its image, and either view's menu has where B's view goes, as in
@@ -190,14 +176,11 @@ void BlockInspectorPanel::InitHexMenu (HWND hwnd)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::BuildHexMenu (bool isB, std::vector<DxuiPopupMenuItem> & items)
+void BlockInspectorPanel::AddHexMenuItems (bool isB, std::vector<DxuiPopupMenuItem> & items)
 {
-    BlockHexView                  & view = isB ? m_hexPane.GetHexViewB() : m_hexPane.GetHexView();
-    std::shared_ptr<DxuiCommand>    copy = std::make_shared<DxuiCommand>();
+    std::shared_ptr<DxuiCommand>  copy = std::make_shared<DxuiCommand>();
 
 
-
-    view.BuildContextMenu (items);
 
     if (m_model->IsComparing())
     {

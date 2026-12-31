@@ -1241,9 +1241,7 @@ void EmulatorShell::WaitForFrameOrMessage()
 
 
 
-    if (m_chrome->WantsAnimationTick() ||
-        m_scene->WantsAnimationTick()  ||
-        (m_host != nullptr && m_host->GetContextMenu().WantsTick()))
+    if (m_chrome->WantsAnimationTick() || m_scene->WantsAnimationTick())
     {
         timeout = s_kIdleAnimationTickMs;
     }

@@ -139,6 +139,10 @@ public:
 
         SharedBoot::Type (machine, "NEW");
 
+        //  DOS uses the last drive given in a command, and a test that ran
+        //  before this one can have used drive 2.
+        AssertNoIoError (SharedBoot::Type (machine, "VERIFY " + std::string (kGreetingName) + ",D1"), L"drive 1 is DOS's default drive");
+
         return machine;
     }
 

@@ -394,10 +394,11 @@ void EmulatorShell::MoveFocusOffClosedFan()
 //  Own every keydown while the chrome keyboard-focus ring is active. Tab /
 //  Shift+Tab traverse the whole ring (see ChromeFocusOrder);
 //  Left/Right move among the menu titles; Enter/Space/Down open a dropdown
-//  or activate the focused drive or recorder; Up/Down move through a class's
-//  drives on the drive bar, opening its fan, which Esc closes; Esc/F10 exits
-//  the ring. When a dropdown is open, keys delegate to MainMenu and the index
-//  is reconciled with whatever the menu did. Always consumes the key.
+//  or activate the focused drive or recorder; the Menu key and Shift+F10 open
+//  the focused drive's menu; Up/Down move through a class's drives on the drive
+//  bar, opening its fan, which Esc closes; Esc/F10 exits the ring. When a
+//  dropdown is open, keys delegate to MainMenu and the index is reconciled
+//  with whatever the menu did. Always consumes the key.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -463,6 +464,13 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     // one that has a close box.
     else if (TryInfobarFocusKey (vk))
     {
+    }
+
+    // The Menu key and Shift+F10 open the focused drive's menu. Without one,
+    // Shift+F10 is F10.
+    else if (DxuiKeyRouter::IsContextMenuKey (vk) && ShowContextMenu (DxuiContextMenuRequest { {}, true }, false))
+    {
+        // The menu has the keys until it closes.
     }
 
     // Escape closes the fan that the keyboard opened, and the focus moves to
@@ -1339,31 +1347,10 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
     {
         // The drive band and the fullscreen strip have no orbit to share the
         // button with: a right-click there is the device's menu.
-        int  x      = (int) (short) LOWORD (lParam);
-        int  y      = (int) (short) HIWORD (lParam);
-        int  device = StorageDeviceAt (x, y);
+        DxuiContextMenuRequest  request = { { (int) (short) LOWORD (lParam), (int) (short) HIWORD (lParam) }, false };
 
-        if (device >= 0)
+        if (ShowContextMenu (request, false))
         {
-            m_chrome->MarkDriveBarRecent (POINT { x, y });
-            ShowStorageContextMenu (device, x, y);
-            result = DxuiMessageResult::Handled;
-        }
-        else if (IsOnDriveBar (x, y))
-        {
-            m_chrome->MarkDriveBarRecent (POINT { x, y });
-            ShowDriveBarContextMenu (x, y);
-            result = DxuiMessageResult::Handled;
-        }
-        else if (IsOnSwitchBar (x, y))
-        {
-            ShowSwitchBarContextMenu (x, y);
-            result = DxuiMessageResult::Handled;
-        }
-        else if (x >= m_viewportBoundsPx.left && x < m_viewportBoundsPx.right &&
-                 y >= m_viewportBoundsPx.top  && y < m_viewportBoundsPx.bottom)
-        {
-            ShowViewContextMenu (x, y);
             result = DxuiMessageResult::Handled;
         }
     }

@@ -100,7 +100,7 @@ void CassoLinkPreviewer::PreviewCassoLinkItem (const CatalogRow & row)
 
     m_previewParts.preview      = PreviewContent();
     m_previewParts.preview.kind = PreviewContent::Kind::Text;
-    m_previewParts.preview.lines.push_back (L"Open it to add a connection to an Apple: a serial cable, a Wi-Fi modem, or a Casso on TCP.");
+    m_previewParts.preview.lines.push_back (L"Open it to add a connection to an Apple computer: a serial cable, a Wi-Fi modem, or a Casso on TCP.");
 }
 
 

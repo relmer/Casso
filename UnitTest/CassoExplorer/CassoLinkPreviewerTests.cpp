@@ -77,6 +77,6 @@ public:
         const PreviewContent &  preview = rig.PreviewItem (CatalogRow::CassoLinkItem::AddMachine);
 
         Assert::IsTrue   (preview.kind == PreviewContent::Kind::Text);
-        Assert::AreEqual (std::wstring (L"Open it to add a connection to an Apple: a serial cable, a Wi-Fi modem, or a Casso on TCP."), preview.lines[0]);
+        Assert::AreEqual (std::wstring (L"Open it to add a connection to an Apple computer: a serial cable, a Wi-Fi modem, or a Casso on TCP."), preview.lines[0]);
     }
 };

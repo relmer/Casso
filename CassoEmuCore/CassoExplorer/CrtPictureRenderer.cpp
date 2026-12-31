@@ -89,7 +89,14 @@ HRESULT CrtPictureRenderer::Render (
 
         for (int column = 0; column < targetW; column++)
         {
-            outBgra[(size_t) row * (size_t) targetW + (size_t) column] = line[column] | 0xFF000000u;
+            bool      inside = row >= margin && row < margin + height && column >= margin && column < margin + width;
+            uint32_t  pixel  = line[column] & 0x00FFFFFFu;
+            uint32_t  alpha  = (std::max) ({ pixel & 0xFFu, (pixel >> 8) & 0xFFu, (pixel >> 16) & 0xFFu });
+
+            //  The margin is glow over black. As premultiplied BGRA with its
+            //  alpha at its brightest channel, it draws as that glow over
+            //  whatever is behind the picture, and is clear where there is no glow.
+            outBgra[(size_t) row * (size_t) targetW + (size_t) column] = pixel | ((inside ? 0xFFu : alpha) << 24);
         }
     }
 

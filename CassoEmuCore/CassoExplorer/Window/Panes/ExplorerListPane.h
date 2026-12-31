@@ -5,6 +5,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerListColumns.h"
 #include "CassoExplorer/Window/Panes/ExplorerListBars.h"
 #include "CassoExplorer/Window/Panes/CassoLinkEmptyState.h"
+#include "CassoExplorer/Window/Panes/DriveTestHomePage.h"
 #include "CassoExplorer/Window/Managers/ExplorerListMenus.h"
 #include "CassoExplorer/Model/RefreshAnchor.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
@@ -57,6 +58,7 @@ public:
     ExplorerListMenus                      & GetMenus                () { return m_menus; }
     ExplorerListBars                       & GetBars                 () { return m_bars; }
     CassoLinkEmptyState                    & GetLinkEmptyState       () { return m_linkEmpty; }
+    DriveTestHomePage                      & GetDriveTestPage        () { return m_driveTest; }
     void                                     FillList                ();
     void                                     SetListSelection        (std::vector<int> rows);
     void                                     OnSelectionChanged      ();
@@ -135,7 +137,7 @@ public:
     bool  HandleMessageMouse          (const DxuiMouseEvent & ev);
     bool  HandleCharKey               (const DxuiKeyEvent & ev);
     bool  HandleShortcutKey           (const DxuiKeyEvent & ev);
-    bool  HandleKey                   (const DxuiKeyEvent & ev) { return m_linkEmpty.HandleKey (ev) || m_list->OnKey (ev); }
+    bool  HandleKey                   (const DxuiKeyEvent & ev) { return m_linkEmpty.HandleKey (ev) || m_driveTest.HandleKey (ev) || m_list->OnKey (ev); }
     void  HandleFocusChanged          (bool focused) { m_list->OnFocusChanged (focused); }
 
 private:
@@ -195,6 +197,7 @@ private:
     std::vector<std::wstring>  m_cutPaths;
     bool                       m_dragArmed     = false;   // a press on a row, which drags the selection once it moves
     POINT                      m_dragStart     = {};
+    std::optional<int>         m_headerMenu;   // the column a right press on the header went down on, whose menu opens on the release
     RightPress                 m_rightPress;
     POINT                      m_listTipPoint  = {};   // where the pointer last was over the list
     bool                       m_listTipActive = false;
@@ -204,4 +207,5 @@ private:
     ExplorerListMenus          m_menus         { *this, m_context };
     ExplorerListBars           m_bars          { m_context };
     CassoLinkEmptyState        m_linkEmpty     { m_context };
+    DriveTestHomePage          m_driveTest     { m_context };
 };

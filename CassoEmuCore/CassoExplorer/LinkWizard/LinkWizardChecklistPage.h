@@ -50,7 +50,7 @@ public:
 
     static constexpr const wchar_t *  kpszHeading     = L"What do you have?";
     static constexpr const wchar_t *  kpszIntro       = L"Check everything you have. The wizard uses it to pick the quickest way to connect.";
-    static constexpr const wchar_t *  kpszModel       = L"Your Apple";
+    static constexpr const wchar_t *  kpszModel       = L"Your Apple computer";
     static constexpr const wchar_t *  kpszConnections = L"Connections";
     static constexpr const wchar_t *  kpszDisks       = L"Disks and tools";
     static constexpr const wchar_t *  kpszBrowse      = L"Browse...";

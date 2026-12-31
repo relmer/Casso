@@ -4354,8 +4354,7 @@ bool ShellDeskScene::OnRButtonDown (int x, int y)
 
 bool ShellDeskScene::OnRButtonUp (int x, int y)
 {
-    bool     isStill = false;
-    int      device  = -1;
+    bool  isStill = false;
 
 
 
@@ -4366,30 +4365,15 @@ bool ShellDeskScene::OnRButtonUp (int x, int y)
 
     isStill = std::abs (x - m_sceneOrbitStartPx.x) <= 3 &&
               std::abs (y - m_sceneOrbitStartPx.y) <= 3;
-    device  = isStill ? m_shell.StorageDeviceAt (x, y) : -1;
 
     m_sceneOrbiting = false;
     ReleaseCapture();
 
-    // A motionless right click on a drive or the recorder opens its menu; a
-    // drag that began there turns the scene instead.
-    if (device >= 0)
+    // A motionless right-click opens the menu of what is under it. A drag
+    // turned the scene, wherever it began.
+    if (isStill)
     {
-        m_shell.m_chrome->MarkDriveBarRecent (POINT { x, y });
-        m_shell.ShowStorageContextMenu (device, x, y);
-    }
-    else if (isStill && m_shell.IsOnDriveBar (x, y))
-    {
-        m_shell.m_chrome->MarkDriveBarRecent (POINT { x, y });
-        m_shell.ShowDriveBarContextMenu (x, y);
-    }
-    else if (isStill && m_shell.IsOnSwitchBar (x, y))
-    {
-        m_shell.ShowSwitchBarContextMenu (x, y);
-    }
-    else if (isStill)
-    {
-        m_shell.ShowViewContextMenu (x, y);
+        (void) m_shell.ShowContextMenu (DxuiContextMenuRequest { POINT { x, y }, false }, true);
     }
 
     return true;

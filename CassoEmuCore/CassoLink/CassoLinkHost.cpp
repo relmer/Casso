@@ -238,10 +238,16 @@ HRESULT CassoLinkHost::ReadPacket (DWORD timeoutMs, CassoLinkPacket & outPacket)
     size_t     consumed = 0;
     bool       complete = false;
     bool       filled   = false;
-    ULONGLONG  deadline = m_stream->GetTickMs() + timeoutMs;
+    ULONGLONG  deadline = 0;
     ULONGLONG  now      = 0;
 
 
+
+    //  Another thread's read waits for a running drive test's Status, which
+    //  the drive test's thread reads.
+    WaitForDriveTest();
+
+    deadline = m_stream->GetTickMs() + timeoutMs;
 
     for (;;)
     {
@@ -913,7 +919,7 @@ HRESULT CassoLinkHost::Krunch (Byte drive, Word directoryCrc, const KrunchProgre
 
         if (lost && m_adtProServer.m_activity)
         {
-            m_adtProServer.m_activity ("Resent a request: the Apple did not take it");
+            m_adtProServer.m_activity ("Resent a request: the computer did not take it");
         }
     }
 
@@ -1615,6 +1621,7 @@ HRESULT CassoLinkHost::Cancel()
 
 
     m_cancelRequested = true;
+    m_cancelCount++;
 
     //  While a client writes, its 6551 has room for only the first byte of a
     //  packet; WriteSectors sends Cancel in reply to the client's next
@@ -1714,6 +1721,10 @@ HRESULT CassoLinkHost::AwaitReady()
     uint64_t         began    = m_stream->GetTickMs();
 
 
+
+    //  Another thread's operation starts after a running drive test's
+    //  Status, so the test's Cancel and replies are left alone.
+    WaitForDriveTest();
 
     if (m_streamRules)
     {
@@ -2039,7 +2050,7 @@ HRESULT CassoLinkHost::AwaitRequest()
 
         if (m_adtProServer.m_activity)
         {
-            m_adtProServer.m_activity ("Sent a fault to the Apple: " + LinkFault::Describe (*m_appleFault));
+            m_adtProServer.m_activity ("Sent a fault to the computer: " + LinkFault::Describe (*m_appleFault));
         }
 
         m_appleFault.reset();
@@ -2110,6 +2121,13 @@ HRESULT CassoLinkHost::SendPacket (Byte command, std::span<const Byte> payload)
     std::vector<Byte>  encoded;
 
 
+
+    //  While a drive test runs, the Apple takes nothing but Cancel; another
+    //  thread's packet is sent once the test's Status arrives.
+    if (command != CassoLinkCodec::kCancel)
+    {
+        WaitForDriveTest();
+    }
 
     //  A piece of a write is part of its command, not a new one.
     if (command != CassoLinkCodec::kBlockData && command != CassoLinkCodec::kNibbleData)

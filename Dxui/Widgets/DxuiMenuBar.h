@@ -133,6 +133,9 @@ public:
     //  takes the press. A press on a title is left to HandleMouseDown.
     static void  CloseOpenOutside (HWND hwnd, POINT pointPx);
 
+    //  Whether a menu bar of the window has its menu open.
+    static bool  IsOpenIn (HWND hwnd);
+
     int                                   OpenIndex         () const { return m_isOpen ? m_openIndex    : -1;       }
     int                                   OpenMenuIndex     () const { return m_openIndex;                          }
     bool                                  IsOpen            () const { return m_isOpen;                             }
@@ -167,11 +170,6 @@ public:
                              UINT                dpi);
 
     // IDxuiControl overrides.
-    //  The open dropdown's submenu delay needs a heartbeat the resting
-    //  pointer does not provide; a host forwards both of these to it.
-    bool  WantsTick () const { return m_dropdown.WantsTick(); }
-    void  TickMenus (int64_t nowMs) { m_dropdown.Tick (nowMs); }
-
     void  Layout          (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void  Paint           (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  OnKey           (const DxuiKeyEvent   & ev) override;

@@ -307,7 +307,7 @@ std::string LinkFault::Describe (const LinkFault & fault)
     switch (fault.source)
     {
         case Source::Pc:        what = std::format ("the PC's byte {}", fault.offset);                                              break;
-        case Source::Apple:     what = std::format ("byte {} of the Apple's reply to request {}", fault.offset, fault.request + 1);  break;
+        case Source::Apple:     what = std::format ("byte {} of the computer's reply to request {}", fault.offset, fault.request + 1);  break;
         case Source::Bootstrap: what = std::format ("the serial bootstrap's byte {}", fault.offset);                                break;
         case Source::Cassette:  what = std::format ("the cassette data's byte {}", fault.offset);                                   break;
     }

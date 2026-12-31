@@ -53,6 +53,7 @@ class IExplorerWindow;
 class IFolderWatcher;
 class IHostDialogs;
 class IInfoTips;
+class IMessageBoxes;
 class ILinkAnnouncements;
 class IShellIcons;
 class IShellItemVerbs;
@@ -127,6 +128,7 @@ public:
     CassoExplorerWindowContext  & app;
     FolderOptions               & explorerOptions;
     IHostDialogs                & dialogs;
+    IMessageBoxes               & messageBoxes;
     IShellIcons                 & shellIcons;
     IInfoTips                   & infoTips;
     IShellItemVerbs             & shellVerbs;

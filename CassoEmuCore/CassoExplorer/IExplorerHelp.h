@@ -24,5 +24,7 @@ class IExplorerHelp
 public:
     virtual ~IExplorerHelp() = default;
 
-    virtual void  ShowHelp (ExplorerHelpTopic topic, HWND owner, const IDxuiTheme * theme) = 0;
+    //  With a section, the page opens at that heading. ReleaseNotesView::
+    //  GetHeadingKey has the form of one.
+    virtual void  ShowHelp (ExplorerHelpTopic topic, const std::string & section, HWND owner, const IDxuiTheme * theme) = 0;
 };

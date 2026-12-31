@@ -1059,9 +1059,7 @@ void FloatingPanes::InvalidateAll()
 //
 //  FloatingPanes::Tick
 //
-//  Each floating window's context menu and tooltip run on the ticks the
-//  debugger window supplies, as its own do; without them a menu stays at
-//  the first frame of its reveal, one line high.
+//  Each floating window's tooltip runs on the debugger window's ticks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1074,13 +1072,7 @@ void FloatingPanes::Tick (int64_t now)
 
     for (const auto & [key, window] : m_windows)
     {
-        DxuiHwndSource  * host = window->GetPopupHost();
-        DxuiTooltip     * tip  = FindTip (key);
-
-        if (host != nullptr && host->GetContextMenu().WantsTick())
-        {
-            host->GetContextMenu().Tick (now);
-        }
+        DxuiTooltip  * tip = FindTip (key);
 
         if (tip == nullptr)
         {

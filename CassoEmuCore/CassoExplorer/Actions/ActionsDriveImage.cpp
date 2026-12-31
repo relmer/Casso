@@ -495,7 +495,7 @@ ActionsTypes::Outcome ActionsDriveImage::FormatAppleDrive (const std::string & l
     if (request.formatName != "dos33" && !blocks && !cpm)
     {
         outcome.hr      = E_INVALIDARG;
-        outcome.message = L"A disk on the Apple can be formatted as DOS 3.3, ProDOS, Apple Pascal or CP/M.";
+        outcome.message = L"A disk on the computer can be formatted as DOS 3.3, ProDOS, Apple Pascal or CP/M.";
         return outcome;
     }
 

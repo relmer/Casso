@@ -244,6 +244,46 @@ public:
 
 
 
+    TEST_METHOD (KeyboardMenuPoint_IsUnderTheSelectedName_ScrolledIntoView)
+    {
+        DxuiListView  list;
+        RECT          name   = {};
+        RECT          bounds = {};
+        POINT         at     = {};
+
+        BuildWithStretchName (list);
+
+        bounds = list.GetBounds();
+
+        list.SetSelectedRow (0);
+        list.SetTopRow (5);
+
+        at = list.GetKeyboardMenuPoint();
+
+        Assert::IsTrue   (list.GetCellTextRectPx (0, 0, name), L"The selected row is scrolled back into view");
+        Assert::AreEqual (bounds.left + name.left,  at.x);
+        Assert::AreEqual (bounds.top  + name.bottom, at.y);
+    }
+
+
+
+    TEST_METHOD (KeyboardMenuPoint_NothingSelected_IsTheRowsTopLeft)
+    {
+        DxuiListView  list;
+        RECT          bounds = {};
+        POINT         at     = {};
+
+        BuildWithStretchName (list);
+
+        bounds = list.GetBounds();
+        at     = list.GetKeyboardMenuPoint();
+
+        Assert::AreEqual (bounds.left, at.x);
+        Assert::AreEqual (bounds.top + list.GetHeaderHeightPx(), at.y);
+    }
+
+
+
     TEST_METHOD (ASinglePressOnADividerFitsNothing)
     {
         Fixture  f;

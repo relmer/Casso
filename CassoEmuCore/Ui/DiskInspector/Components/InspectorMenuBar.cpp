@@ -234,26 +234,6 @@ int InspectorMenuBar::GetHeightPx (const DxuiDpiScaler & scaler) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  InspectorMenuBar::Tick
-//
-//  An open menu's animation advances with the window's frames.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void InspectorMenuBar::Tick (int64_t nowMs)
-{
-    if (m_menuBar->WantsTick())
-    {
-        m_menuBar->TickMenus (nowMs);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  InspectorMenuBar::IsActive
 //
 //  True while a menu is open or a menu title has the keyboard.

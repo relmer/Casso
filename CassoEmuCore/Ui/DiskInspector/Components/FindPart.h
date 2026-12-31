@@ -46,6 +46,12 @@ public:
     bool  OnBarMouse         (const DxuiMouseEvent & ev);
     bool  IsBarAt            (POINT pointPx) const;
 
+    //  The open bar's pattern box while it has the keys, or null; and the
+    //  context menu of what is under a point on the bar. The bar isn't among
+    //  the window's visible children, so the window passes both on.
+    IDxuiControl *  GetFocusedInput   () const;
+    bool            TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) const;
+
     InspectorTableView & GetResults () const { return *m_findResults; }
 
 private:

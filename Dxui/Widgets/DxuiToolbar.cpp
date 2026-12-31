@@ -3058,6 +3058,11 @@ void DxuiToolbar::PaintEntryIcon (const Slot & slot, IDxuiTextRenderer & text, c
 
 
 
+    if (slot.entry.checkedVectorIcon != nullptr && slot.entry.command != nullptr && slot.entry.command->IsChecked())
+    {
+        vector = slot.entry.checkedVectorIcon;
+    }
+
     if (vector != nullptr)
     {
         hr = text.FillVectorIcon (*vector, icon.x, icon.top + (icon.rowH - icon.size) * 0.5f, icon.size, ink, accent);
@@ -3176,7 +3181,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     // widgets draw theirs, so it never covers the hover chrome. Its radius is
     // the entry's plus the gap between them, which keeps the ring parallel to
     // the rounded entry; the entry's own radius would pinch in at the corners.
-    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && (!m_keyboardStops || IsFocusCueVisible()))
+    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && IsFocusCueVisible())
     {
         float  ring = (float) m_scaler.ToPx (kFocusRingGapDp);
         float  pen  = (float) (std::max) (1, m_scaler.ToPx (1));

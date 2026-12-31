@@ -334,6 +334,32 @@ public:
     }
 
 
+    //  The ring's outer edge is its padding and half its thickness outside the
+    //  control.
+    TEST_METHOD (FocusMargin_HasRoomForTheWholeFocusRing)
+    {
+        MockDxuiPainter     painter;
+        DxuiDpiScaler       scaler;
+        constexpr float     kLeftOfContentPx = 100.0f;
+        bool                isDrawn          = false;
+
+
+
+        DxuiFocusRing::Around (painter, kLeftOfContentPx, kLeftOfContentPx, 50.0f, 20.0f, scaler, 0xFFFFFFFFu);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            float  outer = call.x - call.thickness / 2.0f;
+
+            isDrawn = true;
+
+            Assert::IsTrue (kLeftOfContentPx - outer <= (float) scaler.ToPx (DxuiScrollPanel::kFocusMarginDip), L"the ring's left edge is in the margin");
+        }
+
+        Assert::IsTrue (isDrawn, L"the ring");
+    }
+
+
     //  A row partly or wholly out of view is still cut off at the viewport's
     //  top and bottom, and keeps the focus margin at its sides.
     TEST_METHOD (Paint_ClipsARowOutOfViewAtTheViewport)

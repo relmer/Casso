@@ -2554,12 +2554,9 @@ void ShellChrome::TickTooltips (int64_t nowMs)
 
 bool ShellChrome::WantsAnimationTick() const
 {
-    return m_tooltip.WantsTick()          ||
-           IsDriveBarZoomReadoutUp()      ||
-           m_captionTooltip.WantsTick()   ||
-           m_mainMenu.WantsTick()         ||
-           m_toolbar.WantsTick()          ||
-           m_status.GetBar().WantsTick();
+    return m_tooltip.WantsTick()     ||
+           IsDriveBarZoomReadoutUp() ||
+           m_captionTooltip.WantsTick();
 }
 
 

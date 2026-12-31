@@ -36,7 +36,7 @@ public:
     bool                           IsInFront       () const override                    { return inFront; }
 
     DxuiPanel                      panel;
-    DxuiHwndSource               * popupHost     = nullptr;   // without it, no popup opens
+    DxuiHwndSource               * popupHost     = nullptr;   // without it, no popup opens; a host with no window builds a menu's rows and opens none
     mutable MockDxuiTextRenderer   text;
     std::vector<std::wstring>      messages;
     int                            invalidates   = 0;
