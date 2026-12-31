@@ -131,8 +131,8 @@ const wchar_t * StockBootDisks::GetCompatibility (Which disk)
         case Which::PascalBootDisk:
         case Which::CpamBootDisk:
         case Which::SoftCardBootDisk:
-        case Which::SosSystemDisk:    return L"";
-        case Which::Apple2EmulationDisk: return L"For an Apple ///: Apple II emulation with Applesoft or Integer BASIC.";
+        case Which::SosSystemDisk:
+        case Which::Apple2EmulationDisk: return L"";
         case Which::SosDriverDisk:    return L"Drivers for SOS on an Apple ///, including the ProFile driver a 10 MB drive requires. From the Washington Apple Pi library, disk III.SYS.02.";
 
         case Which::SiderWareInstaller:

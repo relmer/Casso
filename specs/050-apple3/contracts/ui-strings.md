@@ -27,7 +27,6 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Message when a language is picked and the emulation disk is not downloaded (title Apple II emulation; buttons Download, Cancel) | Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now? | approved 2026-12-30 |
 | Message when that download fails (title Apple II emulation) | The Apple II Emulation disk could not be downloaded. %1 | awaiting approval |
 | Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | awaiting approval |
-| Disk picker tooltip for the emulation disk | For an Apple ///: Apple II emulation with Applesoft or Integer BASIC. | awaiting approval |
 | Download list description of the emulation disk | Apple II Emulation disk for the Apple /// | approved 2026-12-30 |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
 | Desk page | ProFile placement | approved 2026-11-18 |
