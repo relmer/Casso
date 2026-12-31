@@ -108,3 +108,19 @@ The second copy is of the whole state, and is most of the 72 us that a 3 MB card
 A program selected every bank of a 3 MB card in turn and wrote to each for 60 emulated seconds. The history used 12 MB of its 64 MB limit, and the oldest keyframe was 60 seconds back. Of the 12 MB, 8 MB is the keyframe table and 3 MB is a copy of the newest whole state. The 60 seconds took less than 1 MB, so at that rate 64 MB has room for about an hour. A seek to an early keyframe took 2.7 ms, and the machine's state was identical after returning to the end.
 
 With the first version, SC-007 failed. The history's memory always had room for a group of 36 keyframes that don't compress, and with a 3 MB card that is about 140 MB. A group now ends early when the memory left is only enough to finish it, so the memory needs room for 12 of them, and the 64 MB limit applies. History and its compression buffers reserve 87 MB with a 3 MB card, 171 MB before this change, and 67 MB without a card. The 23 MB over the limit is the buffers, which are 7 copies of the state.
+
+### Third-party software (SC-006)
+
+Two of Applied Engineering's CP/AM programs make a disk drive from the banks of a RamWorks. They were run on a //e with a SoftCard in slot 4, by the tests in `ScenarioTests/RamWorksDiskTests.cpp`.
+
+| Card | RAMDRIVE (CP/AM 4.0B, 1985) reports | MEGDRIVE V1.0 (CP/AM 5.1, 1987) reports |
+|---|---|---|
+| 256 KB | 256K | not run |
+| 512 KB | 512K | not run |
+| 1 MB | 1024K | 1010K for files |
+| 1.5 MB | 1024K | 1520K for files |
+| 3 MB | 1024K | 3040K for files |
+
+The table of sizes in RAMDRIVE's documentation ends at 1024K, which matches its results on the two larger cards. With a 512 KB card, PIP copied every file on the CP/AM 4.0B disk to RAMDRIVE's drive and then to a blank disk, and the copies were identical. The files are larger than one bank.
+
+The CP/AM 4.0B disk is from the owner's collection. The CP/AM 5.1 disk is the stock one.
