@@ -223,6 +223,7 @@
     <ClCompile Include="Widgets\DxuiScrollPanel.cpp" />
     <ClCompile Include="Widgets\DxuiSearchBox.cpp" />
     <ClCompile Include="Widgets\DxuiSlider.cpp" />
+    <ClCompile Include="Widgets\DxuiAccessKeys.cpp" />
     <ClCompile Include="Widgets\DxuiAddressBar.cpp" />
     <ClCompile Include="Widgets\TextView\DxuiTextLayout.cpp" />
     <ClCompile Include="Widgets\TextView\DxuiTextPainter.cpp" />
@@ -398,6 +399,7 @@
     <ClInclude Include="Widgets\DxuiZoomPopup.h" />
     <ClInclude Include="Widgets\DxuiCustomVisual.h" />
     <ClInclude Include="Widgets\DxuiSurface.h" />
+    <ClInclude Include="Widgets\DxuiAccessKeys.h" />
     <ClInclude Include="Widgets\DxuiAddressBar.h" />
     <ClInclude Include="Widgets\TextView\DxuiTextLayout.h" />
     <ClInclude Include="Widgets\TextView\DxuiTextPainter.h" />

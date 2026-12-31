@@ -22,6 +22,9 @@ Entries before versioning was introduced use dates only.
 
 - Magnify auto-hidden drives less under the pointer.
 - Skip the drives drawn in 3D when tabbing through the window.
+- List every drive in the Storage menu, including hard disks and 3.5-inch
+  drives. Each drive has a submenu of its commands.
+- Group related commands in the View menu.
 
 ### Fixed
 
@@ -61,6 +64,8 @@ Entries before versioning was introduced use dates only.
 - Fix shadow alignment on the 3D monitor.
 - Fix the status bar's divider cutting off the edge of the focus outline beside
   it.
+- Fix access keys in the Storage and View menus running the wrong command, or
+  none.
 
 #### Casso Explorer
 

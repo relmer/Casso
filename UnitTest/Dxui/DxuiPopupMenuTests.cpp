@@ -550,6 +550,28 @@ public:
     }
 
 
+    TEST_METHOD (HostedPopup_MovingOnAHighlightedSubmenuRowOpensIt)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        MockDxuiTextRenderer  text;
+        POINT                 onSub = {};
+
+
+        menu.SetSubmenuDelayMs (0);
+        menu.ShowUnder (RECT { 0, 0, 40, 20 }, f.NestedList(), text, MakeHost (800, 600));
+        menu.SetHighlight (1);
+        onSub = { 5, RowPx (menu) + 5 };
+
+        menu.MovePopupPointerForTest (onSub);
+        menu.MovePopupPointerForTest (onSub);
+        Assert::IsFalse (menu.HasOpenChild(), L"the pointer hasn't moved on the row");
+
+        menu.MovePopupPointerForTest (POINT { onSub.x + 1, onSub.y });
+        Assert::IsTrue (menu.HasOpenChild());
+    }
+
+
     TEST_METHOD (HostedPopupShownUnderAnAnchor_OpensASubmenuOnContact)
     {
         Fixture               f;

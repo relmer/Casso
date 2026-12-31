@@ -179,9 +179,9 @@ ChromeFocusOrder EmulatorShell::GetChromeFocusOrder() const
 //  The stop after `index`, wrapping at either end. A stop with nothing on
 //  screen is skipped: a bar entry that is in its See more menu, a drive the
 //  machine doesn't have, a drive in a closed fan on the drive bar, and a
-//  recorder that isn't connected. Drives drawn in 3D are skipped too. The
-//  Storage menu has the Disk II drives' commands. A Disk II on the drive bar
-//  has its stop there.
+//  recorder that isn't connected. Drives drawn in 3D are skipped too, since
+//  the Storage menu has every drive's commands. A Disk II on the drive bar has
+//  its stop there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
