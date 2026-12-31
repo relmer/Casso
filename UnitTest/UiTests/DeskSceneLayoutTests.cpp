@@ -267,6 +267,42 @@ public:
         Assert::AreEqual (0, comp.hasRecorder);
     }
 
+    TEST_METHOD (Slide_Span_Runs_From_The_Leftmost_To_The_Rightmost_Sliding_Device)
+    {
+        DeskSceneMetrics      metrics = MakeMetrics();
+        RECT                  vp      = { 0, 0, 1120, 768 };
+        DeskSceneComposition  comp;
+        LONG                  left    = 0;
+        LONG                  right   = 0;
+
+
+
+        AddExtraModel (metrics, DeskDriveModel::ProFile, DeskDriveSpot::LeftStack, 0);
+
+        AssertSucceeded (DeskSceneLayout::ComputeSliding (vp, 96, 2, metrics, 1.0f, kSlideClearPx, comp));
+
+        Assert::IsTrue (DeskSceneLayout::GetSlideSpanPx (comp, left, right));
+        Assert::AreEqual (std::min (comp.driveRectPx[0].left,  comp.driveRectPx[1].left),  left);
+        Assert::AreEqual (std::max (comp.driveRectPx[0].right, comp.driveRectPx[1].right), right);
+        Assert::IsTrue (left > comp.extraRectPx[0].left, L"the hard disk on the desk does not slide");
+        Assert::IsTrue (left > vp.left && right < vp.right, L"the span is narrower than the window");
+    }
+
+    TEST_METHOD (Slide_Span_Is_Empty_With_The_Slide_Down)
+    {
+        DeskSceneMetrics      metrics = MakeMetrics();
+        RECT                  vp      = { 0, 0, 1120, 768 };
+        DeskSceneComposition  comp;
+        LONG                  left    = 0;
+        LONG                  right   = 0;
+
+
+
+        AssertSucceeded (DeskSceneLayout::ComputeSliding (vp, 96, 2, metrics, 0.0f, kSlideClearPx, comp));
+
+        Assert::IsFalse (DeskSceneLayout::GetSlideSpanPx (comp, left, right));
+    }
+
     TEST_METHOD (Sliding_Raises_The_Drives_In_Front_Of_The_Monitor)
     {
         DeskSceneMetrics      metrics       = MakeMetrics();

@@ -13,6 +13,8 @@
 #include "Shell/DiskManager.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/EmulatorShellInternal.h"
+#include "Ui/Chrome/DriveWidget.h"
+#include "Ui/Chrome/TapeDeckWidget.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
@@ -122,21 +124,12 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     float                         sceneScale,
     int                           visibleCount)
 {
-    int            bottomInset   = 0;
     int            commandBarTop = 0;
-    int            gap           = 0;
     int            bottomGap     = 0;
-    RECT           probe         = {};
-    int            widgetW       = 0;
-    int            widgetH       = 0;
-    int            x             = 0;
     int            y             = 0;
     size_t         i             = 0;
     DxuiDpiScaler  scaler;
-    RECT           anchor        = {};
-    bool           showTape      = false;
-    int            tapeW         = 0;
-    int            tapeH         = 0;
+    FlatDriveRow   row;
     int            rowH          = 0;
 
 
@@ -147,55 +140,8 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     m_driveWidgetPanel.SetZoom (sceneScale);
     scaler = m_shell.m_scaler.Zoomed (sceneScale);
 
-    bottomInset = bottomInsetPx;
-    commandBarTop = std::max (0, clientH - bottomInset);
-    gap = scaler.ToPx (s_kCompactDriveWidgetGapDp);
-
-
-
-    anchor = { 0, 0, 0, 0 };
-    driveChrome[0].Layout (anchor, scaler);
-    probe   = driveChrome[0].GetOuterRect();
-    widgetW = probe.right  - probe.left;
-    widgetH = probe.bottom - probe.top;
-    // Centered on the drives that will actually SHOW, not on the array. A //c
-    // with its external drive unconnected lays out both and hides the second
-    // right after this, so centering on two left the single visible drive
-    // sitting left of center by half a widget and a gap.
-    visibleCount = std::clamp (visibleCount, 1, static_cast<int> (driveChrome.size()));
-    x            = DriveRowLayout::ComputeRowOriginX (clientW, widgetW, gap, visibleCount);
-
-    // The recorder is added to the row, to the right of the drives, and the
-    // row is centered as one unit with it. Measured at this DPI like the drives.
-    showTape = m_shell.m_tapeDeck->IsTapeRecorderShown();
-
-    if (showTape)
-    {
-        RECT  tapeProbe = {};
-
-        m_shell.m_tapeDeck->GetWidget().Layout (RECT {}, scaler);
-        tapeProbe = m_shell.m_tapeDeck->GetWidget().GetOuterRect();
-        tapeW     = tapeProbe.right  - tapeProbe.left;
-        tapeH     = tapeProbe.bottom - tapeProbe.top;
-        x         = std::max (0, x - (gap + tapeW) / 2);
-    }
-
-    // A LONE drive centers on the part that carries the weight -- the disk
-    // name and its head bar -- not on the whole widget. The 2D widget hangs
-    // its "DRIVE 1" caption off to the left, so centering the outer box put
-    // the name and bar half a caption column right of center and the row
-    // looked hung off to one side.
-    //
-    // The offset is measured off the widget rather than assumed, so it follows
-    // the caption column's width. Two drives keep centering on the pair: the
-    // caption then reads as part of a repeating unit rather than as a tail on
-    // a single object.
-    if (!showTape)
-    {
-        int  captionLead = driveChrome[0].GetBodyRect().left - probe.left;
-
-        x = DriveRowLayout::ApplyLoneDriveCaptionOffset (x, captionLead, visibleCount);
-    }
+    commandBarTop = std::max (0, clientH - bottomInsetPx);
+    row           = MeasureFlatDriveRow (clientW, scaler, visibleCount);
 
     // Anchor the widget to the bottom so the margin between the
     // basename label and the window edge mirrors the gap between
@@ -205,12 +151,12 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     // its top, so the drives line up with the recorder rather than with the
     // band's bottom edge.
     bottomGap = scaler.ToPx (s_kLabelBottomGapDp);
-    rowH      = std::max (widgetH, tapeH);
+    rowH      = std::max (row.widgetH, row.tapeH);
     y         = std::max (commandBarTop, clientH - rowH - bottomGap);
 
     for (i = 0; i < driveChrome.size(); i++)
     {
-        int   widgetX      = DriveRowLayout::ComputeWidgetX (x, static_cast<int> (i), widgetW, gap);
+        int   widgetX      = DriveRowLayout::ComputeWidgetX (row.x, static_cast<int> (i), row.widgetW, row.gap);
         RECT  widgetAnchor = { widgetX, y, widgetX, y };
 
         // Visible again: the desk scene turns these off rather than just
@@ -219,7 +165,7 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
         // past visibleCount, such as a //c's disconnected external drive,
         // stays off: the render thread paints them, so showing it and hiding
         // it again after this drew it in some frames.
-        if ((int) i < visibleCount)
+        if ((int) i < row.visibleCount)
         {
             driveChrome[i].SetVisible (true);
             driveChrome[i].Layout (widgetAnchor, scaler);
@@ -232,12 +178,80 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     }
 
     // SyncTapeChrome lays the recorder out every frame from this anchor.
-    if (showTape)
+    if (row.showTape)
     {
-        int  tapeX = DriveRowLayout::ComputeWidgetX (x, visibleCount, widgetW, gap);
+        int  tapeX = DriveRowLayout::ComputeWidgetX (row.x, row.visibleCount, row.widgetW, row.gap);
 
         m_shell.m_tapeDeck->SetAnchor ({ tapeX, y, tapeX, y }, scaler);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::MeasureFlatDriveRow
+//
+//  Where the flat drive row goes across the window. The sizes are measured on
+//  scratch widgets, since the render thread paints the live ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ShellChrome::FlatDriveRow ShellChrome::MeasureFlatDriveRow (
+    int                    clientW,
+    const DxuiDpiScaler  & scaler,
+    int                    visibleCount) const
+{
+    FlatDriveRow    row;
+    DriveWidget     sizer;
+    TapeDeckWidget  tapeSizer;
+    RECT            probe     = {};
+    RECT            tapeProbe = {};
+
+
+
+    row.gap = scaler.ToPx (s_kCompactDriveWidgetGapDp);
+
+    sizer.Layout (RECT {}, scaler);
+    probe       = sizer.GetOuterRect();
+    row.widgetW = probe.right  - probe.left;
+    row.widgetH = probe.bottom - probe.top;
+
+    // Centered on the VISIBLE drives, not on the array. A //c with its external
+    // drive unconnected lays out both and hides the second right after this,
+    // so centering on two put the single visible drive left of center by half
+    // a widget and a gap.
+    row.visibleCount = std::clamp (visibleCount, 1, static_cast<int> (std::tuple_size_v<std::array<DriveWidget, 2>>));
+    row.x            = DriveRowLayout::ComputeRowOriginX (clientW, row.widgetW, row.gap, row.visibleCount);
+
+    // The recorder is added to the row, to the right of the drives, and the
+    // row is centered as one unit with it. Measured at this DPI like the drives.
+    row.showTape = m_shell.m_tapeDeck->IsTapeRecorderShown();
+
+    if (row.showTape)
+    {
+        tapeSizer.Layout (RECT {}, scaler);
+        tapeProbe = tapeSizer.GetOuterRect();
+        row.tapeW = tapeProbe.right  - tapeProbe.left;
+        row.tapeH = tapeProbe.bottom - tapeProbe.top;
+        row.x     = std::max (0, row.x - (row.gap + row.tapeW) / 2);
+    }
+
+    // A LONE drive is centered on the disk name and head bar, not on the whole
+    // widget. The "DRIVE 1" caption is to the left of them, so centering the
+    // outer box put the name and bar half a caption column right of center.
+    // The offset is measured off the widget, so it follows the caption
+    // column's width. Two drives are centered as a pair.
+    if (!row.showTape)
+    {
+        int  captionLead = sizer.GetBodyRect().left - probe.left;
+
+        row.x = DriveRowLayout::ApplyLoneDriveCaptionOffset (row.x, captionLead, row.visibleCount);
+    }
+
+    return row;
 }
 
 
@@ -1152,20 +1166,7 @@ void ShellChrome::RecomposeDeskSlide()
 
     BAIL_OUT_IF (m_deskSlideBox.right <= m_deskSlideBox.left, S_OK);
 
-    if (m_shell.m_renderer->GetD3D().IsFullscreen())
-    {
-        hr = DeskSceneLayout::ComputeGlassFill (m_deskSlideBox, m_shell.m_scaler.GetDpi(), kFramebufferWidth, kFramebufferHeight,
-                                                m_shell.m_scene->GetScene().Metrics(), comp,
-                                                m_shell.m_scene->DeskSceneDriveCount(), m_deskSlideProgress, GetDeskSlideClearPx(),
-                                                m_dockHover);
-    }
-    else
-    {
-        hr = DeskSceneLayout::ComputeSliding (m_deskSlideBox, m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
-                                              m_shell.m_scene->GetScene().Metrics(), m_deskSlideProgress, GetDeskSlideClearPx(), comp,
-                                              m_shell.m_scene->GetView(), m_dockHover);
-    }
-
+    hr = ComposeSlideScene (m_deskSlideProgress, m_dockHover, comp);
     BAIL_OUT_IF (hr != S_OK, S_OK);
 
     m_shell.m_scene->GetScene().SetComposition (comp);
@@ -1175,6 +1176,87 @@ void ShellChrome::RecomposeDeskSlide()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::ComposeSlideScene
+//
+//  The desk with its devices risen by `progress`, in the scene box the last
+//  layout used. S_FALSE, from the layout, for an empty box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellChrome::ComposeSlideScene (float progress, const DeskDockHover & dock, DeskSceneComposition & comp) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (m_shell.m_renderer->GetD3D().IsFullscreen())
+    {
+        hr = DeskSceneLayout::ComputeGlassFill (m_deskSlideBox, m_shell.m_scaler.GetDpi(), kFramebufferWidth, kFramebufferHeight,
+                                                m_shell.m_scene->GetScene().Metrics(), comp,
+                                                m_shell.m_scene->DeskSceneDriveCount(), progress, GetDeskSlideClearPx(), dock);
+    }
+    else
+    {
+        hr = DeskSceneLayout::ComputeSliding (m_deskSlideBox, m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
+                                              m_shell.m_scene->GetScene().Metrics(), progress, GetDeskSlideClearPx(), comp,
+                                              m_shell.m_scene->GetView(), dock);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::ComposeStripScene
+//
+//  The strip's row of drives in its band. With the drives on the drive bar,
+//  there is no row to compose, and `comp` is left empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::ComposeStripScene (const RECT & stripRect, DeskSceneComposition & comp) const
+{
+    HRESULT  hr       = S_OK;
+    RECT     driveRow = stripRect;
+
+
+
+    comp = {};
+
+    // The drives get the band LESS the name strip, the way the windowed drive
+    // band reserves it: the disk's name and padlock are drawn under the drive
+    // here too, and a row composed into the whole band would put them off the
+    // screen's edge. The recorder has a second row, the counter under the tape
+    // name, so it needs one more strip.
+    driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
+
+    if (m_shell.m_scene->GetScene().HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
+    {
+        driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
+    }
+
+    // The drive band's calibrated look-down, not the desk's near-level
+    // default: the drives' tops are visible at the band angle, and the
+    // fullscreen strip is the same drives-only row as the windowed band.
+    if (m_shell.m_scene->DeskSceneDriveCount() > 0)
+    {
+        hr = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
+                                            m_shell.m_scene->GetScene().Metrics(), comp,
+                                            DeskSceneLayout::kDriveBandGazeDownRad);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 

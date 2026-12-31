@@ -281,6 +281,12 @@ public:
                                         const DeskSceneMetrics     & metrics,
                                         LONG                       & outTopPx);
 
+    // The screen x range of the sliding devices: the drives, the recorder and
+    // the docked extra drives. False when there are none.
+    static bool     GetSlideSpanPx (const DeskSceneComposition & comp,
+                                    LONG                       & outLeftPx,
+                                    LONG                       & outRightPx);
+
     // Magnify and shift a projection in CLIP SPACE, which is what lets the
     // user's framing ride on top of the fitted composition without disturbing
     // it. Applied before the bounds are projected, so glassRectPx and the

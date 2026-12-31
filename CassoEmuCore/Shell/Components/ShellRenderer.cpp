@@ -893,6 +893,7 @@ bool ShellRenderer::TryPresentUiFrame()
         bool          deskSlide  = m_shell.IsDeskSlideActive();
         RECT          engageRect = deskSlide ? m_shell.m_chrome->m_deskSlideCoverPx : m_shell.m_scene->m_stripRectPx;
         bool          isHovering = false;
+        bool          isOverDeck = false;
         int64_t       stripNowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                        std::chrono::steady_clock::now().time_since_epoch()).count();
 
@@ -901,27 +902,37 @@ bool ShellRenderer::TryPresentUiFrame()
 
         inputs.nowMs = stripNowMs;
 
-        // The reveal zone is one inch tall at the bottom of the strip's area
-        // (the screen's bottom in fullscreen, the bottom of the center band
-        // in a window), or the bottom half of the free space under the
-        // monitor when that is more than two inches.
+        // The reveal zone is half an inch tall at the bottom of the strip's
+        // area (the screen's bottom in fullscreen, the bottom of the center
+        // band in a window), or the bottom quarter of the free space under
+        // the monitor when that is more than two inches. It is as wide as the
+        // drives that rise into it.
         isHovering = m_shell.TryGetHoverPoint (cursor) && PtInRect (&client, cursor);
 
         if (isHovering)
         {
-            LONG  edgeTop = m_shell.m_chrome->m_deskSlideRevealTopPx;
+            LONG  edgeTop    = m_shell.m_chrome->m_deskSlideRevealTopPx;
+            bool  isAtEdge   = false;
+            bool  isInRect   = false;
+            bool  isInColumn = false;
 
 
 
-            inputs.pointerAtBottomEdge = PtInRect (&area, cursor) && cursor.y >= edgeTop;
+            isAtEdge = PtInRect (&area, cursor) && cursor.y >= edgeTop;
+
             // Mid-slide the strip extends below its area, over the //c switch
             // strip. The strip stays raised only for a pointer on the part in
             // the area; otherwise a pointer on the switch strip raised it
             // again each time it went down.
             IntersectRect (&engageRect, &engageRect, &area);
 
+            isInRect   = PtInRect (&engageRect, cursor) != FALSE;
+            isInColumn = (isAtEdge || isInRect) && m_shell.m_chrome->IsPointInDriveColumn (cursor);
+            isOverDeck = isInRect && isInColumn;
+
+            inputs.pointerAtBottomEdge = isAtEdge && isInColumn;
             inputs.pointerOverStrip    = m_shell.m_scene->m_stripState.Mode() != StripMode::Hidden &&
-                                         (PtInRect (&engageRect, cursor) || m_shell.m_chrome->IsPointOnDriveBar (cursor));
+                                         (isOverDeck || m_shell.m_chrome->IsPointOnDriveBar (cursor));
         }
 
         // Keyboard focus on a drive raises the strip, or its outline would be
@@ -986,7 +997,7 @@ bool ShellRenderer::TryPresentUiFrame()
             }
 
             // The dock magnifies under the pointer once it is up.
-            if (m_shell.m_chrome->UpdateDockHover (cursor, isHovering && PtInRect (&engageRect, cursor), stripNowMs))
+            if (m_shell.m_chrome->UpdateDockHover (cursor, isOverDeck, stripNowMs))
             {
                 m_d3dRenderer.MarkRedrawNeeded();
             }
@@ -2005,38 +2016,7 @@ void ShellRenderer::PlaceStripSlide (int64_t nowMs)
 
         if (m_shell.DeskSceneActive())
         {
-            HRESULT  hrStrip  = S_OK;
-            RECT     driveRow = {};
-
-            // The drives get the band LESS the name strip, the way the
-            // windowed drive band reserves it: the disk's name and its
-            // padlock belong under the drive here too, and a row composed
-            // into the whole band would put them off the screen's edge.
-            // The recorder has a second row, its counter, under its
-            // tape name, so it needs one more strip.
-            driveRow         = m_shell.m_scene->m_stripRectPx;
-            driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
-
-            if (m_shell.m_scene->m_deskScene.HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
-            {
-                driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
-            }
-
-            // The drive band's calibrated look-down, not the desk's
-            // near-level default: the band angle is what shows the
-            // drives' tops, and the fullscreen strip is the same
-            // drives-only row the windowed band composes.
-            // With the drives on the drive bar, there is no row to compose.
-            m_shell.m_scene->m_stripComp = {};
-
-            if (m_shell.m_scene->DeskSceneDriveCount() > 0)
-            {
-                hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
-                                                         m_shell.m_scene->DeskSceneDriveCount(),
-                                                         m_shell.m_scene->m_deskScene.Metrics(), m_shell.m_scene->m_stripComp,
-                                                         DeskSceneLayout::kDriveBandGazeDownRad);
-                IGNORE_RETURN_VALUE (hrStrip, S_OK);
-            }
+            m_shell.m_chrome->ComposeStripScene (m_shell.m_scene->m_stripRectPx, m_shell.m_scene->m_stripComp);
         }
         else if (!m_shell.m_scene->AreDrivesOnBar())
         {

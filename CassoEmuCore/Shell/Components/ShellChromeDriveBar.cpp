@@ -272,6 +272,91 @@ bool ShellChrome::IsPointOnDriveBar (POINT pt) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::IsPointInDriveColumn
+//
+//  The column runs from the leftmost to the rightmost thing that rises: the
+//  drive bar's boxes and the docked recorder's, and the desk's sliding devices
+//  or the strip's drives. The devices are not composed while the slide is down,
+//  so the desk and the strip are solved at the top of the slide. The desk on
+//  screen is included too, since a magnified dock is wider than the row at
+//  rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellChrome::IsPointInDriveColumn (POINT pt) const
+{
+    HRESULT               hr      = S_OK;
+    RECT                  area    = m_driveStripAreaPx;
+    LONG                  leftPx  = LONG_MAX;
+    LONG                  rightPx = LONG_MIN;
+    DeskSceneComposition  comp;
+    auto                  add     = [&] (LONG left, LONG right)
+    {
+        if (right > left)
+        {
+            leftPx  = std::min (leftPx,  left);
+            rightPx = std::max (rightPx, right);
+        }
+    };
+    auto                  addDevices = [&] (const DeskSceneComposition & devices)
+    {
+        LONG  left  = 0;
+        LONG  right = 0;
+
+        if (DeskSceneLayout::GetSlideSpanPx (devices, left, right))
+        {
+            add (left, right);
+        }
+    };
+
+
+
+    if (m_shell.m_scene->AreDrivesOnBar())
+    {
+        const DriveBarFan  & fan      = m_driveBarFan.GetFan();
+        RECT                 recorder = m_driveBarFan.GetRecorderPanel();
+
+        for (int c = 0; c < fan.GetClassCount(); c++)
+        {
+            RECT  panel = fan.GetPanelRect (c);
+
+            add (panel.left, panel.right);
+        }
+
+        add (recorder.left, recorder.right);
+    }
+
+    if (m_shell.IsDeskSlideActive())
+    {
+        addDevices (m_shell.m_scene->GetScene().Composition());
+
+        hr = ComposeSlideScene (1.0f, DeskDockHover {}, comp);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+    else if (m_shell.DeskSceneActive())
+    {
+        ComposeStripScene (RECT { area.left, area.bottom - m_shell.m_scaler.ToPx (s_kStripBandDp), area.right, area.bottom }, comp);
+    }
+    else if (!m_shell.m_scene->AreDrivesOnBar())
+    {
+        DxuiDpiScaler  scaler = m_shell.m_scaler.Zoomed (GetStripZoom());
+        FlatDriveRow   row    = MeasureFlatDriveRow (area.right, scaler, m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1);
+        int            width  = row.visibleCount * row.widgetW + (row.visibleCount - 1) * row.gap;
+
+        add (row.x, row.x + width + (row.showTape ? row.gap + row.tapeW : 0));
+    }
+
+    addDevices (comp);
+
+    return pt.x >= leftPx && pt.x < rightPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::ZoomDriveBar
 //
 //  The band under the scene grows with the bar, so the whole window is laid

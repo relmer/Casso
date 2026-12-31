@@ -144,6 +144,10 @@ public:
     void    SlideDriveBar          (float progress);
     bool    IsPointOnDriveBar      (POINT pt) const;
 
+    // Whether a point is left to right within the auto-hidden drives, wherever
+    // their slide is.
+    bool    IsPointInDriveColumn   (POINT pt) const;
+
     // Ctrl+wheel over the bar zooms every widget on it together, and the
     // row stays centered. Returns false when the pointer is not on the bar.
     bool   ZoomDriveBar            (POINT pt, float notches);
@@ -182,6 +186,9 @@ public:
 
     // Re-solves the desk with the drives risen by `progress` (0 to 1).
     void    ComposeDeskSlide     (float progress);
+
+    // The strip's row of drives in `stripRect`.
+    void    ComposeStripScene    (const RECT & stripRect, DeskSceneComposition & comp) const;
 
     // Eases the dock's magnification in while the pointer is over the risen
     // dock, and out once it is off it. Returns whether the desk changed.
@@ -346,6 +353,22 @@ private:
     void    ApplyOpenFanChange   ();
     void    MarkEntryRecent      (int classIndex, int entry);
     void    SetDiskIiBarCaptions (bool onBar);
+
+    // Where the flat drive row, and the recorder after it, go across the window.
+    struct FlatDriveRow
+    {
+        int   x            = 0;
+        int   gap          = 0;
+        int   widgetW      = 0;
+        int   widgetH      = 0;
+        int   tapeW        = 0;
+        int   tapeH        = 0;
+        int   visibleCount = 0;
+        bool  showTape     = false;
+    };
+
+    FlatDriveRow  MeasureFlatDriveRow (int clientW, const DxuiDpiScaler & scaler, int visibleCount) const;
+    HRESULT       ComposeSlideScene   (float progress, const DeskDockHover & dock, DeskSceneComposition & comp) const;
 
     DxuiTooltip          m_toolbarTooltip;   // labels for the toolbar's icon-only mode
     DxuiTooltip          m_statusTooltip;    // and for the status bar's

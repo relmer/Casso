@@ -950,6 +950,56 @@ bool DeskSceneLayout::GetSlideFrontTopPx (const DeskSceneComposition & comp,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneLayout::GetSlideSpanPx
+//
+//  The screen x range of the projected bounds of the devices that slide. A
+//  hard disk in its desk spot doesn't slide, so it is left out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskSceneLayout::GetSlideSpanPx (const DeskSceneComposition & comp,
+                                      LONG                       & outLeftPx,
+                                      LONG                       & outRightPx)
+{
+    LONG  leftPx  = LONG_MAX;
+    LONG  rightPx = LONG_MIN;
+
+
+
+    // Below -1 are the extra drives, -1 the recorder, and from 0 the drives.
+    for (int i = -1 - comp.extraCount; i < comp.driveCount; i++)
+    {
+        const RECT &  rect = (i < -1) ? comp.extraRectPx[-2 - i] : (i < 0) ? comp.recorderRectPx : comp.driveRectPx[i];
+
+
+
+        if ((i == -1 && comp.hasRecorder == 0) || (i < -1 && (comp.extraDocked[-2 - i] == 0 || comp.extraHidden[-2 - i] != 0)) ||
+            rect.right <= rect.left)
+        {
+            continue;
+        }
+
+        leftPx  = std::min (leftPx,  rect.left);
+        rightPx = std::max (rightPx, rect.right);
+    }
+
+    if (leftPx >= rightPx)
+    {
+        return false;
+    }
+
+    outLeftPx  = leftPx;
+    outRightPx = rightPx;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneLayout::SolveSlideOffset
 //
 //  The smallest distance, in millimeters, the sliding devices are moved along

@@ -20,6 +20,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Fix auto-hidden drives popping up from anywhere along the bottom of the
+  window. The pointer has to be under the drives, in a zone half as tall.
 - GH #165: Fix settings being lost when several Cassos run at once. Saving one
   Casso's settings put old values back over changes made in another.
 - GH #96: Fix saved settings that a machine switch ignored until the next launch:

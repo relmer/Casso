@@ -63,6 +63,7 @@ public:
 
     //  A box with no drives in it, around the docked recorder; empty for none.
     void  SetRecorderPanel (const RECT & panel)                          { m_recorderPanel = panel; }
+    RECT  GetRecorderPanel () const                                      { return m_recorderPanel; }
 
     //  Cuts a name longer than `maxChars` and ends it with an ellipsis.
     static std::wstring  CutName (const std::wstring & name, size_t maxChars);
