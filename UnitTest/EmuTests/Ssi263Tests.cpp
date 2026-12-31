@@ -734,6 +734,34 @@ namespace Ssi263TestNs
         }
 
 
+        TEST_METHOD (ANoteAbove400HzIsAtItsPitch)
+        {
+            static constexpr double  s_kNotesHz[] = { 440.0, 880.0, 1760.0 };
+
+            std::vector<float>   buffer (kRenderSamples);
+
+
+
+            for (double noteHz : s_kNotesHz)
+            {
+                Ssi263   chip;
+                double   atNote = 0.0;
+                double   at400  = 0.0;
+
+
+
+                StartVowelAh1 (chip);
+                SetInflectionHz (chip, noteHz);
+                RenderSteadyState (chip, buffer.data());
+
+                atNote = GoertzelPower (buffer.data(), kRenderSamples, chip.GetInflectionFrequencyHz());
+                at400  = GoertzelPower (buffer.data(), kRenderSamples, 400.0);
+
+                Assert::IsTrue (atNote > 100.0 * at400, std::format (L"{} Hz", noteHz).c_str());
+            }
+        }
+
+
         TEST_METHOD (FormantsGlideRatherThanJumpAcrossATransition)
         {
             double   earlyOld               = 0.0;
