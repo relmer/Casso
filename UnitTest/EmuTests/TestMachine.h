@@ -131,7 +131,7 @@ public:
                  const std::vector<PortConfig>  & ports,
                  IDiskFileIo                    & fileIo);
 
-        MachineBuilder  &  GetBuilder() noexcept { return m_builder; }
+        MachineBuilder  &  GetBuilder() noexcept { return *m_builder; }
 
     //  A video timing for a machine built without one, with the CPU and the
     //  floating bus pointed at the machine's timing. A timing set before the
@@ -170,8 +170,10 @@ private:
     //  here unless a test passes its own file system.
     static constexpr const char *  kpszStockFolder = "C:\\Casso\\Disks";
 
-    MachineBuildServices  m_nothingListening;
-    MachineBuilder        m_builder;
-    FakeDiskFileIo        m_blockFiles;
-    bool                  m_hasOwnBlockFiles = false;
+    //  On the heap: many tests have several machines on the stack, and code
+    //  analysis limits a stack frame to 16 KB (C6262).
+    std::unique_ptr<MachineBuildServices>  m_nothingListening;
+    std::unique_ptr<MachineBuilder>        m_builder;
+    std::unique_ptr<FakeDiskFileIo>        m_blockFiles       = std::make_unique<FakeDiskFileIo>();
+    bool                                   m_hasOwnBlockFiles = false;
 };

@@ -119,19 +119,21 @@ template <typename Handlers>
 class MachineHandlerRig
 {
 public:
-    TestMachine                machine;
-    MachineDebugTarget         target;
-    SynchronousRunDriver       driver;
-    RecordingNotificationSink  sink;
-    InMemoryFileSystem         files;
-    DebugSession               session;
-    Handlers                   handlers;
+    TestMachine                          machine;
+    std::unique_ptr<MachineDebugTarget>  targetOwner;     // on the heap, since many tests have two rigs on the stack
+    MachineDebugTarget                 & target;
+    SynchronousRunDriver                 driver;
+    RecordingNotificationSink            sink;
+    InMemoryFileSystem                   files;
+    DebugSession                         session;
+    Handlers                             handlers;
 
     explicit MachineHandlerRig (const std::string & id = "Apple2e", TestMachine::Slots slots = TestMachine::Slots::Empty, const TestMachine::Customize & customize = nullptr) :
-        machine (id, slots, customize),
-        target  (machine),
-        driver  (machine, target.GetRunHook()),
-        session (target, sink, RunState::Paused)
+        machine     (id, slots, customize),
+        targetOwner (std::make_unique<MachineDebugTarget> (machine)),
+        target      (*targetOwner),
+        driver      (machine, target.GetRunHook()),
+        session     (target, sink, RunState::Paused)
     {
         target.SetRunDriver         (&driver);
         machine.PowerCycle();

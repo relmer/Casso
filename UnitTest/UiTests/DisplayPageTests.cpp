@@ -175,10 +175,11 @@ public:
     // that stage and not the running machine's.
     TEST_METHOD (RebuiltAfterAPickShowsAndEditsThePickedMachinesMonitor)
     {
-        DisplayPage                  page;
-        SettingsPanelState           state;
-        SettingsPanelState           iic;
-        SettingsPanelState::Stage    running;
+        std::unique_ptr<DisplayPage>  pageOwner = std::make_unique<DisplayPage>();   // heap: the page overflows the frame (C6262)
+        DisplayPage                 & page      = *pageOwner;
+        SettingsPanelState            state;
+        SettingsPanelState            iic;
+        SettingsPanelState::Stage     running;
 
 
 

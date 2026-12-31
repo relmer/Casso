@@ -85,8 +85,9 @@ namespace NetworkPageTests
 
         TEST_METHOD (ControlsFitTheSheetWithoutOverlapping)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
 
             Load (state, s_kpszMachine);
             page.SetState (&state);
@@ -127,8 +128,9 @@ namespace NetworkPageTests
 
         TEST_METHOD (ACardTurnedOnInTheMachineTabShowsItsMac)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
 
             Load (state, s_kpszCardOff);
             page.SetState (&state);
@@ -164,9 +166,10 @@ namespace NetworkPageTests
 
         TEST_METHOD (BadMacShowsTheErrorAndGoodMacClearsIt)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
-            MacAddress          before;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
+            MacAddress                    before;
 
             Load (state, s_kpszMachine);
             page.SetState (&state);
@@ -192,11 +195,12 @@ namespace NetworkPageTests
 
         TEST_METHOD (AddAndRemoveAForward)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
-            DxuiKeyEvent        enter = {};
-            DxuiKeyEvent        del   = {};
-            IDxuiControl      * focus = nullptr;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
+            DxuiKeyEvent                  enter     = {};
+            DxuiKeyEvent                  del       = {};
+            IDxuiControl                * focus     = nullptr;
 
             Load (state, s_kpszMachine);
             page.SetState (&state);
@@ -239,10 +243,11 @@ namespace NetworkPageTests
 
         TEST_METHOD (NewMacReplacesTheAddress)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
-            MacAddress          before;
-            DxuiKeyEvent        enter = {};
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
+            MacAddress                    before;
+            DxuiKeyEvent                  enter     = {};
 
             Load (state, s_kpszMachine);
             page.SetState (&state);
@@ -261,10 +266,11 @@ namespace NetworkPageTests
 
         TEST_METHOD (TabMovesToTheRemoveButtonAndSpaceRemoves)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
-            std::string         error;
-            DxuiKeyEvent        key = {};
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
+            std::string                   error;
+            DxuiKeyEvent                  key       = {};
 
             Load (state, s_kpszMachine);
             AssertSucceeded (state.AddPortForward (PortForward { PortForwardProtocol::Tcp, 8080, 80 }, error));
@@ -283,12 +289,13 @@ namespace NetworkPageTests
 
         TEST_METHOD (ClickOnTheRemoveButtonRemovesTheForward)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
-            std::string         error;
-            RECT                list  = {};
-            RECT                cell  = {};
-            DxuiMouseEvent      ev    = {};
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
+            std::string                   error;
+            RECT                          list      = {};
+            RECT                          cell      = {};
+            DxuiMouseEvent                ev        = {};
 
             Load (state, s_kpszMachine);
             AssertSucceeded (state.AddPortForward (PortForward { PortForwardProtocol::Tcp, 8080, 80 }, error));
@@ -309,10 +316,11 @@ namespace NetworkPageTests
 
         TEST_METHOD (ArrowKeysMoveBetweenForwards)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
-            std::string         error;
-            DxuiKeyEvent        key = {};
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
+            std::string                   error;
+            DxuiKeyEvent                  key       = {};
 
             Load (state, s_kpszMachine);
             AssertSucceeded (state.AddPortForward (PortForward { PortForwardProtocol::Tcp, 8080, 80 }, error));
@@ -349,8 +357,9 @@ namespace NetworkPageTests
 
         TEST_METHOD (BadPortShowsTheError)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
 
             Load (state, s_kpszMachine);
             page.SetState (&state);
@@ -374,8 +383,9 @@ namespace NetworkPageTests
 
         TEST_METHOD (AddIsDisabledUntilTheForwardIsValid)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
 
             Load (state, s_kpszMachine);
             page.SetState (&state);
@@ -400,9 +410,10 @@ namespace NetworkPageTests
         //  leaves it out. Enabling it asks the host to rebuild the order.
         TEST_METHOD (TabFromTheGuestPortReachesAddOnceItIsEnabled)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
-            DxuiFocusManager    focus;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
+            DxuiFocusManager              focus;
 
 
 
@@ -444,8 +455,9 @@ namespace NetworkPageTests
 
         TEST_METHOD (SyncPicksUpEditsMadeElsewhere)
         {
-            SettingsPanelState  state;
-            NetworkPage         page;
+            SettingsPanelState            state;
+            std::unique_ptr<NetworkPage>  pageOwner = std::make_unique<NetworkPage>();   // heap: the page overflows the frame (C6262)
+            NetworkPage                 & page      = *pageOwner;
 
             Load (state, s_kpszMachine);
             page.SetState (&state);

@@ -31,14 +31,15 @@ struct RamWorksBoard
     static constexpr Word    kBankRegister = RamWorksCard::kBankRegister;
     static constexpr Byte    kNotInstalled = 0x20;        // a bank no size here has
 
-    MemoryBus              bus;
-    RamDevice              mainRam  { 0x0000, 0xBFFF };
-    Apple2eMmu             mmu;
-    Apple2eSoftSwitchBank  switches { &bus };
-    Apple2eKeyboard        keyboard { &bus };
-    LanguageCard           language { bus };
-    LanguageCardBank       window   { language };
-    RamWorksCard           card;
+    std::unique_ptr<MemoryBus>  busOwner = std::make_unique<MemoryBus>();     // on the heap, since many tests have two boards on the stack
+    MemoryBus                 & bus      = *busOwner;
+    RamDevice                   mainRam  { 0x0000, 0xBFFF };
+    Apple2eMmu                  mmu;
+    Apple2eSoftSwitchBank       switches { &bus };
+    Apple2eKeyboard             keyboard { &bus };
+    LanguageCard                language { bus };
+    LanguageCardBank            window   { language };
+    RamWorksCard                card;
 
 
     explicit RamWorksBoard (int memoryKB)

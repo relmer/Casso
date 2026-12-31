@@ -28,7 +28,8 @@ namespace fs = std::filesystem;
 ////////////////////////////////////////////////////////////////////////////////
 
 TestMachine::TestMachine (const std::string & machineId, Slots slots)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, nullptr);
@@ -67,8 +68,8 @@ TestMachine::TestMachine (
     const std::string  & machineId,
     Slots                slots,
     const Customize    & customize)
-    : m_nothingListening (MakeServices (machineId, customize)),
-      m_builder          (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices> (MakeServices (machineId, customize))),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, customize);
@@ -90,8 +91,8 @@ TestMachine::TestMachine (
     const std::vector<BlockCard>  & cards,
     IDiskFileIo                   & fileIo,
     const Customize               & customize)
-    : m_nothingListening (MakeServices (machineId, customize)),
-      m_builder          (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices> (MakeServices (machineId, customize))),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
@@ -146,7 +147,8 @@ TestMachine::TestMachine (
     const std::string              & machineId,
     const std::vector<PortConfig>  & ports,
     IDiskFileIo                    & fileIo)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
@@ -190,7 +192,8 @@ TestMachine::TestMachine (
 TestMachine::TestMachine (
     const std::string                         & machineId,
     const std::function<void (MachineConfig &)> & configure)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     MachineConfig  config;
@@ -216,7 +219,8 @@ TestMachine::TestMachine (
     const std::string                         & machineId,
     Video                                       video,
     const std::function<void (MachineConfig &)> & configure)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     MachineConfig  config;
 
@@ -346,7 +350,7 @@ void TestMachine::EnsureVideoTiming()
     //  byte on the bus; rewired, it reads what the video scanner reads.
     if (isUntimed)
     {
-        m_builder.WireFloatingBus();
+        m_builder->WireFloatingBus();
     }
 }
 
@@ -373,12 +377,12 @@ void TestMachine::BuildFrom (const std::string & machineId, const MachineConfig 
 
     if (!m_hasOwnBlockFiles)
     {
-        GetStorage().SetBlockMediaFileIo (&m_blockFiles);
+        GetStorage().SetBlockMediaFileIo (m_blockFiles.get());
     }
 
     GetConfig() = config;
 
-    hr = m_builder.Build (config);
+    hr = m_builder->Build (config);
 
     AssertSucceeded (hr, std::format (L"{} must build", wide).c_str());
 }

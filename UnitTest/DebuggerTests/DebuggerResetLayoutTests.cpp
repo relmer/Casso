@@ -321,14 +321,13 @@ namespace DebuggerResetLayoutTests
             ResetWindow                            window (theme, host);
             DxuiDpiScaler                          scaler;
             std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
-            DiagnosticsSnapshot                    speaker;
 
 
 
-            speaker.id            = "speaker";
-            speaker.device        = "Speaker";
-            snapshot->diagnostics = { speaker };
-            snapshot->panels      = { { "speaker", "Speaker", true }, { "mmu", "MMU", false } };
+            snapshot->diagnostics.resize (1);
+            snapshot->diagnostics[0].id     = "speaker";
+            snapshot->diagnostics[0].device = "Speaker";
+            snapshot->panels                = { { "speaker", "Speaker", true }, { "mmu", "MMU", false } };
 
             scaler.SetDpi (96);
             window.OnCreate();
