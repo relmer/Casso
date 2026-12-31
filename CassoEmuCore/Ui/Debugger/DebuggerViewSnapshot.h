@@ -312,6 +312,9 @@ struct DebuggerViewSnapshot
     //  Whether the machine was stopped when this was built. The command bar
     //  gates on it: stepping a running machine is not a command it can take.
     bool                         isPaused      = false;
+    //  The session's current processor, whose addresses a definition with no
+    //  prefix has.
+    DebugProcessor               processor     = DebugProcessor::M6502;
     //  Whether the line assembler takes the command box's lines, which read no
     //  command, so that Return on an empty box ends it rather than acting as a key.
     bool                         isAssembling  = false;

@@ -64,7 +64,7 @@ bool DebugMemoryView::TryPeekZ80 (Word address, Byte & value) const
 
     if (card != nullptr)
     {
-        value = card->ReadMemory (address);
+        value = card->PeekMemory (address);
         return true;
     }
 
@@ -233,7 +233,7 @@ bool DebugMemoryView::TryPeekIo (Word address, Byte & value) const
 
     if (card != nullptr)
     {
-        value = card->ReadMemory (address);
+        value = card->PeekMemory (address);
         return true;
     }
 
@@ -258,7 +258,7 @@ bool DebugMemoryView::TryPoke (Word address, Byte value)
 
     if (card != nullptr)
     {
-        card->WriteMemory (address, value);
+        card->PokeMemory (address, value);
         return true;
     }
 
@@ -331,7 +331,7 @@ bool DebugMemoryView::TryPatch (Word address, Byte value)
 
     if (card != nullptr)
     {
-        card->WriteMemory (address, value);
+        card->PokeMemory (address, value);
         return true;
     }
 

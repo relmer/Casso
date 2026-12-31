@@ -7,6 +7,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/IDebugExpressionContext.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -144,7 +145,7 @@ bool AppleWinBreakpointParser::TryParseBreakpointArguments (const AppleWinArgume
             return TryParseFreeCondition (AppleWinText::Join (args.tokens, 1), command, error, args.context->GetNumberSyntax());
         }
 
-        return TryParseRegisterCondition (args.tokens, command, error, args.context->GetNumberSyntax());
+        return TryParseRegisterCondition (args.tokens, command, error, args.context->GetNumberSyntax(), args.context->IsZ80());
 
     case DebugVerb::BreakOnOpcode:
         return TryParseOpcodes (args, command, error);
@@ -527,7 +528,7 @@ bool AppleWinBreakpointParser::TryParseValueBreakpoint (const AppleWinArguments 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AppleWinBreakpointParser::TryParseRegisterCondition (const Tokens & tokens, DebugCommand & command, std::string & error, NumberSyntax syntax)
+bool AppleWinBreakpointParser::TryParseRegisterCondition (const Tokens & tokens, DebugCommand & command, std::string & error, NumberSyntax syntax, bool isZ80)
 {
     static constexpr const char * kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
     std::string  joined = AppleWinText::Join (tokens, 0);
@@ -545,7 +546,13 @@ bool AppleWinBreakpointParser::TryParseRegisterCondition (const Tokens & tokens,
 
     command.text = AppleWinText::ToUpper (name[0]);
 
-    if (std::find (std::begin (kRegisters), std::end (kRegisters), command.text) == std::end (kRegisters))
+    if (isZ80 && Z80RegisterNames::GetMost (command.text) == 0)
+    {
+        error = std::format ("{} is not a register. BPR takes {}.", name[0], Z80RegisterNames::kpszList);
+        return false;
+    }
+
+    if (!isZ80 && std::find (std::begin (kRegisters), std::end (kRegisters), command.text) == std::end (kRegisters))
     {
         error = std::format ("{} is not a register. BPR takes A, X, Y, P, S or PC.", name[0]);
         return false;

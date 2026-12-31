@@ -74,7 +74,7 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{"first":{"type":"integer","minimum":0,"description":"Index of the first entry, 0 for the oldest. Indexes shift when the oldest entries are discarded as the machine runs."},"from_cycle":{"type":"integer","minimum":0,"description":"Start at the first entry at or after this cycle count, in place of first"},"count":{"type":"integer","description":"Entries; 50 by default, at most 500"}}})", &McpTools::Trace },
 
     { "set_breakpoint", "Set an execution breakpoint at an address, a symbol or a source line (file:line), with an optional condition.",
-      R"({"type":"object","properties":{"location":{"type":"string"},"condition":{"type":"string","description":"An expression, such as A == 41"}},"required":["location"]})", &McpTools::SetBreakpoint },
+      R"({"type":"object","properties":{"location":{"type":"string"},"condition":{"type":"string","description":"An expression, such as A == 41"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}},"required":["location"]})", &McpTools::SetBreakpoint },
 
     { "breakpoint_messages", "List the last messages logging breakpoints (BPLOG) wrote at their hits, oldest first. The structured result has them as data.messages.",
       R"({"type":"object","properties":{"count":{"type":"integer","description":"Messages; 20 by default, at most 1000"}}})", &McpTools::BreakpointMessages },
@@ -1415,7 +1415,7 @@ void McpTools::SetBreakpoint (const JsonValue & arguments, McpToolResult & resul
         return;
     }
 
-    RunLine ("BP " + location + (condition.empty() ? std::string() : " IF " + condition), result);
+    RunLine (GetCpuPrefix (arguments) + "BP " + location + (condition.empty() ? std::string() : " IF " + condition), result);
 }
 
 

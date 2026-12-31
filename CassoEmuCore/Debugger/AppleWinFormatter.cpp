@@ -131,17 +131,20 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 
         if (hit.mode == WatchMode::Before)
         {
-            text = std::format ("Data breakpoint #{}: {} of ${:04X} by ${:04X}, before the access",
-                                hit.id, hit.access == WatchAccess::Read ? "read" : "write", hit.address, hit.accessPc);
+            text = std::format ("Data breakpoint #{}: {} of {}${:04X} by {}${:04X}, before the access",
+                                hit.id, hit.access == WatchAccess::Read ? "read" : "write",
+                                DebugProcessorText::GetPrefix (hit.space), hit.address, DebugProcessorText::GetPrefix (hit.processor), hit.accessPc);
         }
         else
         {
-            text = std::format ("Data breakpoint #{}: {} ${:02X} {} ${:04X} by ${:04X}",
+            text = std::format ("Data breakpoint #{}: {} ${:02X} {} {}${:04X} by {}${:04X}",
                                 hit.id,
                                 hit.access == WatchAccess::Read ? "Read" : "Write",
                                 hit.value,
                                 hit.access == WatchAccess::Read ? "from" : "to",
+                                DebugProcessorText::GetPrefix (hit.space),
                                 hit.address,
+                                DebugProcessorText::GetPrefix (hit.processor),
                                 hit.accessPc);
 
             if (hit.previous.has_value())
@@ -355,15 +358,16 @@ std::string AppleWinFormatter::FormatFlags (Byte p)
 
 std::string AppleWinFormatter::FormatAddress (const BreakpointInfo & breakpoint)
 {
+    std::string  cpu  = DebugProcessorText::GetPrefix (breakpoint.processor);
     std::string  text = (breakpoint.last > breakpoint.address)
-                      ? std::format ("${:04X}-${:04X}", breakpoint.address, breakpoint.last)
-                      : std::format ("${:04X}", breakpoint.address);
+                      ? std::format ("{}${:04X}-${:04X}", cpu, breakpoint.address, breakpoint.last)
+                      : std::format ("{}${:04X}", cpu, breakpoint.address);
 
 
 
     for (Word address : breakpoint.moreAddresses)
     {
-        text += std::format (", ${:04X}", address);
+        text += std::format (", {}${:04X}", cpu, address);
     }
 
     return text;
@@ -1659,7 +1663,7 @@ std::string AppleWinFormatter::DescribeBreakpoint (const BreakpointInfo & breakp
     switch (breakpoint.kind)
     {
     case BreakpointKind::Opcode:    text = std::format ("on opcode ${:02X}", breakpoint.opcode);                                  break;
-    case BreakpointKind::Register:  text = "when " + breakpoint.condition;                                                       break;
+    case BreakpointKind::Register:  text = "when " + breakpoint.condition + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : ""); break;
     case BreakpointKind::Memory:    text = std::format ("on {} of {}{}", kAccess[(int) breakpoint.access], FormatAddress (breakpoint),
                                                         breakpoint.mode == WatchMode::Before ? ", before the access" : "");     break;
     case BreakpointKind::Brk:       text = "on BRK";                                                                              break;

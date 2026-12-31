@@ -121,6 +121,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.stopText       = DebuggerStatusText::GetStopText (session.GetLastStopReason(), session.GetLastStopText());
     snapshot.runNotice      = session.GetRunNotice();
     snapshot.mode           = session.GetMode();
+    snapshot.processor      = session.GetProcessor();
     m_commands.AddRequests (snapshot);
 
     snapshot.machine         = machineInfo.name;
@@ -175,10 +176,13 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
 
         snapshot.breakpoints.push_back ({ info.id, address,
-                                          std::format ("#{} ${:04X}{}", info.id, address, info.enabled ? "" : " (off)"),
+                                          std::format ("#{} {}${:04X}{}", info.id, DebugProcessorText::GetPrefix (info.processor), address, info.enabled ? "" : " (off)"),
                                           info.enabled, info });
 
-        session.GetSymbols().TryFindRoutineName (address, snapshot.breakpoints.back().label);
+        if (info.processor == DebugProcessor::M6502)
+        {
+            session.GetSymbols().TryFindRoutineName (address, snapshot.breakpoints.back().label);
+        }
     }
 
     AddSessionStops (session, snapshot);
@@ -853,7 +857,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
 
     for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
     {
-        if (bp.info.kind != BreakpointKind::Address)
+        if (bp.info.kind != BreakpointKind::Address || bp.info.processor != DebugProcessor::M6502)
         {
             continue;
         }

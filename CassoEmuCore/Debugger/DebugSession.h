@@ -167,8 +167,12 @@ public:
     //  During a line with a Z80: or an Apple bank prefix, it is the prefix's.
     DebugProcessor  GetProcessor      () const;
     void            SetProcessor      (DebugProcessor processor) { m_processor = processor; }
-    void            UpdateProcessor   ();
-    DebugCpuKind    GetCurrentCpuKind () const { return GetProcessor() == DebugProcessor::Z80 ? DebugCpuKind::Z80 : m_target.GetCpuKind(); }
+
+    //  The processor that a script's or a project's commands are for when they
+    //  have no prefix, whichever is current. Returns the one before.
+    std::optional<DebugProcessor>  SetScriptProcessor (std::optional<DebugProcessor> processor) { return std::exchange (m_scriptProcessor, processor); }
+    void                           UpdateProcessor    ();
+    DebugCpuKind                   GetCurrentCpuKind  () const { return GetProcessor() == DebugProcessor::Z80 ? DebugCpuKind::Z80 : m_target.GetCpuKind(); }
 
     //  The processor for one line, from its prefix, or empty for the current
     //  one. Returns what it was, for the caller to put back after the line.
@@ -461,6 +465,9 @@ public:
     void   OnInstruction            (Word pc) override;
     void   OnInterrupt              (Word pc) override;
     bool   ShouldStopAtRunStart     (Word pc) override { return m_parts->stops.ShouldStopAtRunStart (pc); }
+    bool   ShouldStopBeforeZ80      (Word pc) override { return m_parts->stops.ShouldStopBeforeZ80 (pc); }
+    void   OnZ80Instruction         (Word pc) override { m_parts->stops.OnZ80Instruction (pc); }
+    bool   ShouldStopAtZ80RunStart  (Word pc) override { return m_parts->stops.ShouldStopAtZ80RunStart (pc); }
     bool   ShouldStopAfterInterrupt (Word pc) override { return m_parts->stops.ShouldStopAfterInterrupt (pc); }
 
     // IRunObserver
@@ -493,6 +500,9 @@ private:
 
     static bool         IsMemoryVerb     (DebugVerb verb);
     static bool         IsRegisterVerb   (DebugVerb verb);
+    static bool         IsBreakpointVerb (DebugVerb verb);
+    static bool         Is6502StopVerb   (DebugVerb verb);
+    void                SetStopProcessor (StopEvent & stop) const;
     static bool         Is6502Verb       (DebugVerb verb);
     static void         SetDataProcessor (Reply & reply, DebugProcessor processor);
     static bool         IsInSpace        (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address);
@@ -530,7 +540,8 @@ private:
         DiskBreakpointMonitor      diskMonitor  { breakpoints, target };
         BasicStopMonitor           basicMonitor { breakpoints };
         ProcessorContext           context6502  { session, DebugProcessor::M6502 };
-        DebugStopMonitor           stops        { target, context6502, breakpoints, watchpoints, diskMonitor, basicMonitor };
+        ProcessorContext           contextZ80   { session, DebugProcessor::Z80 };
+        DebugStopMonitor           stops        { target, context6502, contextZ80, breakpoints, watchpoints, diskMonitor, basicMonitor };
         WatchTable                 watches;
         WatchTable                 zeroPage;
         WatchTable                 bookmarks;
@@ -573,6 +584,7 @@ private:
     RunState                              m_state         = RunState::Paused;
     DebugProcessor                        m_processor     = DebugProcessor::M6502;
     std::optional<DebugProcessor>         m_lineProcessor;
+    std::optional<DebugProcessor>         m_scriptProcessor;
     CommandMode                           m_mode          = CommandMode::AppleWin;
     OutputFormat                          m_outputFormat  = OutputFormat::AppleWin;
     LogLevel                              m_logLevel      = LogLevel::Info;

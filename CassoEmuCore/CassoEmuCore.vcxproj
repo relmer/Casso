@@ -457,6 +457,7 @@
     <ClCompile Include="Debugger\SynchronousRunDriver.cpp" />
     <ClCompile Include="Debugger\BreakpointTable.cpp" />
     <ClCompile Include="Debugger\WatchpointTable.cpp" />
+    <ClCompile Include="Debugger\Z80AccessPredictor.cpp" />
     <ClCompile Include="Debugger\CSessionWatches.cpp" />
     <ClCompile Include="Debugger\CFrameUnwinder.cpp" />
     <ClCompile Include="Debugger\CSoftRegisters.cpp" />
@@ -2678,7 +2679,9 @@
     <ClInclude Include="Ui\Debugger\ControlTreeWalk.h" />
     <ClInclude Include="Debugger\SynchronousRunDriver.h" />
     <ClInclude Include="Debugger\BreakpointTable.h" />
+    <ClInclude Include="Debugger\ProcessorAddress.h" />
     <ClInclude Include="Debugger\WatchpointTable.h" />
+    <ClInclude Include="Debugger\Z80AccessPredictor.h" />
     <ClInclude Include="Debugger\CSessionWatches.h" />
     <ClInclude Include="Debugger\CFrameUnwinder.h" />
     <ClInclude Include="Debugger\CSoftRegisters.h" />

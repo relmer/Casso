@@ -777,6 +777,14 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
         ++pos;
     }
 
+    if (pos < text.size() && text[pos] == '\'' && Z80RegisterNames::IsName (upper + "'"))
+    {
+        upper += '\'';
+        ++pos;
+    }
+
+    token.nameZ80 = Z80RegisterNames::IsName (upper) ? upper : std::string();
+
     for (const auto & [windbg, register6502] : kNames)
     {
         if (upper == windbg)
@@ -787,6 +795,12 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
         }
     }
 
+    if (!token.nameZ80.empty())
+    {
+        token.kind = ExpressionToken::Kind::Register;
+        return true;
+    }
+
     if (IsSoftRegisterName (upper))
     {
         token.kind = ExpressionToken::Kind::Register;
@@ -794,9 +808,27 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
         return true;
     }
 
-    error = std::format ("{} is not a register. The registers are {}.", text.substr (start, pos - start),
-                         syntax == NumberSyntax::WinDbg ? "@a, @x, @y, @sp, @pc and @fl" : "@A, @X, @Y, @P, @S and @PC");
+    error = GetNotRegisterText (text.substr (start, pos - start), syntax, false);
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugExpressionEvaluator::GetNotRegisterText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugExpressionEvaluator::GetNotRegisterText (const std::string & name, NumberSyntax syntax, bool isZ80)
+{
+    const char  * registers = syntax == NumberSyntax::WinDbg ? "@a, @x, @y, @sp, @pc and @fl" : "@A, @X, @Y, @P, @S and @PC";
+
+
+
+    return std::format ("{} is not a register. The registers are {}.", name, isZ80 ? Z80RegisterNames::kpszList : registers);
 }
 
 
@@ -965,8 +997,20 @@ bool DebugExpressionEvaluator::TryResolveOperand (
     switch (token.kind)
     {
     case ExpressionToken::Kind::Register:
-        isFound = context.TryGetRegister (token.name, resolved);
+    {
+        const std::string  & name = context.IsZ80() ? token.nameZ80 : token.name;
+
+
+
+        if (name.empty())
+        {
+            error = GetNotRegisterText ("@" + (context.IsZ80() ? token.name : token.nameZ80), context.GetNumberSyntax(), context.IsZ80());
+            return false;
+        }
+
+        isFound = context.TryGetRegister (name, resolved);
         break;
+    }
 
     case ExpressionToken::Kind::Symbol:
         isFound = context.TryResolveSymbol (token.name, resolved);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/IWatchSink.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/DebugProcessor.h"
 #include "Debugger/DiagnosticsSnapshot.h"
@@ -18,7 +19,6 @@ class IHeatRebuilder;
 class IHistoryObserver;
 class IOpcodeWatcher;
 class IRunObserver;
-class IWatchSink;
 class KeyframeStore;
 class Microcode;
 class TapeDeck;
@@ -48,6 +48,9 @@ struct DebugMemorySpace
     //  The words for each processor's addresses, on a machine with a Z80.
     static constexpr const char  * kpszZ80   = "Z80";
     static constexpr const char  * kpszM6502 = "M6502";
+
+    //  The 6502's addresses as the soft switches map them.
+    static constexpr const char  * kpszMain  = "MAIN";
 
     std::string  word;
     Word         first = 0;
@@ -148,6 +151,15 @@ public:
     //  The byte the Z80 reads at one of its addresses, whatever space is
     //  selected; false where that is I/O or nothing.
     virtual bool                TryPeekZ80        (Word address, Byte & value) const { (void) address; value = 0; return false; }
+
+    //  The Z80's address of the memory that the 6502 accesses at an address, and
+    //  the 6502's of the memory at a Z80 address. False without such an address.
+    virtual bool                TryGetZ80Address  (Word address, BusAccess access, Word & z80Address) const { (void) address; (void) access; z80Address = 0; return false; }
+    virtual bool                TryGet6502Address (Word z80Address, Word & address) const { (void) z80Address; address = 0; return false; }
+
+    //  The pages of Z80 addresses whose accesses the watch sink receives, and the
+    //  pages the 6502 can access that memory at, marked in pages.
+    virtual void                SetWatchedZ80Pages (const WatchedPages & z80Pages, WatchedPages & pages) { (void) z80Pages; (void) pages; }
 
     virtual bool                TryPeek           (Word address, Byte & value) const = 0;
 

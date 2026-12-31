@@ -494,7 +494,7 @@ void HeatMapCells::MarkSymbols()
 
 std::optional<HeatMapCells::BreakKind> HeatMapCells::GetBreakKind (const BreakpointInfo & info)
 {
-    if (!info.enabled)
+    if (!info.enabled || info.processor != DebugProcessor::M6502)
     {
         return std::nullopt;
     }

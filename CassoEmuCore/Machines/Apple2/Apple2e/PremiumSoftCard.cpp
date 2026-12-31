@@ -204,7 +204,16 @@ Byte * PremiumSoftCard::GetMemory (Word address)
 
 Byte PremiumSoftCard::ReadMemory (Word address)
 {
-    return *GetMemory (address);
+    Byte  value = *GetMemory (address);
+
+
+
+    if (m_watchSink != nullptr && m_watchedPages[address >> 8])
+    {
+        m_watchSink->OnZ80Access (address, value, BusAccess::Read, std::nullopt);
+    }
+
+    return value;
 }
 
 
@@ -215,13 +224,37 @@ Byte PremiumSoftCard::ReadMemory (Word address)
 //
 //  PremiumSoftCard::WriteMemory
 //
+////////////////////////////////////////////////////////////////////////////////
+
+void PremiumSoftCard::WriteMemory (Word address, Byte value)
+{
+    Byte  previous = *GetMemory (address);
+
+
+
+    PokeMemory (address, value);
+
+    if (m_watchSink != nullptr && m_watchedPages[address >> 8])
+    {
+        m_watchSink->OnZ80Access (address, value, BusAccess::Write, previous);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PremiumSoftCard::PokeMemory
+//
 //  Double hi-res displays the card's $2000-$5FFF. The Z80's writes don't go
 //  through the bus, which marks the screen and the written pages for the
 //  6502's, so they are marked here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PremiumSoftCard::WriteMemory (Word address, Byte value)
+void PremiumSoftCard::PokeMemory (Word address, Byte value)
 {
     Byte  * cell        = GetMemory (address);
     bool    isUnderText = address >= kTextFirst && address < kTextFirst + kTextSize;
@@ -239,6 +272,47 @@ void PremiumSoftCard::WriteMemory (Word address, Byte value)
     }
 
     *cell = value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PremiumSoftCard::SetWatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PremiumSoftCard::SetWatch (IWatchSink * sink, const std::array<bool, 0x100> & pages)
+{
+    m_watchSink    = sink;
+    m_watchedPages = pages;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PremiumSoftCard::TryGetZ80Address
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PremiumSoftCard::TryGetZ80Address (const Byte * cell, Word & address) const
+{
+    const Byte  * aux         = m_mmu.GetAuxBuffer();
+    const Byte  * underText   = m_underText.data();
+    bool          isUnderText = cell != nullptr && cell >= underText && cell < underText + kTextSize;
+    bool          isAux       = cell != nullptr && cell >= aux && cell < aux + kMemorySize;
+
+
+
+    address = isUnderText ? (Word) (kTextFirst + (cell - underText)) : isAux ? (Word) (cell - aux) : (Word) 0;
+
+    //  The display memory at $0400 isn't the Z80's.
+    return isUnderText || (isAux && (address < kTextFirst || address >= kTextFirst + kTextSize));
 }
 
 

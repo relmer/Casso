@@ -32,13 +32,14 @@ BreakpointTable::BreakpointTable (int & nextId) :
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BreakpointTable::AddAddress (Word first, Word last, const Expression & condition)
+int BreakpointTable::AddAddress (Word first, Word last, const Expression & condition, DebugProcessor processor)
 {
     Breakpoint  entry;
 
 
 
     entry.kind      = BreakpointKind::Address;
+    entry.processor = processor;
     entry.first     = first;
     entry.last      = last;
     entry.condition = condition;
@@ -57,7 +58,7 @@ int BreakpointTable::AddAddress (Word first, Word last, const Expression & condi
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BreakpointTable::AddAddresses (std::vector<Word> addresses, const Expression & condition)
+int BreakpointTable::AddAddresses (std::vector<Word> addresses, const Expression & condition, DebugProcessor processor)
 {
     Breakpoint  entry;
 
@@ -72,6 +73,7 @@ int BreakpointTable::AddAddresses (std::vector<Word> addresses, const Expression
     }
 
     entry.kind          = BreakpointKind::Address;
+    entry.processor     = processor;
     entry.first         = addresses.front();
     entry.last          = addresses.front();
     entry.condition     = condition;
@@ -92,13 +94,14 @@ int BreakpointTable::AddAddresses (std::vector<Word> addresses, const Expression
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BreakpointTable::AddMemoryValue (Word first, Word last, Byte value, const Expression & condition)
+int BreakpointTable::AddMemoryValue (Word first, Word last, Byte value, const Expression & condition, DebugProcessor processor)
 {
     Breakpoint  entry;
 
 
 
     entry.kind      = BreakpointKind::MemoryValue;
+    entry.processor = processor;
     entry.first     = first;
     entry.last      = last;
     entry.value     = value;
@@ -137,13 +140,14 @@ int BreakpointTable::AddOpcode (Byte opcode)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BreakpointTable::AddCondition (const Expression & condition)
+int BreakpointTable::AddCondition (const Expression & condition, DebugProcessor processor)
 {
     Breakpoint  entry;
 
 
 
     entry.kind      = BreakpointKind::Register;
+    entry.processor = processor;
     entry.condition = condition;
     return Add (entry);
 }
@@ -1045,7 +1049,42 @@ bool BreakpointTable::TryMatchBeforeInstruction (
     const IDebugExpressionContext & context,
     int                           & hitId)
 {
-    bool                    isAddressPass  = m_addressBits[pc];
+    return TryMatchProcessor (DebugProcessor::M6502, pc, opcode, context, hitId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::TryMatchBeforeZ80Instruction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::TryMatchBeforeZ80Instruction (Word pc, int & hitId)
+{
+    return m_z80Context != nullptr && TryMatchProcessor (DebugProcessor::Z80, pc, std::nullopt, *m_z80Context, hitId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::TryMatchProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::TryMatchProcessor (
+    DebugProcessor                  processor,
+    Word                            pc,
+    std::optional<Byte>             opcode,
+    const IDebugExpressionContext & context,
+    int                           & hitId)
+{
+    bool                    isAddressPass  = (processor == DebugProcessor::Z80) ? m_z80AddressBits[pc] : m_addressBits[pc];
     bool                    isHit          = false;
     std::optional<int32_t>  conditionValue;
     std::string             conditionError;
@@ -1061,7 +1100,7 @@ bool BreakpointTable::TryMatchBeforeInstruction (
 
 
 
-            if (!entry.enabled || isAddressKind != (pass == 0) || isDiskEvent)
+            if (!entry.enabled || entry.processor != processor || isAddressKind != (pass == 0) || isDiskEvent)
             {
                 continue;
             }
@@ -1153,7 +1192,7 @@ bool BreakpointTable::TryMatchInterrupt (const IDebugExpressionContext & context
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BreakpointTable::TryMatchWrite (
-    Word                            address,
+    const ProcessorAddress        & address,
     Byte                            value,
     const IDebugExpressionContext & context,
     int                           & hitId,
@@ -1167,7 +1206,8 @@ bool BreakpointTable::TryMatchWrite (
 
     for (Breakpoint & entry : m_entries)
     {
-        bool  isTarget = entry.enabled && entry.kind == BreakpointKind::MemoryValue && address >= entry.first && address <= entry.last && entry.value == value;
+        bool                             isTarget  = entry.enabled && entry.kind == BreakpointKind::MemoryValue && address.IsInRange (entry.processor, entry.first, entry.last) && entry.value == value;
+        const IDebugExpressionContext  & registers = GetContext (entry, context);
 
 
 
@@ -1176,14 +1216,14 @@ bool BreakpointTable::TryMatchWrite (
             continue;
         }
 
-        if (!ConditionContext::IsMet (entry.condition, context, address, value, entryValue, error))
+        if (!ConditionContext::IsMet (entry.condition, registers, address.Get (entry.processor), value, entryValue, error))
         {
             NoteFailure (entry, error);
             continue;
         }
 
         ++entry.hits;
-        NoteLog (entry, context);
+        NoteLog (entry, registers);
 
         if (!entry.stops || isHit)
         {
@@ -1229,7 +1269,7 @@ bool BreakpointTable::IsStopBefore (
 
 
 
-        if (entry.enabled && entry.stops && !isDiskEvent && TryMatchEntry (entry, routine, pc, opcode, context, conditionValue, conditionError))
+        if (entry.enabled && entry.stops && entry.processor == DebugProcessor::M6502 && !isDiskEvent && TryMatchEntry (entry, routine, pc, opcode, context, conditionValue, conditionError))
         {
             return true;
         }
@@ -1249,7 +1289,7 @@ bool BreakpointTable::IsStopBefore (
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BreakpointTable::IsStopOnWrite (
-    Word                            address,
+    const ProcessorAddress        & address,
     Byte                            value,
     const IDebugExpressionContext & context) const
 {
@@ -1259,12 +1299,12 @@ bool BreakpointTable::IsStopOnWrite (
 
     for (const Breakpoint & entry : m_entries)
     {
-        bool  isTarget = entry.enabled && entry.stops && entry.kind == BreakpointKind::MemoryValue && address >= entry.first && address <= entry.last &&
+        bool  isTarget = entry.enabled && entry.stops && entry.kind == BreakpointKind::MemoryValue && address.IsInRange (entry.processor, entry.first, entry.last) &&
                          entry.value == value;
 
 
 
-        if (isTarget && ConditionContext::IsMet (entry.condition, context, address, value, conditionValue))
+        if (isTarget && ConditionContext::IsMet (entry.condition, GetContext (entry, context), address.Get (entry.processor), value, conditionValue))
         {
             return true;
         }
@@ -1360,7 +1400,8 @@ int BreakpointTable::Add (Breakpoint entry)
 
 void BreakpointTable::RebuildAddressBits()
 {
-    std::fill (m_addressBits.begin(), m_addressBits.end(), false);
+    std::ranges::fill (m_addressBits,    false);
+    std::ranges::fill (m_z80AddressBits, false);
 
     for (const Breakpoint & entry : m_entries)
     {
@@ -1369,14 +1410,18 @@ void BreakpointTable::RebuildAddressBits()
             continue;
         }
 
+        std::vector<bool>  & bits = (entry.processor == DebugProcessor::Z80) ? m_z80AddressBits : m_addressBits;
+
+
+
         for (int address = entry.first; address <= entry.last; ++address)
         {
-            m_addressBits[address] = true;
+            bits[address] = true;
         }
 
         for (Word address : entry.moreAddresses)
         {
-            m_addressBits[address] = true;
+            bits[address] = true;
         }
     }
 }

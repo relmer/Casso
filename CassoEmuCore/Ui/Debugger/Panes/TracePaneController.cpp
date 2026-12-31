@@ -663,7 +663,7 @@ void TracePaneController::Save()
     //  HITS takes an address breakpoint.
     for (const DebuggerViewSnapshot::BreakpointLine & line : snapshot->breakpoints)
     {
-        if (line.info.kind == BreakpointKind::Address)
+        if (line.info.kind == BreakpointKind::Address && line.info.processor == DebugProcessor::M6502)
         {
             marks.breakpoints.push_back ({ line.id, std::format (L"#{}  ${:04X}  {}", line.id, line.address, TextEncoding::NarrowToWide (line.label)) });
         }

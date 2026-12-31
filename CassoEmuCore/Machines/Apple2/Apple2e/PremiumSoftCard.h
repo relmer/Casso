@@ -4,6 +4,7 @@
 
 #include "Core/IMachineState.h"
 #include "Core/IParallelProcessor.h"
+#include "Core/IWatchSink.h"
 #include "Core/MemoryBus.h"
 #include "IZ80Bus.h"
 #include "Z80/CpuZ80.h"
@@ -72,6 +73,11 @@ public:
     // IZ80Bus
     Byte                   ReadMemory           (Word address) override;
     void                   WriteMemory          (Word address, Byte value) override;
+
+    // The debugger's reads and writes of the Z80's memory, which the watch
+    // sink doesn't receive.
+    Byte                   PeekMemory           (Word address) { return *GetMemory (address); }
+    void                   PokeMemory           (Word address, Byte value);
     Byte                   ReadPort             (Word port) override;
     void                   WritePort            (Word port, Byte value) override;
     Byte                   AcknowledgeInterrupt () override { return kUndrivenByte; }
@@ -94,6 +100,14 @@ public:
 
     const IZ80DebugInfo  & GetZ80               () const { return m_cpu; }
 
+    // The debugger's watch: the sink receives the Z80's accesses to the pages
+    // marked. A null sink ends the watch.
+    void                   SetWatch             (IWatchSink * sink, const std::array<bool, 0x100> & pages);
+
+    // The Z80's address of the memory at a cell of the 6502's page tables;
+    // false when the cell isn't in the Z80's memory.
+    bool                   TryGetZ80Address     (const Byte * cell, Word & address) const;
+
 private:
     void                   SetRegister          (Byte value);
     void                   ResetZ80             ();
@@ -101,6 +115,7 @@ private:
 
     static constexpr Byte    kUndrivenByte  = 0xFF;
     static constexpr Byte    kRequest       = 0x80;     // in I
+    static constexpr size_t  kMemorySize    = 0x10000;
     static constexpr Word    kTextFirst     = 0x0400;
     static constexpr Word    kTextSize      = 0x0400;
     static constexpr Word    kHiResFirst    = 0x2000;
@@ -124,4 +139,7 @@ private:
     // m_machineClockHz) of a second.
     int64_t         m_credit         = 0;
     CpuZ80          m_cpu;
+
+    IWatchSink                 * m_watchSink    = nullptr;
+    std::array<bool, 0x100>      m_watchedPages = {};
 };

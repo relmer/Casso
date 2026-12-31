@@ -561,7 +561,7 @@ bool DebugLineInterpreter::TryResolveIdOrAddress (DebugCommand & command, Reply 
 
     for (const Breakpoint & entry : breakpoints.GetAll())
     {
-        if (command.hasA1 && entry.kind == BreakpointKind::Address && entry.first == command.a1)
+        if (command.hasA1 && entry.kind == BreakpointKind::Address && entry.processor == m_session.GetProcessor() && entry.first == command.a1)
         {
             command.count = (uint32_t) entry.id;
             return true;

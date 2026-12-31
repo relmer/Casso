@@ -199,15 +199,19 @@ void DebugProject::ApplySettings (DebugSession & session, std::vector<std::strin
 //
 //  DebugProject::TryRun
 //
-//  A second breakpoint like one the level has is dropped with no failure.
+//  A second breakpoint like one the level has is dropped with no failure. A
+//  line with no processor's prefix is the 6502's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugProject::TryRun (DebugSession & session, const std::string & line, std::vector<std::string> & failures)
 {
-    Reply  reply = session.ExecuteLine (line, CommandMode::AppleWin);
+    std::optional<DebugProcessor>  outer = session.SetScriptProcessor (DebugProcessor::M6502);
+    Reply                          reply = session.ExecuteLine (line, CommandMode::AppleWin);
 
 
+
+    session.SetScriptProcessor (outer);
 
     if (reply.status != CommandStatus::Ok && reply.error.label != "breakpoint already set")
     {

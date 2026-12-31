@@ -276,13 +276,13 @@ std::string BreakpointDefinitionCheck::GetDuplicateError (const DebugCommand & c
     for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
     {
         bool  isSame = bp.info.kind == BreakpointKind::Address && bp.info.address == command.a1 && bp.info.last == last &&
-                       bp.info.condition == command.expression.text && bp.id != editedId.value_or (-1);
+                       bp.info.processor == snapshot.processor && bp.info.condition == command.expression.text && bp.id != editedId.value_or (-1);
 
 
 
         if (isSame)
         {
-            return std::format ("Breakpoint #{} is already set at ${:04X}.", bp.id, command.a1);
+            return std::format ("Breakpoint #{} is already set at {}${:04X}.", bp.id, DebugProcessorText::GetPrefix (bp.info.processor), command.a1);
         }
     }
 

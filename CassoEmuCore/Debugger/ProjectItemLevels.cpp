@@ -102,7 +102,7 @@ ProjectLevel ProjectItemLevels::GetBreakpointLevel (DebugSession & session, cons
 
     region = session.GetTarget().GetRegion (entry.first);
 
-    if (entry.kind == BreakpointKind::Address && (region == MemoryRegion::Rom || region == MemoryRegion::SlotRom))
+    if (entry.kind == BreakpointKind::Address && entry.processor == DebugProcessor::M6502 && (region == MemoryRegion::Rom || region == MemoryRegion::SlotRom))
     {
         return ProjectLevel::Machine;
     }

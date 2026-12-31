@@ -641,7 +641,7 @@ void ShellHistory::RunCommand (
     {
         for (const Breakpoint & bp : m_context.GetDebugSession()->GetBreakpoints().GetAll())
         {
-            if (bp.enabled && bp.stops && bp.kind == BreakpointKind::Address && bp.IsExecutionAt (stop.pc))
+            if (bp.enabled && bp.stops && bp.kind == BreakpointKind::Address && bp.processor == DebugProcessor::M6502 && bp.IsExecutionAt (stop.pc))
             {
                 stop.reason       = StopReason::Breakpoint;
                 stop.breakpointId = bp.id;

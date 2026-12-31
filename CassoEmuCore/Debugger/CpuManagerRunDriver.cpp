@@ -297,6 +297,7 @@ void CpuManagerRunDriver::Finish (StopReason reason, uint64_t cycles)
     stop.reason    = reason;
     stop.registers = m_host.GetCpu()->GetCpu6502()->GetRegisters();
     stop.pc        = stop.registers.pc;
+    stop.processor = m_hook.GetProcessor();
     stop.cycles    = cycles;
 
     if (m_observer != nullptr)

@@ -11,6 +11,7 @@
 #include "IZ80DebugInfo.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/CassettePort.h"
@@ -19,6 +20,7 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Machines/Apple2/Common/Z80AddressMap.h"
 #include "Shell/MachineHost.h"
 
 
@@ -922,7 +924,17 @@ void MachineDebugTarget::SetWatchedPages (const WatchedPages & pages)
 
 void MachineDebugTarget::SetWatchSink (IWatchSink * sink)
 {
+    PremiumSoftCard  * card = m_host.GetPremiumSoftCard();
+
+
+
     m_host.GetMemoryBus().SetWatchSink (sink);
+
+    //  The next SetWatchedPages connects the card to a new sink.
+    if (card != nullptr)
+    {
+        card->SetWatch (nullptr, {});
+    }
 }
 
 
@@ -1432,3 +1444,98 @@ std::vector<Word> MachineDebugTarget::GetMockingboardBases() const
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryGetZ80Address
+//
+//  A Premium SoftCard IIe's memory is at a 6502 address only while the soft
+//  switches select it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGetZ80Address (Word address, BusAccess access, Word & z80Address) const
+{
+    MemoryBus  & bus  = m_host.GetMemoryBus();
+    DebugZ80     z80  = DebugZ80::Find (m_host);
+    Byte       * page = (access == BusAccess::Read) ? bus.GetShadowReadPage (address) : bus.GetShadowWritePage (address);
+
+
+
+    if (z80.isExclusive)
+    {
+        z80Address = Z80AddressMap::ToZ80 (address);
+        return true;
+    }
+
+    z80Address = 0;
+    return z80.premiumCard != nullptr && page != nullptr && z80.premiumCard->TryGetZ80Address (page + (address & 0xFF), z80Address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryGet6502Address
+//
+//  A Premium SoftCard IIe's Z80 has no address for the 6502's memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGet6502Address (Word z80Address, Word & address) const
+{
+    bool  isExclusive = DebugZ80::Find (m_host).isExclusive;
+
+
+
+    address = isExclusive ? Z80AddressMap::ToApple (z80Address) : (Word) 0;
+    return isExclusive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::SetWatchedZ80Pages
+//
+//  A Premium SoftCard IIe's Z80 accesses its memory without the bus, so the
+//  card reports those. The 6502 accesses the same memory at the same address,
+//  or with address bit 15 inverted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::SetWatchedZ80Pages (const WatchedPages & z80Pages, WatchedPages & pages)
+{
+    static constexpr size_t  kInvertedPage = 0x80;
+    DebugZ80                 z80           = DebugZ80::Find (m_host);
+    PremiumSoftCard        * card          = m_host.GetPremiumSoftCard();
+    bool                     isCardWatched = z80.premiumCard != nullptr && std::ranges::contains (z80Pages, true);
+
+
+
+    for (size_t page = 0; page < z80Pages.size(); page++)
+    {
+        if (!z80Pages[page])
+        {
+            continue;
+        }
+
+        if (z80.isExclusive)
+        {
+            pages[Z80AddressMap::ToApple ((Word) (page << 8)) >> 8] = true;
+        }
+        else if (z80.premiumCard != nullptr)
+        {
+            pages[page]                 = true;
+            pages[page ^ kInvertedPage] = true;
+        }
+    }
+
+    if (card != nullptr)
+    {
+        card->SetWatch (isCardWatched ? m_host.GetMemoryBus().GetWatchSink() : nullptr, z80Pages);
+    }
+}

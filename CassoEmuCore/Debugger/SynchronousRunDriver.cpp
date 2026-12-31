@@ -66,6 +66,7 @@ HRESULT SynchronousRunDriver::Start (const RunRequest & request)
     stop.reason    = m_hook.HasStopped() ? m_hook.GetReason() : (budgetSpent ? m_hook.GetBudgetReason() : StopReason::Pause);
     stop.registers = m_host.GetCpu()->GetCpu6502()->GetRegisters();
     stop.pc        = stop.registers.pc;
+    stop.processor = m_hook.GetProcessor();
     stop.cycles    = spent;
 
     m_hook.End();

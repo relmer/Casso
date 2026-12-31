@@ -197,13 +197,15 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 
 #### Breakpoints
 
-- `Breakpoint` gets `processor`, `M6502` by default. A saved breakpoint has `"cpu": "z80"` for the Z80 and no key for the 6502 (FR-061).
+- `Breakpoint` gets `processor`, `M6502` by default. A saved breakpoint for the Z80 is a line with the prefix, such as `Z80:BP 0100`, and a line with no prefix is the 6502's, whichever processor is current when it is loaded (FR-061). In the channel's replies, a breakpoint, a stop, and a hit have `"cpu": "z80"` for the Z80 and no key for the 6502.
 - `BreakpointTable` gets a second address bitmap for Z80 breakpoints. `IsAddressHit` and `TryMatchBeforeInstruction` have Z80 versions, so the 6502's check is the same one load.
-- `BP 0100` sets a breakpoint for the current processor. `BP Z80:0100` and `BP MAIN:0100` select the processor whichever is current. The list, the dialog, and the gutter have the processor for each entry.
+- `BP 0100` sets a breakpoint for the current processor. `BP Z80:0100` and `BP M6502:0100` select the processor whichever is current, and so does `BP MAIN:0100` on a machine with that space. `BPEDIT` changes the processor only when its definition has a prefix. The list, the dialog, and the gutter have the processor for each entry.
 - The kinds for the Z80 are the address breakpoint, the register condition, and the opcode breakpoint. `BRK`, interrupt, disk, and Applesoft BASIC breakpoints are the 6502's.
 - A Z80 opcode breakpoint is one opcode with its prefix: `76`, `CB 46`, `ED B0`, `DD 21`, `FD 21`, `DD CB 46`, or `FD CB 46`. For the last two the opcode is the fourth byte of the instruction. `BreakpointTable` gets a 256-bit set for each of the seven prefix groups, and a Z80 instruction is checked against the set for its prefix. `BPO Z80:ED B0` sets one, and the Breakpoint dialog's opcode field takes the same bytes when the processor is the Z80.
 - In a condition, a log message, and an action, a register is one of the breakpoint's processor. The Z80's are `A F B C D E H L`, `AF BC DE HL`, `AF' BC' DE' HL'`, `IX IY SP PC`, `I R`, `IM`, `IFF1`, `IFF2`, and the flags `SF ZF HF PF NF CF`. `X`, `Y`, and `P` in a Z80 condition are an error, reported once as for any condition that can't be evaluated.
-- A memory breakpoint or watchpoint is at an Apple address and stops for either processor (FR-062). One set with a `Z80:` address is stored at the translated Apple address. On a Premium SoftCard IIe a `Z80:` address is in auxiliary memory, and the card reports its reads and writes to the watch sink, because they don't go through `MemoryBus`.
+- A memory breakpoint stops for either processor (FR-062). It is stored and listed at the address it was set with, 6502 or Z80, and its condition uses that processor's registers. `ProcessorAddress` has both processors' addresses of an accessed byte, and the breakpoint is compared with the one of its processor. On a SoftCard or a Z-RAM every byte has both, so a breakpoint at either address stops for the same accesses.
+- On a Premium SoftCard IIe a `Z80:` address is in auxiliary memory, and the card reports its reads and writes to the watch sink, because they don't go through `MemoryBus`. A 6502 access has a Z80 address while the soft switches select that memory. The Z80's accesses don't have a 6502 address, so a breakpoint at a 6502 address there stops only for the 6502.
+- `Z80AccessPredictor` runs the next Z80 instruction on a second `CpuZ80` over a bus that stores nothing, and returns the reads and writes, for a memory breakpoint that stops before the access.
 - `StopEvent` gets `processor`, so the stop text and the channel's reply have the processor that ran the instruction.
 
 #### Steps

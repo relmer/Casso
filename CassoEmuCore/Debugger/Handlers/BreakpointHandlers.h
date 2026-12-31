@@ -90,17 +90,22 @@ public:
     static void  SetNoSuch   (const DebugSession & session, Reply & reply, int id);
 
 private:
-    static void                SetAddress     (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void                SetSourceLine  (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void                SetCondition   (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void                SetWatchpoint  (DebugSession & session, const DebugCommand & command, WatchAccess access, Reply & reply);
-    static void                SetValue       (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void                SetBoth        (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void                SetDisk        (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static bool                CheckDiskSlot  (DebugSession & session, const std::optional<DiskBreakSpec> & spec, Reply & reply);
-    static void                Clear          (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void                Enable         (DebugSession & session, const DebugCommand & command, bool enabled, Reply & reply);
-    static void                Edit           (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetAddress        (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetSourceLine     (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetCondition      (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetWatchpoint     (DebugSession & session, const DebugCommand & command, WatchAccess access, Reply & reply);
+    static void  SetValue          (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetBoth           (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetDisk           (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static bool  CheckDiskSlot     (DebugSession & session, const std::optional<DiskBreakSpec> & spec, Reply & reply);
+    static void  Clear             (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  Enable            (DebugSession & session, const DebugCommand & command, bool enabled, Reply & reply);
+    static void  Edit              (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  ReplaceDefinition (DebugSession & session, const DebugCommand & command, const BreakpointInfo & old, Reply & reply);
+
+    //  Whether a breakpoint of the kind can be the Z80's. The others are the
+    //  6502's.
+    static bool                HasProcessor   (BreakpointKind kind) { return kind == BreakpointKind::Address || kind == BreakpointKind::Register || kind == BreakpointKind::MemoryValue; }
     static void                Change         (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetName        (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetLog         (DebugSession & session, const DebugCommand & command, Reply & reply);

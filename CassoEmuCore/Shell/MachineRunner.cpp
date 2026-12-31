@@ -15,6 +15,7 @@
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineParts.h"
+#include "IZ80DebugInfo.h"
 
 
 
@@ -185,22 +186,65 @@ bool MachineRunner::IsCoprocessorActive() const
 //  MachineRunner::StepOneCoprocessor
 //
 //  An instruction of the processor on a card, with the 6502 stopped. The
-//  debug hook's stops are for the 6502's program counter, so it isn't called.
+//  recorder can load another point in history before the instruction, where the
+//  6502 might have control, or the Z80 might be at another instruction. The
+//  hook is then called again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte MachineRunner::StepOneCoprocessor()
 {
-    EmuCpu  & cpu = *m_parts.cpu;
+    EmuCpu         & cpu = *m_parts.cpu;
+    IZ80DebugInfo  & z80 = m_parts.refs.coprocessor->GetZ80();
+    Word             pc  = z80.GetRegisters().pc;
 
 
+
+    if (m_debugHook != nullptr && IsStopBeforeZ80 (pc))
+    {
+        return 0;
+    }
 
     if (m_historyRecorder != nullptr)
     {
         m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+
+        if (m_debugHook != nullptr && !IsCoprocessorActive())
+        {
+            return StepOneMoved();
+        }
+
+        if (m_debugHook != nullptr && z80.GetRegisters().pc != pc && IsStopBeforeZ80 (z80.GetRegisters().pc))
+        {
+            return 0;
+        }
     }
 
     return FinishRecordedStep (RunInstruction (cpu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::IsStopBeforeZ80
+//
+//  Calls the hook before the Z80 instruction at pc, when its page is marked in
+//  the hook's filter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineRunner::IsStopBeforeZ80 (Word pc)
+{
+    if (!m_debugHook->GetFilter().z80Pages[pc >> 8] || !m_debugHook->ShouldStopBeforeZ80 (pc))
+    {
+        return false;
+    }
+
+    m_isHookStop = true;
+    return true;
 }
 
 
@@ -236,9 +280,16 @@ bool MachineRunner::IsParallelDue() const
 
 Byte MachineRunner::StepOneParallel()
 {
-    EmuCpu  & cpu = *m_parts.cpu;
+    EmuCpu         & cpu = *m_parts.cpu;
+    IZ80DebugInfo  & z80 = m_parts.refs.parallelProcessor->GetZ80();
+    Word             pc  = z80.GetRegisters().pc;
 
 
+
+    if (m_debugHook != nullptr && IsStopBeforeZ80 (pc))
+    {
+        return 0;
+    }
 
     if (m_historyRecorder != nullptr)
     {
@@ -247,6 +298,11 @@ Byte MachineRunner::StepOneParallel()
         if (!IsParallelDue())
         {
             return m_debugHook != nullptr ? StepOneMoved() : FinishRecordedStep (RunInstruction (cpu));
+        }
+
+        if (m_debugHook != nullptr && z80.GetRegisters().pc != pc && IsStopBeforeZ80 (z80.GetRegisters().pc))
+        {
+            return 0;
         }
     }
 

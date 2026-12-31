@@ -40,7 +40,7 @@ public:
 private:
     static bool         TryParseMoreAddresses       (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool         TryParseValueBreakpoint     (const AppleWinArguments & args, DebugCommand & command, std::string & error);
-    static bool         TryParseRegisterCondition   (const Tokens & tokens, DebugCommand & command, std::string & error, NumberSyntax syntax);
+    static bool         TryParseRegisterCondition   (const Tokens & tokens, DebugCommand & command, std::string & error, NumberSyntax syntax, bool isZ80);
     static bool         TryParseWatchpointArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool         TryParseBeamArguments       (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool         TryParseFrameArguments      (const AppleWinArguments & args, DebugCommand & command, std::string & error);

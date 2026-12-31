@@ -58,6 +58,10 @@ class MachineHost;
 //  An interrupt breakpoint stops before the first instruction of the handler
 //  of an interrupt the CPU took in place of the last instruction asked about.
 //
+//  An instruction of the Z80 on a card is tested only against the breakpoints
+//  and watchpoints. The one that a run begins on isn't, unless a watchpoint hit
+//  ended the last run before it.
+//
 //  A run in progress asks about every instruction. Between runs the hook asks
 //  about the instructions its conditions hook asks about, and none without
 //  one.
@@ -81,8 +85,13 @@ public:
     //  step that finished on the budget's last cycle is reported as a step.
     StopReason  GetBudgetReason  () const;
 
-    bool        ShouldStopBefore (Word pc) override;
-    bool        HasPendingStop   () const override;
+    bool  ShouldStopBefore    (Word pc) override;
+    bool  ShouldStopBeforeZ80 (Word pc) override;
+    bool  HasPendingStop      () const override;
+
+    //  The processor whose instruction the last stop was before. A stop after a
+    //  watchpoint hit doesn't set it.
+    DebugProcessor  GetProcessor () const { return m_stopProcessor; }
 
     //  Whether a step out at the PC leaves an inlined call by inline depth
     //  rather than a call by its return.
@@ -94,6 +103,7 @@ private:
     //  call nor a return.
     static constexpr Byte             kNoOpcode        = 0x00;
     static constexpr DebugHookFilter  s_kNoInstruction = [] { DebugHookFilter none; none.everyInstruction = false; none.pages = {}; return none; }();
+    static constexpr DebugHookFilter  s_kBothProcessors = [] { DebugHookFilter both; both.z80Pages = DebugHookFilter::s_kAllMarked; return both; }();
 
     void        UseIdleFilter    ();
 
@@ -166,4 +176,12 @@ private:
     //  Where a watchpoint hit left the PC. The run ended before the
     //  instruction there was asked about, so the next run asks.
     std::optional<Word>                  m_unaskedPc;
+
+    //  The same for a stop with a Z80 instruction next, by the runner's
+    //  position, since the 6502's cycles don't advance with every Z80
+    //  instruction.
+    std::optional<uint64_t>  m_z80Resume;
+    std::optional<uint64_t>  m_z80Unasked;
+    bool                     m_isZ80First    = false;   // the run began with a Z80 instruction next
+    DebugProcessor           m_stopProcessor = DebugProcessor::M6502;
 };

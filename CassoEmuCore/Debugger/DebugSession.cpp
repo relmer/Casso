@@ -60,6 +60,8 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_target.SetRunObserver                  (this);
     m_target.SetWatchSink                    (&m_parts->watchpoints);
     m_parts->watchpoints.SetContext          (&m_parts->context6502);
+    m_parts->watchpoints.SetZ80Context       (&m_parts->contextZ80);
+    m_parts->breakpoints.SetZ80Context       (&m_parts->contextZ80);
     m_parts->watchpoints.SetValueBreakpoints (&m_parts->breakpoints);
     m_parts->watchpoints.SetTarget           (&m_target);
     m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
@@ -257,7 +259,9 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
     std::optional<DebugProcessor>  prefix     = FindSpaceProcessor (command.space);
     DebugProcessor                 processor  = prefix.value_or (GetProcessor());
     bool                           isZ80      = processor == DebugProcessor::Z80;
+    bool                           is6502Stop = Is6502StopVerb (command.verb);
     bool                           isMemory   = IsMemoryVerb (command.verb);
+    bool                           isMain     = command.space == DebugMemorySpace::kpszMain && IsBreakpointVerb (command.verb);
     bool                           isPlain    = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
     std::optional<DebugProcessor>  outer;
     DebugCommand                   inner      = command;
@@ -280,9 +284,9 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
 
     outer = m_lineProcessor;
 
-    if (prefix.has_value())
+    if (prefix.has_value() || is6502Stop)
     {
-        SetLineProcessor (prefix);
+        SetLineProcessor (is6502Stop ? DebugProcessor::M6502 : prefix);
     }
 
     if (isMemory && (isZ80 || !command.space.empty()))
@@ -291,7 +295,7 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         reply       = ExecuteInSpace (inner, reply);
         SetDataProcessor (reply, processor);
     }
-    else if (command.space.empty() || (isPlain && IsRegisterVerb (command.verb)))
+    else if (command.space.empty() || isMain || (isPlain && (IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb))))
     {
         reply = ExecuteInView (command, reply);
     }
@@ -785,9 +789,14 @@ void DebugSession::OnUserPaused()
     stop.reason    = StopReason::Pause;
     stop.registers = m_target.GetRegisters();
     stop.pc        = stop.registers.pc;
+    SetStopProcessor (stop);
 
-    m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
-    stop.frames = CSessionWatches::GetStopFrames (*this);
+    if (stop.processor == DebugProcessor::M6502)
+    {
+        m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
+        stop.frames = CSessionWatches::GetStopFrames (*this);
+    }
+
     NoteLastStop (stop);
     m_sink.OnStopped (stop);
 }
@@ -935,17 +944,23 @@ void DebugSession::OnStopped (const StopEvent & stop)
         return;
     }
 
+    SetStopProcessor          (event);
     m_parts->stops.ReportStop (event);
     m_parts->files.CheckProgram();
     event.notes = m_parts->files.TakeNotices();
-    m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
-    AttachSymbol                    (event);
+
+    if (event.processor == DebugProcessor::M6502)
+    {
+        m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
+        AttachSymbol                    (event);
+    }
+
     NoteLastStop                    (event);
-    m_parts->callRecords.NoteStopPc (event.pc);
+    m_parts->callRecords.NoteStopPc (event.registers.pc);
 
     m_parts->stops.OnStopped();
     m_state = RunState::Paused;
-    UpdateProcessor();
+    m_processor = event.processor;
 
     m_parts->callRecords.OnStopped();
     m_parts->stops.ClearTemporary (event);
@@ -956,7 +971,11 @@ void DebugSession::OnStopped (const StopEvent & stop)
         m_instructionObserver->OnRunStopped (*this, event);
     }
 
-    event.frames = CSessionWatches::GetStopFrames (*this);
+    if (event.processor == DebugProcessor::M6502)
+    {
+        event.frames = CSessionWatches::GetStopFrames (*this);
+    }
+
     m_sink.OnStopped (event);
 }
 
@@ -2321,6 +2340,70 @@ bool DebugSession::IsRegisterVerb (DebugVerb verb)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::IsBreakpointVerb
+//
+//  The breakpoint commands that a processor prefix selects the breakpoint's
+//  processor in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsBreakpointVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::SetBreakpoint:
+    case DebugVerb::SetConditionalBreakpoint:
+    case DebugVerb::SetRegisterBreakpoint:
+    case DebugVerb::SetBreakpointAndWatchpoint:
+    case DebugVerb::SetMemoryWatchpoint:
+    case DebugVerb::SetReadWatchpoint:
+    case DebugVerb::SetWriteWatchpoint:
+    case DebugVerb::SetValueBreakpoint:
+    case DebugVerb::EditBreakpoint:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::Is6502StopVerb
+//
+//  The breakpoints that are always the 6502's, whose conditions use its
+//  registers whichever processor is current.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::Is6502StopVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::SetSourceBreakpoint:
+    case DebugVerb::SetDiskBreakpoint:
+    case DebugVerb::SetBasicLineBreakpoint:
+    case DebugVerb::SetBasicVariableBreakpoint:
+    case DebugVerb::BreakOnBrk:
+    case DebugVerb::BreakOnOpcode:
+    case DebugVerb::BreakOnInterrupt:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::Is6502Verb
 //
 //  The commands that write 6502 code, or use the 6502's stack or registers in
@@ -2381,7 +2464,7 @@ void DebugSession::SetDataProcessor (Reply & reply, DebugProcessor processor)
 
 DebugProcessor DebugSession::GetProcessor() const
 {
-    return m_target.HasZ80() ? m_lineProcessor.value_or (m_processor) : DebugProcessor::M6502;
+    return m_target.HasZ80() ? m_lineProcessor.value_or (m_scriptProcessor.value_or (m_processor)) : DebugProcessor::M6502;
 }
 
 
@@ -2403,6 +2486,48 @@ void DebugSession::UpdateProcessor()
     else if (m_target.IsZ80Exclusive())
     {
         m_processor = m_target.GetNextProcessor();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetStopProcessor
+//
+//  The processor a stop is for: the one with control, or when both run, the one
+//  whose breakpoint it is or that made the access. A pause on a machine whose
+//  processors both run is for the current one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetStopProcessor (StopEvent & stop) const
+{
+    const std::optional<WatchHit>  & hit          = m_parts->watchpoints.GetPendingHit();
+    bool                             isWatch      = stop.reason == StopReason::Watchpoint && hit.has_value();
+    bool                             isBreakpoint = stop.reason == StopReason::Breakpoint;
+
+
+
+    if (!m_target.HasZ80())
+    {
+        stop.processor = DebugProcessor::M6502;
+    }
+    else if (m_target.IsZ80Exclusive())
+    {
+        stop.processor = m_target.GetNextProcessor();
+    }
+    else if (!isBreakpoint)
+    {
+        stop.processor = isWatch ? hit->processor : m_processor;
+    }
+
+    if (stop.processor == DebugProcessor::Z80)
+    {
+        stop.z80 = m_target.GetZ80Registers();
+        stop.pc  = stop.z80->pc;
     }
 }
 
@@ -2471,6 +2596,11 @@ void DebugSession::ExecuteProcessor (const DebugCommand & command, Reply & reply
     {
         m_processor     = isZ80 ? DebugProcessor::Z80 : DebugProcessor::M6502;
         m_lineProcessor = m_processor;
+
+        if (m_scriptProcessor.has_value())
+        {
+            m_scriptProcessor = m_processor;
+        }
     }
 
     switch (GetCurrentCpuKind())

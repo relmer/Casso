@@ -224,7 +224,7 @@ void GSSquaredFormatter::FormatBreakpointList (const BreakpointListData & data, 
 
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
-        std::string  place       = FormatAddress (breakpoint.address);
+        std::string  place       = FormatAddress (breakpoint.address, breakpoint.processor);
         std::string  text;
         bool         isDescribed = false;
 
@@ -237,7 +237,7 @@ void GSSquaredFormatter::FormatBreakpointList (const BreakpointListData & data, 
 
         for (Word more : breakpoint.moreAddresses)
         {
-            place += ", " + FormatAddress (more);
+            place += ", " + FormatAddress (more, breakpoint.processor);
         }
 
         switch (breakpoint.kind)

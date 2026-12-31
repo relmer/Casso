@@ -186,6 +186,7 @@ struct BreakpointInfo
 {
     int                  id        = 0;
     BreakpointKind       kind      = BreakpointKind::Address;
+    DebugProcessor       processor = DebugProcessor::M6502;    // whose addresses and registers it uses
     Word                 address   = 0;
     Word                 last      = 0;
     Byte                 opcode    = 0;
@@ -1047,6 +1048,8 @@ struct WatchHit
     WatchMode               mode        = WatchMode::After;
     std::optional<int32_t>  conditionValue;       // the IF expression's value, when there is one
     bool                    isUnwritten = false;  // a read of RAM nothing had written, BRKUNINIT's stop
+    DebugProcessor          processor   = DebugProcessor::M6502;  // the one that made the access, whose address accessPc is
+    DebugProcessor          space       = DebugProcessor::M6502;  // the one whose address `address` is
 };
 
 //  An Applesoft stop's report: the line being run, none in direct
@@ -1099,6 +1102,11 @@ struct StopEvent
     std::optional<WatchHit>  watch;
     uint64_t                 cycles    = 0;
     Cpu6502Registers         registers = {};
+
+    //  The processor whose address pc is, and with the Z80, its registers.
+    //  registers is the 6502's either way.
+    DebugProcessor               processor = DebugProcessor::M6502;
+    std::optional<Z80Registers>  z80;
 
     //  The breakpoint or watchpoint that stopped the machine, as it was at the
     //  stop, since a temporary one is then removed. Its symbol is the one at

@@ -1055,7 +1055,8 @@ std::vector<size_t> TraceHandlers::FindHits (IDebugTarget & target, const Breakp
 
 
 
-    while (end > 0 && hits.size() < limit)
+    //  The trace has only the 6502's instructions.
+    while (breakpoint.processor == DebugProcessor::M6502 && end > 0 && hits.size() < limit)
     {
         begin = (end > kHitScanChunk) ? end - kHitScanChunk : 0;
         target.GetTraceWindowNow (begin, end - begin, chunk);

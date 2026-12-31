@@ -76,7 +76,7 @@ bool ReverseStopTest::CanStopIn (const StretchSummary & summary)
 
 
 
-        if (!entry.enabled || !entry.stops)
+        if (!entry.enabled || !entry.stops || entry.processor == DebugProcessor::Z80)
         {
             continue;
         }

@@ -3,6 +3,7 @@
 #include "Debugger/RunStopHook.h"
 
 #include "Debugger/DebugMemoryView.h"
+#include "Debugger/DebugZ80.h"
 #include "Debugger/StepFilter.h"
 #include "Shell/MachineHost.h"
 
@@ -96,7 +97,16 @@ void RunStopHook::Begin (const RunRequest & request)
     m_isFromC      = GetStepPosition (pc) != nullptr && GetStepPosition (pc)->type == DebugLineType::External;
 
     m_isInterruptTaken = false;
-    SetFilter (&s_kEveryInstruction);
+    m_stopProcessor    = DebugProcessor::M6502;
+    m_isZ80First       = DebugZ80::Find (m_host).isNext;
+    m_z80Resume.reset();
+
+    if (m_isZ80First && m_z80Unasked != m_host.GetRunner().GetPosition())
+    {
+        m_z80Resume = m_host.GetRunner().GetPosition();
+    }
+
+    SetFilter (&s_kBothProcessors);
 }
 
 
@@ -113,6 +123,7 @@ void RunStopHook::End()
 {
     Word  pc         = m_host.GetCpu()->GetPC();
     bool  isWatchHit = !m_stopped && m_conditions != nullptr && m_conditions->HasPendingStop();
+    bool  isZ80Next  = DebugZ80::Find (m_host).isNext;
 
 
 
@@ -121,8 +132,14 @@ void RunStopHook::End()
 
     m_resumePc.reset();
     m_unaskedPc.reset();
+    m_z80Resume.reset();
+    m_z80Unasked.reset();
 
-    if (isWatchHit)
+    if (isZ80Next)
+    {
+        (isWatchHit ? m_z80Unasked : m_z80Resume) = m_host.GetRunner().GetPosition();
+    }
+    else if (isWatchHit)
     {
         m_unaskedPc = pc;
     }
@@ -165,7 +182,8 @@ bool RunStopHook::ShouldStopBefore (Word pc)
 
     //  A run that begins where a watchpoint hit ended the last one asks the
     //  breakpoints about its first instruction, which nothing has asked about.
-    isUnasked = isFirst && m_unaskedPc == pc;
+    //  So does one that began with a Z80 instruction.
+    isUnasked = isFirst && (m_unaskedPc == pc || (m_active && m_isZ80First));
     m_unaskedPc.reset();
 
     //  The instruction a stop left the PC on runs when the machine resumes,
@@ -260,7 +278,55 @@ bool RunStopHook::ShouldStopBefore (Word pc)
         }
     }
 
+    m_stopProcessor = DebugProcessor::M6502;
     return m_stopped;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::ShouldStopBeforeZ80
+//
+//  A run or a resume that begins on this instruction doesn't stop at a
+//  breakpoint on it again. Only a before-mode watchpoint stops it, once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::ShouldStopBeforeZ80 (Word pc)
+{
+    bool  isFirst = m_z80Resume == m_host.GetRunner().GetPosition();
+    bool  isHit   = false;
+
+
+
+    if (m_stopped)
+    {
+        return true;
+    }
+
+    m_z80Resume.reset();
+    m_z80Unasked.reset();
+
+    if (m_conditions == nullptr)
+    {
+        return false;
+    }
+
+    isHit = isFirst ? m_conditions->ShouldStopAtZ80RunStart (pc) : m_conditions->ShouldStopBeforeZ80 (pc);
+
+    if (isHit)
+    {
+        m_stopped       = true;
+        m_reason        = StopReason::Breakpoint;
+        m_stopProcessor = DebugProcessor::Z80;
+        return true;
+    }
+
+    m_conditions->OnZ80Instruction (pc);
+    return false;
 }
 
 

@@ -460,9 +460,10 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 {
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
+        std::string  cpu     = DebugProcessorText::GetPrefix (breakpoint.processor);
         std::string  address = (breakpoint.last > breakpoint.address)
-                             ? std::format ("{:04x}-{:04x}", breakpoint.address, breakpoint.last)
-                             : std::format ("{:04x}", breakpoint.address);
+                             ? std::format ("{}{:04x}-{:04x}", cpu, breakpoint.address, breakpoint.last)
+                             : std::format ("{}{:04x}", cpu, breakpoint.address);
         std::string  kind;
         std::string  text;
 
@@ -470,7 +471,7 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 
         for (Word more : breakpoint.moreAddresses)
         {
-            address += std::format (", {:04x}", more);
+            address += std::format (", {}{:04x}", cpu, more);
         }
 
         if (breakpoint.kind == BreakpointKind::Memory)
@@ -525,7 +526,7 @@ std::string WinDbgFormatter::DescribeTarget (const BreakpointInfo & breakpoint)
     switch (breakpoint.kind)
     {
     case BreakpointKind::Opcode:        return std::format ("opcode {:02x}", breakpoint.opcode);
-    case BreakpointKind::Register:      return "register " + breakpoint.condition;
+    case BreakpointKind::Register:      return "register " + breakpoint.condition + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : "");
     case BreakpointKind::Brk:           return "brk";
     case BreakpointKind::Interrupt:     return "interrupt";
     case BreakpointKind::Disk:          return "disk";

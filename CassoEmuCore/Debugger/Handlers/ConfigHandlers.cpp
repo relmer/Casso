@@ -355,6 +355,7 @@ void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, 
     IFileSystem  * files = session.GetHostFiles().GetFileSystem();
     std::string    content;
     HRESULT        hr    = S_OK;
+    auto           outer = std::optional<DebugProcessor>();
 
 
 
@@ -398,14 +399,21 @@ void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, 
         content.erase (0, 3);
     }
 
+    //  A saved line with no processor's prefix is the 6502's.
     if (mode.has_value())
     {
         content = RemoveUnavailable (session, content);
+        outer   = session.SetScriptProcessor (DebugProcessor::M6502);
     }
 
     s_scriptDepth++;
     RunScript (session, content, mode, reply);
     s_scriptDepth--;
+
+    if (mode.has_value())
+    {
+        session.SetScriptProcessor (outer);
+    }
 }
 
 

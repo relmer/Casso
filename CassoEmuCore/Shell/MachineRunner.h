@@ -109,6 +109,7 @@ private:
     Byte  StepOneMoved        ();
     Byte  StepOneCoprocessor  ();
     Byte  StepOneParallel     ();
+    bool  IsStopBeforeZ80     (Word pc);
     bool  IsCoprocessorActive () const;
     bool  IsParallelDue       () const;
     Byte  RunInstruction      (EmuCpu & cpu);

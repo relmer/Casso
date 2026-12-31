@@ -108,6 +108,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
     members.emplace_back ("reason", MakeString (GetStopReasonName (stop.reason)));
     members.emplace_back ("pc",     MakeNumber (stop.pc));
 
+    if (stop.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
+
     if (causeId.has_value())
     {
         members.emplace_back ("causeId", MakeNumber (*causeId));
@@ -151,6 +156,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         watch.emplace_back ("access",   MakeString (GetAccessName (stop.watch->access)));
         watch.emplace_back ("accessPc", MakeNumber (stop.watch->accessPc));
         watch.emplace_back ("mode",     MakeString (GetWatchModeName (stop.watch->mode)));
+
+        if (stop.watch->processor == DebugProcessor::Z80)
+        {
+            watch.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+        }
 
         if (stop.watch->isUnwritten)
         {
@@ -1486,6 +1496,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
 
     members.emplace_back ("id",   MakeNumber (breakpoint.id));
     members.emplace_back ("kind", MakeString (GetBreakpointKindName (breakpoint.kind)));
+
+    if (breakpoint.processor == DebugProcessor::Z80)
+    {
+        members.emplace_back ("cpu", MakeString (kpszZ80Cpu));
+    }
 
     if (hasRange)
     {

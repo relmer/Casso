@@ -55,7 +55,9 @@ enum class ExpressionOperator
 //  first, then as a register when isRegisterName is set, or isZ80Name in a
 //  context with the Z80's registers, then as the hex
 //  number in value when isHexNumber is set. isNumberFirst puts the number
-//  ahead of the register. notSymbolRevision is the context's symbol revision
+//  ahead of the register. A Register's name is the 6502's register and nameZ80
+//  the Z80's, either one empty where that processor has no such register.
+//  notSymbolRevision is the context's symbol revision
 //  when the name was last found not to be a symbol.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -74,6 +76,7 @@ struct ExpressionToken
     Kind                kind              = Kind::Number;
     int32_t             value             = 0;
     std::string         name;
+    std::string         nameZ80;
     ExpressionOperator  op                = ExpressionOperator::Add;
     bool                isRegisterName    = false;
     bool                isZ80Name         = false;
@@ -175,22 +178,23 @@ private:
     static const OperatorSpelling  s_kBinaryOperators[20];
     static const OperatorSpelling  s_kUnaryOperators[8];
 
-    static bool    TryParseOperandPosition  (const std::string & text, size_t & pos, NumberSyntax syntax, bool & expectOperand, OperatorStack & stack, Expression & expression, std::string & error);
-    static bool    TryParseOperatorPosition (const std::string & text, size_t & pos, bool & expectOperand, OperatorStack & stack, Expression & expression, std::string & error);
-    static bool    TryReadOperand           (const std::string & text, size_t & pos, NumberSyntax syntax, ExpressionToken & token, std::string & error);
-    static size_t  FindWidthSuffix          (const std::string & text, size_t pos);
-    static bool    TryReadSuffixed          (const std::string & text, size_t cut, size_t & pos, NumberSyntax syntax, ExpressionToken & token, ExpressionOperator & op, std::string & error);
-    static bool    TryReadOperator          (const std::string & text, size_t & pos, std::span<const OperatorSpelling> table, ExpressionOperator & op);
-    static bool    TryParseNumber           (const std::string & digits, int base, int32_t & value);
-    static bool    TryReadAtRegister        (const std::string & text, size_t & pos, NumberSyntax syntax, ExpressionToken & token, std::string & error);
-    static bool    IsRegisterName           (const std::string & upperName);
-    static bool    IsSoftRegisterName       (const std::string & upperName);
-    static bool    IsUnary                  (ExpressionOperator op);
-    static int     GetPrecedence            (ExpressionOperator op);
-    static void    EmitOperator             (ExpressionOperator op, Expression & expression);
-    static bool    TryApplyToken            (const ExpressionToken & token, const IDebugExpressionContext & context, EvaluationMode mode, std::vector<int32_t> & values, std::string & error);
-    static bool    TryResolveOperand        (const ExpressionToken & token, const IDebugExpressionContext & context, int32_t & value, std::string & error);
-    static bool    TryResolveName           (const ExpressionToken & token, const IDebugExpressionContext & context, int32_t & value);
-    static bool    TryApplyUnary            (ExpressionOperator op, int32_t operand, const IDebugExpressionContext & context, int32_t & result, std::string & error);
-    static bool    TryApplyBinary           (ExpressionOperator op, int32_t lhs, int32_t rhs, EvaluationMode mode, int32_t & result, std::string & error);
+    static bool         TryParseOperandPosition  (const std::string & text, size_t & pos, NumberSyntax syntax, bool & expectOperand, OperatorStack & stack, Expression & expression, std::string & error);
+    static bool         TryParseOperatorPosition (const std::string & text, size_t & pos, bool & expectOperand, OperatorStack & stack, Expression & expression, std::string & error);
+    static bool         TryReadOperand           (const std::string & text, size_t & pos, NumberSyntax syntax, ExpressionToken & token, std::string & error);
+    static size_t       FindWidthSuffix          (const std::string & text, size_t pos);
+    static bool         TryReadSuffixed          (const std::string & text, size_t cut, size_t & pos, NumberSyntax syntax, ExpressionToken & token, ExpressionOperator & op, std::string & error);
+    static bool         TryReadOperator          (const std::string & text, size_t & pos, std::span<const OperatorSpelling> table, ExpressionOperator & op);
+    static bool         TryParseNumber           (const std::string & digits, int base, int32_t & value);
+    static bool         TryReadAtRegister        (const std::string & text, size_t & pos, NumberSyntax syntax, ExpressionToken & token, std::string & error);
+    static std::string  GetNotRegisterText       (const std::string & name, NumberSyntax syntax, bool isZ80);
+    static bool         IsRegisterName           (const std::string & upperName);
+    static bool         IsSoftRegisterName       (const std::string & upperName);
+    static bool         IsUnary                  (ExpressionOperator op);
+    static int          GetPrecedence            (ExpressionOperator op);
+    static void         EmitOperator             (ExpressionOperator op, Expression & expression);
+    static bool         TryApplyToken            (const ExpressionToken & token, const IDebugExpressionContext & context, EvaluationMode mode, std::vector<int32_t> & values, std::string & error);
+    static bool         TryResolveOperand        (const ExpressionToken & token, const IDebugExpressionContext & context, int32_t & value, std::string & error);
+    static bool         TryResolveName           (const ExpressionToken & token, const IDebugExpressionContext & context, int32_t & value);
+    static bool         TryApplyUnary            (ExpressionOperator op, int32_t operand, const IDebugExpressionContext & context, int32_t & result, std::string & error);
+    static bool         TryApplyBinary           (ExpressionOperator op, int32_t lhs, int32_t rhs, EvaluationMode mode, int32_t & result, std::string & error);
 };
