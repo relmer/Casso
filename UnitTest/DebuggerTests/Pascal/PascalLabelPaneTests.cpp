@@ -320,11 +320,11 @@ namespace DebuggerTests
         TEST_METHOD (The_dialog_checks_the_label_and_has_no_type_for_a_procedure)
         {
             PaneRig                                rig;
-            std::shared_ptr<DebuggerViewSnapshot>  snapshot = rig.window->MakeSnapshot (rig.session);
-            auto                                   place    = rig.FindText ("L2 := P1");
-            std::unique_ptr<LabelDialog>  variable  = std::make_unique<LabelDialog> (PascalLabelChoices::FindInLine (*snapshot, snapshot->source->fileId, place.first, place.second));
-            std::unique_ptr<LabelDialog>  procedure = std::make_unique<LabelDialog> (PascalLabelChoices::FindProcedure (*snapshot, snapshot->pascalView->frames.front().position));
-            std::vector<DxuiTextInput *>  fields    = variable->GetFields();
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot  = rig.window->MakeSnapshot (rig.session);
+            auto                                   place     = rig.FindText ("L2 := P1");
+            std::unique_ptr<LabelDialog>           variable  = std::make_unique<LabelDialog> (PascalLabelChoices::FindInLine (*snapshot, snapshot->source->fileId, place.first, place.second));
+            std::unique_ptr<LabelDialog>           procedure = std::make_unique<LabelDialog> (PascalLabelChoices::FindProcedure (*snapshot, snapshot->pascalView->frames.front().position));
+            std::vector<DxuiTextInput *>           fields    = variable->GetFields();
 
 
 
