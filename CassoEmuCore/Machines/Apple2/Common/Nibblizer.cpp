@@ -100,9 +100,11 @@ HRESULT Nibblizer::NibblizeWithMap (
             NibbleFieldWriter::AppendDataField    (out.GetTrackBitsForWrite (track), bitOffset, &raw[offset]);
         }
 
-        // Trim the track to what we actually wrote so the engine wraps
-        // back to the address-field sync gap (real Disk II behavior),
-        // not into a run of zero bits left over from the resize.
+        // A program that times the disk's rotation needs a track that is one
+        // turn long. Trim it to that, so the engine wraps back to the
+        // address-field sync gap (real Disk II behavior), not into a run of
+        // zero bits left over from the resize.
+        NibbleFieldWriter::AppendSyncTo (out.GetTrackBitsForWrite (track), bitOffset, NibbleFormat::kTurnBits);
         out.SetTrackBitCount (track, bitOffset);
     }
 
@@ -201,6 +203,7 @@ HRESULT Nibblizer::RenibblizeTracks (
             NibbleFieldWriter::AppendDataField    (inOutImage.GetTrackBitsForWrite (track), bitOffset, &sectors[offset]);
         }
 
+        NibbleFieldWriter::AppendSyncTo (inOutImage.GetTrackBitsForWrite (track), bitOffset, NibbleFormat::kTurnBits);
         inOutImage.SetTrackBitCount (track, bitOffset);
 
         //  This track's bits were just replaced. Saying so is what lets a

@@ -102,6 +102,28 @@ void NibbleFieldWriter::PackSyncNibbleBits (vector<Byte> & dst, size_t & bitOffs
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  NibbleFieldWriter::AppendSyncTo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NibbleFieldWriter::AppendSyncTo (vector<Byte> & dst, size_t & bitOffset, size_t endBits)
+{
+    constexpr size_t  kSyncBits = 8 + kSyncTailZeros;
+
+
+
+    while (bitOffset + kSyncBits <= endBits)
+    {
+        PackSyncNibbleBits (dst, bitOffset);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  NibbleFieldWriter::AppendAddressField
 //
 //  Emits sync gap + address prologue + 4-and-4 V/T/S/checksum + epilogue

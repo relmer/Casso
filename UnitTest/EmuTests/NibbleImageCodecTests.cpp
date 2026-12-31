@@ -347,7 +347,7 @@ public:
         vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0xE7);
         vector<Byte>  out;
 
-        //  Real GCR tracks, self-sync and all: 50,624 bits carrying 6,224
+        //  Real GCR tracks, self-sync and all: 51,024 bits with 6,264
         //  bytes, which is the shape a guest write leaves behind and the case
         //  where the derived count falls well short of the 6,656-byte block.
         AssertSucceeded (Nibblizer::NibblizeDsk (sectors, img));
