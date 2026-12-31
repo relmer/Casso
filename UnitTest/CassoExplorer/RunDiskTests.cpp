@@ -186,7 +186,7 @@ public:
 
 
 
-            Assert::AreEqual (std::wstring (L"Scratch disk 1 is likely bad."), model.GetVerdictText());
+            Assert::AreEqual (std::wstring (L"Scratch disk 1 is probably bad."), model.GetVerdictText());
             Assert::AreEqual (std::wstring (L"To confirm, run the read/write test on Scratch disk 1 again."), model.GetRequestText());
             Assert::IsTrue   (model.HasRerun(), L"the button");
         }
@@ -213,7 +213,7 @@ public:
 
         model = MakeModel (runs, kV, 1);
 
-        Assert::AreEqual (std::wstring (L"This drive is likely bad."), model.GetVerdictText());
+        Assert::AreEqual (std::wstring (L"This drive is probably bad."), model.GetVerdictText());
         Assert::AreEqual (std::wstring (L"To confirm, run the read/write test on Scratch disk 2 or Scratch disk 1 in another drive."), model.GetRequestText());
         Assert::IsFalse  (model.HasRerun(), L"this drive can't run it");
     }
@@ -305,7 +305,7 @@ public:
         rig.Press (VK_RETURN);
 
         Assert::AreEqual (std::string ("Scratch disk 1 red"), rig.fixture.store.FindDisk (kA)->label, L"the saved label");
-        Assert::AreEqual (std::wstring (L"Scratch disk 1 red is likely bad."), rig.page.GetDiskModel().GetVerdictText());
+        Assert::AreEqual (std::wstring (L"Scratch disk 1 red is probably bad."), rig.page.GetDiskModel().GetVerdictText());
         Assert::IsTrue (rig.page.GetFocusedControl() == field, L"the focus stays in the field");
     }
 

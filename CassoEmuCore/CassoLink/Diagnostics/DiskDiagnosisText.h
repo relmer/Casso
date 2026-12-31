@@ -25,7 +25,7 @@ public:
     static constexpr const char  * kSecondDiskText   = "Clean the head, then run the read/write test on a second scratch disk.";
     static constexpr const char  * kRepairText       = "Clean the drive's head, then run the full suite on two different disks. If both pass, the drive is good again.";
 
-    //  "Scratch disk 1 is likely bad." and "This drive is likely bad.", or
+    //  "Scratch disk 1 is probably bad." and "This drive is probably bad.", or
     //  empty for a verdict of neither likely bad nor bad.
     static std::string  FormatDisk  (const DiagnosticCatalogData & catalog, const std::string & diskId, DiskVerdict verdict);
     static std::string  FormatDrive (DiskVerdict verdict);

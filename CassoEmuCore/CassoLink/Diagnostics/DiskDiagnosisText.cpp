@@ -20,7 +20,7 @@ std::string DiskDiagnosisText::FormatDisk (const DiagnosticCatalogData & catalog
 
     if (verdict == DiskVerdict::LikelyBad)
     {
-        text = GetDiskLabel (catalog, diskId) + " is likely bad.";
+        text = GetDiskLabel (catalog, diskId) + " is probably bad.";
     }
     else if (verdict == DiskVerdict::Bad)
     {
@@ -42,7 +42,7 @@ std::string DiskDiagnosisText::FormatDisk (const DiagnosticCatalogData & catalog
 
 std::string DiskDiagnosisText::FormatDrive (DiskVerdict verdict)
 {
-    return (verdict == DiskVerdict::LikelyBad) ? "This drive is likely bad."
+    return (verdict == DiskVerdict::LikelyBad) ? "This drive is probably bad."
          : (verdict == DiskVerdict::Bad)       ? "This drive is bad."
                                                : "";
 }

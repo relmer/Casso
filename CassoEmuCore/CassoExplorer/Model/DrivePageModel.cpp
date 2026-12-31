@@ -151,7 +151,7 @@ std::wstring DrivePageModel::GetProblemHeading() const
         return GetCheckName (m_problems.front()) + (isBad ? L" test failed" : L" test has a warning");
     }
 
-    return std::format (L"{} tests need a look", m_problems.size());
+    return std::format (L"{} tests had problems", m_problems.size());
 }
 
 
@@ -475,9 +475,9 @@ std::wstring DrivePageModel::GetRunTitle (DriveCheck check)
 
 std::wstring DrivePageModel::GetNotRunText (DriveCheck check)
 {
-    return (check == DriveCheck::Alignment) ? L"Not run. Needs a commercial disk."
-         : (check == DriveCheck::Speed)     ? L"Not run. Needs any formatted disk."
-                                            : L"Not run.";
+    return (check == DriveCheck::Alignment) ? L"Not run yet. Use a commercial disk."
+         : (check == DriveCheck::Speed)     ? L"Not run yet. Use any formatted disk."
+                                            : L"Not run yet.";
 }
 
 

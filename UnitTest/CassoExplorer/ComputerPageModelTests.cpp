@@ -120,8 +120,8 @@ public:
         Assert::AreEqual (std::wstring (L"No drives tested yet"),          ComputerPageModel::GetStatusText (0, 0));
         Assert::AreEqual (std::wstring (L"1 drive healthy"),               ComputerPageModel::GetStatusText (1, 0));
         Assert::AreEqual (std::wstring (L"2 drives healthy"),              ComputerPageModel::GetStatusText (2, 0));
-        Assert::AreEqual (std::wstring (L"1 drive healthy, 1 needs a look"), ComputerPageModel::GetStatusText (1, 1));
-        Assert::AreEqual (std::wstring (L"2 drives need a look"),          ComputerPageModel::GetStatusText (0, 2));
+        Assert::AreEqual (std::wstring (L"1 drive healthy, 1 with problems"), ComputerPageModel::GetStatusText (1, 1));
+        Assert::AreEqual (std::wstring (L"2 drives with problems"),        ComputerPageModel::GetStatusText (0, 2));
     }
 
 
