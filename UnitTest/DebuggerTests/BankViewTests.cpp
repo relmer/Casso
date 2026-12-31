@@ -437,6 +437,53 @@ namespace BankViewTests
 
         //  A breakpoint in a bank that isn't mapped has its bank's symbol, and
         //  the address is not one the current view has.
+        TEST_METHOD (AnExtendedAccessIsListedOnlyInTheBankAtThePc)
+        {
+            static constexpr Byte        kZeroPage  = 0x1A;
+            static constexpr Word        kPointer   = 0x1A50;      // $50 in the zero page in use
+            static constexpr Word        kExtension = 0x1651;
+            static constexpr Byte        kLoad      = 0xB1;        // LDA ($50),Y
+            CaptureRig                   rig;
+            IDebugTarget               * targets[]  = { &rig.live, &rig.captured };
+            const IDisassemblyMachine  * machine    = nullptr;
+            std::string                  text;
+            auto                         poke       = [&rig] (const DebugAddress & at, Byte value) { Assert::IsTrue (rig.live.TryPoke (at, value)); };
+
+
+
+            rig.machine.GetApple3()->GetMmu().SetZeroPage (kZeroPage);
+
+            for (Byte bank : { (Byte) 0, (Byte) 2 })
+            {
+                poke (DebugAddress::MakeBank (bank, kInBank),              kLoad);
+                poke (DebugAddress::MakeBank (bank, (Word) (kInBank + 1)), 0x50);
+            }
+
+            poke (DebugAddress::MakeSystem (kPointer),              0x10);
+            poke (DebugAddress::MakeSystem ((Word) (kPointer + 1)), 0x4A);
+            poke (DebugAddress::MakeSystem (kExtension),            0x81);
+            rig.Take();
+
+            for (IDebugTarget * target : targets)
+            {
+                for (const char * word : { "", "BANK0", "BANK2" })
+                {
+                    bool  isAtPc = std::string (word) != "BANK2";
+
+
+
+                    Assert::IsTrue   (target->TrySelectMemorySpace (word));
+                    machine = target->GetDisassemblyMachine (true, DebugAddress::kColon);
+                    Assert::IsNotNull (machine);
+                    Assert::AreEqual (isAtPc, machine->TryGetResolvedAccess (kInBank, text), TextEncoding::NarrowToWide (word).c_str());
+                }
+
+                Assert::AreEqual (std::string ("BANK1:6A10"), text);
+                Assert::IsTrue   (target->TrySelectMemorySpace (std::string()));
+            }
+        }
+
+
         TEST_METHOD (ABreakpointIsLabeledInItsBank)
         {
             CaptureRig            rig;

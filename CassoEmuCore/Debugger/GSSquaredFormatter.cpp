@@ -172,6 +172,10 @@ void GSSquaredFormatter::FormatMemory (const MemoryData & data, bool isExamine, 
 
 void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines & lines)
 {
+    std::string  prefix = data.GetAddressPrefix ('/');
+
+
+
     lines.push_back ("M=8 X=8");
 
     for (const DisassemblyLine & line : data.lines)
@@ -190,7 +194,7 @@ void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines 
         text.resize (std::max (text.size(), kOperandColumn), ' ');
         text += line.instruction.operand;
 
-        lines.push_back (text);
+        lines.push_back (prefix + text);
     }
 }
 

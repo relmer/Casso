@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/Handlers/MemoryHandlers.h"
 #include "Debugger/Handlers/MonitorHandlers.h"
+#include "Debugger/ReplyJson.h"
 #include "HandlerTestRig.h"
 #include "TestHelpers.h"
 #include "Core/TextEncoding.h"
@@ -34,6 +36,18 @@ namespace DebuggerTests
         using MemoryRig = HandlerRig<MemoryHandlers>;
 
 
+        struct ListRig : HandlerRig<DataDirectiveHandlers>
+        {
+            TestCpu  cpu;
+
+            ListRig()
+            {
+                cpu.InitForTest();
+                target.instructionSet = cpu.GetInstructionSet();
+            }
+        };
+
+
         //  The spaces a 128K Apple /// lists.
         static void ListApple3Spaces (MockDebugTarget & target)
         {
@@ -49,6 +63,26 @@ namespace DebuggerTests
 
             rig.session.FormatReply (reply, mode);
             return reply;
+        }
+
+        //  The listing's lines, with the target back in the current view.
+        static std::vector<std::string> ListLines (ListRig & rig, const std::string & line, CommandMode mode)
+        {
+            std::wstring  where = TextEncoding::NarrowToWide (line);
+            Reply         reply = rig.session.ExecuteLine (line, mode);
+
+
+
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, where.c_str());
+            Assert::IsTrue   (rig.target.spaceSelections.empty() || rig.target.spaceSelections.back().empty(), where.c_str());
+
+            rig.session.FormatReply (reply, mode);
+            return reply.text;
+        }
+
+        static void AssertStartsWith (const std::string & text, const std::string & start)
+        {
+            Assert::AreEqual (start, text.substr (0, start.size()));
         }
 
         static void AssertOneBreakpointAt (BreakRig & rig, const DebugAddress & expected, const std::string & line)
@@ -299,6 +333,157 @@ namespace DebuggerTests
             AssertOneBreakpointAt (rig, DebugAddress::MakeBank (1, 0x3000), "BP PRINT");
             Assert::AreEqual ((size_t) 1, lines.size());
             Assert::AreEqual (std::string ("Breakpoint #0 moved from BANK2:$3000 to BANK1:$3000, the address of PRINT."), lines[0]);
+        }
+
+
+        TEST_METHOD (Disassemble_ListsABankInEachMode)
+        {
+            struct Mode
+            {
+                CommandMode  mode;
+                const char * line;
+                size_t       first;      // the first instruction's line
+                const char * start;
+            };
+
+            static const Mode  s_kModes[] =
+            {
+                { CommandMode::AppleWin,  "U bank2:3000",  0, "BANK2:3000: " },
+                { CommandMode::WinDbg,    "u BANK2:3000",  0, "BANK2:3000 "  },
+                { CommandMode::Monitor,   "BANK2/3000L",   0, "BANK2/3000- " },
+                { CommandMode::GSSquared, "l BANK2/3000",  1, "BANK2/3000: " },
+                { CommandMode::GSSquared, "BANK2/3000l",   1, "BANK2/3000: " },
+            };
+
+
+
+            for (const Mode & each : s_kModes)
+            {
+                ListRig                   rig;
+                MonitorHandlers           monitor;
+                std::vector<std::string>  lines;
+
+
+
+                rig.session.AddHandler (&monitor);
+                ListApple3Spaces (rig.target);
+
+                lines = ListLines (rig, each.line, each.mode);
+                Assert::IsTrue   (lines.size() > each.first, TextEncoding::NarrowToWide (each.line).c_str());
+                AssertStartsWith (lines[each.first], each.start);
+                Assert::AreEqual (std::string ("BANK2"), rig.target.spaceSelections.at (0));
+            }
+        }
+
+
+        TEST_METHOD (Disassemble_WithNoAddressContinuesInTheBank)
+        {
+            struct Mode
+            {
+                CommandMode  mode;
+                const char * first;
+                const char * next;
+                char         separator;
+            };
+
+            static const Mode  s_kModes[] =
+            {
+                { CommandMode::AppleWin, "U BANK2:3000", "U", ':' },
+                { CommandMode::Monitor,  "BANK2/3000L",  "L", '/' },
+            };
+
+
+
+            for (const Mode & each : s_kModes)
+            {
+                ListRig                   rig;
+                MonitorHandlers           monitor;
+                std::vector<std::string>  lines;
+                std::string               bank    = std::string ("BANK2") + each.separator;
+
+
+
+                rig.session.AddHandler (&monitor);
+                ListApple3Spaces (rig.target);
+
+                (void) ListLines (rig, each.first, each.mode);
+                rig.target.spaceSelections.clear();
+
+                lines = ListLines (rig, each.next, each.mode);
+                AssertStartsWith    (lines.at (0), bank);
+                Assert::AreNotEqual (bank + "3000", lines.at (0).substr (0, bank.size() + 4));
+                Assert::AreEqual    (std::string ("BANK2"), rig.target.spaceSelections.at (0));
+            }
+        }
+
+
+        TEST_METHOD (Disassemble_StopsAtTheEndOfTheBank)
+        {
+            ListRig                   rig;
+            MonitorHandlers           monitor;
+            std::vector<std::string>  lines;
+
+
+
+            rig.session.AddHandler (&monitor);
+            ListApple3Spaces (rig.target);
+            std::ranges::fill (rig.target.memory, (Byte) 0xEA);
+
+            lines = ListLines (rig, "U BANK2:9FFE", CommandMode::AppleWin);
+            Assert::AreEqual ((size_t) 2, lines.size());
+            AssertStartsWith (lines[1], "BANK2:9FFF: ");
+
+            lines = ListLines (rig, "U", CommandMode::AppleWin);
+            AssertStartsWith (lines.at (0), "A000: ");
+
+            lines = ListLines (rig, "BANK2/9FFEL", CommandMode::Monitor);
+            Assert::AreEqual ((size_t) 2, lines.size());
+
+            lines = ListLines (rig, "L", CommandMode::Monitor);
+            AssertStartsWith (lines.at (0), "A000- ");
+        }
+
+
+        TEST_METHOD (Disassemble_APlainAddressListsTheCurrentView)
+        {
+            ListRig  rig;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            (void) ListLines (rig, "U BANK2:3000", CommandMode::AppleWin);
+            AssertStartsWith (ListLines (rig, "U 3000", CommandMode::AppleWin).at (0), "3000: ");
+            AssertStartsWith (ListLines (rig, "U", CommandMode::AppleWin).at (0).substr (4), ": ");
+        }
+
+
+        TEST_METHOD (Disassemble_AnAddressOutsideTheBankIsAnIllegalAddress)
+        {
+            ListRig  rig;
+
+
+
+            ListApple3Spaces (rig.target);
+            Assert::AreEqual (std::string ("illegal address"), rig.session.ExecuteLine ("U BANK2:A000", CommandMode::AppleWin).error.label);
+            Assert::AreEqual (std::string ("illegal address"), rig.session.ExecuteLine ("U BANK9:3000", CommandMode::AppleWin).error.label);
+        }
+
+
+        TEST_METHOD (Disassemble_JsonHasTheBank)
+        {
+            ListRig  rig;
+            Reply    reply;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            reply = rig.session.ExecuteLine ("U BANK2:3000", CommandMode::AppleWin);
+            Assert::IsTrue (ReplyJson::WriteReply (reply, std::nullopt).find ("\"space\":\"BANK2\"") != std::string::npos);
+
+            reply = rig.session.ExecuteLine ("U 3000", CommandMode::AppleWin);
+            Assert::IsTrue (ReplyJson::WriteReply (reply, std::nullopt).find ("\"space\"") == std::string::npos, L"the current view has none");
         }
 
 

@@ -199,6 +199,10 @@ struct DisassemblyLine
 struct DisassemblyData
 {
     std::vector<DisassemblyLine>  lines;
+    std::string                   space;       // the bank listed, such as BANK2; empty for the current view
+
+    //  What a line has before its address: the bank and the mode's separator.
+    std::string  GetAddressPrefix (char separator) const { return space.empty() ? std::string() : space + separator; }
 };
 
 struct BreakpointInfo

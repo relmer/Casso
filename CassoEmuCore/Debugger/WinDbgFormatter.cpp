@@ -458,7 +458,7 @@ void WinDbgFormatter::FormatDisassembly (const DisassemblyData & data, Lines & l
             }
         }
 
-        text = std::format ("{:04x} {:<{}}  {} {}", line.instruction.address, bytes, bytesWidth, mnemonic, operand);
+        text = std::format ("{}{:04x} {:<{}}  {} {}", data.GetAddressPrefix (':'), line.instruction.address, bytes, bytesWidth, mnemonic, operand);
 
         while (!text.empty() && text.back() == ' ')
         {

@@ -146,7 +146,7 @@ private:
     static void         ConfigureBankMap  (MachineHost & host, HeatBankMap & bankMap);
     static void         AddNumberedBanks  (MachineHost & host, HeatBankMap & bankMap);
     void                NoteDebuggerWrite (const DebugAddress & address);
-    Byte                PeekView          (Word address) const;
+    static Byte         PeekView          (const DebugMemoryView & view, Word address);
 
     MachineHost       & m_host;
     DebugMemoryView     m_view;

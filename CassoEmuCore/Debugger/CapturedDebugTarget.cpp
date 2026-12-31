@@ -303,12 +303,17 @@ DebugAddress CapturedDebugTarget::ResolveSelectedView (Word address) const
 //
 //  CapturedDebugTarget::GetDisassemblyMachine
 //
-//  The inline calls, and at a stop the access the capture has for the PC.
+//  The inline calls, and at a stop the access the capture has for the PC,
+//  unless the selected bank has other memory at the PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 const IDisassemblyMachine * CapturedDebugTarget::GetDisassemblyMachine (bool isAtStop, char separator) const
 {
+    Word  pc = m_capture->registers.pc;
+
+
+
     if (!m_capture->hasInlineCalls)
     {
         return nullptr;
@@ -317,9 +322,9 @@ const IDisassemblyMachine * CapturedDebugTarget::GetDisassemblyMachine (bool isA
     m_disassemblyMachine.SetSeparator (separator);
     m_disassemblyMachine.ClearStop();
 
-    if (isAtStop && m_capture->stopAccess.has_value())
+    if (isAtStop && m_capture->stopAccess.has_value() && ResolveSelectedView (pc) == ResolveCurrentView (pc))
     {
-        m_disassemblyMachine.SetStopAccess (m_capture->registers.pc, *m_capture->stopAccess);
+        m_disassemblyMachine.SetStopAccess (pc, *m_capture->stopAccess);
     }
 
     return &m_disassemblyMachine;

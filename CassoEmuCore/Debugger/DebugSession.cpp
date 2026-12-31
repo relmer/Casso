@@ -2287,10 +2287,12 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
     }
     else
     {
-        inner.space = std::string();
+        inner.space   = std::string();
+        m_memorySpace = command.space;
         (void) m_target.TrySelectMemorySpace (command.space);
-        reply = Execute (inner);
+        reply         = Execute (inner);
         (void) m_target.TrySelectMemorySpace (std::string());
+        m_memorySpace = std::string();
     }
 
     return reply;
@@ -2304,8 +2306,8 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
 //
 //  DebugSession::IsMemoryVerb
 //
-//  The commands a bank prefix applies to: they read or write memory at the
-//  addresses typed.
+//  The commands a bank prefix applies to: they read, write or disassemble
+//  memory at the addresses typed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2329,6 +2331,8 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
     case DebugVerb::Verify:
     case DebugVerb::ReadFile:
     case DebugVerb::WriteFile:
+    case DebugVerb::Disassemble:
+    case DebugVerb::List:
         return true;
 
     default:

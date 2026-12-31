@@ -583,7 +583,7 @@ void AppleWinFormatter::FormatDisassembly (const DisassemblyData & data, Lines &
             label = std::format ("{:<{}} ", line.label, labelWidth);
         }
 
-        text = std::format ("{:04X}: {}{}{:<4} {}", line.instruction.address, bytes, label,
+        text = std::format ("{}{:04X}: {}{}{:<4} {}", data.GetAddressPrefix (':'), line.instruction.address, bytes, label,
                             line.instruction.mnemonic, line.GetShownOperand());
 
         while (!text.empty() && text.back() == ' ')

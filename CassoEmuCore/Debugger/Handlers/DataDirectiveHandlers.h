@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/Handlers/ListingCursor.h"
 #include "Debugger/IDebugCommandHandler.h"
 
 class IDebugTarget;
@@ -21,7 +22,8 @@ class SymbolTable;
 //  shows a data block's range as its directive; and A, which enters the
 //  line assembler.
 //
-//  U with no range continues from where the last listing ended.
+//  U with no range continues from where the last listing ended, in the same
+//  bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,5 +79,5 @@ private:
     static double       DecodeFloat  (std::span<const Byte> bytes);
     static Byte         Peek         (IDebugTarget & target, Word address);
 
-    Word  m_nextList = 0;
+    ListingCursor  m_list;
 };

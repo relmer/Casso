@@ -460,6 +460,10 @@ public:
     //  selects, or in the current view without one.
     DebugAddress  MakeCommandAddress (Word address) const { return DebugAddress::MakeInSpace (m_commandSpace, address); }
 
+    //  The word of the bank the running memory command's prefix selects, or
+    //  empty for the current view.
+    const std::string & GetMemorySpace () const { return m_memorySpace; }
+
     //  Whether a bank prefix works on the command.
     static bool   CanTakeSpace       (DebugVerb verb) { return IsMemoryVerb (verb) || IsAddressVerb (verb); }
 
@@ -551,6 +555,7 @@ private:
     ITapeControl                        * m_tapeControl         = nullptr;
     IMachineControl                     * m_machineControl      = nullptr;
     DebugAddress                          m_commandSpace;
+    std::string                           m_memorySpace;
 
     uint64_t                              m_cycleMarker   = 0;
     std::vector<Word>                     m_searchResults;

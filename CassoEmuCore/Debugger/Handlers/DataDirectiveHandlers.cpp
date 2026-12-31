@@ -333,26 +333,22 @@ void DataDirectiveHandlers::ListBlocks (DebugSession & session, Reply & reply)
 //  DataDirectiveHandlers::List
 //
 //  U range lists the range; U addr lists 20 lines from it; U alone continues
-//  from where the last listing ended.
+//  from where the last listing ended. A listing of a bank stops at the end
+//  of the bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DataDirectiveHandlers::List (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    DisassemblyData      data;
-    Word                 first = command.hasA1 ? command.a1 : m_nextList;
-    std::optional<Word>  last;
-    Word                 next  = 0;
+    DisassemblyData  data;
+    Word             first = m_list.Begin (session, command, data);
+    Word             last  = command.hasA2 ? std::min (command.a2, m_list.GetLast()) : m_list.GetLast();
+    Word             next  = 0;
 
 
 
-    if (command.hasA2)
-    {
-        last = command.a2;
-    }
-
-    next       = Disassemble (session, first, last, last.has_value() ? kMaxLines : kDefaultLines, data);
-    m_nextList = next;
+    next = Disassemble (session, first, last, command.hasA2 ? kMaxLines : kDefaultLines, data);
+    m_list.End (session, next);
 
     reply.data = data;
 }

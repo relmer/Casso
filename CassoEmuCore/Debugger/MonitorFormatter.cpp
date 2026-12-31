@@ -145,7 +145,7 @@ void MonitorFormatter::FormatDisassembly (const DisassemblyData & data, Lines & 
 
         bytes.resize (std::max (bytes.size(), kBytesColumn), ' ');
 
-        text = std::format ("{:04X}-   {}{}   {}",
+        text = std::format ("{}{:04X}-   {}{}   {}", data.GetAddressPrefix ('/'),
                             line.instruction.address, bytes, line.instruction.mnemonic, line.GetShownOperand());
 
         while (!text.empty() && text.back() == ' ')

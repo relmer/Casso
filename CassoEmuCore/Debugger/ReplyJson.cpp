@@ -1364,6 +1364,7 @@ JsonValue ReplyJson::MakeRegionSpans (const std::vector<RegionSpan> & spans)
 JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
 {
     std::vector<JsonValue>  lines;
+    Members                 disassembly;
 
 
 
@@ -1398,7 +1399,15 @@ JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
         lines.push_back (JsonValue (std::move (members)));
     }
 
-    return JsonValue (Members { { "kind", MakeString ("disassembly") }, { "lines", JsonValue (std::move (lines)) } });
+    disassembly = Members { { "kind", MakeString ("disassembly") }, { "lines", JsonValue (std::move (lines)) } };
+
+    //  Only a listing of a bank has one.
+    if (!data.space.empty())
+    {
+        disassembly.emplace_back ("space", MakeString (data.space));
+    }
+
+    return JsonValue (std::move (disassembly));
 }
 
 

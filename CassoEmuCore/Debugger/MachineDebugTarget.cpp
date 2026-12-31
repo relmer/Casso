@@ -1697,7 +1697,8 @@ std::vector<Word> MachineDebugTarget::GetMockingboardBases() const
 //
 //  The Apple ///'s SOS calls, and at a stop the extended access of the
 //  instruction at the PC. None on an Apple II, nor in Apple II emulation,
-//  where a BRK isn't a SOS call.
+//  where a BRK isn't a SOS call. The access is resolved in the CPU's view,
+//  but not while the selected bank has other memory at the PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1705,6 +1706,7 @@ const IDisassemblyMachine * MachineDebugTarget::GetDisassemblyMachine (bool isAt
 {
     Apple3System      * apple3    = m_host.GetApple3();
     Cpu6502Registers    registers = {};
+    DebugMemoryView     cpuView   = m_view;
 
 
 
@@ -1719,12 +1721,18 @@ const IDisassemblyMachine * MachineDebugTarget::GetDisassemblyMachine (bool isAt
     if (isAtStop)
     {
         registers = GetRegisters();
+        isAtStop  = m_view.ResolveSelectedView (registers.pc) == m_view.ResolveCurrentView (registers.pc);
+    }
+
+    if (isAtStop)
+    {
+        (void) cpuView.TrySelectSpace (std::string());
 
         m_disassemblyMachine->SetStop (apple3->GetMmu(),
                                        registers.pc,
                                        registers.x,
                                        registers.y,
-                                       [this] (Word address) { return PeekView (address); });
+                                       [&cpuView] (Word address) { return PeekView (cpuView, address); });
     }
 
     return m_disassemblyMachine.get();
@@ -1753,18 +1761,18 @@ bool MachineDebugTarget::TryGetStopAccess (DebugAddress & outAccess) const
 //
 //  MachineDebugTarget::PeekView
 //
-//  A byte of the CPU's view, with no side effects; 0 where nothing reads.
+//  A byte of a view, with no side effects; 0 where nothing reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte MachineDebugTarget::PeekView (Word address) const
+Byte MachineDebugTarget::PeekView (const DebugMemoryView & view, Word address)
 {
     Byte  value  = 0;
     bool  isRead = false;
 
 
 
-    isRead = m_view.TryPeek (address, value);
+    isRead = view.TryPeek (address, value);
     IGNORE_RETURN_VALUE (isRead, false);
 
     return value;

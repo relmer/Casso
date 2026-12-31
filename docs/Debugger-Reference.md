@@ -1510,9 +1510,13 @@ BSAVE main.bin MAIN:0000:BFFF
 ```
 
 The word can be in any case. The Monitor and GSSquared modes separate it with
-a slash: `AUX/300.3FF`. A prefix works in the memory commands: dump, enter,
-move, compare, fill, search, `BLOAD`, `BSAVE` and the Monitor's examine,
-deposit, verify, `R` and `W`. `MAIN` and `AUX` cover `$0000-$BFFF`.
+a slash: `AUX/300.3FF`. A prefix works in the memory commands: dump,
+disassemble, enter, move, compare, fill, search, `BLOAD`, `BSAVE` and the
+Monitor's examine, list, deposit, verify, `R` and `W`. `MAIN` and `AUX` cover
+`$0000-$BFFF`.
+
+`U AUX:0800` disassembles aux RAM. Each line starts with the word, `U` without
+an address continues in the same memory, and the listing stops at the end of it.
 
 On a machine with a language card, `LC1:` and `LC2:` choose its RAM at
 `$D000-$FFFF` with bank 1 or bank 2 at `$D000-$DFFF`, whichever is switched
@@ -2549,8 +2553,7 @@ address to choose the memory, whatever is switched in:
 The words work in the memory commands, as [bank prefixes](#bank-prefixes) do,
 and in execution and data breakpoints, watches, bookmarks, symbols, and data
 marking. The Monitor and GSSquared modes separate them with a slash:
-`BANK2/3000`. `U` doesn't accept them; choose a bank in a disassembly view's bar
-to disassemble it.
+`BANK2/3000`.
 
 - A breakpoint on `BANK2:3000` stops in bank 2 only. One on `3000` stops in
   every bank.

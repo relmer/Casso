@@ -689,6 +689,7 @@
     <ClCompile Include="Cli\DebugAttachRunner.cpp" />
     <ClCompile Include="Debugger\Channel\Win32NamedPipeApi.cpp" />
     <ClCompile Include="Debugger\Channel\Win32PipeTransport.cpp" />
+    <ClCompile Include="Debugger\Handlers\ListingCursor.cpp" />
     <ClCompile Include="Debugger\Handlers\MonitorHandlers.cpp" />
     <ClCompile Include="Debugger\DebugAddress.cpp" />
     <ClCompile Include="Shell\FileRomSource.cpp" />
@@ -2970,6 +2971,7 @@
     <ClInclude Include="Cli\DebugAttachRunner.h" />
     <ClInclude Include="Debugger\Channel\Win32NamedPipeApi.h" />
     <ClInclude Include="Debugger\Channel\Win32PipeTransport.h" />
+    <ClInclude Include="Debugger\Handlers\ListingCursor.h" />
     <ClInclude Include="Debugger\Handlers\MonitorHandlers.h" />
     <ClInclude Include="Shell\FileRomSource.h" />
     <ClInclude Include="Cli\DebugBatchSink.h" />
