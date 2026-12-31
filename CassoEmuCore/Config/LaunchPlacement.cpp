@@ -144,6 +144,10 @@ LaunchPlan LaunchPlacement::Place (
     {
         reason = L"it isn't a disk image Casso can boot";
     }
+    else if (machine.romBoot == RomBoot::BuiltInDrive && facts.kind != LaunchImageKind::Floppy525)
+    {
+        reason = L"it boots only 16-sector 5.25-inch disks";
+    }
     else if (!isBlocks)
     {
         size_t  position   = 0;
@@ -277,7 +281,8 @@ void LaunchPlacement::PlaceSecond (
 //
 //  Attaches a drive to the second connector of the Disk II card, or a Disk
 //  IIc to the //c's disk port, after any 3.5-inch drives there. The //c Plus
-//  takes one 5.25-inch drive, which is drive 1.
+//  takes one 5.25-inch drive, which is drive 1. An Apple /// without an
+//  external drive gets one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -296,6 +301,12 @@ bool LaunchPlacement::TryAddDrive2 (MachineConfig & config, const StockMachine &
     if (!machine.has525)
     {
         return false;
+    }
+
+    if (machine.romBoot == RomBoot::BuiltInDrive)
+    {
+        config.externalDrives = std::max (config.externalDrives, 1);
+        return true;
     }
 
     isAdded = config.CountDiskPortFloppies() > 0 || config.SetDiskPortAttached (true);
@@ -344,6 +355,10 @@ LaunchPlan LaunchPlacement::PlaceAsIs (
     if (facts.kind == LaunchImageKind::Unsupported)
     {
         reason = L"can't boot this image";
+    }
+    else if (machine.romBoot == RomBoot::BuiltInDrive && facts.kind != LaunchImageKind::Floppy525)
+    {
+        reason = L"boots only 16-sector 5.25-inch disks";
     }
     else if (!isBlocks)
     {

@@ -907,6 +907,23 @@ namespace DebuggerTests
 
         //  (BASIC) follows a variable's name only where another row has that
         //  label, as the I flag and a variable I do.
+        //  Business BASIC reads a name in full, with periods in it, and its
+        //  variables have the type's suffix in their names.
+        TEST_METHOD (ABusinessBasicNameIsReadInFull)
+        {
+            DebuggerViewSnapshot::BasicState  state;
+
+
+
+            state.hasLongNames = true;
+            state.variables    = { { "HIGH", BasicType::Real, 0, "7" }, { "HI", BasicType::Real, 0, "3" },
+                                   { "TOTAL.COST&", BasicType::LongInteger, 0, "123456" } };
+
+            Assert::AreEqual (std::string ("7"),      BasicWatches::TryGetValue (state, "HIGH").value_or ("?"), L"HIGH is not HI");
+            Assert::AreEqual (std::string ("3"),      BasicWatches::TryGetValue (state, "HI").value_or ("?"));
+            Assert::AreEqual (std::string ("123456"), BasicWatches::TryGetValue (state, "TOTAL.COST&").value_or ("?"));
+        }
+
         TEST_METHOD (ANameIsMarkedBasicOnlyWhereItIsADuplicate)
         {
             Assert::AreEqual (std::wstring (L"I (BASIC)"), BasicWatches::MakeNameCell ("I", { "I", "Z" }).text);

@@ -20,6 +20,7 @@
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
 #include "Shell/MachineRefs.h"
 
 
@@ -37,7 +38,7 @@ bool StorageDiagnostics::HasDevices() const
     switch (m_kind)
     {
         case Kind::HardDisks:
-            return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.scsiCards.empty();
+            return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.apple3ProFileCards.empty() || !m_refs.scsiCards.empty();
 
         case Kind::Floppies35:
             return !m_refs.floppy35Drives.empty() || !m_refs.lironCards.empty() || !m_refs.apple35Cards.empty() ||
@@ -381,6 +382,11 @@ void StorageDiagnostics::AddHardDisks (DiagnosticsSnapshot & snapshot) const
         cards.emplace (card->GetSlot(), [this, &snapshot, card] { AddProFile (snapshot, *card); });
     }
 
+    for (Apple3ProFileCard * card : m_refs.apple3ProFileCards)
+    {
+        cards.emplace (card->GetSlot(), [this, &snapshot, card] { AddApple3ProFile (snapshot, *card); });
+    }
+
     for (AppleScsiCard * card : m_refs.scsiCards)
     {
         cards.emplace (card->GetSlot(), [this, &snapshot, card] { AddScsi (snapshot, *card); });
@@ -449,6 +455,36 @@ void StorageDiagnostics::AddProFile (DiagnosticsSnapshot & snapshot, ProFileCard
 
     group.rows.push_back (MakeTextRow ("Firmware", card.IsCassoFirmware() ? "Casso" : "ProFile"));
     group.rows.push_back (MakeHexRow  ("Lines",    card.GetLines(), kByteDigits));
+
+    AddMedia             (disk, drive.GetMedia());
+    drive.AddDiagnostics (disk);
+    AddActivity          (disk, BlockDeviceKind::ProFile, drive.GetActivity());
+
+    snapshot.groups.push_back (std::move (group));
+    snapshot.groups.push_back (std::move (disk));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddApple3ProFile
+//
+//  The Apple ///'s card has no firmware.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddApple3ProFile (DiagnosticsSnapshot & snapshot, Apple3ProFileCard & card) const
+{
+    ProFileDrive      & drive = card.GetDrive();
+    DiagnosticsGroup    group { GetCardTitle (card.GetSlot(), kpszApple3ProFileCardDevice), {} };
+    DiagnosticsGroup    disk  { "Drive", {}, 1 };
+
+
+
+    group.rows.push_back (MakeHexRow ("Lines", card.GetLines(), kByteDigits));
 
     AddMedia             (disk, drive.GetMedia());
     drive.AddDiagnostics (disk);

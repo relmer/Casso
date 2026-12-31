@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/MemoryMap.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/Reply.h"
 
 
@@ -98,6 +99,66 @@ std::vector<MemoryMapRange> MemoryMap::Build (const std::vector<SoftSwitch> & sw
     }
 
     return ranges;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryMap::Build
+//
+//  One range for each run of pages with the same targets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<MemoryMapRange> MemoryMap::Build (const DiagnosticsMemoryMap & map)
+{
+    static constexpr size_t      kPageBytes = 0x100;
+    std::vector<MemoryMapRange>  ranges;
+
+
+
+    for (size_t index = 0; index < DiagnosticsMemoryMap::kPageCount; index++)
+    {
+        const DiagnosticsMemoryMap::Page  & page  = map.pages[index];
+        Word                                first = (Word) (index * kPageBytes);
+
+        Add (ranges, first, (Word) (first + kPageBytes - 1), GetSourceText (page.read, page.readBank), GetSourceText (page.write, page.writeBank));
+    }
+
+    return ranges;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryMap::GetSourceText
+//
+//  The Apple ///'s sources. A write to protected RAM goes nowhere.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MemoryMap::GetSourceText (MemorySource source, Byte bank)
+{
+    std::string  text = kNothing;
+
+
+
+    switch (source)
+    {
+    case MemorySource::Io:         text = kIo;                               break;
+    case MemorySource::Rom:        text = kRom;                              break;
+    case MemorySource::SystemBank: text = kSystemBank;                       break;
+    case MemorySource::Bank:       text = std::format ("bank {:X}", bank);   break;
+    default:                                                                 break;
+    }
+
+    return text;
 }
 
 

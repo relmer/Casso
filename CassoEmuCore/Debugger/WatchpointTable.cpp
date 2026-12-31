@@ -86,7 +86,7 @@ void WatchpointTable::SetValueBreakpoints (BreakpointTable * breakpoints)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int WatchpointTable::Add (WatchAccess access, Word first, Word last, WatchMode mode, const Expression & condition, DebugProcessor processor)
+int WatchpointTable::Add (WatchAccess access, const DebugAddress & first, Word last, WatchMode mode, const Expression & condition, DebugProcessor processor)
 {
     Watchpoint  entry;
 
@@ -95,7 +95,8 @@ int WatchpointTable::Add (WatchAccess access, Word first, Word last, WatchMode m
     entry.id        = m_nextId++;
     entry.access    = access;
     entry.processor = processor;
-    entry.first     = first;
+    entry.first     = first.GetAddress();
+    entry.space     = first;
     entry.last      = last;
     entry.mode      = mode;
     entry.condition = condition;
@@ -502,7 +503,7 @@ bool WatchpointTable::TryMatchBefore (Word pc, const AccessPrediction & predicti
 
         for (Watchpoint & entry : m_entries)
         {
-            bool                    isInRange = address.IsInRange (entry.processor, entry.first, entry.last);
+            bool                    isInRange = address.IsInRange (entry.processor, entry.first, entry.last) && IsInSpace (entry, address);
             std::optional<int32_t>  conditionValue;
             std::string             error;
 
@@ -575,7 +576,7 @@ bool WatchpointTable::TryFindStopBefore (
 
         for (const Watchpoint & entry : m_entries)
         {
-            bool  isInRange = address.IsInRange (entry.processor, entry.first, entry.last);
+            bool  isInRange = address.IsInRange (entry.processor, entry.first, entry.last) && IsInSpace (entry, address);
 
 
 
@@ -628,7 +629,7 @@ bool WatchpointTable::TryFindStopOnAccess (
 
     for (const Watchpoint & entry : m_entries)
     {
-        bool  isInRange = address.IsInRange (entry.processor, entry.first, entry.last);
+        bool  isInRange = address.IsInRange (entry.processor, entry.first, entry.last) && IsInSpace (entry, address);
 
 
 
@@ -864,7 +865,8 @@ void WatchpointTable::OnAccess (const ProcessorAddress & address, Byte value, Bu
 
     for (Watchpoint & entry : m_entries)
     {
-        if (isSuppressed || !entry.enabled || entry.mode != WatchMode::After || !address.IsInRange (entry.processor, entry.first, entry.last) || !IsAccessMatch (entry.access, access))
+        if (isSuppressed || !entry.enabled || entry.mode != WatchMode::After || !address.IsInRange (entry.processor, entry.first, entry.last) || !IsAccessMatch (entry.access, access) ||
+            !IsInSpace (entry, address))
         {
             continue;
         }
@@ -1221,3 +1223,30 @@ void WatchpointTable::Publish()
         m_target->SetWatchedPages (GetWatchedPages());
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchpointTable::IsInSpace
+//
+//  An entry in the current view matches its addresses in every bank. One in
+//  a bank or space matches only when the access resolves there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchpointTable::IsInSpace (const Watchpoint & entry, const ProcessorAddress & address) const
+{
+    if (entry.space.IsCurrentView())
+    {
+        return true;
+    }
+
+    return m_target != nullptr && address.m6502.has_value() && entry.space.IsInScope (m_target->ResolveCurrentView (*address.m6502));
+}
+
+
+
+

@@ -96,6 +96,7 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
     }
 
     state = *m_heatRead;
+
     if (!m_heatMapOptions.cumulative)
     {
         state.isRebuilding = target.IsHeatMapRebuilding();
@@ -271,7 +272,7 @@ void HeatMapReader::ReadHeatMap (
 
 
 
-    for (size_t bank = 0; bank < HeatMapOptions::kBankCount; bank++)
+    for (size_t bank = 0; bank < HeatMapOptions::kBankCount + HeatMapOptions::kNumberedBankCount; bank++)
     {
         if (HeatMapOptions::IsAvailable ((HeatMapOptions::Bank) bank, map.GetBankMap()))
         {
@@ -303,6 +304,11 @@ void HeatMapReader::ReadHeatMap (
     else
     {
         ReadMarks (map, state);
+    }
+
+    for (std::vector<Byte> * levels : { &state.execute, &state.read, &state.write, &state.unwritten, &state.changed, &state.opcodes, &state.edited })
+    {
+        UnpackNumberedBank (state.bank, *levels);
     }
 
     for (size_t address = 0; address < state.execute.size(); address++)
@@ -547,7 +553,8 @@ void HeatMapReader::ReadHeatValues (
             break;
 
         default:
-            isRead = bankMap.TryPeek (space, address, value);
+            location = HeatMapOptions::GetLocation (bank, address);
+            isRead   = bankMap.TryPeek (location.space, location.index, value);
             break;
         }
 
@@ -583,6 +590,7 @@ void HeatMapReader::FindHeatMarks (
     HeatSpace          space      = HeatMapOptions::GetSpace (state.bank);
     Word               stack      = (Word) (kStackPage | registers.sp);
     HeatLocation       location;
+    Word               shown      = 0;
 
 
 
@@ -600,15 +608,55 @@ void HeatMapReader::FindHeatMarks (
         return;
     }
 
-    if (map.GetBankMap().TryResolve (registers.pc, false, location) && location.space == space && HeatMapOptions::IsShown (state.bank, location.index))
+    if (map.GetBankMap().TryResolve (registers.pc, false, location) && HeatMapOptions::TryGetShownAddress (state.bank, location, shown))
     {
-        state.pc = location.index;
+        state.pc = shown;
     }
 
-    if (map.GetBankMap().TryResolve (stack, false, location) && location.space == space && HeatMapOptions::IsShown (state.bank, location.index))
+    if (map.GetBankMap().TryResolve (stack, false, location) && HeatMapOptions::TryGetShownAddress (state.bank, location, shown))
     {
-        state.stack = location.index;
+        state.stack = shown;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::UnpackNumberedBank
+//
+//  A numbered bank's levels, read from the space it shares with another
+//  bank, put at the addresses the bank covers; zero elsewhere. Any other
+//  bank's levels are at their addresses already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapReader::UnpackNumberedBank (
+    HeatMapOptions::Bank    bank,
+    std::vector<Byte>     & levels)
+{
+    std::vector<Byte>  shown;
+    HeatLocation       location;
+    Byte               number   = 0;
+
+
+
+    if (!HeatMapOptions::TryGetBankNumber (bank, number) || levels.size() != AccessHeatMap::kAddressCount)
+    {
+        return;
+    }
+
+    shown.assign (AccessHeatMap::kAddressCount, 0);
+
+    for (size_t address = HeatBankMap::kBankFirst; address <= HeatBankMap::kBankLast; address++)
+    {
+        location       = HeatBankMap::GetBankLocation (number, (Word) address);
+        shown[address] = levels[location.index];
+    }
+
+    levels.swap (shown);
 }
 
 

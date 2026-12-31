@@ -877,13 +877,15 @@ BreakpointDialog::Fields BreakpointDialog::GetFields (const BreakpointInfo & inf
 //  both drives and one for each. The main card's drives are the ones a
 //  breakpoint with no slot has, so those rows have none. An edited
 //  breakpoint's slot goes in the row with the same words, or in a new row at
-//  the end, so OK with no change sets the same breakpoint.
+//  the end, so OK with no change sets the same breakpoint. The Apple ///'s
+//  one controller has `driveCount` drives, past a card's two.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<BreakpointDialog::DriveChoice> BreakpointDialog::GetDriveChoices (const std::vector<int> & diskSlots, int slot, int drive)
+std::vector<BreakpointDialog::DriveChoice> BreakpointDialog::GetDriveChoices (const std::vector<int> & diskSlots, int slot, int drive, int driveCount)
 {
-    static constexpr const wchar_t *  kDrives[] = { L"either drive", L"drive 1", L"drive 2" };
+    static constexpr const wchar_t *  kDrives[] = { L"either drive", L"drive 1", L"drive 2", L"drive 3", L"drive 4" };
+    static constexpr int              kCardRows = 3;
     std::vector<DriveChoice>          choices;
     std::wstring                      label;
 
@@ -891,7 +893,12 @@ std::vector<BreakpointDialog::DriveChoice> BreakpointDialog::GetDriveChoices (co
 
     if (diskSlots.size() < 2)
     {
-        choices = { { 0, 0, L"Either drive" }, { 0, 1, L"Drive 1" }, { 0, 2, L"Drive 2" } };
+        choices = { { 0, 0, L"Either drive" } };
+
+        for (int number = 1; number <= driveCount; number++)
+        {
+            choices.push_back ({ 0, number, std::format (L"Drive {}", number) });
+        }
     }
     else
     {
@@ -899,7 +906,7 @@ std::vector<BreakpointDialog::DriveChoice> BreakpointDialog::GetDriveChoices (co
 
         for (int each : diskSlots)
         {
-            for (int row = 0; row < (int) std::size (kDrives); row++)
+            for (int row = 0; row < kCardRows; row++)
             {
                 bool  isMainDrive = each == diskSlots.front() && row > 0;
 
@@ -912,7 +919,7 @@ std::vector<BreakpointDialog::DriveChoice> BreakpointDialog::GetDriveChoices (co
 
     if (GetDriveChoice (choices, slot, drive) < 0)
     {
-        label = std::format (L"Slot {}, {}", slot, kDrives[std::clamp (drive, 0, 2)]);
+        label = (slot > 0) ? std::format (L"Slot {}, {}", slot, kDrives[std::clamp (drive, 0, (int) std::size (kDrives) - 1)]) : std::format (L"Drive {}", drive);
 
         auto  same = std::ranges::find (choices, label, &DriveChoice::label);
 
@@ -979,7 +986,7 @@ BreakpointDialog::Fields BreakpointDialog::GetDiskFields (const BreakpointInfo &
     }
 
     fields.slot  = spec.slot.value_or (0);
-    fields.drive = (spec.drive == DiskDriveFilter::Drive1) ? 1 : (spec.drive == DiskDriveFilter::Drive2) ? 2 : 0;
+    fields.drive = DiskBreakSpec::GetDriveNumber (spec.drive);
     prefix       = ((fields.slot > 0) ? strlen ("S1 ") : 0) + ((fields.drive > 0) ? strlen ("D1 ") : 0) + strlen (words[fields.event].word);
 
     fields.arguments = (info.disk.has_value() && text.size() > prefix) ? text.substr (prefix + 1) : std::string();
@@ -1458,7 +1465,7 @@ void BreakpointDialog::OnCreate()
     m_event.SetSelect    ([this] (int) { ShowFieldsForType(); });
     m_event.SetPopupHost (GetPopupHost());
 
-    m_driveChoices = GetDriveChoices (m_diskSlots, fields.slot, fields.drive);
+    m_driveChoices = GetDriveChoices (m_diskSlots, fields.slot, fields.drive, m_diskDriveCount);
 
     for (const DriveChoice & choice : m_driveChoices)
     {
@@ -1927,7 +1934,7 @@ std::wstring BreakpointDialog::GetLogTip (Type type)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, std::optional<Type> type, Validator validator,
+std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type, Validator validator,
                                                                     std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels,
                                                                     ProcessorList processors)
 {
@@ -1937,16 +1944,17 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
 
 
 
-    dialog->m_theme      = theme;
-    dialog->m_info       = info;
-    dialog->m_diskSlots  = std::move (diskSlots);
-    dialog->m_presetType = type;
-    dialog->m_newAddress = (info.id < 0) ? std::optional<std::wstring> (std::wstring()) : std::nullopt;
-    dialog->m_validator  = std::move (validator);
-    dialog->m_sourceFiles = std::move (sourceFiles);
-    dialog->m_sourcePlace = std::move (sourcePlace);
-    dialog->m_processors  = std::move (processors);
-    dialog->m_levelChoices = GetLevelChoices (levels, type.value_or (GetType (info)), info.id < 0);
+    dialog->m_theme          = theme;
+    dialog->m_info           = info;
+    dialog->m_diskSlots      = std::move (diskSlots);
+    dialog->m_diskDriveCount = diskDriveCount;
+    dialog->m_presetType     = type;
+    dialog->m_newAddress     = (info.id < 0) ? std::optional<std::wstring> (std::wstring()) : std::nullopt;
+    dialog->m_validator      = std::move (validator);
+    dialog->m_sourceFiles    = std::move (sourceFiles);
+    dialog->m_sourcePlace    = std::move (sourcePlace);
+    dialog->m_processors     = std::move (processors);
+    dialog->m_levelChoices   = GetLevelChoices (levels, type.value_or (GetType (info)), info.id < 0);
 
     params.title                    = GetTitle (dialog->m_sourcePlace.has_value() ? Type::SourceLine : type.value_or (GetType (info)), (info.id < 0) ? std::nullopt : std::optional<int> (info.id));
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -1982,7 +1990,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, Validator validator,
+std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator,
                                                                   std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels, DebugProcessor processor, ProcessorList processors)
 {
     BreakpointInfo  info;
@@ -1995,7 +2003,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, co
     info.last      = pc;
     info.processor = processor;
 
-    return RunModal (owner, theme, info, std::move (diskSlots), type, std::move (validator), std::move (sourceFiles), std::nullopt, std::move (levels), std::move (processors));
+    return RunModal (owner, theme, info, std::move (diskSlots), diskDriveCount, type, std::move (validator), std::move (sourceFiles), std::nullopt, std::move (levels), std::move (processors));
 }
 
 

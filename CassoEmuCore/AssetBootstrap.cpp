@@ -2276,6 +2276,8 @@ const AssetSpec * AssetBootstrap::FindStockBootDiskAsset (StockBootDisk disk)
         case AssetBootstrap::StockBootDisk::CpamBootDisk:       id = "CpamBootDisk";       break;
         case AssetBootstrap::StockBootDisk::SoftCardBootDisk:   id = "SoftCardBootDisk";   break;
         case AssetBootstrap::StockBootDisk::SosSystemDisk:      id = "SosSystemDisk";      break;
+        case AssetBootstrap::StockBootDisk::SosDriverDisk:      id = "SosDriverDisk";      break;
+        case AssetBootstrap::StockBootDisk::Apple2EmulationDisk: id = "Apple2EmulationDisk"; break;
         case AssetBootstrap::StockBootDisk::SiderWareInstaller: id = "SiderWareInstaller"; break;
         case AssetBootstrap::StockBootDisk::SiderWareDos33:     id = "SiderWareDos33";     break;
         case AssetBootstrap::StockBootDisk::SiderWareProDos:    id = "SiderWareProDos";    break;
@@ -3087,6 +3089,53 @@ HRESULT AssetBootstrap::OfferOptionalRomDownload (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OfferApple2EmulationDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AssetBootstrap::OfferApple2EmulationDisk (HWND owner, const IDxuiTheme * theme)
+{
+    HRESULT  hr     = S_OK;
+    int      answer = IDOK;
+    wstring  path;
+    string   error;
+    wstring  message;
+
+
+
+    if (IsStockBootDiskCached (StockBootDisk::Apple2EmulationDisk))
+    {
+        return true;
+    }
+
+    answer = DxuiMessageBox (owner, theme,
+                             L"Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now?",
+                             L"Apple II emulation", MB_OKCANCEL | MB_ICONQUESTION, { L"Download", L"Cancel" });
+
+    if (answer != IDOK)
+    {
+        return false;
+    }
+
+    hr = EnsureStockBootDisk (StockBootDisk::Apple2EmulationDisk, path, error);
+
+    if (FAILED (hr))
+    {
+        message = L"The Apple II Emulation disk could not be downloaded. " + TextEncoding::NarrowToWide (error);
+
+        DxuiMessageBox (owner, theme, message.c_str(),
+                        L"Apple II emulation", MB_OK | MB_ICONWARNING);
+    }
+
+    return SUCCEEDED (hr);
 }
 
 

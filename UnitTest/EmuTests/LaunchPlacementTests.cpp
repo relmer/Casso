@@ -717,6 +717,38 @@ public:
         Assert::AreEqual (std::string (kpszDiskIicDevice), plan.config.FindPort ("disk")->chain.back().device);
     }
 
+    //  The Apple ///'s ROM boots its built-in drive only, so no other image
+    //  opens on one, and an external drive takes the second image.
+    TEST_METHOD (Place_OnAnApple3_TakesA525InchDiskOnly)
+    {
+        const StockMachine  & machine = *StockMachines::Find ("Apple3");
+        MachineConfig         saved;
+        LaunchPlan            plan;
+
+
+
+        saved.memoryK = 128;
+
+        plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::Floppy525), "C:\\a.dsk", machine, saved);
+        Assert::IsFalse (plan.IsRefused(), plan.refusal.c_str());
+        Assert::AreEqual (std::string ("C:\\a.dsk"), plan.disk1Path);
+        Assert::IsTrue (plan.config.internalDevices.empty(), L"no language card");
+
+        LaunchPlacement::PlaceSecond (plan, MakeFacts (LaunchImageKind::Floppy525), "C:\\b.dsk", machine);
+        Assert::IsFalse (plan.IsRefused(), plan.refusal.c_str());
+        Assert::AreEqual (1, plan.config.externalDrives);
+        Assert::AreEqual (std::string ("C:\\b.dsk"), plan.disk2Path);
+
+        for (LaunchImageKind kind : { LaunchImageKind::ThirteenSector, LaunchImageKind::FloppyBlocks, LaunchImageKind::HardDisk })
+        {
+            plan = LaunchPlacement::Place (MakeFacts (kind, 1600), "C:\\c.po", machine, saved);
+            Assert::AreEqual (std::wstring (L"The Apple /// can't open c.po: it boots only 16-sector 5.25-inch disks."), plan.refusal);
+
+            plan = LaunchPlacement::PlaceAsIs (MakeFacts (kind, 1600), "C:\\c.po", machine, saved);
+            Assert::AreEqual (std::wstring (L"Your Apple /// boots only 16-sector 5.25-inch disks"), plan.refusal);
+        }
+    }
+
     TEST_METHOD (PlaceSecond_WhereDrive2CantTakeIt_IsRefused)
     {
         struct Row { const char * machineId; LaunchImageKind first; LaunchImageKind second; const wchar_t * refusal; };

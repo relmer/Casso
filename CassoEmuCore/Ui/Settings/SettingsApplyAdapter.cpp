@@ -4,10 +4,15 @@
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellPrinter.h"
+#include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Core/JsonWriter.h"
+#include "Shell/DiskDriveCommands.h"
+#include "Shell/MachineHost.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "resource.h"
 
 
@@ -249,12 +254,11 @@ void SettingsApplyAdapter::ApplyWriteProtect (int drive, bool wp)
     // eject) so the mounted DiskImage's write-protect flag -- read
     // by the controller on that thread -- is mutated there. The
     // command id encodes the drive; the payload carries the bool.
-    WORD  id = (drive == 0) ? IDM_DISK_WRITEPROTECT1
-                            : IDM_DISK_WRITEPROTECT2;
+    WORD  id = DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::UserWriteProtect, drive);
 
 
 
-    if (drive == 0 || drive == 1)
+    if (id != 0)
     {
         m_shell.PostCommand (id, wp ? std::string ("1") : std::string ("0"));
     }
@@ -305,6 +309,47 @@ void SettingsApplyAdapter::ApplyMouseConnected (bool connected)
 
 
     PostMessageW (m_shell.GetHwnd(), WM_COMMAND, MAKEWPARAM (id, 0), 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsApplyAdapter::ApplyTextInterlace
+//
+//  Sets the switch on the UI thread, as a click on the desk's switch does, with
+//  the machine locked against a rebuild. A rebuild restores the switch from the
+//  saved pref.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyAdapter::ApplyTextInterlace (bool isOn)
+{
+    std::shared_lock<std::shared_mutex>  lifetime (m_shell.GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+
+
+    if (lifetime.owns_lock() && TextInterlaceSwitch::Set (m_shell.GetMachine(), isOn))
+    {
+        m_shell.GetRenderer().GetD3D().MarkRedrawNeeded();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsApplyAdapter::ApplyProFilePlacement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyAdapter::ApplyProFilePlacement (SettingsProFilePlacement placement)
+{
+    m_shell.GetDeskScene().ApplyProFilePlacement (placement);
 }
 
 

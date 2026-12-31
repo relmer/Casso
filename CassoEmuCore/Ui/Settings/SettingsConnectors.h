@@ -31,16 +31,26 @@ class SettingsConnectors
 public:
     explicit SettingsConnectors (SettingsPanelState & owner);
 
-    // What a //c serial port, 1 or 2, connects to: its back-panel port's
-    // device (see SerialPortDevice). A change is applied to the running
-    // machine, with no reset.
+    // What a //c serial port, 1 or 2, or the Apple ///'s serial port 1,
+    // connects to: its back-panel port's device (see SerialPortDevice). A
+    // change is applied to the running machine, with no reset.
+    // HasSerialPorts is true on the //c only.
     bool         HasSerialPorts      () const;
+    int          GetSerialPortCount  () const;
     std::string  GetSerialPortDevice (int port) const;
     void         SetSerialPortDevice (int port, const std::string & device);
 
+    // The Apple ///'s joystick ports, 0 for A and 1 for B: what each port's
+    // device specifies (see MachineConfig::GetJoystickPortPlayer). A change
+    // takes a reset.
+    bool         HasJoystickPorts        () const;
+    std::string  GetJoystickPortDevice   (int port) const;
+    void         SetJoystickPortDevice   (int port, const std::string & device);
+    bool         AreJoystickPortsChanged () const;
+
     // The staged connectors the ImageWriter II is attached to: each
     // turned-on parallel card and Super Serial Card that has it, by slot,
-    // then a //c's ports 1 and 2. The connectors are independent, so
+    // then a //c's ports 1 and 2 or the Apple ///'s serial port. The connectors are independent, so
     // attaching the printer to one doesn't change another. A change is
     // applied to the running machine, with no reset.
     std::vector<PrinterConnection>  GetPrinterConnections () const;

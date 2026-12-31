@@ -938,6 +938,12 @@ bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
 
 
 
+    // The Apple ///'s built-in drive and its external drives.
+    if (memoryK != 0)
+    {
+        return slot != kDiskPortSlot || drive < 1 + externalDrives;
+    }
+
     if (systemRom.romBankSize != 0)
     {
         if (slot == kDiskPortSlot)
@@ -959,6 +965,38 @@ bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
     }
 
     return attached;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::GetJoystickPortPlayer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> MachineConfig::GetJoystickPortPlayer (const string & device, size_t port)
+{
+    std::optional<size_t>  player = port;
+
+
+
+    if (device == kpszJoystickPlayer1)
+    {
+        player = 0;
+    }
+    else if (device == kpszJoystickPlayer2)
+    {
+        player = 1;
+    }
+    else if (device == kpszJoystickNone)
+    {
+        player = std::nullopt;
+    }
+
+    return player;
 }
 
 
@@ -1106,7 +1144,7 @@ bool MachineConfig::SetSerialDevice (int port, const string & device, const stri
 
     for (PortConfig & entry : ports)
     {
-        if (!found && entry.name == name)
+        if (!found && (entry.name == name || (port == 1 && entry.name == kpszApple3SerialPortName)))
         {
             entry.device = device;
             entry.path   = path;
@@ -1920,12 +1958,15 @@ HRESULT MachineConfigLoader::Load (
                         outConfig, outError, missingRoms);
     CHR (hr);
 
-    // Optional: characterRom (object)
+    // Optional: characterRom (object). A machine with banked memory has its
+    // character set in RAM, and LoadBankedMachine reports the key.
     {
-        const JsonValue * pOpt = nullptr;
-        HRESULT           hrOpt = root.GetObject ("characterRom", pOpt);
+        const JsonValue *          pOpt       = nullptr;
+        HRESULT                    hrOpt      = root.GetObject ("characterRom", pOpt);
+        const MachineDefinition *  definition = MachineDefinitions::Find (machineName);
+        bool                       isBanked   = definition != nullptr && definition->hasBankedMemory;
 
-        if (SUCCEEDED (hrOpt))
+        if (SUCCEEDED (hrOpt) && !isBanked)
         {
             hr = LoadCharacterRom (*pOpt, machineName, searchPaths, resolver,
                                    outConfig, outError, missingRoms);
@@ -1981,6 +2022,18 @@ HRESULT MachineConfigLoader::Load (
         LoadKeyboardConfig (*pKeyboard, outConfig);
     }
 
+    {
+        const MachineDefinition *  definition = MachineDefinitions::Find (machineName);
+
+
+
+        if (definition != nullptr && definition->hasBankedMemory)
+        {
+            hr = LoadBankedMachine (root, *definition, outConfig, outError);
+            CHR (hr);
+        }
+    }
+
     outConfig.languageCard = false;
     hrLanguageCard         = root.GetBool (kpszLanguageCardKey, outConfig.languageCard);
     IGNORE_RETURN_VALUE (hrLanguageCard, S_OK);
@@ -2022,6 +2075,102 @@ HRESULT MachineConfigLoader::Load (
     // from its definition in code, whatever the document just said.
     //
     ApplyMachineDefinition (machineName, outConfig);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfigLoader::LoadBankedMachine
+//
+//  `memory` must be one of the machine's options and `externalDrives` within
+//  what its drive port takes (zero when absent). `apple2Emulation`, when
+//  present, must be a language. A `characterRom` key is an
+//  error rather than ignored, since the file then lists hardware the
+//  machine doesn't have. A slot, 1 to the machine's slot count, is empty or
+//  has the ProFile interface card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineConfigLoader::LoadBankedMachine (
+    const JsonValue          & root,
+    const MachineDefinition  & definition,
+    MachineConfig            & outConfig,
+    string                   & outError)
+{
+    HRESULT             hr             = S_OK;
+    const JsonValue   * pCharRom       = nullptr;
+    HRESULT             hrCharRom      = root.GetObject ("characterRom", pCharRom);
+    bool                isKnown        = false;
+    string              memory;
+    string              options;
+    int                 externalDrives = 0;
+    uint32_t            memoryK        = 0;
+    HRESULT             hrDrives       = S_OK;
+    bool                hasCharRom     = false;
+    string              emulation;
+    HRESULT             hrEmulation    = S_OK;
+    bool                isLanguage     = false;
+
+
+
+    hasCharRom = SUCCEEDED (hrCharRom);
+
+    CBRF (!hasCharRom, outError = format ("Invalid field: 'characterRom' (the {} has its character set in RAM)", outConfig.name));
+
+    hr = root.GetString ("memory", memory);
+    CHRF (hr, outError = "Missing or invalid field: 'memory'");
+
+    for (const string & option : definition.memoryOptions)
+    {
+        options += (options.empty() ? "" : " or ") + option;
+        isKnown  = isKnown || option == memory;
+    }
+
+    CBRF (isKnown, outError = format ("Invalid memory: '{}' ({} {})", memory, definition.memoryOptions.size() == 1 ? "the option is" : "the options are", options));
+
+    std::from_chars (memory.data(), memory.data() + memory.size(), memoryK);
+    outConfig.memoryK = memoryK;
+
+    hrDrives = root.GetInt ("externalDrives", externalDrives);
+
+    if (SUCCEEDED (hrDrives))
+    {
+        CBRF (externalDrives >= 0 && externalDrives <= definition.maxExternalDrives,
+              outError = format ("Invalid externalDrives: {} (the range is 0 to {})", externalDrives, definition.maxExternalDrives));
+    }
+
+    outConfig.externalDrives = externalDrives;
+
+    hrEmulation = root.GetString ("apple2Emulation", emulation);
+
+    if (SUCCEEDED (hrEmulation))
+    {
+        isLanguage = Apple2EmulationLanguages::TryParse (emulation, outConfig.apple2Emulation);
+
+        CBRF (isLanguage, outError = format ("Invalid apple2Emulation: '{}' (the options are {} or {})", emulation,
+                                             Apple2EmulationLanguages::kpszApplesoft, Apple2EmulationLanguages::kpszIntegerBasic));
+    }
+
+    for (const SlotConfig & slot : outConfig.slots)
+    {
+        bool  isEmpty   = slot.device.empty();
+        bool  isProFile = slot.device == kpszApple3ProFileCardDevice;
+        bool  isInRange = slot.slot >= 1 && slot.slot <= definition.slotCount;
+
+
+
+        CBRF (isInRange,
+              outError = format ("Invalid slot: {} (the range is 1 to {})", slot.slot, definition.slotCount));
+
+        CBRF (isEmpty || isProFile,
+              outError = format ("Unsupported device in slot {}: '{}' (the slot can be empty or have '{}')", slot.slot, slot.device, kpszApple3ProFileCardDevice));
+    }
 
 Error:
     return hr;
@@ -2194,6 +2343,14 @@ vector<PrinterConnection> MachineConfig::GetPrinterConnections() const
         {
             found.push_back ({ PrinterConnection::Kind::SerialPort, number });
         }
+    }
+
+    //  The Apple ///'s one port, "serial", is port 1.
+    port = FindPort (kpszApple3SerialPortName);
+
+    if (port != nullptr && port->device == kpszImageWriterDevice)
+    {
+        found.push_back ({ PrinterConnection::Kind::SerialPort, 1 });
     }
 
     return found;

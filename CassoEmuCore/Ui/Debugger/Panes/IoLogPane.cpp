@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/IoLogPane.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Events/Apple3IoLabels.h"
 #include "Ui/Debugger/Panes/LogInstructionText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/VideoLogText.h"
@@ -643,6 +644,18 @@ void IoLogPane::MakeCells (
     if (since.has_value())
     {
         out[kSince].text = DebuggerStatusText::FormatCount (*since);
+    }
+
+    if (m_isApple3 && !event.isApple2Mode)
+    {
+        std::string  label = Apple3IoLabels::GetLabel (event.address);
+
+
+
+        if (!label.empty())
+        {
+            out[kEvent].text += L"  (" + TextEncoding::NarrowToWide (label) + L")";
+        }
     }
 }
 

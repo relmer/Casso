@@ -123,6 +123,13 @@ public:
     AppleKeyChoice       GetAppleKey           (AppleKeyId key) const { return m_machineKeys.GetAppleKey (m_machine.family, key); }
     void                 SetAppleKey           (AppleKeyId key, AppleKeyChoice choice);
     void                 SetJoystickButton     (size_t button, WPARAM vk);
+
+    //  An Apple ///'s choice of layout sets both Apple keys. There is no layout
+    //  for any other two keys.
+    bool                           HasAppleKeyLayouts () const { return m_machine.hasAppleKeys && m_machine.family == AppleKeyFamily::Apple3; }
+    std::optional<AppleKeyLayout>  GetAppleKeyLayout  () const { return MachineKeys::FindLayout (m_machineKeys.GetAppleKeys (m_machine.family)); }
+    void                           SetAppleKeyLayout  (AppleKeyLayout layout);
+
     std::wstring         GetJoystickButtonText (size_t button) const;
     void                 ResetMachineKeys      ();
 

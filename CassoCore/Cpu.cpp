@@ -137,6 +137,8 @@ void Cpu::TracePush (Byte opcode)
     e.m6502.y  = Y;
     e.m6502.sp = SP;
     e.m6502.p  = status.status;
+
+    m_trace.StampBank (e);
 }
 
 
@@ -170,6 +172,7 @@ void Cpu::TracePushInterrupt (Byte kind)
     e.m6502.p        = status.status;
     e.m6502.dispatch = kind;
 
+    m_trace.StampBank     (e);
     m_trace.MarkInterrupt (kind);
 }
 
@@ -180,6 +183,47 @@ void Cpu::TracePushInterrupt (Byte kind)
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  StepOne
+//
+//  The instruction step is compiled twice, for a core with the Apple ///'s
+//  extended addressing and for one without, so an Apple II's step has one
+//  test for it. With the tests throughout a step used by both, the Apple II
+//  cores were up to a tenth slower.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu::StepOne()
+{
+    if (m_hasExtendedAddressing)
+    {
+        StepOneExtended();
+        return;
+    }
+
+    RunStep<false>();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepOneExtended
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Cpu::StepOneExtended()
+{
+    RunStep<true>();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStep
 //
 //  Executes one instruction and leaves its exact cycle cost in m_lastCycles,
 //  which the host loop reads to keep emulated time honest. Timing is why this
@@ -202,7 +246,9 @@ void Cpu::TracePushInterrupt (Byte kind)
 //  NMOS and 65C02 tables have an entry for every other opcode.
 //
 ////////////////////////////////////////////////////////////////////////////////
-void Cpu::StepOne()
+
+template <bool kIsExtended>
+__forceinline void Cpu::RunStep()
 {
     Word               start       = PC;
     Byte               opcode      = ReadByte (PC, kOpcodeCycle);
@@ -257,11 +303,20 @@ void Cpu::StepOne()
     m_lastPenalties     = 0;
     m_isIrqSampledEarly = false;
 
-    FetchOperand (microcode, operandInfo);
+    FetchOperand<kIsExtended> (microcode, operandInfo);
     ++PC;
     next = PC;
 
     ExecuteInstruction (microcode, operandInfo);
+
+    if constexpr (kIsExtended)
+    {
+        if (m_isExtendedAccess)
+        {
+            m_isExtendedAccess = false;
+            EndExtendedAccess();
+        }
+    }
 
     // A taken branch or a jump to the very next instruction leaves PC where it
     // would have been anyway, so PC alone does not tell a transfer apart.
@@ -272,6 +327,30 @@ void Cpu::StepOne()
         m_lastBranchTo    = PC;
         m_hasLastBranchTo = true;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsAbsoluteData
+//
+//  Whether an instruction accesses data at an absolute address, plain or
+//  indexed. A jump's target is an opcode fetch, not a data access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Cpu::IsAbsoluteData (const Microcode & microcode)
+{
+    GlobalAddressingMode::AddressingMode  mode = microcode.globalAddressingMode;
+
+
+
+    return mode == GlobalAddressingMode::Absolute
+        || mode == GlobalAddressingMode::AbsoluteX
+        || mode == GlobalAddressingMode::AbsoluteY;
 }
 
 
@@ -405,6 +484,60 @@ void Cpu::SetTargetAccess()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetIndirectPointerHigh
+//
+//  The zero page offset of the high byte of an indirect instruction's
+//  pointer: the operand byte for (zp),Y, the operand byte plus X for
+//  (zp,X), each followed by one, wrapping within the page as the 6502 does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Cpu::GetIndirectPointerHigh (const Microcode & microcode, const CpuOperandInfo & operandInfo) const
+{
+    Byte  pointer = (Byte) operandInfo.location;
+
+
+
+    if (microcode.globalAddressingMode == GlobalAddressingMode::ZeroPageXIndirect)
+    {
+        pointer = (Byte) (pointer + X);
+    }
+
+    return (Byte) (pointer + 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResolveExtension
+//
+//  Calls ResolveExtendedIndirect for an instruction whose data access the
+//  Apple ///'s hardware can extend, once its effective address is computed and
+//  before any access to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu::ResolveExtension (const Microcode & microcode, const CpuOperandInfo & operandInfo)
+{
+    if (microcode.isExtendedIndirect)
+    {
+        ResolveExtendedIndirect (GetIndirectPointerHigh (microcode, operandInfo), operandInfo.effectiveAddress);
+    }
+    else if (PC <= kLastZeroPageAddress && IsAbsoluteData (microcode))
+    {
+        ResolveExtendedIndirect ((Byte) PC, operandInfo.effectiveAddress);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FetchOperand
 //
 //  Resolves the addressing mode into operandInfo -- the effective address, and
@@ -422,6 +555,7 @@ void Cpu::SetTargetAccess()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+template <bool kIsExtended>
 void Cpu::FetchOperand (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
     // An illegal opcode has no operand to fetch, and the two implied modes
@@ -444,27 +578,37 @@ void Cpu::FetchOperand (const Microcode & microcode, CpuOperandInfo & operandInf
 
         switch (microcode.globalAddressingMode)
         {
-        case GlobalAddressingMode::Absolute:          FetchOperandAbsolute          (operandInfo);               break;
-        case GlobalAddressingMode::AbsoluteX:         FetchOperandAbsoluteX         (microcode, operandInfo);    break;
-        case GlobalAddressingMode::AbsoluteY:         FetchOperandAbsoluteY         (microcode, operandInfo);    break;
-        case GlobalAddressingMode::Immediate:         FetchOperandImmediate         (operandInfo);               break;
-        case GlobalAddressingMode::JumpAbsolute:      FetchOperandJumpAbsolute      (microcode, operandInfo);    break;
-        case GlobalAddressingMode::JumpIndirect:      FetchOperandJumpIndirect      (operandInfo);               break;
-        case GlobalAddressingMode::Relative:          FetchOperandRelative          (operandInfo);               break;
-        case GlobalAddressingMode::ZeroPage:          FetchOperandZeroPage          (operandInfo);               break;
-        case GlobalAddressingMode::ZeroPageX:         FetchOperandZeroPageX         (operandInfo);               break;
-        case GlobalAddressingMode::ZeroPageY:         FetchOperandZeroPageY         (operandInfo);               break;
-        case GlobalAddressingMode::ZeroPageXIndirect: FetchOperandZeroPageXIndirect (operandInfo);               break;
-        case GlobalAddressingMode::ZeroPageIndirectY: FetchOperandZeroPageIndirectY (microcode, operandInfo);    break;
-        case GlobalAddressingMode::ZeroPageIndirect:  FetchOperandZeroPageIndirect  (operandInfo);               break;
-        case GlobalAddressingMode::AbsoluteXIndirect: FetchOperandAbsoluteXIndirect (operandInfo);               break;
-        case GlobalAddressingMode::ZeroPageRelative:  FetchOperandZeroPageRelative  (operandInfo);               break;
-        case GlobalAddressingMode::JumpIndirectCmos:  FetchOperandJumpIndirectCmos  (operandInfo);               break;
+        case GlobalAddressingMode::Absolute:          FetchOperandAbsolute                      (operandInfo);                break;
+        case GlobalAddressingMode::AbsoluteX:         FetchOperandAbsoluteX<kIsExtended>        (microcode, operandInfo);     break;
+        case GlobalAddressingMode::AbsoluteY:         FetchOperandAbsoluteY<kIsExtended>        (microcode, operandInfo);     break;
+        case GlobalAddressingMode::Immediate:         FetchOperandImmediate                     (operandInfo);                break;
+        case GlobalAddressingMode::JumpAbsolute:      FetchOperandJumpAbsolute                  (microcode, operandInfo);     break;
+        case GlobalAddressingMode::JumpIndirect:      FetchOperandJumpIndirect                  (operandInfo);                break;
+        case GlobalAddressingMode::Relative:          FetchOperandRelative                      (operandInfo);                break;
+        case GlobalAddressingMode::ZeroPage:          FetchOperandZeroPage                      (operandInfo);                break;
+        case GlobalAddressingMode::ZeroPageX:         FetchOperandZeroPageX                     (operandInfo);                break;
+        case GlobalAddressingMode::ZeroPageY:         FetchOperandZeroPageY                     (operandInfo);                break;
+        case GlobalAddressingMode::ZeroPageXIndirect: FetchOperandZeroPageXIndirect             (operandInfo);                break;
+        case GlobalAddressingMode::ZeroPageIndirectY: FetchOperandZeroPageIndirectY<kIsExtended>(microcode, operandInfo);     break;
+        case GlobalAddressingMode::ZeroPageIndirect:  FetchOperandZeroPageIndirect              (operandInfo);                break;
+        case GlobalAddressingMode::AbsoluteXIndirect: FetchOperandAbsoluteXIndirect             (operandInfo);                break;
+        case GlobalAddressingMode::ZeroPageRelative:  FetchOperandZeroPageRelative              (operandInfo);                break;
+        case GlobalAddressingMode::JumpIndirectCmos:  FetchOperandJumpIndirectCmos              (operandInfo);                break;
 
         default:
             std::printf ("Unhandled addressing mode %d\n", microcode.instruction.asBits.addressingMode);
             ASSERT (false);
             break;
+        }
+
+        // The indexed modes resolve it in IndexAddress, ahead of an unused read.
+        if constexpr (kIsExtended)
+        {
+            if (microcode.globalAddressingMode == GlobalAddressingMode::Absolute ||
+                microcode.globalAddressingMode == GlobalAddressingMode::ZeroPageXIndirect)
+            {
+                ResolveExtension (microcode, operandInfo);
+            }
         }
 
         if (microcode.targetAccess == Microcode::TargetAccess::Read)
@@ -473,6 +617,9 @@ void Cpu::FetchOperand (const Microcode & microcode, CpuOperandInfo & operandInf
         }
     }
 }
+
+// For a caller outside this file, such as a test's bare step.
+template void Cpu::FetchOperand<false> (const Microcode & microcode, CpuOperandInfo & operandInfo);
 
 
 
@@ -766,6 +913,7 @@ void Cpu::FetchOperandAbsolute (CpuOperandInfo & operandInfo)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+template <bool kIsExtended>
 void Cpu::IndexAddress (const Microcode & microcode, CpuOperandInfo & operandInfo, Word base, Byte index)
 {
     static constexpr Word  kPageMask         = 0xFF00;
@@ -783,6 +931,11 @@ void Cpu::IndexAddress (const Microcode & microcode, CpuOperandInfo & operandInf
 
     operandInfo.effectiveAddress = address;
 
+    if constexpr (kIsExtended)
+    {
+        ResolveExtension (microcode, operandInfo);
+    }
+
     if (isCrossed && !isCostFixed)
     {
         m_lastCycles++;
@@ -792,6 +945,13 @@ void Cpu::IndexAddress (const Microcode & microcode, CpuOperandInfo & operandInf
     if (m_isCmos)
     {
         isUnusedRead = isCostFixed && !isCrossed && microcode.globalAddressingMode != GlobalAddressingMode::ZeroPageIndirectY;
+    }
+
+    // An extended access is to RAM on every cycle, so its unused read has no
+    // effect, and the address alone could be a device's.
+    if constexpr (kIsExtended)
+    {
+        isUnusedRead = isUnusedRead && !m_isExtendedAccess;
     }
 
     if (isUnusedRead)
@@ -816,6 +976,7 @@ void Cpu::IndexAddress (const Microcode & microcode, CpuOperandInfo & operandInf
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+template <bool kIsExtended>
 void Cpu::FetchOperandZeroPageIndirectY (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
     Byte zpAddr = ReadByte (PC, kOperandCycle);
@@ -827,7 +988,7 @@ void Cpu::FetchOperandZeroPageIndirectY (const Microcode & microcode, CpuOperand
     base                 = ReadByte (zpAddr, kZpPointerCycle) | (ReadByte ((zpAddr + 1) & 0xFF, kZpPointerCycle + 1) << 8);
     operandInfo.location = zpAddr;
 
-    IndexAddress (microcode, operandInfo, base, Y);
+    IndexAddress<kIsExtended> (microcode, operandInfo, base, Y);
 }
 
 
@@ -872,11 +1033,12 @@ void Cpu::FetchOperandZeroPageY (CpuOperandInfo & operandInfo)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+template <bool kIsExtended>
 void Cpu::FetchOperandAbsoluteY (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
     operandInfo.location = ReadWord (PC++, kOperandCycle);
 
-    IndexAddress (microcode, operandInfo, operandInfo.location, Y);
+    IndexAddress<kIsExtended> (microcode, operandInfo, operandInfo.location, Y);
 }
 
 
@@ -889,11 +1051,12 @@ void Cpu::FetchOperandAbsoluteY (const Microcode & microcode, CpuOperandInfo & o
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+template <bool kIsExtended>
 void Cpu::FetchOperandAbsoluteX (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
     operandInfo.location = ReadWord (PC++, kOperandCycle);
 
-    IndexAddress (microcode, operandInfo, operandInfo.location, X);
+    IndexAddress<kIsExtended> (microcode, operandInfo, operandInfo.location, X);
 }
 
 

@@ -900,6 +900,7 @@ HRESULT ProDosVolume::Enumerate (VolumeListing & outListing) const
     }
 
     outListing.startup = ProDosStartup::Detect (bootBlocks[0], bootBlocks[1], outListing.entries);
+    outListing.isSos   = ProDosStartup::IsSosLoader (bootBlocks[0]);
 
     // Volume bitmap: one bit per block, MSB of byte 0 is block 0, SET is free.
     for (block = 0; block < (uint32_t) GetBlockCount(); block++)

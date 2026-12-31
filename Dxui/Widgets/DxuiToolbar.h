@@ -261,6 +261,10 @@ public:
         //  menu the command is a plain row.
         bool                   needsCtrl = false;
         std::function<void()>  onWithoutCtrl;
+
+        //  Called at each layout when set. While it returns false the entry is
+        //  neither on the strip nor in the See more menu.
+        std::function<bool()>  isPresent;
     };
 
     DxuiToolbar  ();
@@ -655,7 +659,9 @@ private:
         bool   pressed     = false;
         bool   labeled     = true;
         bool   planLabeled = true;    // the width plan keeps the label
-        bool   hidden      = false;   // in the See more menu rather than on the strip
+        bool   isCompact   = false;   // drawn with the command's compactLabelText
+        bool   hidden      = false;   // not on the strip: in the See more menu, or absent
+        bool   absent      = false;   // on neither
         int    shrinkPx    = 0;       // a custom entry's width less this, to fit; negative for one that fills
     };
 
@@ -670,7 +676,7 @@ private:
 
     static bool          IsPointInRect  (const RECT & rc, int x, int y);
     int                  GetNextStop    (int from, int step) const;
-    static std::wstring  GetButtonText  (const DxuiCommand & cmd);
+    static std::wstring  GetButtonText  (const DxuiCommand & cmd, bool isCompact = false);
 
     //  A label is drawn a run at a time: text in the UI face, and Private Use
     //  Area characters in the icon face.
@@ -712,7 +718,7 @@ private:
 
     void  PaintGroupSeparators (IDxuiPainter & painter, const IDxuiTheme & theme);
 
-    std::wstring            GetFittedButtonText  (const DxuiCommand & cmd, IDxuiTextRenderer * text, float fontPx) const;
+    std::wstring            GetFittedButtonText  (const DxuiCommand & cmd, bool isCompact, IDxuiTextRenderer * text, float fontPx) const;
     const Slot            * FindSlot             (int commandId) const;
     Slot                  * FindSlot             (int commandId);
     int                     MeasureLabelPx       (const wchar_t * text, float fontPx) const;

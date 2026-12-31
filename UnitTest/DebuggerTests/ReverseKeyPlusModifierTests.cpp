@@ -175,7 +175,7 @@ namespace ReverseKeyPlusModifier
         }
 
 
-        TEST_METHOD (TipsShowBothBindings)
+        TEST_METHOD (TipsShowTheFirstBinding)
         {
             DebuggerCommands  commands ({});
 
@@ -183,9 +183,9 @@ namespace ReverseKeyPlusModifier
 
             commands.ApplyKeyScheme (DebuggerKeyScheme::VisualStudio);
 
-            Assert::IsTrue (commands.Find (DebuggerCommands::kStepBackInto)->tip.starts_with (L"Step back into (Alt+F11 or Ctrl+R, F11)"));
-            Assert::IsTrue (commands.Find (DebuggerCommands::kStepBackOut)->tip.starts_with  (L"Step back out (Alt+Shift+F11 or Ctrl+R, Shift+F11)"));
-            Assert::IsTrue (commands.Find (DebuggerCommands::kPause)->tip.starts_with        (L"Pause (Shift+F5 or Ctrl+Break)"));
+            Assert::IsTrue (commands.Find (DebuggerCommands::kStepBackInto)->tip.starts_with (L"Step back into (Alt+F11)"));
+            Assert::IsTrue (commands.Find (DebuggerCommands::kStepBackOut)->tip.starts_with  (L"Step back out (Alt+Shift+F11)"));
+            Assert::IsTrue (commands.Find (DebuggerCommands::kPause)->tip.starts_with        (L"Pause (Shift+F5)"));
             Assert::IsTrue (commands.Find (DebuggerCommands::kReverseContinue)->tip.starts_with (L"Reverse continue (Alt+F5)"));
         }
     };

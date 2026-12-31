@@ -1,6 +1,6 @@
 newmtl case
 Ka 0 0 0 
-Kd 0.88 0.85 0.76
+Kd 0.905 0.84 0.7
 d 1
 
 newmtl vent_shadow_198

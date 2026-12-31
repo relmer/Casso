@@ -300,13 +300,9 @@ void DebugBatchRunner::FollowBays()
 {
     m_host->GetDiskStore().SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
-        Disk2Controller * controller = m_host->GetStorage().FindDiskController (slot);
-
-
-
-        if (controller != nullptr && change != BayChange::Restored)
+        if (change != BayChange::Restored)
         {
-            controller->SetExternalDisk (drive, m_host->GetDiskStore().GetImageInDrive (slot, drive));
+            m_host->GetStorage().ConnectDiskToController (slot, drive);
         }
     });
 }

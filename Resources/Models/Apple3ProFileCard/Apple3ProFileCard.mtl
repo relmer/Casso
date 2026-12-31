@@ -1,0 +1,35 @@
+newmtl card_flange
+Ka 0 0 0 
+Kd 0.73 0.62 0.36
+d 1
+
+newmtl card_shell
+Ka 0 0 0 
+Kd 0.73 0.62 0.36
+d 1
+
+newmtl card_insert
+Ka 0 0 0 
+Kd 0.09 0.088 0.088
+d 1
+
+newmtl card_holes
+Ka 0 0 0 
+Kd 0.03 0.03 0.032
+d 1
+
+newmtl card_screw_0
+Ka 0 0 0 
+Kd 0.56 0.47 0.29
+d 1
+
+newmtl card_screw_1
+Ka 0 0 0 
+Kd 0.56 0.47 0.29
+d 1
+
+newmtl card_board
+Ka 0 0 0 
+Kd 0.07 0.13 0.09
+d 1
+

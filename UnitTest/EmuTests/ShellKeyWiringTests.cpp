@@ -1,8 +1,15 @@
 #include "Pch.h"
+#include "EmuTests/FixtureRomSource.h"
+#include "EmuTests/TestMachine.h"
+#include "HResultAssert.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellNetworkCard.h"
+#include "Shell/Components/ShellSettings.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/HeadlessMachineFactory.h"
+#include "Shell/MachineBuilder.h"
 #include "Shell/ShellDebugger.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -193,6 +200,98 @@ public:
         // EVERY character would pass the test above and type nothing at all.
         Assert::AreEqual (1, viewport.chars);
         Assert::AreEqual<WPARAM> (L'A', viewport.lastChar);
+    }
+
+
+    //  Open Apple+Space is a space with Open Apple down. The character of an
+    //  Alt+letter that opens a menu goes to neither the guest nor Windows.
+    TEST_METHOD (AnAltCharacterReachesTheGuest_UnlessItOpenedAMenu)
+    {
+        std::unique_ptr<TestShell>  shell    = std::make_unique<TestShell>();
+        IDxuiHostClient           * host     = shell.get();
+        StubViewport                viewport;
+        AppleKeyboard               keyboard;
+
+
+
+        DxuiInputState::SetKeyReader ([] (int vk) { return (SHORT) ((vk == VK_MENU || vk == VK_LMENU) ? 0x8000 : 0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        (void) host->OnKeyDown (VK_SPACE, 0);
+        Assert::IsTrue (host->OnSysChar (L' ', 0) == DxuiMessageResult::Handled);
+        Assert::AreEqual (1, viewport.chars);
+        Assert::AreEqual<WPARAM> (L' ', viewport.lastChar);
+
+        (void) host->OnKeyDown ('F', 0);
+        (void) host->OnSysChar (L'f', 0);
+        Assert::IsTrue   (shell->GetChrome().GetMainMenu().IsOpen(), L"Alt+F opens the File menu");
+        Assert::AreEqual (1, viewport.chars, L"and its f isn't typed");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  With both Apple keys to the left of the Space bar, the left Windows key
+    //  is Open Apple while it is down. In the default layout it does nothing.
+    //  The Apple II line's keys aren't an Apple ///'s.
+    TEST_METHOD (TheLeftWindowsKeyIsOpenAppleInTheAppleThreeLayout)
+    {
+        std::unique_ptr<TestShell>  shell    = std::make_unique<TestShell>();
+        MachineBuildServices        services;
+        MachineBuilder              builder  { shell->GetMachine(), services };
+        FixtureRomSource            source;
+        std::string                 error;
+        DxuiKeyEvent                down;
+        DxuiKeyEvent                up;
+        MachineKeys                 keys;
+        HRESULT                     hr       = HeadlessMachineFactory::Build (shell->GetMachine(), builder, source, "Apple3", TestMachine::Slots::Empty, TestMachine::kSeed, error);
+
+
+
+        AssertSucceeded (hr, L"the shell's machine builds");
+        DxuiInputState::SetKeyReader ([] (int) { return (SHORT) 0; });
+
+        down.kind = DxuiKeyEventKind::Down;
+        down.vk   = VK_LWIN;
+        up.kind   = DxuiKeyEventKind::Up;
+        up.vk     = VK_LWIN;
+
+        (void) shell->GetInput().HandleViewportKey (down);
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"not in the default layout");
+        (void) shell->GetInput().HandleViewportKey (up);
+
+        keys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Open, AppleKeyChoice::LeftWindows);
+        shell->GetInput().SetMachineKeys (keys);
+        (void) shell->GetInput().HandleViewportKey (down);
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"an Apple //e's Open Apple");
+        (void) shell->GetInput().HandleViewportKey (up);
+
+        keys.SetAppleKeys (AppleKeyFamily::Apple3, MachineKeys::GetLayoutKeys (AppleKeyLayout::Apple3Positions));
+        shell->GetInput().SetMachineKeys (keys);
+
+        (void) shell->GetInput().HandleViewportKey (down);
+        Assert::IsTrue  (IsOpenAppleDown (*shell));
+        (void) shell->GetInput().HandleViewportKey (up);
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"up again");
+
+        (void) shell->GetInput().HandleViewportKey (down);
+        shell->GetInput().ReleaseGuestKeys();
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"released when the window loses the focus");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  The keyboard port's bit for a modifier reads 0 while the key is down.
+    static bool IsOpenAppleDown (EmulatorShell & shell)
+    {
+        constexpr Byte  kOpenApple = 0x10;
+
+
+
+        return (shell.GetMachine().GetApple3()->GetKeyboard().GetKbPort() & kOpenApple) == 0;
     }
 
 

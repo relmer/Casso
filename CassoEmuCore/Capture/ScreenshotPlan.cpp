@@ -44,7 +44,7 @@ ScreenshotPlan ScreenshotPlan::Resolve (const ScreenshotPlanInputs &            
             break;
 
         case ScreenshotMode::Crt:
-            plan.source       = inputs.deskSceneActive ? CaptureSource::PictureTarget
+            plan.source       = inputs.hasSceneMonitor ? CaptureSource::PictureTarget
                                                        : CaptureSource::BackBufferRegion;
             plan.sourceRectPx = inputs.picturePx;
             break;
@@ -84,6 +84,34 @@ ScreenshotPlan ScreenshotPlan::Resolve (const ScreenshotPlanInputs &            
     }
 
     return plan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlaceSurfaces
+//
+//  A desk theme with the monitor hidden has a desk scene and no monitor in
+//  it, and with auto-hide on that scene is empty. The picture's area is the
+//  flat one then, as in a flat theme.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ScreenshotPlan::PlaceSurfaces (const ScreenshotSurfaces & surfaces, ScreenshotPlanInputs & ioInputs)
+{
+    ioInputs.hasSceneMonitor = surfaces.hasSceneMonitor;
+    ioInputs.viewportPx      = surfaces.hasSceneMonitor ? surfaces.sceneViewportPx : surfaces.flatViewportPx;
+    ioInputs.picturePx       = surfaces.hasSceneMonitor ? surfaces.scenePicturePx  : surfaces.flatPicturePx;
+    ioInputs.machineChromePx = {};
+
+    // The switches are under the drives, and are part of the machine too.
+    if (!surfaces.hasSceneMonitor && surfaces.isDriveBandShown)
+    {
+        ioInputs.machineChromePx = Union (surfaces.driveBandPx, surfaces.switchBandPx);
+    }
 }
 
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/IWatchSink.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/ITraceHistory.h"
 
 class MachineHost;
@@ -134,6 +135,8 @@ private:
     //  The entries of [from, to): the ring's where it has them, history's
     //  before.
     void    AddEntries     (uint64_t from, uint64_t to, std::vector<TraceRecord> & entries, bool isRebuiltNow) const;
+
+    static DebugAddress  MakeSpace (Byte space, Byte bank, Word address, Word resolved);
 
     //  The interrupt a kIntr* tag is for.
     static TraceInterrupt  GetInterrupt (Byte kind);

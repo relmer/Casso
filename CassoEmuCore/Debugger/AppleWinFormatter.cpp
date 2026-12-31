@@ -5,6 +5,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
 #include "Debugger/Z80RegisterText.h"
@@ -53,11 +54,13 @@ static constexpr size_t  s_kZ80BytesWidth = 11;
 //
 //  AppleWinFormatter::Format
 //
-//  Text a handler already wrote is kept; data adds its lines after it.
+//  The data's lines go after any text a handler wrote. The separator goes
+//  between a bank and its address in the watch, bookmark, symbol and data
+//  block lists: `/` for the Monitor and GSSquared modes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::Format (Reply & reply)
+void AppleWinFormatter::Format (Reply & reply, char separator)
 {
     if (reply.status != CommandStatus::Ok)
     {
@@ -65,7 +68,7 @@ void AppleWinFormatter::Format (Reply & reply)
         return;
     }
 
-    FormatData (reply.data, reply.text);
+    FormatData (reply.data, separator, reply.text);
 }
 
 
@@ -363,17 +366,18 @@ std::string AppleWinFormatter::FormatFlags (Byte p)
 //
 //  AppleWinFormatter::FormatAddress
 //
-//  A single address or an inclusive range, then the other addresses of a
-//  source line breakpoint.
+//  A single address or an inclusive range, each with its bank in front, then
+//  the other addresses of a source line breakpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::FormatAddress (const BreakpointInfo & breakpoint)
 {
-    std::string  cpu  = DebugProcessorText::GetPrefix (breakpoint.processor);
-    std::string  text = (breakpoint.last > breakpoint.address)
-                      ? std::format ("{}${:04X}-${:04X}", cpu, breakpoint.address, breakpoint.last)
-                      : std::format ("{}${:04X}", cpu, breakpoint.address);
+    std::string  prefix = DebugProcessorText::GetPrefix (breakpoint.processor);
+    std::string  space  = breakpoint.space.FormatPrefix (DebugAddress::kColon);
+    std::string  text   = (breakpoint.last > breakpoint.address)
+                        ? std::format ("{}{}${:04X}-{}${:04X}", prefix, space, breakpoint.address, space, breakpoint.last)
+                        : std::format ("{}{}${:04X}", prefix, space, breakpoint.address);
 
 
 
@@ -423,21 +427,21 @@ void AppleWinFormatter::FormatError (Reply & reply)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
+void AppleWinFormatter::FormatData (const ReplyData & data, char separator, Lines & lines)
 {
     if      (auto * v = std::get_if<RegistersData>      (&data)) { FormatRegisters      (*v, lines); }
     else if (auto * v = std::get_if<MemoryData>         (&data)) { FormatMemory         (*v, lines); }
     else if (auto * v = std::get_if<DisassemblyData>    (&data)) { FormatDisassembly    (*v, lines); }
     else if (auto * v = std::get_if<BreakpointSetData>  (&data)) { FormatBreakpointSet  (*v, lines); }
     else if (auto * v = std::get_if<BreakpointListData> (&data)) { FormatBreakpointList (*v, lines); }
-    else if (auto * v = std::get_if<WatchListData>      (&data)) { FormatWatchList      (*v, lines); }
+    else if (auto * v = std::get_if<WatchListData>      (&data)) { FormatWatchList      (*v, separator, lines); }
     else if (auto * v = std::get_if<SearchHitsData>     (&data)) { FormatSearchHits     (*v, lines); }
     else if (auto * v = std::get_if<StackData>          (&data)) { FormatStack          (*v, lines); }
     else if (auto * v = std::get_if<SoftSwitchData>     (&data)) { FormatSoftSwitches   (*v, lines); }
-    else if (auto * v = std::get_if<SymbolData>         (&data)) { FormatSymbols        (*v, lines); }
+    else if (auto * v = std::get_if<SymbolData>         (&data)) { FormatSymbols        (*v, separator, lines); }
     else if (auto * v = std::get_if<FileIoData>         (&data)) { FormatFileIo         (*v, lines); }
     else if (auto * v = std::get_if<CompareData>        (&data)) { FormatCompare        (*v, lines); }
-    else if (auto * v = std::get_if<DataBlockListData>  (&data)) { FormatDataBlocks     (*v, lines); }
+    else if (auto * v = std::get_if<DataBlockListData>  (&data)) { FormatDataBlocks     (*v, separator, lines); }
     else if (auto * v = std::get_if<ProfileData>        (&data)) { FormatProfile        (*v, lines); }
     else if (auto * v = std::get_if<TraceData>          (&data)) { FormatTrace          (*v, lines); }
     else if (auto * v = std::get_if<CalcData>           (&data)) { FormatCalc           (*v, lines); }
@@ -487,7 +491,9 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
 
 void AppleWinFormatter::FormatRegisters (const RegistersData & data, Lines & lines)
 {
-    const Cpu6502Registers & r = data.registers;
+    const Cpu6502Registers  & r    = data.registers;
+    std::string               text = std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}",
+                                                  r.a, r.x, r.y, r.p, r.sp, r.pc);
 
 
 
@@ -501,10 +507,14 @@ void AppleWinFormatter::FormatRegisters (const RegistersData & data, Lines & lin
         return;
     }
 
+    for (const DebugMachineRegister & reg : data.machine)
+    {
+        text += std::format (" {}:{:02X}", reg.name, reg.value);
+    }
+
     if (!SoftRegisterText::IsRegisterName (data.only))
     {
-        lines.push_back (std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}  {}",
-                                      r.a, r.x, r.y, r.p, r.sp, r.pc, FormatFlags (r.p)));
+        lines.push_back (std::format ("{}  {}", text, FormatFlags (r.p)));
     }
 
     if (data.softRegisters.has_value())
@@ -603,7 +613,7 @@ void AppleWinFormatter::FormatDisassembly (const DisassemblyData & data, Lines &
             label = std::format ("{:<{}} ", line.label, labelWidth);
         }
 
-        text = std::format ("{}{:04X}: {}{}{:<4} {}", DebugProcessorText::GetPrefix (data.processor), line.instruction.address, bytes, label,
+        text = std::format ("{}{}{:04X}: {}{}{:<4} {}", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), line.instruction.address, bytes, label,
                             line.instruction.mnemonic, line.GetShownOperand());
 
         while (!text.empty() && text.back() == ' ')
@@ -611,7 +621,7 @@ void AppleWinFormatter::FormatDisassembly (const DisassemblyData & data, Lines &
             text.pop_back();
         }
 
-        lines.push_back (text);
+        lines.push_back (text + line.GetShownComment());
     }
 }
 
@@ -711,7 +721,7 @@ void AppleWinFormatter::FormatBreakpointList (const BreakpointListData & data, L
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatWatchList (const WatchListData & data, Lines & lines)
+void AppleWinFormatter::FormatWatchList (const WatchListData & data, char separator, Lines & lines)
 {
     static constexpr const char * kEmpty[] = { "No watches.", "No zero-page pointers.", "No bookmarks." };
 
@@ -725,10 +735,10 @@ void AppleWinFormatter::FormatWatchList (const WatchListData & data, Lines & lin
 
     for (const WatchEntry & entry : data.entries)
     {
-        std::string  prefix = DebugProcessorText::GetPrefix (entry.processor);
+        std::string  prefix = DebugProcessorText::GetPrefix (entry.processor, separator);
         std::string  text   = !entry.basicName.empty()  ? std::format ("#{} {}", entry.id, entry.basicName)
                             : !entry.expression.empty() ? std::format ("#{} {}{}", entry.id, prefix, entry.expression)
-                            :                             std::format ("#{} {}${:04X}", entry.id, prefix, entry.address);
+                            :                             std::format ("#{} {}{}${:04X}", entry.id, prefix, entry.space.FormatPrefix (separator), entry.address);
 
 
 
@@ -781,6 +791,14 @@ std::string AppleWinFormatter::GetBankPrefix (MemoryRegion region, char separato
     if (prefix.empty() && region == MemoryRegion::AuxRam)
     {
         prefix = std::format ("AUX{}", separator);
+    }
+    else if (region == MemoryRegion::SystemBank)
+    {
+        prefix = std::format ("SYSTEM{}", separator);
+    }
+    else if (region >= MemoryRegion::Bank0 && region <= MemoryRegion::BankLast)
+    {
+        prefix = std::format ("BANK{:X}{}", (int) region - (int) MemoryRegion::Bank0, separator);
     }
 
     return prefix;
@@ -882,7 +900,7 @@ void AppleWinFormatter::FormatSoftSwitches (const SoftSwitchData & data, Lines &
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
+void AppleWinFormatter::FormatSymbols (const SymbolData & data, char separator, Lines & lines)
 {
     if (data.symbols.empty())
     {
@@ -892,7 +910,7 @@ void AppleWinFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 
     for (const SymbolInfo & symbol : data.symbols)
     {
-        lines.push_back (std::format ("${:04X} {} ({}{})", symbol.address, symbol.name, ReplyJson::GetSymbolTableName (symbol.table),
+        lines.push_back (std::format ("{}${:04X} {} ({}{})", symbol.space.FormatPrefix (separator), symbol.address, symbol.name, ReplyJson::GetSymbolTableName (symbol.table),
                                       symbol.isConstant ? ", constant" : ""));
     }
 }
@@ -983,7 +1001,7 @@ void AppleWinFormatter::FormatCompare (const CompareData & data, Lines & lines)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::FormatDataBlocks (const DataBlockListData & data, Lines & lines)
+void AppleWinFormatter::FormatDataBlocks (const DataBlockListData & data, char separator, Lines & lines)
 {
     static constexpr const char * kKinds[] = { "bytes", "words", "address", "text", "float" };
 
@@ -997,7 +1015,11 @@ void AppleWinFormatter::FormatDataBlocks (const DataBlockListData & data, Lines 
 
     for (const DataBlock & block : data.blocks)
     {
-        lines.push_back (std::format ("{:<12} ${:04X}-${:04X}  {}", block.name, block.first, block.last, kKinds[(int) block.kind]));
+        std::string  prefix = block.space.FormatPrefix (separator);
+
+
+
+        lines.push_back (std::format ("{:<12} {}${:04X}-{}${:04X}  {}", block.name, prefix, block.first, prefix, block.last, kKinds[(int) block.kind]));
     }
 }
 
@@ -1262,7 +1284,16 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
         {
             out += record.accessIsWrite ? 'W' : 'R';
             out += ' ';
-            word (record.accessAddress);
+
+            if (record.accessSpace.GetSpace() == DebugAddressSpace::Bank)
+            {
+                out += FormatTraceAccess (record);
+            }
+            else
+            {
+                word (record.accessAddress);
+            }
+
             out += '=';
             byte (record.accessData);
 
@@ -1300,6 +1331,29 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
         out += isZ80 ? Z80RegisterNames::FormatFlags ((Byte) record.z80.af) : FormatFlags (record.p);
         break;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::FormatTraceAccess
+//
+//  An access in a numbered bank prints as BANK2:3000, so the same address in
+//  two banks reads as two places. Any other access prints as four hex digits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleWinFormatter::FormatTraceAccess (const TraceRecord & record)
+{
+    if (record.accessSpace.GetSpace() == DebugAddressSpace::Bank)
+    {
+        return record.accessSpace.Format (DebugAddress::kColon);
+    }
+
+    return std::format ("{:04X}", record.accessAddress);
 }
 
 
@@ -1376,9 +1430,10 @@ void AppleWinFormatter::FormatCallStack (const CallStackData & data, Lines & lin
 
 std::string AppleWinFormatter::FormatCallFrame (const CallStackFrame & frame)
 {
-    std::string  line = std::format ("{}${:04X}  {} {}${:04X} {:<12} {}",
-                                     DebugProcessorText::GetPrefix (frame.processor), frame.callSite, CallStack::GetKindName (frame),
-                                     DebugProcessorText::GetPrefix (CallStack::GetTargetProcessor (frame)), frame.target, frame.symbol,
+    std::string  line = std::format ("{}{}  {} {}{} {:<12} {}",
+                                     DebugProcessorText::GetPrefix (frame.processor), DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed(),
+                                     CallStack::GetKindName (frame), DebugProcessorText::GetPrefix (CallStack::GetTargetProcessor (frame)),
+                                     DebugAddress::MakeInSpace (frame.targetSpace, frame.target).FormatListed(), frame.symbol,
                                      frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed");
 
 
@@ -1587,15 +1642,34 @@ void AppleWinFormatter::FormatProfileOpcodes (const ProfileData & data, Lines & 
 //
 //  AppleWinFormatter::FormatProfileAddresses
 //
+//  The address column widens to fit a bank prefix, as in BANK2:$3000; an
+//  address without one fits the narrow column.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleWinFormatter::FormatProfileAddresses (const ProfileData & data, Lines & lines)
 {
-    lines.push_back (std::format ("{:<7} {:<20} {:>10} {:>7}", "Address", "Symbol", "Cycles", "Percent"));
+    constexpr size_t           kMinWidth = 7;
+    size_t                     width     = kMinWidth;
+    std::vector<std::string>   addresses;
+
+
 
     for (const ProfileAddressEntry & entry : data.addresses)
     {
-        lines.push_back (std::format ("{:<7} {:<20} {:>10} {:>6.1f}%", std::format ("${:04X}", entry.address), entry.symbol, entry.cycles, GetShare (entry.cycles, data.cycles)));
+        addresses.push_back (std::format ("{}${:04X}", entry.at.FormatPrefix (DebugAddress::kColon), entry.address));
+        width = std::max (width, addresses.back().size());
+    }
+
+    lines.push_back (std::format ("{:<{}} {:<20} {:>10} {:>7}", "Address", width, "Symbol", "Cycles", "Percent"));
+
+    for (size_t i = 0; i < data.addresses.size(); i++)
+    {
+        const ProfileAddressEntry  & entry = data.addresses[i];
+
+
+
+        lines.push_back (std::format ("{:<{}} {:<20} {:>10} {:>6.1f}%", addresses[i], width, entry.symbol, entry.cycles, GetShare (entry.cycles, data.cycles)));
     }
 }
 
@@ -1751,6 +1825,9 @@ std::string AppleWinFormatter::DescribeBreakpoint (const BreakpointInfo & breakp
         break;
     case BreakpointKind::BasicError:
         text = "on BASIC error";
+        break;
+    case BreakpointKind::RegisterChange:
+        text = "on " + RegisterChangeSpecText::GetDescription (breakpoint.registerChange.value_or (RegisterChangeSpec {}));
         break;
     default:                        text = "at " + FormatAddress (breakpoint);                                                    break;
     }

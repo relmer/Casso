@@ -39,7 +39,7 @@ const char * BusinessBasic::GetKeyword (Byte token)
         "OPEN", "CLOSE", nullptr, "TEXT", nullptr, "BYE", nullptr, nullptr,
         nullptr, nullptr, nullptr, "WINDOW", "INVOKE", "PERFORM", nullptr, nullptr,
         "FRE", "HPOS", "VPOS", "ERRLIN", "ERR", "KBD", "EOF", "TIME$",
-        "DATE$", "PREFIX$", "EXFN.", "EXFN%.", "OUTREC", "INDENT", nullptr, nullptr,
+        "DATE$", "PREFIX$", "EXFN.", "EXFN%.", "OUTREC", "INDENT", "PROGPREFIX$", nullptr,
         nullptr, nullptr, nullptr, nullptr, nullptr, "POP", "HOME", nullptr,
         "SUB$(", "OFF", "TRACE", "NOTRACE", "NORMAL", "INVERSE", "SCALE(", "RESUME",
         nullptr, "LET", "GOTO", "IF", "RESTORE", "SWAP", "GOSUB", "RETURN",

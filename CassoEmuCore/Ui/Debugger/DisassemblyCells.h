@@ -26,12 +26,13 @@ class DisassemblyCells
 public:
     static constexpr size_t  kGutterColumn      = 0;
     static constexpr size_t  kHeatColumn        = 1;
-    static constexpr size_t  kAddressColumn     = 2;
-    static constexpr size_t  kBytesColumn       = 3;
-    static constexpr size_t  kLabelColumn       = 4;
-    static constexpr size_t  kInstructionColumn = 5;
-    static constexpr size_t  kOperandColumn     = 6;
-    static constexpr size_t  kColumnCount       = 7;
+    static constexpr size_t  kBankColumn        = 2;
+    static constexpr size_t  kAddressColumn     = 3;
+    static constexpr size_t  kBytesColumn       = 4;
+    static constexpr size_t  kLabelColumn       = 5;
+    static constexpr size_t  kInstructionColumn = 6;
+    static constexpr size_t  kOperandColumn     = 7;
+    static constexpr size_t  kColumnCount       = 8;
     static constexpr float   kDimMix            = 0.85f;
     static constexpr float   kNotTakenMix       = 0.4f;
     static constexpr float   kArrowSplitDip     = 3.0f;
@@ -74,8 +75,9 @@ public:
     //  The columns, the glyph margin and the text view's background.
     static void  Configure (DxuiListView & list);
 
-    //  The heat, address, bytes and label columns, as the options choose.
-    static void  ShowColumns (DxuiListView & list, const DisassemblyOptions & options);
+    //  The heat, address, bytes and label columns, as the options choose,
+    //  and the Bank column on a machine with banks.
+    static void  ShowColumns (DxuiListView & list, const DisassemblyOptions & options, bool hasBanks = false);
 
     //  A source line's row: its number when withNumber is set, then its text
     //  in the syntax colors. While the label column is visible, the line's label

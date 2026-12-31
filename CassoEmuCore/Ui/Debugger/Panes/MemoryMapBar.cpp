@@ -21,6 +21,9 @@ static constexpr uint32_t  s_kSourceColors[] =
     0xFF9B6FD0,     // Rom
     0xFFC9A227,     // SlotRom
     0xFFD0505A,     // Io
+    0xFF3FA7A0,     // SystemBank
+    0xFFD96AA8,     // Bank
+    0xFF8F3A3A,     // ProtectedRam
 };
 
 //  The words drawn inside a run tall enough to have them.
@@ -34,6 +37,9 @@ static constexpr const wchar_t * s_kSourceLabels[] =
     L"ROM",
     L"Slot ROM",
     L"I/O",
+    L"System",
+    L"Bank",
+    L"Protected",
 };
 
 static constexpr const wchar_t * s_kSourceNames[] =
@@ -46,6 +52,9 @@ static constexpr const wchar_t * s_kSourceNames[] =
     L"ROM",
     L"slot ROM",
     L"I/O",
+    L"system bank",
+    L"bank",
+    L"write-protected RAM",
 };
 
 
@@ -152,6 +161,9 @@ const wchar_t * MemoryMapBar::GetSourceDescription (MemorySource source)
     case MemorySource::Rom:     return ColorLegend::GetText (ColorLegend::Meaning::MapRom);
     case MemorySource::SlotRom: return ColorLegend::GetText (ColorLegend::Meaning::MapSlotRom);
     case MemorySource::Io:      return ColorLegend::GetText (ColorLegend::Meaning::MapIo);
+    case MemorySource::SystemBank:   return ColorLegend::GetText (ColorLegend::Meaning::MapSystemBank);
+    case MemorySource::Bank:         return ColorLegend::GetText (ColorLegend::Meaning::MapBank);
+    case MemorySource::ProtectedRam: return ColorLegend::GetText (ColorLegend::Meaning::MapProtectedRam);
     default:                    return GetSourceName (source);
     }
 }
@@ -434,6 +446,34 @@ MemorySource MemoryMapBar::GetSourceOf (int page, bool isWrite) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryMapBar::GetBankOf
+//
+//  The number of the bank a page reads or writes; 0 for a source that has
+//  none, so only pages of a numbered bank are told apart by it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryMapBar::GetBankOf (int page, bool isWrite) const
+{
+    const DiagnosticsMemoryMap::Page  & entry  = m_map.pages[(size_t) page];
+    MemorySource                        source = isWrite ? entry.write : entry.read;
+
+
+
+    if (source != MemorySource::Bank)
+    {
+        return 0;
+    }
+
+    return isWrite ? entry.writeBank : entry.readBank;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryMapBar::IsInExpansionRom
 //
 //  A page of the selected card's ROM at $C800-$CEFF, which is a run apart
@@ -462,7 +502,8 @@ bool MemoryMapBar::IsInExpansionRom (int page, bool isWrite) const
 
 bool MemoryMapBar::IsSameRun (int page, int other, bool isWrite) const
 {
-    return GetSourceOf (page, isWrite) == GetSourceOf (other, isWrite) && IsInExpansionRom (page, isWrite) == IsInExpansionRom (other, isWrite);
+    return GetSourceOf (page, isWrite) == GetSourceOf (other, isWrite) && GetBankOf (page, isWrite) == GetBankOf (other, isWrite) &&
+           IsInExpansionRom (page, isWrite) == IsInExpansionRom (other, isWrite);
 }
 
 
@@ -480,6 +521,11 @@ bool MemoryMapBar::IsSameRun (int page, int other, bool isWrite) const
 
 std::wstring MemoryMapBar::GetRunLabel (int first, bool isWrite) const
 {
+    if (GetSourceOf (first, isWrite) == MemorySource::Bank)
+    {
+        return std::format (L"Bank {}", GetBankOf (first, isWrite));
+    }
+
     return IsInExpansionRom (first, isWrite) ? std::format (L"Slot {} ROM", m_map.expansionSlot) : std::wstring (GetSourceLabel (GetSourceOf (first, isWrite)));
 }
 
@@ -498,6 +544,11 @@ std::wstring MemoryMapBar::GetRunLabel (int first, bool isWrite) const
 
 std::wstring MemoryMapBar::GetRunDescription (int first, bool isWrite) const
 {
+    if (GetSourceOf (first, isWrite) == MemorySource::Bank)
+    {
+        return std::format (L"Bank {}", GetBankOf (first, isWrite));
+    }
+
     return IsInExpansionRom (first, isWrite) ? std::format (L"Slot {} ROM", m_map.expansionSlot) : std::wstring (GetSourceDescription (GetSourceOf (first, isWrite)));
 }
 

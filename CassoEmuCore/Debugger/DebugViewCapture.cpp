@@ -24,6 +24,7 @@ void DebugViewCapture::Take (
     Word            branchFrom = 0;
     Word            branchTo   = 0;
     DebugDiskState  disk;
+    DebugAddress    access;
 
 
 
@@ -39,6 +40,8 @@ void DebugViewCapture::Take (
     out.machineInfo    = target.GetMachineInfo();
     out.isKeyPending   = target.IsKeyPending();
     out.unwrittenStatus = target.GetUnwrittenStatus();
+    out.hasInlineCalls  = target.GetDisassemblyMachine (false, DebugAddress::kColon) != nullptr;
+    out.stopAccess      = target.TryGetStopAccess (access) ? std::optional<DebugAddress> (access) : std::nullopt;
 
     out.diskStates.clear();
 
@@ -50,10 +53,25 @@ void DebugViewCapture::Take (
         }
     }
 
+    target.GetMachineRegisters (out.machineRegisters);
+
     out.softSwitches.clear();
     target.GetSoftSwitches (out.softSwitches);
     target.TakeMemoryImage (out.memory);
     out.z80 = TakeZ80 (target);
+    target.TakeSpaceImages (out.spaces);
+
+    out.currentView.clear();
+
+    if (!out.spaces.empty())
+    {
+        out.currentView.reserve (DebugMemoryImage::kBytes / kViewBlockBytes);
+
+        for (size_t address = 0; address < DebugMemoryImage::kBytes; address += kViewBlockBytes)
+        {
+            out.currentView.push_back (target.ResolveCurrentView ((Word) address));
+        }
+    }
 
     out.isTraceOn  = target.IsTraceOn();
     out.traceSize  = target.GetTraceSize();

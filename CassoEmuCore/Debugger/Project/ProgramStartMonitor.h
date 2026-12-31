@@ -59,6 +59,13 @@ struct ProgramStarts
 //  jumps from BASIC's ROM, so it isn't one. A BASIC program starts when DOS or
 //  BASIC.SYSTEM has read it to where BASIC's programs go.
 //
+//  On an Apple /// in its native mode, a boot is the ROM's jump to the boot block
+//  at $A000, always from the built-in drive. The interpreter, SOS.INTERP, starts
+//  at the SOS loader's jump to it, and a Business BASIC program when it has been
+//  read to where Business BASIC's programs go. A Pascal program runs in the
+//  interpreter and isn't one. A file's disk is the last one read, since a SOS path
+//  has a volume or a device driver in it and not a drive.
+//
 //  Each change is stored with the machine's position, so a run from an earlier
 //  point in history goes back to the disk and program of that point.
 //
@@ -92,13 +99,15 @@ public:
     void  NoteHostFile (const std::string & path);
     void  OnPowerCycle ();
 
-    //  The pages CpuFetchObservers::SetJumpPages takes.
-    static const Byte *  GetJumpPages ();
+    //  The pages CpuFetchObservers::SetJumpPages takes for the machine.
+    const Byte *  GetJumpPages () const;
 
-    void  OnCall    (Word target);
-    void  OnReturn  (Word pc);
-    void  OnJump    (Word from, Word target);
-    bool  IsPending () const { return m_mliReturn != 0 || m_fileReturn != 0; }
+    void  OnCall     (Word target);
+    void  OnReturn   (Word pc);
+    void  OnJump     (Word from, Word target);
+    void  OnBreak    (Word pc);
+    void  OnDiskRead (int slot, int drive);
+    bool  IsPending  () const { return m_mliReturn != 0 || m_fileReturn != 0 || m_sosReturn != 0; }
 
 private:
     //  A file as a disk operating system read it to memory.
@@ -127,19 +136,35 @@ private:
     static constexpr size_t  kMostChanges     = 64;
     static constexpr int     kOpenFiles       = 16;
 
-    bool  IsLive          () const { return m_isLive != nullptr && *m_isLive; }
-    void  Trim            ();
-    void  Add             (const ProgramStarts & starts);
-    void  OnBoot          (Word from);
-    void  StartDiskFile   (FileRead & read);
-    void  BeginProDosCall ();
-    void  EndProDosCall   ();
-    void  BeginFileCall   ();
-    void  EndFileCall     ();
+    //  The Apple ///'s ROM reads the boot block to $A000. The SOS loader, at the
+    //  start of SOS.KERNEL, jumps through the pointer at $02 of the interpreter's
+    //  zero page.
+    static constexpr Word    kSosBootAddress  = 0xA000;
+    static constexpr Word    kSosRomFirst     = 0xF000;
+    static constexpr Word    kSosLoaderPage   = 0x1E00;
+    static constexpr Word    kSosStartPointer = 0x0002;
+
+    bool  IsLive           () const { return m_isLive != nullptr && *m_isLive; }
+    bool  IsSos            () const;
+    void  ForgetFiles      ();
+    void  Trim             ();
+    void  Add              (const ProgramStarts & starts);
+    void  OnBoot           (Word from);
+    void  StartDiskFile    (FileRead & read);
+    void  BeginProDosCall  ();
+    void  EndProDosCall    ();
+    void  BeginFileCall    ();
+    void  EndFileCall      ();
+    void  OnSosBoot        ();
+    void  StartInterpreter (Word from);
+    void  BeginSosCall     (Word pc);
+    void  EndSosCall       ();
 
     std::string  GetDiskPath    (int slot, int drive) const;
     std::string  GetVolumePath  (const std::string & path) const;
     std::string  ReadProDosPath (Word list) const;
+    std::string  ReadSosPath    (Word list) const;
+    bool         IsSosBasicAt   (Word pointer) const;
     Byte         Read           (Word address) const;
     Word         ReadWord       (Word address) const;
     Word         GetReturn      () const;
@@ -165,6 +190,18 @@ private:
     Word         m_dosBuffer = 0;
     Word         m_dosLength = 0;
 
+    //  The SOS call in progress: where it returns, or 0, its number, and its
+    //  parameter list.
+    Word         m_sosReturn = 0;
+    Byte         m_sosCall   = 0;
+    Word         m_sosList   = 0;
+    std::string  m_sosPath;
+
+    //  The drive a disk was last read in.
+    int  m_readSlot  = 0;
+    int  m_readDrive = 0;
+
     FileRead  m_systemRead;      // to $2000, by any ProDOS program
     FileRead  m_commandRead;     // by DOS 3.3 or BASIC.SYSTEM
+    FileRead  m_interpreter;     // opened by the SOS loader and not started yet
 };

@@ -115,7 +115,7 @@ public:
 
     //  A chip of the file systems the disk's sectors are read as, before the
     //  others; none for a disk with no file system.
-    static void                 AddFileSystemChip   (const vector<FileMap> & fileMaps, vector<SummaryChip> & ioChips);
+    static void                 AddFileSystemChip   (const vector<FileMap> & fileMaps, BootSectorKind bootKind, vector<SummaryChip> & ioChips);
     static std::wstring         FormatDiskFormat    (DiskFormatClass format, bool hasRw18 = false);
     static std::wstring         FormatOrdinal       (int n);
     static std::wstring         FormatCount         (int count, LPCWSTR singular, LPCWSTR plural);

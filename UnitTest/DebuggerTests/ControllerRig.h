@@ -22,8 +22,8 @@
 //
 //  The machine holds LDA #$41 / STA $0400 / RTS at $0300, with the PC on it.
 //
-//  The controller lives on the heap, so a test holding the rig on its stack
-//  stays inside code analysis's 16 KB stack limit.
+//  The controller and the view state are on the heap, so a test with the rig
+//  on its stack is inside code analysis's 16 KB stack limit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

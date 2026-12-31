@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/Handlers/ListingCursor.h"
 #include "Debugger/IDebugCommandHandler.h"
 
 class IDebugTarget;
@@ -21,7 +22,8 @@ class SymbolTable;
 //  shows a data block's range as its directive; and A, which enters the
 //  line assembler.
 //
-//  U with no range continues from where the last listing ended.
+//  U with no range continues from where the last listing ended, in the same
+//  bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,7 +51,7 @@ public:
     // The symbol put in a line's operand: for an I/O address, the one for the
     // direction the opcode accesses it in.
     static void  ChooseOperandSymbol (DebugSession & session, DisassemblyLine & line);
-    static void  ChooseOperandSymbol (const SymbolTable & symbols, const Microcode * instructionSet, DisassemblyLine & line);
+    static void  ChooseOperandSymbol (const SymbolTable & symbols, const Microcode * instructionSet, DisassemblyLine & line, const DebugAddress & resolved = {});
 
     // Whether an address has a symbol that could label code, where a
     // listing cuts an instruction running over it.
@@ -86,6 +88,6 @@ private:
     static double       DecodeFloat  (std::span<const Byte> bytes);
     static Byte         Peek         (IDebugTarget & target, Word address);
 
-    Word  m_nextList    = 0;
-    Word  m_nextZ80List = 0;
+    ListingCursor  m_list;
+    Word           m_nextZ80List = 0;
 };

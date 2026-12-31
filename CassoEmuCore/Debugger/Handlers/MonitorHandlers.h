@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/Handlers/ListingCursor.h"
 #include "Debugger/IDebugCommandHandler.h"
 
 class IDebugTarget;
@@ -95,7 +96,6 @@ private:
     static Byte  Peek           (IDebugTarget & target, Word address);
     static void  PokeWord       (IDebugTarget & target, Word address, Word value);
 
-    //  Where a bare L continues: the address after the last listing.
-    Word  m_nextList    = 0;
-    Word  m_nextZ80List = 0;
+    ListingCursor  m_list;
+    Word           m_nextZ80List = 0;
 };

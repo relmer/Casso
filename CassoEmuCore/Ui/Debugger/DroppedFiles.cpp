@@ -2,6 +2,7 @@
 
 #include "ApplesoftTokenizer.h"
 #include "Core/AppleSingleCodec.h"
+#include "Debugger/Basic/BusinessBasicTokenizer.h"
 #include "Debugger/SymbolFileReader.h"
 #include "Ui/Debugger/DroppedFiles.h"
 
@@ -217,6 +218,39 @@ bool DroppedFiles::TryGetBasicProgram (const std::wstring & path, const std::vec
     std::ranges::transform (text, text.begin(), [] (char ch) { return (char) (ch & 0x7F); });
 
     hr = ApplesoftTokenizer::Tokenize (text, tokenized, listingError);
+
+    if (FAILED (hr))
+    {
+        error = listingError.hasLineNumber ? std::format ("Line {}: {}", listingError.lineNumber, listingError.reason) : listingError.reason;
+        return false;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DroppedFiles::TryGetBusinessBasicProgram
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DroppedFiles::TryGetBusinessBasicProgram (
+    const std::vector<Byte>     & bytes,
+    const BusinessBasicRelease  & release,
+    std::vector<Byte>           & tokenized,
+    std::string                 & error)
+{
+    ApplesoftListingError  listingError;
+    std::string            text (bytes.begin(), bytes.end());
+    HRESULT                hr = S_OK;
+
+
+
+    hr = BusinessBasicTokenizer::Tokenize (text, release, tokenized, listingError);
 
     if (FAILED (hr))
     {

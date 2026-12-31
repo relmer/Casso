@@ -43,7 +43,7 @@ public:
         bool                      isComplete = true;    // false for a Full Send image that didn't boot, with unreadable sectors or a bad file system
         BootVerdict               verdict    = BootVerdict::Unclear;
         std::string               reason;
-        std::string               machine;
+        std::string               machine;      // the machine it was booted on; with no report, the first that couldn't be built
         std::vector<std::string>  missing;      // each machine that couldn't be built, with why
         std::string               fsCheck;      // the file-system verdict, as the manifest's column has it; empty when unchecked
         std::string               fsFinding;    // the verdict's first finding, for Bad and Suspect

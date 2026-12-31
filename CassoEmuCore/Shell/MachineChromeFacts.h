@@ -29,15 +29,19 @@ class MachineHost;
 
 struct MachineChromeFacts
 {
-    bool          hasDiskController      = false;
-    bool          hasCaseSwitches        = false;
-    bool          hasBuiltInDrive        = false;
-    bool          hasBankedSystemRom     = false;
-    bool          isSlotless             = false;
-    int           attachedDiskIiDrives   = 0;
-    int           diskPortFloppies       = 0;
-    bool          externalDriveConnected = false;
-    std::wstring  displayName;
+    bool              hasDiskController      = false;
+    bool              hasCaseSwitches        = false;
+    bool              hasInterlaceSwitch     = false;
+    bool              hasBuiltInDrive        = false;
+    bool              hasBankedSystemRom     = false;
+    bool              isSlotless             = false;
+    int               attachedDiskIiDrives   = 0;
+    int               diskPortFloppies       = 0;
+    int               apple3Drives           = 0;   // the built-in drive and the external ones; 0 on every other machine
+    std::vector<int>  apple3ProFileSlots;                 // the Apple /// slots with a ProFile card
+    bool              externalDriveConnected = false;
+    bool              hasAppleKeys           = false;
+    std::wstring      displayName;
 
     //  The facts of a machine whose config and references are stable.
     static MachineChromeFacts  Capture    (const MachineConfig & config, const MachineRefs & refs, bool externalDriveConnected);
@@ -49,12 +53,13 @@ struct MachineChromeFacts
 
     //  Whether the machine's second drive is shown: on a //c, when its
     //  external drive is connected; on a //c Plus, when its disk port has two
-    //  5.25-inch drives; elsewhere, when the Disk II card has a drive on each
+    //  5.25-inch drives; on an Apple ///, when it has an external drive;
+    //  elsewhere, when the Disk II card has a drive on each
     //  connector.
     bool  ShouldShowExternalDrive () const;
 
-    //  How many drives the desk scene draws: none without a controller; on a
-    //  slotless machine, the internal drive and the external one when shown,
+    //  How many drives the desk scene draws: none without a controller; on an
+    //  Apple ///, its built-in and external drives; on a slotless machine, the internal drive and the external one when shown,
     //  or with no internal drive the disk port's 5.25-inch drives; otherwise
     //  the drives attached to the card.
     int   GetDeskSceneDriveCount  () const;

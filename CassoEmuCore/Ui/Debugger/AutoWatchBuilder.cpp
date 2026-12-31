@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/AutoWatchBuilder.h"
+#include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/InstructionLookup.h"
 #include "Ui/Debugger/Z80CodeAnnotations.h"
@@ -53,7 +54,9 @@ void AutoWatchBuilder::UpdateLastStop (DebugSession & session, DebuggerViewSnaps
     }
 
     length  = InstructionLookup::GetInstructionLength (session, now.pc);
-    current = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now, now.pc, length);
+    current = InstructionTouches::FindInSession (session, now, now.pc, length);
+
+    ResolveBanks (session.GetTarget(), current);
 
     if (!m_lastStop.isValid || !IsSameRegisters (m_lastStop.at, now))
     {
@@ -84,6 +87,44 @@ void AutoWatchBuilder::UpdateLastStop (DebugSession & session, DebuggerViewSnaps
     {
         snapshot.pcTarget        = atPc.lines.front().instruction.target;
         snapshot.isPcTargetTaken = !current.isKnown || current.after.pc == *snapshot.pcTarget;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::ResolveBanks
+//
+//  The bank each address is in as the instruction runs, which the next one's
+//  may not be. An indirect instruction's access can go to a bank that isn't
+//  mapped; its pointer is in the zero page and is resolved as any other is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::ResolveBanks (const IDebugTarget & target, InstructionTouches::Result & touches)
+{
+    DebugAddress                 access;
+    bool                         hasAccess = target.TryGetStopAccess (access);
+    InstructionTouches::Item   * last      = nullptr;
+
+
+
+    for (InstructionTouches::Item & item : touches.items)
+    {
+        if (item.kind == InstructionTouches::Kind::Address)
+        {
+            item.at = target.ResolveCurrentView (item.address);
+            last    = &item;
+        }
+    }
+
+    //  The access is predicted after the two bytes of its pointer.
+    if (hasAccess && last != nullptr)
+    {
+        last->at = access;
     }
 }
 
@@ -1115,7 +1156,8 @@ bool AutoWatchBuilder::IsSameRegisters (const Cpu6502Registers & left, const Cpu
 //
 //  Each register, flag and address the instruction touches, with what it holds
 //  NOW. Something already listed for the current instruction is not listed
-//  again for the previous one.
+//  again for the previous one. An address in a bank that isn't mapped now has
+//  the bank ahead of it and that bank's byte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1134,8 +1176,13 @@ void AutoWatchBuilder::AddAutoWatches (DebugSession & session, const Instruction
     {
         DebuggerViewSnapshot::AutoWatchLine  line;
         std::string                          symbol;
-        SymbolTableId                        table = SymbolTableId::Main;
-        Byte                                 value = 0;
+        SymbolTableId                        table    = SymbolTableId::Main;
+        MemoryRegion                         region   = MemoryRegion::MainRam;
+        Byte                                 value    = 0;
+        bool                                 isMapped = item.at.IsCurrentView() || item.at == session.GetTarget().ResolveCurrentView (item.address);
+        std::string                          space    = isMapped ? std::string() : item.at.GetWord();
+        Word                                 address  = isMapped ? item.address : item.at.GetAddress();
+        std::string                          listed   = space.empty() ? std::format ("${:04X}", address) : std::format ("{}:${:04X}", space, address);
 
 
 
@@ -1166,14 +1213,22 @@ void AutoWatchBuilder::AddAutoWatches (DebugSession & session, const Instruction
         }
         else
         {
-            session.GetSymbols().TryFindName (item.address, symbol, table);
+            session.GetSymbols().TryFindAccessName (item.address, item.at, symbol, table);
 
-            line.key   = std::format ("M:{:04X}", item.address);
-            line.label = symbol.empty() ? std::format ("${:04X}", item.address) : std::format ("{} ${:04X}", symbol, item.address);
+            line.key   = "M:" + BankList::GetAddressText (space, address);
+            line.label = symbol.empty() ? listed : symbol + " " + listed;
 
             //  A soft switch has no value to read without operating it.
-            line.value = (session.GetTarget().GetRegion (item.address) == MemoryRegion::Io || !session.TryPeek (item.address, value))
-                         ? std::string ("--") : std::format ("{:02X}", value);
+            if (space.empty())
+            {
+                line.value = (session.GetTarget().GetRegion (address) == MemoryRegion::Io || !session.TryPeek (address, value))
+                             ? std::string ("--") : std::format ("{:02X}", value);
+            }
+            else
+            {
+                line.value = (!session.GetTarget().TryGetRegion (item.at, region) || region == MemoryRegion::Io || !session.GetTarget().TryPeek (item.at, value))
+                             ? std::string ("--") : std::format ("{:02X}", value);
+            }
         }
 
         AddUnlisted (std::move (line), lines);

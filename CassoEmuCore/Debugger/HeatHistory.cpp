@@ -111,7 +111,7 @@ void HeatHistory::OnMapStarted()
 
     if (isFound)
     {
-        m_now.assign (AccessHeatMap::kEntryCount, 0);
+        m_now.assign (m_map.GetEntryCount(), 0);
         SetAnchor (m_keyframes->GetArena().GetInfo (index).position, m_now);
     }
 }
@@ -1200,7 +1200,7 @@ void HeatHistory::GetKeptAt (
 
     if (!isFound)
     {
-        AccessHeatMap::MakeKeptBits (!m_map.IsStartedClear(), outBits);
+        m_map.MakeKeptBits (!m_map.IsStartedClear(), outBits);
     }
 }
 

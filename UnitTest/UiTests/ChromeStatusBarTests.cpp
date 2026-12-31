@@ -4,6 +4,7 @@
 #include "Shell/Input/ShortcutSet.h"
 #include "resource.h"
 #include "Core/UnicodeSymbols.h"
+#include "Machines/Apple3/Apple2EmulationLanguage.h"
 #include "Ui/Chrome/EmulatorCommands.h"
 #include "Ui/Chrome/PrinterStatusLed.h"
 #include "Ui/Chrome/VolumeFlyout.h"
@@ -381,6 +382,40 @@ public:
     }
 
 
+    //  The Apple ///'s 1 MHz mode runs the CPU at half the machine's clock.
+    TEST_METHOD (SpeedFace_ShowsTheApple3sSlowClock)
+    {
+        EmulatorCommands  commands;
+        SlowdownReason    reason  = SlowdownReason::SlowClock;
+        WORD              checked = IDM_MACHINE_SPEED_1X;
+
+
+
+        commands.SetCheckQuery        ([&checked] (WORD id) { return id == checked; });
+        commands.SetCpuClockQuery     ([] () { return 2'040'968u; });
+        commands.SetMachineClockQuery ([] () { return 2'040'968u; });
+        commands.SetSlowdownQuery     ([&reason] () { return reason; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
+
+        Assert::AreEqual (std::wstring (L"2 MHz (1 MHz software requested)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+
+        checked = IDM_MACHINE_SPEED_2X;
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz software requested)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz SW REQ)"), cell->compactLabelText(), L"on a narrow bar");
+
+        checked = IDM_MACHINE_SPEED_MAX;
+        Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Max"), cell->compactLabelText());
+
+        checked = IDM_MACHINE_SPEED_1X;
+        reason  = SlowdownReason::None;
+        Assert::AreEqual (std::wstring (L"2 MHz"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+    }
+
+
     TEST_METHOD (SpeedFace_AcceleratorOff_UsesTheMachineClock)
     {
         EmulatorCommands  commands;
@@ -403,6 +438,123 @@ public:
         reason = SlowdownReason::None;
         Assert::AreEqual (std::wstring (L"2 MHz (8 MHz)"), cell->GetShortText());
         Assert::AreEqual (std::wstring (L"Accelerator turned on by software"), cell->tip);
+    }
+
+
+    //  The mode the machine is in, which can differ from the setting: a boot
+    //  of the emulation disk turns the mode on with the setting off, and a
+    //  machine whose emulation disk is missing starts without it.
+    TEST_METHOD (EmulationFace_ShowsTheModeTheMachineIsIn)
+    {
+        EmulatorCommands         commands;
+        Apple2EmulationLanguage  language = Apple2EmulationLanguage::None;
+        bool                     isApple2 = false;
+        std::wstring             key;
+
+
+
+        commands.SetApple2EmulationQuery ([&language] () { return std::optional<Apple2EmulationLanguage> (language); });
+        commands.SetApple2ModeQuery      ([&isApple2] () { return isApple2; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdEmulation);
+
+        key = commands.GetStatusFaceKey();
+        Assert::AreEqual (std::wstring (L"Emulation: Off"), cell->GetShortText());
+
+        isApple2 = true;
+        Assert::AreEqual    (std::wstring (L"Emulation: Apple II"), cell->GetShortText());
+        Assert::AreNotEqual (key, commands.GetStatusFaceKey(), L"the bar is laid out again for the new width");
+
+        language = Apple2EmulationLanguage::Applesoft;
+        Assert::AreEqual (std::wstring (L"Emulation: Applesoft BASIC"), cell->GetShortText());
+
+        language = Apple2EmulationLanguage::IntegerBasic;
+        Assert::AreEqual (std::wstring (L"Emulation: Integer BASIC"), cell->GetShortText());
+
+        isApple2 = false;
+        Assert::AreEqual (std::wstring (L"Emulation: Off"), cell->GetShortText());
+    }
+
+
+    //  The row for the running state is checked and does nothing. When the
+    //  mode differs from the setting no row is checked, so every pick works.
+    TEST_METHOD (EmulationRows_ReportAPickThatChangesTheMachine)
+    {
+        EmulatorCommands                      commands;
+        Apple2EmulationLanguage               language = Apple2EmulationLanguage::None;
+        bool                                  isApple2 = false;
+        std::vector<Apple2EmulationLanguage>  picked;
+
+
+
+        commands.SetApple2EmulationQuery    ([&language] () { return std::optional<Apple2EmulationLanguage> (language); });
+        commands.SetApple2ModeQuery         ([&isApple2] () { return isApple2; });
+        commands.SetApple2EmulationPickedFn ([&picked] (Apple2EmulationLanguage choice) { picked.push_back (choice); });
+
+        std::vector<DxuiPopupMenuItem>  rows = commands.GetEmulationItems();
+
+        Assert::AreEqual ((size_t) 3, rows.size());
+        Assert::AreEqual (std::wstring (L"Off"),             rows[0].command->GetLabelText());
+        Assert::AreEqual (std::wstring (L"Applesoft BASIC"), rows[1].command->GetLabelText());
+        Assert::AreEqual (std::wstring (L"Integer BASIC"),   rows[2].command->GetLabelText());
+
+        Assert::IsTrue  (rows[0].command->isChecked());
+        Assert::IsFalse (rows[1].command->isChecked());
+
+        rows[0].command->dispatch();
+        Assert::IsTrue (picked.empty(), L"the checked row does nothing");
+
+        rows[1].command->dispatch();
+        Assert::IsTrue (picked == std::vector<Apple2EmulationLanguage> { Apple2EmulationLanguage::Applesoft });
+
+        language = Apple2EmulationLanguage::Applesoft;
+        isApple2 = true;
+        Assert::IsFalse (rows[0].command->isChecked());
+        Assert::IsTrue  (rows[1].command->isChecked());
+
+        language = Apple2EmulationLanguage::None;
+        Assert::IsFalse (rows[0].command->isChecked(), L"the emulation disk was booted with the setting off");
+
+        rows[0].command->dispatch();
+        Assert::AreEqual ((size_t) 2, picked.size(), L"Off restarts the machine as an Apple ///");
+    }
+
+
+    //  The cell is right after the speed on an Apple ///, and on no other
+    //  machine. The machine can change with the bar already built.
+    TEST_METHOD (StatusBar_HasTheEmulationCellOnAnApple3Only)
+    {
+        EmulatorCommands                        commands;
+        VolumeFlyout                            volume;
+        DxuiToolbar                             bar;
+        std::optional<Apple2EmulationLanguage>  language;
+        DxuiDpiScaler                           scaler;
+        RECT                                    speed     = {};
+        RECT                                    emulation = {};
+        RECT                                    paddle    = {};
+        std::wstring                            key;
+
+
+
+        scaler.SetDpi (DxuiDpiScaler::kBaseDpi);
+        commands.SetApple2EmulationQuery ([&language] () { return language; });
+        commands.BuildStatusBar (bar, volume);
+        bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
+
+        key = commands.GetStatusFaceKey();
+        Assert::IsTrue  (bar.TryGetEntryRect (EmulatorCommands::kIdEmulation, emulation));
+        Assert::IsTrue  (IsRectEmpty (&emulation) != FALSE);
+        Assert::IsFalse (bar.IsInSeeMore (EmulatorCommands::kIdEmulation), L"absent, not in See more");
+
+        language = Apple2EmulationLanguage::None;
+        Assert::AreNotEqual (key, commands.GetStatusFaceKey(), L"a machine switch lays the bar out again");
+        bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
+
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdSpeed,     speed));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdEmulation, emulation));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdPaddle,    paddle));
+        Assert::IsTrue (emulation.right > emulation.left);
+        Assert::IsTrue (emulation.left >= speed.right && emulation.right <= paddle.left);
     }
 
 

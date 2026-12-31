@@ -393,9 +393,12 @@ UnitTest/rockwell65c02/
 # this path, so both must be ignored or a run leaves an untracked file behind.
 /Disks/Apple/dos33-master.dsk
 /Disks/Apple/prodos-users.dsk
+/Disks/Apple/apple3-*.dsk
+/Disks/Apple/apple3-system-demo.woz
 /Disks/Apple/sos-utilities.dsk
 /Disks/Apple/sos-demo.dsk
 /Disks/ThirdParty/kermit-65.dsk
+/Disks/ThirdParty/apple3-wap-drivers.dsk
 
 # Third-party network software for the Uthernet II scenario cases, fetched by
 # scripts/FetchNetworkDisks.ps1.

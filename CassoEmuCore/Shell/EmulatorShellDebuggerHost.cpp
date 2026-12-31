@@ -17,6 +17,7 @@
 #include "Core/PathResolver.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "resource.h"
+#include "Shell/DiskDriveCommands.h"
 
 
 
@@ -536,7 +537,7 @@ void EmulatorShell::DebuggerHost::Reset (bool isPowerCycle)
 
 void EmulatorShell::DebuggerHost::InsertDisk (int drive, const std::wstring & path)
 {
-    PostCommand ((drive == 0) ? IDM_DISK_INSERT1 : IDM_DISK_INSERT2, TextEncoding::WideToNarrow (path));
+    PostCommand (DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::Insert, drive), TextEncoding::WideToNarrow (path));
 }
 
 
@@ -551,7 +552,7 @@ void EmulatorShell::DebuggerHost::InsertDisk (int drive, const std::wstring & pa
 
 void EmulatorShell::DebuggerHost::EjectDisk (int drive)
 {
-    PostCommand ((drive == 0) ? IDM_DISK_EJECT1 : IDM_DISK_EJECT2, std::string());
+    PostCommand (DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::Eject, drive), std::string());
 }
 
 
@@ -598,21 +599,22 @@ size_t EmulatorShell::DebuggerHost::GetPasteRemaining()
 
 bool EmulatorShell::DebuggerHost::GetScreenText (int & columns, std::vector<std::string> & rows)
 {
-    const Byte    * aux  = m_shell.GetAuxRamBuffer();
-    std::wstring    text;
-    size_t          at   = 0;
+    const Byte         * aux    = m_shell.GetAuxRamBuffer();
+    const Apple3Video  * apple3 = m_shell.GetApple3Video();
+    std::wstring         text;
+    size_t               at     = 0;
 
 
 
     rows.clear();
 
-    if (m_shell.m_clipboardManager == nullptr || m_shell.GetMainRamBuffer() == nullptr)
+    if (m_shell.m_clipboardManager == nullptr || (m_shell.GetMainRamBuffer() == nullptr && apple3 == nullptr))
     {
         return false;
     }
 
-    columns = m_shell.m_clipboardManager->IsEightyColumns (aux) ? 80 : 40;
-    text    = m_shell.m_clipboardManager->BuildScreenText (m_shell.GetMainRamBuffer(), aux);
+    columns = m_shell.m_clipboardManager->IsEightyColumns (aux, apple3) ? 80 : 40;
+    text    = m_shell.m_clipboardManager->BuildScreenText (m_shell.GetMainRamBuffer(), aux, apple3);
 
     while (at < text.size())
     {

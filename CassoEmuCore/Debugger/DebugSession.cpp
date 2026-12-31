@@ -65,9 +65,12 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts->breakpoints.SetZ80Context       (&m_parts->contextZ80);
     m_parts->watchpoints.SetValueBreakpoints (&m_parts->breakpoints);
     m_parts->watchpoints.SetTarget           (&m_target);
+    m_parts->breakpoints.SetTarget           (&m_target);
     m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
     m_parts->watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
     m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
+    m_parts->symbols.SetViewResolver         ([this] (Word address) { return m_target.ResolveSelectedView (address); });
+    m_parts->dataBlocks.SetViewResolver      ([this] (Word address) { return m_target.ResolveSelectedView (address); });
     RefreshHookFilter();
     LoadRomSymbols();
     UpdateProcessor();
@@ -85,20 +88,130 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
 
 void DebugSession::LoadRomSymbols()
 {
-    std::string  error;
-    size_t       loaded = 0;
-    HRESULT      hr     = S_OK;
+    m_isApple2Emulation = m_target.IsApple2Emulation();
+
+    for (SymbolTableId table : { SymbolTableId::Main, SymbolTableId::Basic, SymbolTableId::Dos33, SymbolTableId::ProDos })
+    {
+        LoadBuiltInTable (table);
+    }
+}
 
 
 
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::Main, RomSymbols::GetMain (m_target.GetMachineInfo().name), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::Basic, RomSymbols::GetBasic(), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::Dos33, RomSymbols::GetDos33(), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::ProDos, RomSymbols::GetProDos(), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::LoadBuiltInTable
+//
+//  Applesoft's table is empty on a machine without it, since other code has
+//  its addresses there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::LoadBuiltInTable (SymbolTableId table)
+{
+    SymbolTable  & symbols = m_parts->symbols;
+    std::string    machine = m_target.GetMachineInfo().name;
+    const char   * content = nullptr;
+    const char   * romOnly = nullptr;
+    std::string    error;
+    size_t         loaded  = 0;
+    HRESULT        hr      = S_OK;
+
+
+
+    switch (table)
+    {
+    case SymbolTableId::Main:
+        content = RomSymbols::GetMain    (machine);
+        romOnly = RomSymbols::GetRomOnly (machine);
+        break;
+
+    case SymbolTableId::Basic:  content = RomSymbols::IsApple3 (machine) ? nullptr : RomSymbols::GetBasic(); break;
+    case SymbolTableId::Dos33:  content = RomSymbols::GetDos33();                                            break;
+    case SymbolTableId::ProDos: content = RomSymbols::GetProDos();                                           break;
+    default:                                                                                                 break;
+    }
+
+    symbols.Clear (table);
+
+    if (content != nullptr)
+    {
+        hr = symbols.LoadFrom (table, content, 0, loaded, error);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (romOnly != nullptr)
+    {
+        hr = symbols.AddFrom (table, romOnly, DebugAddress::MakeRom (0), error);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::FollowEmulationMode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::FollowEmulationMode()
+{
+    if (m_target.IsApple2Emulation() == m_isApple2Emulation)
+    {
+        return;
+    }
+
+    m_isApple2Emulation = !m_isApple2Emulation;
+
+    ReloadBuiltInTable (SymbolTableId::Main);
+    ReloadBuiltInTable (SymbolTableId::Basic);
+    ResolveDiskCalls();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ReloadBuiltInTable
+//
+//  The symbols the user added to the table are added again. A table loaded
+//  from a file is the user's, and isn't replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ReloadBuiltInTable (SymbolTableId table)
+{
+    std::vector<SymbolInfo>  added;
+    SymbolInfo               symbol;
+
+
+
+    if (!m_parts->symbols.GetOrigins (table).empty())
+    {
+        return;
+    }
+
+    for (const DebugProgramFiles::AddedSymbol & each : m_parts->files.GetAddedSymbols())
+    {
+        if (each.table == table && m_parts->symbols.TryFindSymbolIn (table, each.name, symbol))
+        {
+            added.push_back (symbol);
+        }
+    }
+
+    LoadBuiltInTable (table);
+
+    for (const SymbolInfo & each : added)
+    {
+        m_parts->symbols.Add (table, each.name, each.space, each.isConstant, each.size);
+    }
 }
 
 
@@ -181,10 +294,10 @@ bool DebugSession::TryFindData (Word address, DataBlockEntry & block, DataOrigin
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugSession::RemoveData (Word first, Word last)
+void DebugSession::RemoveData (const DebugAddress & first, Word last)
 {
     m_parts->dataBlocks.Remove (first, last);
-    m_parts->files.RemoveDebugFileData (first, last);
+    m_parts->files.RemoveDebugFileData (first.GetAddress(), last);
 }
 
 
@@ -247,6 +360,7 @@ void DebugSession::SetLabelCheck (SymbolTableId table)
 DebugSession::~DebugSession()
 {
     m_parts->watchpoints.SetTarget (nullptr);
+    m_parts->breakpoints.SetTarget (nullptr);
     m_target.SetWatchSink          (nullptr);
     m_target.SetStopConditions     (nullptr);
     m_target.SetRunObserver        (nullptr);
@@ -308,6 +422,9 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
     bool                           isZ80       = processor == DebugProcessor::Z80;
     bool                           is6502Stop  = Is6502StopVerb (command.verb);
     bool                           isMemory    = IsMemoryVerb (command.verb);
+    DebugAddress                   fixed;
+    HRESULT                        parsed      = DebugAddress::Parse (command.space + DebugAddress::kColon + '0', DebugAddress::kColon, fixed);
+    bool                           isStored    = IsAddressVerb (command.verb) && SUCCEEDED (parsed);
     bool                           isMain      = command.space == DebugMemorySpace::kpszMain && IsBreakpointVerb (command.verb);
     bool                           isMark      = command.verb == DebugVerb::AddWatch || command.verb == DebugVerb::AddBookmark;
     bool                           isPlain     = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
@@ -346,7 +463,7 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         SetLineProcessor (is6502Stop ? DebugProcessor::M6502 : prefix);
     }
 
-    if (isMemory && (isZ80 || !command.space.empty()))
+    if ((isMemory && (isZ80 || !command.space.empty())) || isStored)
     {
         inner.space = isZ80 ? DebugMemorySpace::kpszZ80 : command.space;
         reply       = ExecuteInSpace (inner, reply);
@@ -562,6 +679,29 @@ const char * DebugSession::GetPrompt (CommandMode mode)
     return mode == CommandMode::Monitor ? "*"
          : mode == CommandMode::WinDbg  ? "0:000> "
          :                                ">";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetSeparator
+//
+//  The character between a space word and an address in the line's mode:
+//  `/` in the Monitor and GSSquared modes, where `:` is the deposit
+//  command, and `:` in the others.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+char DebugSession::GetSeparator() const
+{
+    CommandMode  mode = GetLineMode();
+
+
+
+    return (mode == CommandMode::Monitor || mode == CommandMode::GSSquared) ? DebugAddress::kSlash : DebugAddress::kColon;
 }
 
 
@@ -901,7 +1041,7 @@ void DebugSession::NoteLastStop (const StopEvent & stop)
 //
 //  The symbol where the machine stopped, for a breakpoint on an address or a
 //  range of them, or the symbol of the one address in memory a breakpoint is
-//  on.
+//  on, in the breakpoint's bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -911,10 +1051,20 @@ void DebugSession::AttachSymbol (StopEvent & stop) const
     bool           isMemory = stop.breakpoint.has_value() && stop.breakpoint->last <= stop.breakpoint->address &&
                               (stop.breakpoint->kind == BreakpointKind::Memory || stop.breakpoint->kind == BreakpointKind::MemoryValue);
     std::string    name;
+    Word           address  = 0;
+    DebugAddress   at;
 
 
 
-    if ((isCode || isMemory) && GetSymbols (stop.breakpoint->processor).TryFindRoutineName (isCode ? stop.pc : stop.breakpoint->address, name))
+    if (!isCode && !isMemory)
+    {
+        return;
+    }
+
+    address = isCode ? stop.pc : stop.breakpoint->address;
+    at      = isCode ? DebugAddress (address) : DebugAddress::MakeInSpace (stop.breakpoint->space, address);
+
+    if (GetSymbols (stop.breakpoint->processor).TryFindRoutineAccessName (address, at, name))
     {
         stop.breakpoint->symbol = name;
     }
@@ -1014,6 +1164,7 @@ void DebugSession::OnStopped (const StopEvent & stop)
         return;
     }
 
+    FollowEmulationMode();
     SetStopProcessor          (event);
     m_parts->stops.ReportStop (event);
     m_parts->files.CheckProgram();
@@ -1162,10 +1313,30 @@ void DebugSession::ExecuteBasicStep (const DebugCommand & command, Reply & reply
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::TryResolveDiskCall
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> DebugSession::TryResolveDiskCall (const Breakpoint & entry, int slot) const
+{
+    bool  hasVectors = entry.IsDiskCall() && !RomSymbols::IsApple3 (m_target.GetMachineInfo().name);
+
+
+
+    return hasVectors ? DiskCallVector::TryResolve (*entry.disk, slot, *this) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::ResolveDiskCalls
 //
 //  A machine with no Disk II controller resolves a driver breakpoint as
-//  slot 6's.
+//  slot 6's. SOS has other code and data at the vectors' addresses, so on
+//  an Apple /// they are resolved only in its Apple II emulation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1197,7 +1368,7 @@ void DebugSession::ResolveDiskCalls()
 
 
         m_parts->breakpoints.TryFind (id, entry);
-        m_parts->breakpoints.TrySetResolved (id, DiskCallVector::TryResolve (*entry.disk, slot, *this));
+        m_parts->breakpoints.TrySetResolved (id, TryResolveDiskCall (entry, slot));
     }
 
     std::ranges::sort (bytes);
@@ -1285,6 +1456,28 @@ bool DebugSession::TryPeek (Word address, Byte & value) const
 bool DebugSession::TryPeek (DebugProcessor processor, Word address, Byte & value) const
 {
     return (processor == DebugProcessor::Z80) ? m_target.TryPeekZ80 (address, value) : m_target.TryPeek (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPeekBank
+//
+//  A bank's first byte is at $2000 of the 64K view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPeekBank (Byte bank, Word address, Byte & value) const
+{
+    DebugAddress  at = (bank == kSystemBank) ? DebugAddress::MakeSystem (address)
+                                             : DebugAddress::MakeBank   (bank, static_cast<Word> (DebugAddress::kFirstBanked + address));
+
+
+
+    return m_target.TryPeek (at, value);
 }
 
 
@@ -1912,6 +2105,11 @@ void DebugSession::FillRunRequest (
     request.lineTable  = (isStep && !isZ80) ? m_parts->files.GetSteppingLineTable() : nullptr;
     request.stepFilter = (isStep && !isZ80 && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
 
+    if (request.lineTable != nullptr && !m_parts->files.GetDebugFileBank().IsCurrentView())
+    {
+        request.isInLineBank = [this] (Word pc) { return m_parts->files.IsInDebugFileBank (pc); };
+    }
+
     m_runNotice.clear();
 
     m_stepProcessor = request.processor;
@@ -2096,6 +2294,7 @@ std::vector<std::string> DebugSession::GetRecentHitLogs (size_t count) const
 
 void DebugSession::TakeView (DebugSessionView & out)
 {
+    FollowEmulationMode();
     m_parts->callRecords.Settle();
 
     out.breakpoints      = m_parts->breakpoints.GetAll();
@@ -2260,6 +2459,7 @@ void DebugSession::UpdateHookInstalled()
 
     m_parts->diskMonitor.Refresh();
     m_parts->diskMonitor.SetPaused (m_state == RunState::Paused);
+    m_parts->stops.RefreshRegisterChanges();
     ResolveDiskCalls();
 
     if (shouldInstall != m_hookInstalled)
@@ -2367,24 +2567,38 @@ void DebugSession::SetError (
 //  DebugSession::ExecuteInSpace
 //
 //  A memory command with a bank prefix runs with the target reading and
-//  writing that space, then the target returns to the current view. The
-//  prefix is an illegal address on a machine without the space, and outside
-//  the space's ranges.
+//  writing that space, then the target returns to the current view. A
+//  command that stores an address, such as a breakpoint or a bookmark, with
+//  an Apple /// space stores the address in that space. The prefix is an
+//  illegal address on a machine without the space, and outside the space's
+//  ranges.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
 {
     std::vector<DebugMemorySpace>  spaces;
-    DebugCommand                   inner   = command;
-    bool                           isKnown = false;
+    DebugCommand                   inner     = command;
+    DebugAddress                   fixed;
+    HRESULT                        parsed    = S_OK;
+    bool                           isKnown   = false;
+    bool                           isAddress = false;
 
 
 
     m_target.GetMemorySpaces (spaces);
-    isKnown = std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == command.space; });
+    isKnown   = std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == command.space; });
+    parsed    = DebugAddress::Parse (command.space + DebugAddress::kColon + '0', DebugAddress::kColon, fixed);
+    isAddress = IsAddressVerb (command.verb) && SUCCEEDED (parsed);
 
-    if (!isKnown)
+    if (isAddress && isKnown && (!command.hasA1 || IsInSpace (spaces, command.space, command.a1)) && (!command.hasA2 || IsInSpace (spaces, command.space, command.a2)))
+    {
+        inner.space    = std::string();
+        m_commandSpace = fixed;
+        reply          = Execute (inner);
+        m_commandSpace = DebugAddress();
+    }
+    else if (!isKnown)
     {
         SetError (reply, CommandStatus::Error, "illegal address", std::format ("This machine doesn't have {} memory.", command.space));
     }
@@ -2394,10 +2608,12 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
     }
     else
     {
-        inner.space = std::string();
+        inner.space   = std::string();
+        m_memorySpace = command.space;
         (void) m_target.TrySelectMemorySpace (command.space);
         reply = ExecuteInView (inner, reply);
         (void) m_target.TrySelectMemorySpace (std::string());
+        m_memorySpace = std::string();
     }
 
     return reply;
@@ -2411,8 +2627,8 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
 //
 //  DebugSession::IsMemoryVerb
 //
-//  The commands a bank prefix applies to: they read or write memory at the
-//  addresses typed.
+//  The commands a bank prefix applies to: they read, write or disassemble
+//  memory at the addresses typed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2423,6 +2639,7 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
     case DebugVerb::DumpMemory:
     case DebugVerb::EnterBytes:
     case DebugVerb::EnterWords:
+    case DebugVerb::PatchBytes:
     case DebugVerb::MoveMemory:
     case DebugVerb::CompareMemory:
     case DebugVerb::FillMemory:
@@ -2437,6 +2654,48 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
     case DebugVerb::WriteFile:
     case DebugVerb::Disassemble:
     case DebugVerb::List:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsAddressVerb
+//
+//  The commands that store the address typed, which a bank prefix puts in
+//  that bank: breakpoints, watches, bookmarks, symbols and data blocks, and
+//  a symbol load's offset, which binds a debug file to the bank.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsAddressVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::SetBreakpoint:
+    case DebugVerb::SetConditionalBreakpoint:
+    case DebugVerb::SetBreakpointAndWatchpoint:
+    case DebugVerb::SetMemoryWatchpoint:
+    case DebugVerb::SetReadWatchpoint:
+    case DebugVerb::SetWriteWatchpoint:
+    case DebugVerb::SetValueBreakpoint:
+    case DebugVerb::AddWatch:
+    case DebugVerb::AddBookmark:
+    case DebugVerb::AddSymbol:
+    case DebugVerb::LoadSymbols:
+    case DebugVerb::DefineBytes:
+    case DebugVerb::DefineWords:
+    case DebugVerb::DefineAddress:
+    case DebugVerb::DefineText:
+    case DebugVerb::DefineFloat:
+    case DebugVerb::RemoveData:
         return true;
 
     default:

@@ -7,6 +7,7 @@
 
 
 
+enum class Apple2EmulationLanguage;
 class EmulatorShell;
 class EmulatorCommands;
 class VolumeFlyout;
@@ -19,12 +20,12 @@ class VolumeFlyout;
 //
 //  ShellStatusBar
 //
-//  The status bar along the bottom of the window: the machine, its speed,
-//  the controller, the mouse, the monitor color, the theme, the volume and
-//  the zoom, each a cell showing its current value that opens the picker
-//  for it. Windowed, it is a docked band under everything else; fullscreen,
-//  it slides up with the drive strip, or from the bottom edge alone when
-//  there is no strip.
+//  The status bar along the bottom of the window: the machine, its speed, an
+//  Apple ///'s Apple II emulation, the controller, the mouse, the monitor
+//  color, the theme, the volume and the zoom, each a cell showing its current
+//  value that opens the picker for it. Windowed, it is a docked band under
+//  everything else; fullscreen, it slides up with the drive strip, or from
+//  the bottom edge alone when there is no strip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -63,7 +64,8 @@ public:
     bool  IsHolding (POINT clientPt) const;
 
 private:
-    void  Relayout();
+    void  Relayout            ();
+    void  PickApple2Emulation (Apple2EmulationLanguage language);
 
     EmulatorShell           & m_shell;
     EmulatorCommands        * m_commands      = nullptr;

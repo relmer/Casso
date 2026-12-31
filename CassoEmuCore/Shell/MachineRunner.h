@@ -121,6 +121,8 @@ private:
     bool  IsParallelDue       () const;
     Byte  RunInstruction      (EmuCpu & cpu);
     Byte  FinishStep          (Byte cpuCycles);
+    Byte  FinishApple3Step    (Byte cycles);
+    void  AdvanceClock        (Byte cycles);
     Byte  FinishRecordedStep  (Byte cpuCycles);
     bool  IsSliceOver         ();
     void  CatchUpCards        ();

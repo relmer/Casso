@@ -165,6 +165,7 @@ struct VolumeListing
     bool                      hasVolumeName   = false;
     bool                      hasVolumeNumber = false;
     bool                      isDos32         = false;   // 13 sectors a track
+    bool                      isSos           = false;   // ProDOS volume with the SOS loader in block 0
     uint32_t                  totalUnits      = 0;
     uint32_t                  freeUnits       = 0;
     std::vector<FileEntry>    entries;

@@ -65,6 +65,7 @@ public:
     static std::wstring                    GetKeyHint   ();
 
     void  ToggleBytes    ();
+    void  SetHasBanks    (bool hasBanks);
 
     //  Casso's columns: which are visible, and their order. GSSquared's are
     //  fixed. The saved ones have the choices for a machine with a Z80 too,
@@ -157,6 +158,7 @@ private:
     bool                                    m_hasZ80         = false;
     size_t                                  m_markColumn     = TraceRowText::kCassoAccessColumn;
     bool                                    m_showGsBytes    = false;
+    bool                                    m_hasBanks       = false;
     TraceLayout                             m_layout         = TraceLayout::Casso;
     std::optional<uint64_t>                 m_requested      = kFollowEnd;
     DebuggerTextColors::Set                 m_colors;

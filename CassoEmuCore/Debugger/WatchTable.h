@@ -4,6 +4,8 @@
 #include "Debugger/DebugProcessor.h"
 #include "Debugger/ProjectLevel.h"
 
+#include "Debugger/DebugAddress.h"
+
 
 
 
@@ -41,6 +43,7 @@ struct WatchItem
     std::string     basicName;
     Kind            kind       = Kind::Address;
     std::string     expression;
+    DebugAddress    space;                    // the space address is in; the current view for a machine without banks
     DebugProcessor  processor  = DebugProcessor::M6502;
 
     //  The debug project level it is saved in; ProjectItemLevels::Assign sets it.
@@ -77,10 +80,10 @@ struct WatchItem
 class WatchTable
 {
 public:
-    int   Add           (Word address, DebugProcessor processor = DebugProcessor::M6502);
+    int   Add           (const DebugAddress & address, DebugProcessor processor = DebugProcessor::M6502);
     int   AddBasic      (const std::string & name);
     int   AddTyped      (WatchItem item);
-    int   AddAt         (int id, Word address);
+    int   AddAt         (int id, const DebugAddress & address);
     bool  TryClear      (int id);
     void  ClearAll      ();
     bool  TrySetEnabled (int id, bool enabled);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
+
 struct CallStackFrame;
 
 
@@ -51,8 +53,9 @@ class RoutineProfile
 public:
     struct Routine
     {
-        Word         address = 0;
-        RoutineKind  kind    = RoutineKind::Top;
+        Word          address = 0;
+        RoutineKind   kind    = RoutineKind::Top;
+        DebugAddress  space;                      // the bank address is in; the current view on a machine without banks
     };
 
     struct Node
@@ -81,11 +84,11 @@ public:
     //  more, for storing it.
     struct Packed
     {
-        std::vector<Routine>                    routines;
-        std::vector<Node>                       nodes;
-        std::vector<Frame>                      frames;
-        std::vector<std::pair<Word, uint64_t>>  topCycles;
-        uint64_t                                bucket = 1;
+        std::vector<Routine>                        routines;
+        std::vector<Node>                           nodes;
+        std::vector<Frame>                          frames;
+        std::vector<std::pair<uint32_t, uint64_t>>  topCycles;
+        uint64_t                                    bucket = 1;
 
         size_t  GetSize () const;
     };
@@ -103,13 +106,14 @@ public:
 
     RoutineProfile ();
 
-    //  One instruction: where it ran, its opcode, what it took, the stack
-    //  pointer after it, and the cycle count when it started.
-    void  Record      (Word pc, Byte opcode, uint64_t cycles, Byte spAfter, uint64_t startCycle, uint64_t cyclesPerFrame);
+    //  One instruction: where it ran, in its bank on a machine with banks, its
+    //  opcode, what it took, the stack pointer after it, and the cycle count
+    //  when it started.
+    void  Record      (const DebugAddress & pc, Byte opcode, uint64_t cycles, Byte spAfter, uint64_t startCycle, uint64_t cyclesPerFrame);
 
     //  An interrupt is taken in place of the instruction at pc, and the
     //  next instruction starts its routine.
-    void  OnInterrupt (Word pc);
+    void  OnInterrupt (const DebugAddress & pc);
 
     //  The calls open where counting starts, outermost first, with the stack
     //  pointer there: each is entered under the one before it, and ends when
@@ -140,8 +144,8 @@ public:
     const std::deque<Frame>     & GetFrames   () const { return m_frames; }
 
     //  The cycles at each address while no call is running, which is Top
-    //  level's self.
-    const std::unordered_map<Word, uint64_t> &  GetTopCycles () const { return m_topCycles; }
+    //  level's self, each address by ProfileTable::GetKey.
+    const std::unordered_map<uint32_t, uint64_t> &  GetTopCycles () const { return m_topCycles; }
 
     //  Each node's total: its own cycles and those of every node under it.
     std::vector<uint64_t>  GetNodeTotals    () const;
@@ -164,9 +168,9 @@ private:
         Byte         returnSp = 0;
     };
 
-    size_t  FindRoutine  (Word address, RoutineKind kind);
+    size_t  FindRoutine  (const DebugAddress & at, RoutineKind kind);
     int     FindChild    (int parent, size_t routine);
-    void    Begin        (Word pc);
+    void    Begin        (const DebugAddress & pc);
     void    EndReturned  ();
     void    AddToFrame   (size_t routine, uint64_t cycles, uint64_t startCycle, uint64_t cyclesPerFrame);
     void    AddShare     (size_t routine, uint64_t cycles, uint64_t index);
@@ -178,7 +182,7 @@ private:
     static void  AddShares   (Frame & into, const Frame & from, const std::vector<size_t> & routines);
 
     std::vector<Routine>                    m_routines;
-    std::unordered_map<uint32_t, size_t>    m_routineIndex;
+    std::unordered_map<uint64_t, size_t>    m_routineIndex;
     std::vector<Node>                       m_nodes;
     std::unordered_map<uint64_t, int>       m_children;
     std::vector<Active>                     m_stack;
@@ -188,7 +192,7 @@ private:
     Word                                    m_lastPc      = 0;
     Byte                                    m_lastOpcode  = 0;
     int64_t                                 m_depth       = 0;      // the stack's fall since the start, unwrapped, so a deep frame is not taken for a return
-    std::unordered_map<Word, uint64_t>      m_topCycles;
+    std::unordered_map<uint32_t, uint64_t>  m_topCycles;
     bool                                    m_isAllFrames = false;
     uint64_t                                m_frameCycles = kCyclesPerFrame;
     uint64_t                                m_bucket      = 1;      // frames a bar covers, with m_isAllFrames

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/TracePane.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
 #include "Debugger/AppleWinFormatter.h"
@@ -53,7 +54,8 @@ void TracePane::Configure()
 //  TracePane::SetColumns
 //
 //  GSSquared's headings are its trace window's, with its Op and Operand as
-//  one column and its Eff, > and M as another.
+//  one column and its Eff, > and M as another. Only Casso's columns have a
+//  Bank column.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -85,6 +87,7 @@ void TracePane::SetColumns()
             columns.push_back ({ TraceColumns::GetTitle ((TraceColumn) c), 0, false, DxuiTextHAlign::Left });
         }
 
+        columns.push_back ({ L"Bank", 0, false, DxuiTextHAlign::Left, m_hasBanks });
         m_list->SetColumns (std::move (columns));
     }
 
@@ -100,12 +103,14 @@ void TracePane::SetColumns()
 //  TracePane::ApplyColumns
 //
 //  All of GSSquared's columns are visible but the bytes, hidden at first.
+//  Casso's Bank column is last, after the ones TraceColumns has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePane::ApplyColumns()
 {
-    std::vector<bool>  visible;
+    std::vector<bool>    visible;
+    std::vector<size_t>  order = m_columns.GetOrder();
 
 
 
@@ -123,7 +128,8 @@ void TracePane::ApplyColumns()
         m_list->SetColumnVisible ((size_t) place.column, place.isShown);
     }
 
-    m_list->SetColumnOrder (m_columns.GetOrder());
+    order.push_back (TraceRowText::kCassoBankColumn);
+    m_list->SetColumnOrder (order);
 
     for (size_t c = 0; c < TraceColumns::kCount; c++)
     {
@@ -560,10 +566,10 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
         }
         else
         {
-            out[3].text    = TextEncoding::NarrowToWide (record->symbol);
-            out[code].text = TextEncoding::NarrowToWide (record->instruction);
-
-            out[(size_t) TraceColumn::Cpu].text = TextEncoding::NarrowToWide (std::string (record->processorName));
+            out[3].text                              = TextEncoding::NarrowToWide (record->symbol);
+            out[code].text                           = TextEncoding::NarrowToWide (record->instruction);
+            out[(size_t) TraceColumn::Cpu].text      = TextEncoding::NarrowToWide (std::string (record->processorName));
+            out[TraceRowText::kCassoBankColumn].text = TextEncoding::NarrowToWide (BankColumnText::Format (record->pcSpace, record->pc, record->pc));
         }
 
         AddColors (out, m_layout, m_colors);
@@ -807,6 +813,28 @@ void TracePane::ToggleBytes()
     if (m_columns.SetShown (TraceColumn::Bytes, !IsShowingBytes()))
     {
         SetTraceColumns (m_columns);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::SetHasBanks
+//
+//  The Bank column shows only on a machine with banks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::SetHasBanks (bool hasBanks)
+{
+    m_hasBanks = hasBanks;
+
+    if (m_layout == TraceLayout::Casso && m_list->IsColumnVisible (TraceRowText::kCassoBankColumn) != hasBanks)
+    {
+        m_list->SetColumnVisible (TraceRowText::kCassoBankColumn, hasBanks);
     }
 }
 

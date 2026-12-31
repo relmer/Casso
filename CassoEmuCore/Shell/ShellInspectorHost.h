@@ -21,7 +21,8 @@
 //  disk store's drives. The window takes the replies during its frame.
 //
 //  Drives 0 and 1 are the main Disk II's, which are slot 6 in the disk store
-//  whichever slot the card is in. A second Disk II card's are 2 and 3.
+//  whichever slot the card is in. A second Disk II card's are 2 and 3. The
+//  Apple ///'s four drives are 0 to 3, also in the store's slot 6.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,14 +30,13 @@ class ShellInspectorHost : public IDiskInspectorHost,
                            private IInspectorDiskSource
 {
 public:
-    static constexpr int  kDiskSlot      = 6;
-    static constexpr int  kDrivesPerCard = 2;
+    static constexpr int  kDiskSlot = 6;
 
     ShellInspectorHost (CpuManager & cpuManager, MachineHost & machine);
 
     uint64_t  PostInspectorRequest (const InspectorRequest & request)   override;
     void      TakeInspectorReplies (vector<InspectorReply> & outReplies) override;
-    int       GetDriveCount        () const                               override { return static_cast<int> (GetBaySlots().size()) * kDrivesPerCard; }
+    int       GetDriveCount        () const                               override;
     void      OnInspectorClosed    ()                                     override { if (m_onClosed) { m_onClosed(); } }
 
     //  UI thread: called when the user closes the window.
@@ -50,10 +50,11 @@ public:
 
     //  The disk store's slot for each Disk II card, the main one first, and a
     //  drive's index and place in them. A machine without a card has slot 6.
-    vector<int>  GetBaySlots   () const;
-    int          GetDriveIndex (int slot, int port) const;
-    int          GetBaySlot    (int drive) const;
-    static int   GetBayDrive   (int drive) { return drive % kDrivesPerCard; }
+    vector<int>  GetBaySlots      () const;
+    int          GetDrivesPerCard () const;
+    int          GetDriveIndex    (int slot, int port) const;
+    int          GetBaySlot       (int drive) const;
+    int          GetBayDrive      (int drive) const;
 
     std::shared_ptr<const DriveHeadState>  GetHeadState       (int drive) const override { return m_publisher.Get (drive); }
     void                                   SetHeadStateWanted (bool isWanted)  override { m_publisher.SetActive (isWanted); }

@@ -392,6 +392,8 @@ public:
     static void  SplitAppleText (std::span<const Byte> bytes, std::vector<std::wstring> & outLines);
 
 private:
+    static std::wstring  ExtractFileSystem (std::vector<std::pair<std::wstring, std::wstring>> & ioDetails);
+
     static bool  IsApplesoftType (Byte type, VolumeKind kind);
     static bool  IsIntegerType   (Byte type, VolumeKind kind);
     static bool  IsTextType      (Byte type, VolumeKind kind);

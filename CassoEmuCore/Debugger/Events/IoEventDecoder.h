@@ -137,6 +137,7 @@ private:
     const Word      * m_pc        = &m_noPc;     // the instruction the CPU is at
     Byte * const    * m_pages     = nullptr;     // the bus's read pages
     MachineHost     * m_machine   = nullptr;
+    bool              m_isApple3  = false;
     uint16_t          m_videoBits = 0;
     uint16_t          m_mapBits   = 0;
 

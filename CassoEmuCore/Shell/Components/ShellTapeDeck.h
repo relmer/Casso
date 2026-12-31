@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Tape/MfTapeAudioDecoder.h"
 #include "Devices/Tape/TapeDeck.h"
 #include "Debugger/ITapeControl.h"
@@ -47,8 +48,8 @@ public:
     void     InsertStartupTape (const std::string & tapePath);
 
     // Null before Initialize.
-    TapeManager *     GetManager () const { return m_tapeManager.get(); }
-    TapeDeckWidget &  GetWidget  ()       { return m_tapeChrome; }
+    TapeManager     * GetManager () const { return m_tapeManager.get(); }
+    TapeDeckWidget  & GetWidget  ()       { return m_tapeChrome; }
 
     // ICpuTapeCommands: one tape-deck command, against the recorder the
     // machine host owns, timed at the current bus cycle. CPU thread.
@@ -103,8 +104,8 @@ public:
     // How long a key takes to go all the way down.
     static constexpr int64_t  kRecorderKeyDownMs = 120;
 
-    // The drop tag of the tape, after the drives' 0 and 1.
-    static constexpr int      kTapeDropTag = 2;
+    // The drop tag of the tape, after the drives' 0 to 3.
+    static constexpr int      kTapeDropTag = DiskBayTable::kDriveCount;
 
     // Whether tape loads run at Maximum speed. Read by the CPU thread each
     // slice; written by Settings and ApplyMachinePrefs.

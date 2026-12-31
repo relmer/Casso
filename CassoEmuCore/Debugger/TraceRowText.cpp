@@ -4,11 +4,14 @@
 
 #include "Core/TextEncoding.h"
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/SymbolTable.h"
+#include "Debugger/TraceDisassemblyMachine.h"
 #include "Debugger/TraceInterruptMarks.h"
 #include "Debugger/TraceWrites.h"
 #include "Disassembler.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Z80/Z80Disassembler.h"
 
@@ -39,16 +42,21 @@ TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<co
 //
 //  The operand has the symbol for the address it accesses, as the
 //  disassembly's does. Without an instruction set the instruction is left
-//  as it is. An interrupt's entry has the kind in place of an instruction.
-//  A Z80 instruction has the Z80's symbols.
+//  as it is. An interrupt's entry has the kind in place of an instruction. An
+//  indirect access to another Apple /// space is listed with that space,
+//  which differs from one run of the instruction to the next, so that
+//  instruction is disassembled each time and not cached. The symbols are
+//  those of the banks the instruction ran in and accessed. A Z80 instruction
+//  has the Z80's symbols.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceRowText::Describe (TraceRecord & record)
 {
-    HRESULT          hr   = S_OK;
-    uint64_t         key  = ((uint64_t) record.pc << 24) | ((uint64_t) record.opcode << 16) | ((uint64_t) record.op1 << 8) | record.op2;
-    auto             at   = m_described.find (key);
+    bool      isBanked = m_machine != nullptr && record.hasAccess && !record.accessSpace.IsCurrentView();
+    uint64_t  banks    = (GetSpaceBits (record.pcSpace) << 8) | (record.hasAccess ? GetSpaceBits (record.accessSpace) : 0);
+    uint64_t  key      = (banks << 40) | ((uint64_t) record.pc << 24) | ((uint64_t) record.opcode << 16) | ((uint64_t) record.op1 << 8) | record.op2;
+    auto      at       = m_described.find (key);
 
 
 
@@ -69,7 +77,7 @@ void TraceRowText::Describe (TraceRecord & record)
     {
         record.instruction      = (record.dispatch == TraceInterrupt::Irq) ? "IRQ" : "NMI";
         record.plainInstruction = record.instruction;
-        record.symbol           = GetName (record.pc);
+        record.symbol           = GetName (record.pc, record.pcSpace);
         return;
     }
 
@@ -79,31 +87,10 @@ void TraceRowText::Describe (TraceRecord & record)
 
 
 
-        if (m_instructionSet != nullptr)
-        {
-            Byte              bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
-            Disassembler      disassembler (m_instructionSet);
-            DisassemblyLine   line;
+        //  The cached text is the instruction without a resolved access.
+        Disassemble (record, false, described);
 
-
-
-            hr = disassembler.DisassembleOne (record.pc, bytes, line.instruction);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-
-            if (line.instruction.hasOperandAddress)
-            {
-                DataDirectiveHandlers::ChooseOperandSymbol (*m_symbols, m_instructionSet, line);
-            }
-
-            described.instruction      = line.instruction.operand.empty() ? line.instruction.mnemonic
-                                                                          : line.instruction.mnemonic + " " + line.GetShownOperand();
-            described.plainInstruction = line.instruction.operand.empty() ? line.instruction.mnemonic
-                                                                          : line.instruction.mnemonic + " " + line.instruction.operand;
-            described.operandSymbol    = line.operandSymbol;
-            described.length           = (Byte) line.instruction.bytes.size();
-        }
-
-        described.symbol = GetName (record.pc);
+        described.symbol = GetName (record.pc, record.pcSpace);
 
         at = m_described.emplace (key, std::move (described)).first;
     }
@@ -116,13 +103,115 @@ void TraceRowText::Describe (TraceRecord & record)
         record.length           = at->second.length;
     }
 
+    if (isBanked)
+    {
+        Described  banked;
+
+
+
+        Disassemble (record, true, banked);
+        record.instruction      = banked.instruction;
+        record.plainInstruction = banked.plainInstruction;
+    }
+
     record.symbol = at->second.symbol;
     record.accessSymbol.clear();
 
     if (record.hasAccess)
     {
-        record.accessSymbol = GetName (record.accessAddress);
+        record.accessSymbol = GetName (record.accessAddress, record.accessSpace);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::Disassemble
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::Disassemble (const TraceRecord & record, bool isAccessListed, Described & outDescribed) const
+{
+    HRESULT  hr                                        = S_OK;
+    Byte     bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
+    Disassembler             disassembler (m_instructionSet);
+    TraceDisassemblyMachine  machine      (m_machine);
+    DisassemblyLine          line;
+
+
+
+    if (m_instructionSet == nullptr)
+    {
+        return;
+    }
+
+    if (m_machine != nullptr)
+    {
+        if (isAccessListed)
+        {
+            machine.SetRecord (record);
+        }
+
+        disassembler.SetMachine (&machine);
+    }
+
+    hr = disassembler.DisassembleOne (record.pc, bytes, line.instruction);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (line.instruction.hasOperandAddress)
+    {
+        DataDirectiveHandlers::ChooseOperandSymbol (*m_symbols, m_instructionSet, line, ResolveOperand (record, line.instruction.operandAddress));
+    }
+
+    outDescribed.instruction      = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                     : line.instruction.mnemonic + " " + line.GetShownOperand();
+    outDescribed.plainInstruction = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                     : line.instruction.mnemonic + " " + line.instruction.operand;
+    outDescribed.operandSymbol    = line.operandSymbol;
+    outDescribed.length           = (Byte) line.instruction.bytes.size();
+
+    if (!line.instruction.comment.empty())
+    {
+        outDescribed.instruction += "  ; " + line.instruction.comment;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::ResolveOperand
+//
+//  The memory an instruction's operand address was mapped to as it ran: the
+//  access's bank, or the bank the instruction ran in for one with no access
+//  there, such as a jump. In the current view when neither is a bank, or for
+//  an address outside the switched region.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress TraceRowText::ResolveOperand (const TraceRecord & record, Word operand)
+{
+    bool  isSwitched = DebugAddress (operand).IsInBankedRegion();
+    bool  isAccessed = record.hasAccess && DebugAddress (record.accessAddress).IsInBankedRegion();
+
+
+
+    if (isSwitched && isAccessed && record.accessSpace.GetSpace() == DebugAddressSpace::Bank)
+    {
+        return DebugAddress::MakeInSpace (record.accessSpace, operand);
+    }
+
+    if (isSwitched && record.pcSpace.GetSpace() == DebugAddressSpace::Bank)
+    {
+        return DebugAddress::MakeInSpace (record.pcSpace, operand);
+    }
+
+    return DebugAddress (operand);
 }
 
 
@@ -190,9 +279,10 @@ void TraceRowText::DescribeZ80 (TraceRecord & record)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string & TraceRowText::GetName (Word address)
+const std::string & TraceRowText::GetName (Word address, const DebugAddress & resolved)
 {
-    auto  at = m_names.find (address);
+    uint64_t  key = (GetSpaceBits (resolved) << 32) | ((uint64_t) resolved.GetAddress() << 16) | address;
+    auto      at  = m_names.find (key);
 
 
 
@@ -203,8 +293,8 @@ const std::string & TraceRowText::GetName (Word address)
 
 
 
-        m_symbols->TryFindName (address, name, table);
-        at = m_names.emplace (address, std::move (name)).first;
+        m_symbols->TryFindAccessName (address, resolved, name, table);
+        at = m_names.emplace (key, std::move (name)).first;
     }
 
     return at->second;
@@ -247,7 +337,7 @@ std::string TraceRowText::GetZ80Name (Word address) const
 
 size_t TraceRowText::GetColumnCount (TraceLayout layout)
 {
-    return layout == TraceLayout::GSSquared ? kGsCpuColumn + 1 : TraceColumns::kCount;
+    return layout == TraceLayout::GSSquared ? kGsCpuColumn + 1 : kCassoBankColumn + 1;
 }
 
 
@@ -303,19 +393,21 @@ size_t TraceRowText::GetInstructionColumn (TraceLayout layout)
 //
 //  TraceRowText::GetMarkColumn
 //
-//  The access column, or the last visible one when it is hidden.
+//  The access column, or the last visible one when it is hidden. The bank
+//  column is never it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 size_t TraceRowText::GetMarkColumn (TraceLayout layout, const std::vector<bool> & visible)
 {
     size_t  column = layout == TraceLayout::GSSquared ? kGsAccessColumn : kCassoAccessColumn;
+    size_t  count  = std::min (visible.size(), TraceColumns::kCount);
 
 
 
-    if (column < visible.size() && !visible[column] && std::ranges::contains (visible, true))
+    if (column < count && !visible[column] && std::ranges::contains (visible.begin(), visible.begin() + (ptrdiff_t) count, true))
     {
-        column = visible.size() - 1;
+        column = count - 1;
 
         //  Only the 6502 has interrupts, so the mark goes in a column that isn't
         //  just for a machine with a Z80, if one is visible.
@@ -405,6 +497,7 @@ void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
     outCells[(size_t) TraceColumn::X]      = std::format (L"{:02X}", record.x);
     outCells[(size_t) TraceColumn::Y]      = std::format (L"{:02X}", record.y);
     outCells[(size_t) TraceColumn::Sp]     = std::format (L"{:02X}", record.sp);
+    outCells[kCassoBankColumn]             = TextEncoding::NarrowToWide (BankColumnText::Format (record.pcSpace, record.pc, record.pc));
 }
 
 

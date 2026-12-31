@@ -244,3 +244,40 @@ def sag_sheet(x0, x1, z0, z1, front_y, radius_scale, cols=48, rows=36):
             tris.append((a, b, c))
             tris.append((a, c, d))
     return tris
+
+
+def tube_skirt(x0, x1, z0, z1, front_y, radius, edge_y, per_side=48):
+    """The dark surface behind a glass sheet that closes the space between it
+    and the opening it is seen through. It starts just behind the glass and
+    inside its rim, on the glass's sphere, runs out past the rim to a flat
+    edge at `edge_y`, and from there back into the case. `front_y` and
+    `radius` are the sheet's: the depth of its corners and its sphere."""
+    import math
+
+    under, out, back, bury = 4.0, 5.0, 30.0, 0.25
+    cx, cz = (x0 + x1) * 0.5, (z0 + z1) * 0.5
+
+    def sag(rr):
+        return radius - math.sqrt(max(radius * radius - rr * rr, 0.0))
+
+    def ring(ax0, ax1, az0, az1):
+        n   = per_side
+        pts = [(ax0 + (ax1 - ax0) * i / n, az1) for i in range(n)]
+        pts += [(ax1, az1 + (az0 - az1) * i / n) for i in range(n)]
+        pts += [(ax1 + (ax0 - ax1) * i / n, az0) for i in range(n)]
+        pts += [(ax0, az0 + (az1 - az0) * i / n) for i in range(n)]
+        return pts
+
+    corner = sag(math.hypot(x1 - x0, z1 - z0) * 0.5)
+    lip    = [(x, front_y - corner + sag(math.hypot(x - cx, z - cz)) + bury, z)
+              for x, z in ring(x0 + under, x1 - under, z0 + under, z1 - under)]
+    edge   = [(x, edge_y, z) for x, z in ring(x0 - out, x1 + out, z0 - out, z1 + out)]
+    rear   = [(x, y + back, z) for x, y, z in edge]
+    tris   = []
+
+    for i in range(len(lip)):
+        j = (i + 1) % len(lip)
+        tris += [(lip[i], edge[i], edge[j]), (lip[i], edge[j], lip[j]),
+                 (edge[i], rear[i], rear[j]), (edge[i], rear[j], edge[j])]
+
+    return tris

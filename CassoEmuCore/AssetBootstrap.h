@@ -285,6 +285,10 @@ public:
                                                bool               & outDownloaded,
                                                string             & outError);
 
+    // Whether the Apple II Emulation disk is downloaded, after an offer to
+    // download it when it isn't. A failed download is reported on `owner`.
+    static bool      OfferApple2EmulationDisk (HWND owner, const IDxuiTheme * theme);
+
     // The startup download dialog for every ROM the machines lack, each
     // machine a group, with `title` and `intro` in place of the startup
     // wording and Cancel in place of Exit. Modal on `owner`. `outDownloaded`

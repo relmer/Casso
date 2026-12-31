@@ -1369,8 +1369,9 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 //  Which storage device is under a client point, as the left-click chain
 //  finds it: in the desk scene (or on the fullscreen strip) its drives, the
 //  recorder and the recorder's labels; otherwise the flat drive widgets and
-//  the flat tape deck. 0 or 1 for a drive, kStorageMenuRecorder for the
-//  recorder, -1 for neither.
+//  the flat tape deck. 0 to 3 for a drive, kStorageMenuRecorder for the
+//  recorder, -1 for neither. An Apple /// is a drive only at the front of its
+//  built-in drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1401,11 +1402,8 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
 
     if (DeskSceneActive())
     {
-        bool            inStrip = AreDrivesOnStrip() &&
-                                  m_scene->GetStripRectPx().bottom > m_scene->GetStripRectPx().top &&
-                                  PtInRect (&m_scene->GetStripRectPx(), pt);
-        int             extra   = inStrip ? -1 : m_scene->GetExtraUnder (m_scene->DeskSceneHit (x, y), x, y);
-        SceneHitResult  hit     = m_scene->StorageHit (x, y);
+        SceneHitResult  hit   = m_scene->StorageHit (x, y);
+        int             extra = m_scene->GetExtraUnder (hit, x, y);
 
 
 
@@ -1413,7 +1411,7 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
         // click, as a left click does.
         if (extra >= 0)
         {
-            return kStorageMenuDeskExtra + extra;
+            return m_scene->IsOverApple3Case (x, y) ? -1 : kStorageMenuDeskExtra + extra;
         }
 
         if (hit.target == SceneHitResult::Target::Drive)
@@ -1472,7 +1470,8 @@ bool EmulatorShell::HandleHostMetaShortcut (WPARAM vk, bool ctrlHeld, bool altHe
     // so it has to lead the ladder rather than fold into a predicate.
     if (altHeld && vk >= 0x20 && vk <= 0x7E && m_chrome->GetMainMenu().HandleAltKey ((wchar_t) vk))
     {
-        // Claimed by the menu bar.
+        // The key opened a menu, so the character that follows is dropped.
+        m_swallowMetaChar = true;
     }
     else if (vk == VK_F10 && !ctrlHeld && !altHeld)
     {
@@ -1648,10 +1647,9 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
 
     // The swallow is a ONE-SHOT owned by this keydown, and clearing it here
     // is what keeps it one. Windows does not always follow a keydown with the
-    // WM_CHAR its setters assume: an Alt-held key arrives as WM_SYSKEYDOWN
-    // (routed here just like WM_KEYDOWN) and yields WM_SYSCHAR, which reaches
-    // no handler at all. A flag left armed by one of those would eat the next
-    // ordinary character the user typed. Windows queues a keydown's character
+    // WM_CHAR its setters assume: an arrow or a function key produces no
+    // character. A flag left armed by one of those would eat the next ordinary
+    // character the user typed. Windows queues a keydown's character
     // before the next keydown, so a swallow that is still wanted is always
     // consumed before this runs again.
     m_swallowMetaChar = false;
@@ -1881,6 +1879,24 @@ DxuiMessageResult EmulatorShell::OnChar (WPARAM ch, LPARAM lParam)
     // Consumed either way: a character the shell suppressed must not fall
     // through to DefWindowProc any more than one the guest took.
     return DxuiMessageResult::Handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnSysChar
+//
+//  Alt is the Apple keys, so a character typed with Alt down is the guest's
+//  like any other: Open Apple+Space is a space with Open Apple down.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnSysChar (WPARAM ch, LPARAM lParam)
+{
+    return OnChar (ch, lParam);
 }
 
 

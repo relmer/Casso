@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/AppleIIIBootSector.h"
 #include "Devices/Disk/Inspector/FileMap/FileMap.h"
 #include "Devices/Disk/Inspector/ImageDetails.h"
 #include "Devices/Disk/Inspector/TrackAnalysis.h"
@@ -100,6 +101,7 @@ struct DiskAnalysis
     ImageDetails                                                  image;
     vector<FileMap>                                               fileMaps;
     FileSystemVerdict                                             verdict   = FileSystemVerdict::None;
+    BootSectorKind                                                bootKind  = BootSectorKind::Other;
     int                                                           headLimit = 0;
 
     //  Whether the disk is read as CP/M whatever volume is found, after Read as

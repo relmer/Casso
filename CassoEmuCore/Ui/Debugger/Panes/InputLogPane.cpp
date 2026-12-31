@@ -3,6 +3,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/DeviceValueText.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Debugger/Panes/InputLogGrouper.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/LogInstructionText.h"
@@ -266,6 +267,14 @@ InputLogPane::GamePort InputLogPane::GetGamePort (const InputEvent & event)
             port = (address == kPaddle0 || address == kPaddle1) ? GamePort::Pair0 : (address == kPaddle2 || address == kPaddle3) ? GamePort::Pair1 : GamePort::None;
             break;
 
+        case InputEventType::Apple3SwitchRead:
+            port = (address == kApple3PortASwitch0 || address == kApple3PortASwitch1) ? GamePort::Pair0 : GamePort::Pair1;
+            break;
+
+        case InputEventType::Apple3AnalogRead:
+            port = GamePort::Both;
+            break;
+
         case InputEventType::PaddleTrigger:
             port = GamePort::Both;
             break;
@@ -287,23 +296,35 @@ InputLogPane::GamePort InputLogPane::GetGamePort (const InputEvent & event)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const wchar_t * InputLogPane::GetLineName (uint16_t line)
+std::wstring InputLogPane::GetLineName (uint16_t line)
 {
-    const wchar_t  * name = L"?";
+    std::wstring  name = L"?";
 
 
 
     switch ((InputLine) line)
     {
-        case InputLine::OpenApple:                name = L"Open Apple";      break;
-        case InputLine::ClosedApple:              name = L"Closed Apple";    break;
-        case InputLine::Shift:                    name = L"Shift";           break;
-        case InputLine::EightyColumnSwitch:       name = L"80/40 switch";    break;
-        case InputLine::GamePortButton0:          name = L"BTN0";            break;
-        case InputLine::GamePortButton1:          name = L"BTN1";            break;
-        case InputLine::GamePortButton2:          name = L"BTN2";            break;
-        case InputLine::JoyportAttached:          name = L"Joyport";         break;
-        case InputLine::JoyportPaddlesConnected:  name = L"Joyport paddles"; break;
+        case InputLine::OpenApple:                name = AppleKeyText::GetOpen();   break;
+        case InputLine::ClosedApple:              name = AppleKeyText::GetClosed(); break;
+        case InputLine::Shift:                    name = L"Shift";                  break;
+        case InputLine::EightyColumnSwitch:       name = L"80/40 switch";           break;
+        case InputLine::GamePortButton0:          name = L"BTN0";                   break;
+        case InputLine::GamePortButton1:          name = L"BTN1";                   break;
+        case InputLine::GamePortButton2:          name = L"BTN2";                   break;
+        case InputLine::JoyportAttached:          name = L"Joyport";                break;
+        case InputLine::JoyportPaddlesConnected:  name = L"Joyport paddles";        break;
+        case InputLine::Apple3Shift:              name = L"Shift";                  break;
+        case InputLine::Apple3Control:            name = L"Control";                break;
+        case InputLine::Apple3AlphaLock:          name = L"Alpha Lock";             break;
+        case InputLine::Apple3Apple1:             name = AppleKeyText::GetOpen();   break;
+        case InputLine::Apple3Apple2:             name = AppleKeyText::GetClosed(); break;
+        case InputLine::Apple3StrokeShift:        name = L"Key's Shift";            break;
+        case InputLine::Apple3StrokeControl:      name = L"Key's Control";          break;
+        case InputLine::Apple3StrokeSpecial:      name = L"Key's bit 7";            break;
+        case InputLine::Apple3Switch0:            name = L"SW0";                    break;
+        case InputLine::Apple3Switch1:            name = L"SW1";                    break;
+        case InputLine::Apple3Switch2:            name = L"SW2";                    break;
+        case InputLine::Apple3Switch3:            name = L"SW3";                    break;
     }
 
     return name;
@@ -328,7 +349,8 @@ bool InputLogPane::IsSwitchLine (uint16_t line)
 
 
 
-    return each == InputLine::EightyColumnSwitch || each == InputLine::JoyportAttached || each == InputLine::JoyportPaddlesConnected;
+    return each == InputLine::EightyColumnSwitch || each == InputLine::JoyportAttached || each == InputLine::JoyportPaddlesConnected ||
+           each == InputLine::Apple3AlphaLock;
 }
 
 
@@ -433,17 +455,44 @@ void InputLogPane::FormatEvent (
             isDown      = isMouse ? (value & kHighBit) == 0 : (value & kHighBit) != 0;
             out.address = std::format (L"${:04X}", address);
             out.input   = isMouse                  ? L"Mouse button"
-                        : address == kOpenApple   ? L"Open Apple"
-                        : address == kClosedApple ? L"Closed Apple"
+                        : address == kOpenApple   ? AppleKeyText::GetOpen()
+                        : address == kClosedApple ? AppleKeyText::GetClosed()
                         : address == kButton2     ? L"Shift"
                                                   : L"Button";
             out.value   = std::format (L"${:02X}", value);
             out.meaning = std::format (L"Button read {} -> {}  pressed={}{}", out.address, out.value, isDown ? 1 : 0,
                                        isMouse                  ? L"  mouse button"
-                                       : address == kOpenApple   ? L"  Open Apple / button 0"
-                                       : address == kClosedApple ? L"  Closed Apple / button 1"
+                                       : address == kOpenApple   ? L"  " + AppleKeyText::GetOpen()   + L" / button 0"
+                                       : address == kClosedApple ? L"  " + AppleKeyText::GetClosed() + L" / button 1"
                                        : address == kButton2     ? L"  Shift / button 2"
                                                                  : L"");
+            break;
+
+        case InputEventType::Apple3KbPortRead:
+            out.address = std::format (L"${:04X}", address);
+            out.input   = L"KB port";
+            out.value   = std::format (L"${:02X}", value);
+            out.meaning = std::format (L"Read KB port {} -> {}  any key={} Shift={} Control={} Alpha Lock={} {}={} {}={} special key={}",
+                                       out.address, out.value,
+                                       ((value & kKbAnyKey)    != 0) ? 1 : 0, ((value & kKbShift)     != 0) ? 1 : 0,
+                                       ((value & kKbControl)   == 0) ? 1 : 0, ((value & kKbAlphaLock) == 0) ? 1 : 0,
+                                       AppleKeyText::GetOpen(),   ((value & kKbApple1) == 0) ? 1 : 0,
+                                       AppleKeyText::GetClosed(), ((value & kKbApple2) == 0) ? 1 : 0,
+                                       ((value & kHighBit)     != 0) ? 1 : 0);
+            break;
+
+        case InputEventType::Apple3SwitchRead:
+            out.address = std::format (L"${:04X}", address);
+            out.input   = GetApple3SwitchName (address);
+            out.value   = std::format (L"${:02X}", value);
+            out.meaning = std::format (L"Switch read {} -> {}  {} pressed={}", out.address, out.value, out.input, ((value & kHighBit) != 0) ? 1 : 0);
+            break;
+
+        case InputEventType::Apple3AnalogRead:
+            out.address = std::format (L"${:04X}", address);
+            out.input   = L"A/D timeout";
+            out.value   = std::format (L"${:02X}", value);
+            out.meaning = std::format (L"Read A/D timeout {} -> {}  ramp running={}", out.address, out.value, ((value & kHighBit) != 0) ? 1 : 0);
             break;
 
         case InputEventType::PaddleTrigger:
@@ -464,6 +513,31 @@ void InputLogPane::FormatEvent (
             break;
     }
 
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetApple3SwitchName
+//
+//  The Apple ///'s joystick switches: $C060 is port B's switch 1, $C061
+//  port A's switch 0, $C062 port B's switch 0 and $C063 port A's switch 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InputLogPane::GetApple3SwitchName (Word address)
+{
+    switch (address)
+    {
+        case kApple3PortBSwitch1: return L"Port B switch 1";
+        case kApple3PortASwitch0: return L"Port A switch 0";
+        case kApple3PortBSwitch0: return L"Port B switch 0";
+        case kApple3PortASwitch1: return L"Port A switch 1";
+        default:                  return L"Switch";
+    }
 }
 
 
@@ -680,7 +754,7 @@ bool InputLogPane::Matches (
             break;
 
         case GamePort::Both:
-            isShown = (m_lanes[kJoystick] || m_lanes[kPaddle]) && index < m_isTriggerRead.size() && m_isTriggerRead[index];
+            isShown = (m_lanes[kJoystick] || m_lanes[kPaddle]) && (event.type == InputEventType::Apple3AnalogRead || (index < m_isTriggerRead.size() && m_isTriggerRead[index]));
             break;
 
         case GamePort::Pair0:

@@ -50,5 +50,8 @@ private:
     static void  AddImageFindings      (DiskAnalysis & inOut);
     static void  AddFileSystemFindings (DiskAnalysis & inOut);
     static void  Summarize             (DiskAnalysis & inOut);
+
+    static BootSectorKind  GetBootKind (const DiskAnalysis & analysis);
+
     static int   GetHomeQuarterTrack   (const DiskCopy & copy, int slot);
 };

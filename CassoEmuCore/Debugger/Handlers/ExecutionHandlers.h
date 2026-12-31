@@ -2,6 +2,7 @@
 
 #include "Debugger/IDebugCommandHandler.h"
 #include "Debugger/CycleStopwatch.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Events/ProfileEventProbe.h"
 #include "Debugger/IInstructionObserver.h"
 #include "Debugger/ProfileTable.h"
@@ -106,9 +107,10 @@ private:
     // it has run, at the next instruction or at the stop.
     struct PendingInstruction
     {
-        Word      pc          = 0;
-        Byte      opcode      = 0;
-        uint64_t  startCycles = 0;
+        Word          pc          = 0;
+        DebugAddress  at;                     // the PC in its bank
+        Byte          opcode      = 0;
+        uint64_t      startCycles = 0;
     };
 
     static void  SetProgramCounter       (DebugSession & session, const DebugCommand & command, Reply & reply);

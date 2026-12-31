@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 #include "CrtPostProcess.h"
+#include "Ui/Scene/DeskCardConnector.h"
+#include "Ui/Scene/DeskCaseSwitch.h"
 #include "Ui/Scene/DeskSceneLayout.h"
 #include "Ui/Scene/DeskSceneModel.h"
 
@@ -45,8 +47,9 @@ public:
     bool     IsInitialized () const { return m_renderer.IsInitialized(); }
     bool     HasModels     () const { return m_modelsLoaded; }
 
-    // Parses both device models from OBJ/MTL text (embedded resources,
-    // decoded by the shell).
+    // Parses the monitor and drive models from OBJ/MTL text (embedded
+    // resources, decoded by the shell). `driveKind` is the machine's
+    // 5.25-inch drive.
     // `monitorKind` selects which monitor is being loaded, which decides
     // where its brand stamp lands -- the //c wears it on the chin, the
     // Monitor II on its divided right strip.
@@ -54,6 +57,7 @@ public:
     // as for a machine with no cassette jacks.
     HRESULT  LoadModels (DeskDeviceKind             monitorKind,
                          std::span<const uint8_t>   monitorMesh,
+                         DeskDeviceKind             driveKind,
                          std::span<const uint8_t>   driveMesh,
                          std::span<const uint8_t>   recorderMesh = {});
 
@@ -79,6 +83,10 @@ public:
     float  BezelTiltRad    () const { return m_bezelTiltRad; }
     float  MaxBezelTiltRad () const { return m_monitor.MaxTiltRad(); }
 
+    // The tube's whole lean: the tilt the user set, on top of the lean the
+    // monitor has at rest.
+    float  GetTubeTiltRad  () const { return m_bezelTiltRad + m_monitor.RestTiltRad(); }
+
     void   SetBezelTilt (float radians)
     {
         float  limit   = m_monitor.MaxTiltRad();
@@ -93,7 +101,7 @@ public:
             // under the room's light. The sheen bakes its light and eye in
             // model space, so it is rebuilt against the new angle -- and the
             // geometry revision moves so the renderer re-uploads it.
-            BuildGlassSheen (m_monitor.Surface(), m_bezelTiltRad);
+            BuildGlassSheen (m_monitor.Surface(), GetTubeTiltRad());
             TouchGeometry();
         }
     }
@@ -132,6 +140,19 @@ public:
     int                GetExtraCount   () const { return (int) m_extras.size(); }
     const DeskDrive  & GetExtraDrive   (int index) const { return m_extras[(size_t) index].drive; }
     void               SetExtraVisuals (int index, bool lampOn, bool hasDisk, const std::wstring & label);
+
+    // The text interlace switch on an Apple /// Plus's case, drawn with the
+    // machine: whether the machine has it, and its position.
+    // TryGetCaseSwitch returns its hit box and the machine's place on the
+    // desk, and is false when it isn't drawn.
+    HRESULT  LoadCaseSwitch   (std::span<const uint8_t> mesh);
+    void     SetCaseSwitch    (bool isShown, bool isOn);
+    bool     TryGetCaseSwitch (int & outExtra, float outMin[3], float outMax[3]) const;
+
+    // The connectors of the Apple ///'s ProFile cards, drawn with the machine
+    // in the slot openings at its back.
+    HRESULT  LoadCardConnector (std::span<const uint8_t> mesh);
+    void     SetCardSlots      (const std::vector<int> & slots);
 
     bool  IsRecorderLoaded   () const { return m_hasRecorder; }
     void  SetRecorderShown   (bool shown);
@@ -344,6 +365,12 @@ public:
     static constexpr const float *  DriveGlowRgb (DeskDeviceKind kind)
     {
         return (kind == DeskDeviceKind::Disk2c) ? kMonitorGlowRgb : kDriveGlowRgb;
+    }
+
+    // The color of a monitor's power lamp. The Monitor ///'s is red.
+    static constexpr const float *  GetMonitorGlowRgb (DeskDeviceKind kind)
+    {
+        return (kind == DeskDeviceKind::Monitor3) ? kDriveGlowRgb : kMonitorGlowRgb;
     }
 
     // Contact shadow: what grounds a device. Without one every model reads as
@@ -649,13 +676,21 @@ private:
         std::vector<Dxui3DRenderer::Vertex>  labelVerts;
     };
 
-    static constexpr int  kModelKinds = (int) DeskDriveModel::Sider + 1;
+    static constexpr int  kModelKinds = (int) DeskDriveModel::Count;
+
+    // The numbers a drive's sticker can have: 1 and 2 on a Disk II, and up to
+    // 4 on a Disk ///.
+    static constexpr int  kDriveNumbers = 4;
 
     std::vector<ExtraDrive>                  m_extras;
-    DeskDriveSpot                            m_driveSpot     = DeskDriveSpot::UnderMonitor;
-    int                                      m_driveLevel[2] = {};
+    DeskDriveSpot                            m_driveSpot         = DeskDriveSpot::UnderMonitor;
+    int                                      m_driveLevel[2]     = {};
     std::array<DeskSceneModel, kModelKinds>  m_extraModels;
-    std::array<bool, kModelKinds>            m_hasExtraModel = {};
+    std::array<bool, kModelKinds>            m_hasExtraModel     = {};
+    DeskCaseSwitch                           m_caseSwitch;
+    bool                                     m_isCaseSwitchShown = false;
+    bool                                     m_isCaseSwitchOn    = false;
+    DeskCardConnector                        m_cardConnector;
 
     DeskSceneComposition    m_comp;
     bool                    m_modelsLoaded  = false;
@@ -689,6 +724,7 @@ private:
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraShadowVerts;
     std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraLampVerts;   // [model][lit]
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraDiskVerts;   // a disk in the slot
+    std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraGlowVerts;   // a 5.25-inch drive's lit lamp
     std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraDoorVerts;   // a Disk II's door, [model][open]
 
     bool                                  m_powerLampOn     = false;
@@ -698,7 +734,7 @@ private:
     // Per-drive badge text ("DRIVE 1" / "DRIVE 2"), stamped onto the shared
     // model's badge plaque at load -- the number differs per drive, so the
     // text cannot live in the model itself.
-    std::vector<Dxui3DRenderer::Vertex>   m_driveLabelVerts[2];
+    std::vector<Dxui3DRenderer::Vertex>   m_driveLabelVerts[kDriveNumbers];
 
     // Door assemblies, rotated copies of the model's cached door verts;
     // progress -1 forces the first build.
@@ -739,9 +775,12 @@ private:
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraOpaqueMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraShadowMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraDiskMesh;
+    std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraGlowMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraDoorMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraLampMesh;
     std::array<Dxui3DRenderer::StaticMesh, kMaxDeskExtras>              m_extraLabelMesh;
+    std::array<Dxui3DRenderer::StaticMesh, 2>                           m_caseSwitchMesh;   // [on]
+    Dxui3DRenderer::StaticMesh                                          m_cardConnectorMesh;
 
     Dxui3DRenderer::StaticMesh            m_padlockMesh;
 
@@ -755,7 +794,7 @@ private:
     Dxui3DRenderer::StaticMesh             m_diskLabelMesh[kLabelCount];
     uint32_t                               m_diskLabelRev                = 1;
 
-    Dxui3DRenderer::StaticMesh             m_labelMesh[2];
+    Dxui3DRenderer::StaticMesh             m_labelMesh[kDriveNumbers];
     Dxui3DRenderer::StaticMesh             m_monitorTiltMesh;
     Dxui3DRenderer::StaticMesh             m_monitorShadowMesh;
     Dxui3DRenderer::StaticMesh             m_driveShadowMesh;

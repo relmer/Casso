@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/PaneBarSlot.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
@@ -109,6 +110,7 @@ public:
         std::string     name;
         Word            address    = 0;
         bool            isConstant = false;
+        DebugAddress    space;
         DebugProcessor  processor  = DebugProcessor::M6502;
     };
 
@@ -153,7 +155,8 @@ public:
                                                                       const DebuggerViewSnapshot::SymbolsState * symbolsZ80 = nullptr);
 
 private:
-    static constexpr size_t  kCpuColumn = 2;
+    static constexpr size_t  kBankColumn = 2;   // hidden on a machine without banks
+    static constexpr size_t  kCpuColumn  = 3;   // hidden on a machine without a Z80
 
     void  SaveTable     (const Table & table);
     void  AddTableItems (const Table & table, PaneMenuItems & items);
@@ -232,6 +235,8 @@ private:
     //  moves another one's number first.
     void  DeleteRows (const std::vector<int> & rows);
 
+    static constexpr size_t  kBankColumn = 4;   // hidden on a machine without banks
+
     IPaneLayout                                   & m_paneLayout;
     IPaneNavigator                                & m_paneNavigator;
     IPaneCommands                                 & m_paneCommands;
@@ -284,6 +289,7 @@ public:
 
 private:
     static constexpr size_t  kKindColumn = 2;
+    static constexpr size_t  kBankColumn = 4;   // hidden on a machine without banks
 
     void  SortBy     (int column);
     void  DeleteRows (const std::vector<int> & rows);

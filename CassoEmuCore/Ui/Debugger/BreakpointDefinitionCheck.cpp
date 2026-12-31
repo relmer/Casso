@@ -3,6 +3,7 @@
 #include "Ui/Debugger/BreakpointDefinitionCheck.h"
 #include "Debugger/AppleWinBreakpointParser.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/ConditionContext.h"
@@ -190,7 +191,7 @@ std::string BreakpointDefinitionCheck::ToUpper (const std::string & text)
 //
 //  What the handlers check after the parse: a BASIC line number, a BASIC
 //  variable's form, a scanline and a cycle inside the frame, and a Disk II
-//  for a disk breakpoint.
+//  logic with the breakpoint's drive for a disk breakpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -200,6 +201,7 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
     BasicReference  reference;
     bool            isVbl     = command.text == "VBL";
     DiskBreakSpec   disk      = command.disk.value_or (DiskBreakSpec {});
+    int             drive     = DiskBreakSpec::GetDriveNumber (disk.drive);
 
 
 
@@ -209,7 +211,7 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
         return BasicHandlers::TryParseLine (command.text, line) ? std::string() : std::string ("The line number must be 0 to 63999.");
 
     case DebugVerb::SetBasicVariableBreakpoint:
-        return ApplesoftProgram::TryParseReference (command.text, reference) ? std::string()
+        return BasicProgramFactory::TryParseReference (command.text, reference) ? std::string()
              : std::string ("The variable must be written as a program writes it: A, B%, C$ or D(3,4).");
 
     case DebugVerb::BreakOnVideoLine:
@@ -226,12 +228,12 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
              : std::format ("Cycle {:X} is past the scanline. Cycles run from 0 to {:X}.", command.a2, VideoTiming::kCyclesPerScanline - 1);
 
     case DebugVerb::SetDiskBreakpoint:
-        if (!snapshot.diskSlots.empty() && (!disk.slot.has_value() || std::ranges::contains (snapshot.diskSlots, *disk.slot)))
+        if (snapshot.diskSlots.empty() || (disk.slot.has_value() && !std::ranges::contains (snapshot.diskSlots, *disk.slot)))
         {
-            return std::string();
+            return DiskBreakSpecText::GetNoControllerText (snapshot.diskSlots.empty() ? std::nullopt : disk.slot);
         }
 
-        return DiskBreakSpecText::GetNoControllerText (snapshot.diskSlots.empty() ? std::nullopt : disk.slot);
+        return (drive <= snapshot.diskDriveCount) ? std::string() : std::format ("This machine has no drive {}.", drive);
 
     case DebugVerb::SetSourceBreakpoint:
         return GetSourceFileError (command, snapshot);

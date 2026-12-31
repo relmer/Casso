@@ -6,6 +6,7 @@
 #include "Debugger/Events/DosCallDecoder.h"
 #include "Debugger/Events/IoEventDecoder.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineHost.h"
 
 
@@ -45,6 +46,60 @@ Cpu6502 & InterruptFeed::GetCpu() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InterruptFeed::HasPageThreeVectors
+//
+//  Whether the machine has the Apple II's vectors on page $03 for the ROM to
+//  jump through. An Apple /// has them in Apple II emulation only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InterruptFeed::HasPageThreeVectors() const
+{
+    Apple3System  * apple3 = m_machine->GetApple3();
+
+
+
+    return apple3 == nullptr || apple3->GetVideo().IsEmulationMode();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptFeed::ReadVector
+//
+//  An Apple ///'s vectors are on the page with its VIAs' registers, which has
+//  no memory mapped for DosCallDecoder::ReadWord.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word InterruptFeed::ReadVector (Word address) const
+{
+    Apple3System  * apple3 = m_machine->GetApple3();
+    Byte            low    = 0;
+    Byte            high   = 0;
+
+
+
+    if (apple3 == nullptr)
+    {
+        return DosCallDecoder::ReadWord (*m_machine, address);
+    }
+
+    (void) apple3->GetMmu().TryPeekIo (address,                         low);
+    (void) apple3->GetMmu().TryPeekIo (static_cast<Word> (address + 1), high);
+
+    return static_cast<Word> (low | (high << 8));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InterruptFeed::IsRomVector
 //
 //  Whether an IRQ goes to Apple's ROM, which jumps through $03FE for one its
@@ -54,7 +109,7 @@ Cpu6502 & InterruptFeed::GetCpu() const
 
 bool InterruptFeed::IsRomVector() const
 {
-    return (IoEventDecoder::GetMemoryMapBits (*m_machine) & IoEventLog::kMapLcRead) == 0 && DosCallDecoder::ReadWord (*m_machine, kIrqVector) >= kRomFirst;
+    return HasPageThreeVectors() && (IoEventDecoder::GetMemoryMapBits (*m_machine) & IoEventLog::kMapLcRead) == 0 && ReadVector (kIrqVector) >= kRomFirst;
 }
 
 
@@ -201,7 +256,7 @@ IoEvent InterruptFeed::Take (Word pc, bool isNmi)
     entry.address  = pc;
     entry.value    = isNmi ? 1 : 0;
     entry.code     = IoEventDecoder::ReadCode (*m_machine, pc);
-    entry.turnedOn = DosCallDecoder::ReadWord (*m_machine, isNmi ? kNmiVector : kIrqVector);
+    entry.turnedOn = ReadVector (isNmi ? kNmiVector : kIrqVector);
     entry.reg      = cpu.GetSP();
     entry.chip     = (Byte) std::popcount (m_machine->GetInterruptController().GetAssertedSources());
     entry.length   = IoEventDecoder::GetMemoryMapBits (*m_machine);
@@ -214,7 +269,7 @@ IoEvent InterruptFeed::Take (Word pc, bool isNmi)
     {
         entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kNmiJump + 1);
     }
-    else if (!isNmi && (entry.length & IoEventLog::kMapLcRead) == 0)
+    else if (!isNmi && HasPageThreeVectors() && (entry.length & IoEventLog::kMapLcRead) == 0)
     {
         entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kIrqAddress);
         WaitForJump (IsRomVector() ? entry.turnedOff : 0);
@@ -245,7 +300,7 @@ IoEvent InterruptFeed::Break (bool wasDisabled)
     entry.kind     = IoEventKind::InterruptBreak;
     entry.address  = *cpu.GetInstructionStartPtr();
     entry.code     = IoEventDecoder::ReadCode (*m_machine, entry.address);
-    entry.turnedOn = DosCallDecoder::ReadWord (*m_machine, kIrqVector);
+    entry.turnedOn = ReadVector (kIrqVector);
     entry.reg      = cpu.GetSP();
     entry.length   = IoEventDecoder::GetMemoryMapBits (*m_machine);
     entry.control  = wasDisabled ? 1 : 0;

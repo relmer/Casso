@@ -309,7 +309,7 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskAnalysis & analysis)
 
 
 
-    AddFileSystemChip (analysis.fileMaps, chips);
+    AddFileSystemChip (analysis.fileMaps, analysis.bootKind, chips);
 
     return chips;
 }
@@ -353,9 +353,13 @@ std::wstring InspectorText::FormatMapFileSystem (MapFileSystem fileSystem)
 //  First, as a block image's file system is. A disk with two file systems,
 //  such as DOS 3.3 and ProDOS, has both in the one chip: "DOS 3.3 + ProDOS".
 //
+//  SOS and ProDOS have one volume format, so a volume with the SOS loader in
+//  its first sector is SOS's. An Apple /// disk with no file system gets a
+//  chip with its machine.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void InspectorText::AddFileSystemChip (const vector<FileMap> & fileMaps, vector<SummaryChip> & ioChips)
+void InspectorText::AddFileSystemChip (const vector<FileMap> & fileMaps, BootSectorKind bootKind, vector<SummaryChip> & ioChips)
 {
     std::wstring  text;
 
@@ -363,12 +367,18 @@ void InspectorText::AddFileSystemChip (const vector<FileMap> & fileMaps, vector<
 
     for (const FileMap & map : fileMaps)
     {
-        std::wstring  name = FormatMapFileSystem (map.fileSystem);
+        bool          isSos = map.fileSystem == MapFileSystem::ProDos && bootKind == BootSectorKind::Sos;
+        std::wstring  name  = isSos ? FormatFileSystem (BlockFileSystem::Sos) : FormatMapFileSystem (map.fileSystem);
 
         if (!name.empty() && text.find (name) == std::wstring::npos)
         {
             text += (text.empty() ? L"" : L" + ") + name;
         }
+    }
+
+    if (text.empty() && bootKind != BootSectorKind::Other)
+    {
+        text = L"Apple ///";
     }
 
     if (!text.empty())

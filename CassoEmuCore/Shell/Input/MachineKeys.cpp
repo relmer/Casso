@@ -42,25 +42,6 @@ static constexpr AppleKeyRow  s_kAppleKeyRows[] =
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AppleKeyPair::HasAlt
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool AppleKeyPair::HasAlt() const
-{
-    auto  isAlt = [] (AppleKeyChoice choice) { return choice == AppleKeyChoice::LeftAlt || choice == AppleKeyChoice::RightAlt; };
-
-
-
-    return isAlt (open) || isAlt (closed);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  GetChoices
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -73,30 +54,10 @@ std::vector<AppleKeyChoice> MachineKeys::GetChoices()
 
     for (const AppleKeyRow & row : s_kAppleKeyRows)
     {
-        if (IsChoiceAvailable (row.choice))
-        {
-            choices.push_back (row.choice);
-        }
+        choices.push_back (row.choice);
     }
 
     return choices;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsChoiceAvailable
-//
-//  Windows opens the Start menu for a Windows key, and nothing here stops it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool MachineKeys::IsChoiceAvailable (AppleKeyChoice choice)
-{
-    return choice != AppleKeyChoice::LeftWindows && choice != AppleKeyChoice::RightWindows;
 }
 
 
@@ -161,6 +122,52 @@ std::optional<AppleKeyChoice> MachineKeys::ParseSaved (std::string_view text)
 
 
     return (row != std::end (s_kAppleKeyRows)) ? std::optional (row->choice) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLayoutKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleKeyPair MachineKeys::GetLayoutKeys (AppleKeyLayout layout)
+{
+    AppleKeyPair  atLeft = { AppleKeyChoice::LeftWindows, AppleKeyChoice::LeftAlt };
+
+
+
+    return (layout == AppleKeyLayout::Apple3Positions) ? atLeft : AppleKeyPair();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindLayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<AppleKeyLayout> MachineKeys::FindLayout (const AppleKeyPair & keys)
+{
+    std::optional<AppleKeyLayout>  found;
+
+
+
+    for (AppleKeyLayout layout : { AppleKeyLayout::SameAsAppleII, AppleKeyLayout::Apple3Positions })
+    {
+        if (keys == GetLayoutKeys (layout))
+        {
+            found = layout;
+        }
+    }
+
+    return found;
 }
 
 
@@ -255,11 +262,6 @@ void MachineKeys::SetAppleKey (AppleKeyFamily family, AppleKeyId key, AppleKeyCh
 
 
 
-    if (!IsChoiceAvailable (choice))
-    {
-        return;
-    }
-
     if (other == choice)
     {
         other = set;
@@ -276,22 +278,11 @@ void MachineKeys::SetAppleKey (AppleKeyFamily family, AppleKeyId key, AppleKeyCh
 //
 //  SetAppleKeys
 //
-//  A key that isn't available is read as its default. The two defaults replace a
-//  pair whose keys are then the same.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineKeys::SetAppleKeys (AppleKeyFamily family, const AppleKeyPair & keys)
 {
-    AppleKeyPair  defaults;
-    AppleKeyPair  usable;
-
-
-
-    usable.open   = IsChoiceAvailable (keys.open)   ? keys.open   : defaults.open;
-    usable.closed = IsChoiceAvailable (keys.closed) ? keys.closed : defaults.closed;
-
-    GetPair (family) = (usable.open != usable.closed) ? usable : defaults;
+    GetPair (family) = (keys.open != keys.closed) ? keys : AppleKeyPair();
 }
 
 

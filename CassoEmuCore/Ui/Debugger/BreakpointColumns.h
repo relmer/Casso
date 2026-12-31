@@ -43,6 +43,7 @@ public:
         Address,
         Data,
         KeptFor,
+        Bank,
         Cpu,
         Count,
     };
@@ -82,6 +83,9 @@ public:
         UnwrittenRead,
         VideoLine,
         Beam,
+        EnvironmentChange,
+        BankChange,
+        ZeroPageChange,
         UnstableOpcode,
         Count,
     };
@@ -100,13 +104,15 @@ public:
     //  ties kept in the engine's order.
     static std::vector<size_t>  GetOrder    (const DebuggerViewSnapshot & snapshot, Column column, bool descending);
 
-    //  The visible columns: Name always, and by default Condition, Hit count,
-    //  Kind, Trigger, "Keep for" and CPU. CPU is only on a machine with a Z80.
-    //  The saved open views have a token for any choice other than the
-    //  default; a missing or unreadable token is the default.
+    //  The visible columns: Name always, Bank on a machine with banks, and by
+    //  default Condition, Hit count, Kind, Trigger, "Keep for" and CPU. CPU is
+    //  only on a machine with a Z80. The saved open views have a token for any
+    //  choice other than the default; a missing or unreadable token is the
+    //  default. The column menu lists every column but Name and Bank.
     using Shown = std::array<bool, kCount>;
 
     static Shown        GetDefaultShown ();
+    static bool         IsInMenu        (Column column) { return column != Column::Name && column != Column::Bank; }
     static std::string  FormatShown     (const Shown & shown);
     static Shown        ParseShown      (const std::string & text);
 
@@ -145,6 +151,7 @@ private:
     static std::string  GetData          (const BreakpointInfo & info);
     static std::string  GetDiskData      (const DebuggerViewSnapshot & snapshot, const BreakpointInfo & info);
     static std::string  GetDiskName      (const BreakpointInfo & info);
+    static std::string  GetChangeName    (const BreakpointInfo & info);
     static std::string  GetDiskAddress   (const BreakpointInfo & info);
     static std::string  GetRange         (const BreakpointInfo & info);
     static std::string  GetWhenHit       (const BreakpointInfo & info);

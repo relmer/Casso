@@ -47,6 +47,8 @@ ReceivingDriveKind DeskDrivePlan::GetReceivingKind (DeskDriveModel model)
         case DeskDriveModel::HardDisk20SC:  return ReceivingDriveKind::HardDisk;
         case DeskDriveModel::ProFile:       return ReceivingDriveKind::HardDisk;
         case DeskDriveModel::Sider:         return ReceivingDriveKind::HardDisk;
+        case DeskDriveModel::Disk3:         return ReceivingDriveKind::Floppy525;
+        case DeskDriveModel::Apple3Body:    return ReceivingDriveKind::Floppy525;
     }
 
     return ReceivingDriveKind::Floppy525;
@@ -80,6 +82,8 @@ float DeskDrivePlan::GetCaseWidthMm (DeskDriveModel model)
         case DeskDriveModel::HardDisk20SC: width = 245.0f; break;
         case DeskDriveModel::ProFile:      width = 439.0f; break;
         case DeskDriveModel::Sider:        width = 86.0f;  break;
+        case DeskDriveModel::Disk3:        width = 159.9f; break;
+        case DeskDriveModel::Apple3Body:   width = 444.5f; break;
     }
 
     return width;
@@ -95,13 +99,9 @@ float DeskDrivePlan::GetCaseWidthMm (DeskDriveModel model)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DeskDrivePlan::IsOnDesk (DeskClassPlace place, size_t count)
+bool DeskDrivePlan::IsOnDesk (DeskClassPlace place, size_t count, size_t mostByDefault)
 {
-    constexpr size_t  kMostOnDeskByDefault = 2;
-
-
-
-    return place == DeskClassPlace::Desk || (place == DeskClassPlace::Auto && count <= kMostOnDeskByDefault);
+    return place == DeskClassPlace::Desk || (place == DeskClassPlace::Auto && count <= mostByDefault);
 }
 
 
@@ -118,7 +118,9 @@ std::vector<DeskDrivePlacement> DeskDrivePlan::Place (const std::vector<DeskDriv
                                                       DeskClassPlace                 floppies,
                                                       DeskClassPlace                 hardDisks,
                                                       float                          monitorWidthMm,
-                                                      bool                           floppyPairBeside)
+                                                      bool                           floppyPairBeside,
+                                                      DeskDriveSpot                  proFileSpot,
+                                                      bool                           hideApple3Case)
 {
     std::vector<DeskDrivePlacement>  out;
     std::vector<DeskDrive>           floppy;
@@ -127,19 +129,62 @@ std::vector<DeskDrivePlacement> DeskDrivePlan::Place (const std::vector<DeskDriv
     bool                             hardOnDesk   = false;
     bool                             wideHardDisk = false;
     bool                             diskIiPair   = false;
+    bool                             isApple3     = false;
+    bool                             hasBody      = false;
+    size_t                           mostOnDesk   = kMostOnDeskByDefault;
 
 
+
+    isApple3 = std::any_of (drives.begin(), drives.end(), [] (const DeskDrive & drive) { return drive.model == DeskDriveModel::Apple3Body; });
+    hasBody  = isApple3 && !hideApple3Case;
+
+    if (isApple3)
+    {
+        mostOnDesk = hasBody ? kMostBesideApple3 : kMostWithoutCase;
+    }
 
     for (const DeskDrive & drive : drives)
     {
+        // The Apple /// goes under the monitor, and it stands in for its
+        // built-in drive, which is a separate Disk /// while the case is
+        // hidden.
+        if (drive.model == DeskDriveModel::Apple3Body)
+        {
+            if (hasBody)
+            {
+                out.push_back ({ drive, DeskDriveSpot::UnderMonitor, 0 });
+            }
+
+            continue;
+        }
+
+        if (hasBody && drive.builtIn)
+        {
+            continue;
+        }
+
         (GetClass (drive.model) == DeskDriveClass::Floppy ? floppy : hard).push_back (drive);
     }
 
-    floppyOnDesk = !floppy.empty() && IsOnDesk (floppies,  floppy.size());
+    floppyOnDesk = !floppy.empty() && IsOnDesk (floppies, floppy.size(), mostOnDesk);
     hardOnDesk   = !hard.empty()   && hardDisks == DeskClassPlace::Desk;
-    wideHardDisk = hardOnDesk && hard.size() == 1 && GetCaseWidthMm (hard[0].model) >= monitorWidthMm - kUnderMonitorSlackMm;
+    wideHardDisk = !isApple3 && hardOnDesk && hard.size() == 1 && GetCaseWidthMm (hard[0].model) >= monitorWidthMm - kUnderMonitorSlackMm;
 
-    if (wideHardDisk)
+    if (isApple3 && hardDisks != DeskClassPlace::Bar)
+    {
+        // One ProFile is on the Apple ///, level 1 of the stack under the
+        // monitor, or on the desk while the case is hidden. More of them go
+        // beside it.
+        if (proFileSpot == DeskDriveSpot::UnderMonitor && hard.size() == 1)
+        {
+            out.push_back ({ hard[0], DeskDriveSpot::UnderMonitor, hasBody ? 1 : 0 });
+        }
+        else
+        {
+            Stack (out, hard, (proFileSpot == DeskDriveSpot::DriveBar) ? DeskDriveSpot::DriveBar : DeskDriveSpot::LeftStack);
+        }
+    }
+    else if (wideHardDisk)
     {
         out.push_back ({ hard[0], DeskDriveSpot::UnderMonitor, 0 });
     }
@@ -155,13 +200,13 @@ std::vector<DeskDrivePlacement> DeskDrivePlan::Place (const std::vector<DeskDriv
     // The scene draws a pair under the monitor as its Disk II pair, so a
     // pair with another drive in it, such as the //c Plus's 3.5-inch drive
     // and a Disk IIc, goes beside the monitor.
-    diskIiPair = floppy.size() == 2 && IsMainDiskII (floppy[0]) && IsMainDiskII (floppy[1]);
+    diskIiPair = floppy.size() == 2 && IsPairDrive (floppy[0]) && IsPairDrive (floppy[1]);
 
     if (!floppyOnDesk)
     {
         Stack (out, floppy, DeskDriveSpot::DriveBar);
     }
-    else if (wideHardDisk || !diskIiPair || floppyPairBeside)
+    else if (isApple3 || wideHardDisk || !diskIiPair || floppyPairBeside)
     {
         Stack (out, floppy, DeskDriveSpot::RightStack);
     }
@@ -212,7 +257,7 @@ bool DeskDrivePlan::HasDiskIiPairUnderMonitor (const std::vector<DeskDrivePlacem
 
 bool DeskDrivePlan::IsDiskII (DeskDriveModel model)
 {
-    return model == DeskDriveModel::DiskII || model == DeskDriveModel::Disk2c;
+    return model == DeskDriveModel::DiskII || model == DeskDriveModel::Disk2c || model == DeskDriveModel::Disk3;
 }
 
 
@@ -232,6 +277,49 @@ bool DeskDrivePlan::IsMainDiskII (const DeskDrive & drive)
 
 
     return IsDiskII (drive.model) && drive.slot == kMainSlot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsPairDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskDrivePlan::IsPairDrive (const DeskDrive & drive)
+{
+    constexpr int  kPairCount = 2;
+
+
+
+    return IsMainDiskII (drive) && drive.drive < kPairCount;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMountDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DeskDrive DeskDrivePlan::GetMountDrive (const DeskDrive & drive)
+{
+    DeskDrive  mount = drive;
+
+
+
+    if (mount.model == DeskDriveModel::Apple3Body)
+    {
+        mount.model = DeskDriveModel::Disk3;
+    }
+
+    return mount;
 }
 
 
@@ -305,7 +393,7 @@ bool DeskDrivePlan::IsTower (DeskDriveModel model)
 
 void DeskDrivePlan::GetCompactPlaces (const std::vector<DeskDrive> & drives, DeskClassPlace & outFloppies, DeskClassPlace & outHardDisks)
 {
-    bool  beyondDiskIi = std::any_of (drives.begin(), drives.end(), [] (const DeskDrive & drive) { return !IsMainDiskII (drive); });
+    bool  beyondDiskIi = std::any_of (drives.begin(), drives.end(), [] (const DeskDrive & drive) { return !IsPairDrive (drive) && drive.model != DeskDriveModel::Apple3Body; });
 
 
 
@@ -353,11 +441,13 @@ const char * DeskDrivePlan::FormatPlace (DeskClassPlace place)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int diskIiCount, bool isC)
+std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int diskIiCount, DeskDriveModel floppyModel)
 {
     std::vector<DeskDrive>  out;
     int                     chainFirst = 0;
     bool                    hasInner35 = false;
+    bool                    isC        = floppyModel == DeskDriveModel::Disk2c;
+    bool                    hasBuiltIn = false;
 
 
 
@@ -366,11 +456,20 @@ std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int
         hasInner35 = hasInner35 || (port.name == "internal" && port.device == kpszApple35DriveDevice);
     }
 
-    // The //c's drive 1 is built in; the //c Plus's built-in drive is its
-    // 3.5-inch drive, so both of its 5.25-inch drives are on the port.
+    // The //c's and the Apple ///'s drive 1 is built in; the //c Plus's
+    // built-in drive is its 3.5-inch drive, so both of its 5.25-inch drives
+    // are on the port.
+    hasBuiltIn = (isC && !hasInner35) || floppyModel == DeskDriveModel::Disk3;
+
     for (int i = 0; i < diskIiCount; i++)
     {
-        out.push_back ({ isC ? DeskDriveModel::Disk2c : DeskDriveModel::DiskII, 6, i, isC && i == 0 && !hasInner35, hasInner35 });
+        out.push_back ({ floppyModel, 6, i, hasBuiltIn && i == 0, hasInner35 });
+    }
+
+    // The Apple /// itself is the desk model of its built-in drive.
+    if (floppyModel == DeskDriveModel::Disk3 && diskIiCount > 0)
+    {
+        out.push_back ({ DeskDriveModel::Apple3Body, 6, 0, true });
     }
 
     AddSecondDiskIiCards (out, config);
@@ -403,7 +502,7 @@ std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int
 
     for (const SlotConfig & slot : config.slots)
     {
-        if (!slot.enabled || BlockDeviceCatalog::FindCard (slot.device) == nullptr)
+        if (!slot.enabled || BlockDeviceCatalog::FindPortCard (slot.device) == nullptr)
         {
             continue;
         }

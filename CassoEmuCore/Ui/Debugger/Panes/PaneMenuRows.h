@@ -17,8 +17,10 @@
 class PaneMenuRows
 {
 public:
-    //  Add bookmark for an address, or Remove bookmark when it has one.
-    static void  AddBookmark   (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items, DebugProcessor processor = DebugProcessor::M6502);
+    //  Add bookmark for an address, or Remove bookmark when it has one. In a
+    //  memory space, by its word, the bookmark is in that space.
+    static void  AddBookmark   (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items, const std::string & space = {},
+                                DebugProcessor processor = DebugProcessor::M6502);
 
     //  Find writer: the newest instruction in the trace that wrote the address.
     static void  AddFindWriter (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items, DebugProcessor processor = DebugProcessor::M6502);

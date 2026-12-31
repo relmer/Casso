@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 #include "Debugger/SymbolFileReader.h"
 
@@ -25,6 +26,10 @@
 //  every table's symbols, and only in its exact case, so draw is the
 //  program's function and DRAW is the ROM's.
 //
+//  A symbol in a bank is found by its address only while the view resolver
+//  returns that bank for the address. With no resolver it is found in every
+//  bank.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class SymbolTable
@@ -32,6 +37,9 @@ class SymbolTable
 public:
     static constexpr int   kTableCount    = 9;
     static constexpr Word  kFirstFirmware = 0xC100;   // below it a built-in name is a memory location or a soft switch
+
+    //  The memory the CPU accesses at an address now.
+    using ViewResolver = std::function<DebugAddress (Word address)>;
 
     //  Which table a name or an address is looked up in first. The Z80's are
     //  in the order that ends with Main, since a program often has a label for
@@ -43,7 +51,9 @@ public:
     //  The i-th table in that order.
     SymbolTableId  GetTableAt (int i) const { return (SymbolTableId) ((m_order == Order::MainFirst) ? i : (i + 1) % kTableCount); }
 
-    void     Add          (SymbolTableId table, const std::string & name, Word address, bool isConstant = false, Word size = 0);
+    void     SetViewResolver (ViewResolver resolver) { m_view.resolver = std::move (resolver); }
+
+    void     Add          (SymbolTableId table, const std::string & name, const DebugAddress & address, bool isConstant = false, Word size = 0);
     bool     TryRemove    (SymbolTableId table, const std::string & name);
     void     Clear        (SymbolTableId table);
     void     SetEnabled   (SymbolTableId table, bool enabled);
@@ -63,16 +73,30 @@ public:
     void     GetAll       (SymbolTableId table, std::vector<SymbolInfo> & symbols) const;
 
     bool     TryResolve   (const std::string & name, Word & address, SymbolTableId & table) const;
+
+    //  The space a symbol was defined in, the current view for one defined
+    //  without a bank; false for a name no enabled table has.
+    bool     TryGetSpace  (const std::string & name, DebugAddress & space) const;
     bool     TryFindName  (Word address, std::string & name, SymbolTableId & table) const;
+
+    //  The same for an access to resolved, the memory the address was mapped
+    //  to when a program accessed it, whatever is mapped there now. A
+    //  resolved address in the current view looks up as TryFindName does.
+    bool     TryFindAccessName (Word address, const DebugAddress & resolved, std::string & name, SymbolTableId & table) const;
 
     //  The symbol at the address, or the nearest one up to maxBack bytes
     //  before it, as "NEWSTT+3"; false with none in that span.
     bool     TryFindNearestName (Word address, Word maxBack, std::string & name) const;
 
-    //  The same two lookups with a C name in place of its label, for a list
-    //  of routines.
-    bool     TryFindRoutineName        (Word address, std::string & name) const;
-    bool     TryFindNearestRoutineName (Word address, Word maxBack, std::string & name) const;
+    //  The same for code that ran at resolved, the address in its bank.
+    bool     TryFindNearestAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const;
+
+    //  The lookups with a C name in place of its label, for a list of
+    //  routines.
+    bool     TryFindRoutineName              (Word address, std::string & name) const;
+    bool     TryFindNearestRoutineName       (Word address, Word maxBack, std::string & name) const;
+    bool     TryFindRoutineAccessName        (Word address, const DebugAddress & resolved, std::string & name) const;
+    bool     TryFindNearestRoutineAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const;
 
     //  Every enabled table's name for one address, in lookup order. One
     //  address carries two names wherever reading it and writing it operate
@@ -96,7 +120,11 @@ public:
     uint64_t  GetRevision    () const { return m_revision; }
 
     // A file in any format the reader knows, each address moved by offset.
-    HRESULT  LoadFrom     (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error);
+    // A label in the banked region is placed in bank.
+    HRESULT  LoadFrom     (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error, const DebugAddress & bank = {});
+
+    // Adds a file's symbols to what the table has, each label in the space.
+    HRESULT  AddFrom      (SymbolTableId table, const std::string & content, const DebugAddress & space, std::string & error);
 
     // The files a table was loaded from, by file name, in load order; a
     // table filled any other way, such as a built-in one, has none.
@@ -117,12 +145,28 @@ private:
         Word         address    = 0;
         bool         isConstant = false;
         Word         size       = 0;
+        DebugAddress space;
     };
 
-    static uint64_t  TakeRevision ();
-    const Entry    * FindCEntry   (const std::string & name, SymbolTableId & table) const;
-    bool             TryFindNear  (Word address, Word maxBack, bool isRoutine, std::string & name) const;
-    void             NoteChange   () { m_revision = TakeRevision(); }
+    //  A copy of a table has no resolver, and a table assigned from another
+    //  uses the one it had, since a resolver reads the machine of the session
+    //  that set it.
+    struct View
+    {
+        ViewResolver  resolver;
+
+        View            ()             = default;
+        View            (const View &) {}
+        View & operator= (const View &) { return *this; }
+    };
+
+    bool             IsAt              (const Entry & entry, Word address) const;
+    static uint64_t  TakeRevision      ();
+    const Entry    * FindCEntry        (const std::string & name, SymbolTableId & table) const;
+    bool             TryFindNear       (Word address, Word maxBack, bool isRoutine, std::string & name) const;
+    bool             TryFindNearAccess (Word address, const DebugAddress & resolved, Word maxBack, bool isRoutine, std::string & name) const;
+    std::string      GetRoutineName    (const std::string & label, SymbolTableId table) const;
+    void             NoteChange        () { m_revision = TakeRevision(); }
 
     std::vector<Entry>        m_tables[kTableCount];
     std::vector<std::string>  m_origins[kTableCount];
@@ -131,4 +175,5 @@ private:
     bool                      m_isHidden[kTableCount]  = {};
     bool                      m_hasCNames[kTableCount] = {};
     uint64_t                  m_revision               = TakeRevision();
+    View                      m_view;
 };

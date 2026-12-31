@@ -6,6 +6,7 @@
 #include "Debugger/Reply.h"
 #include "Debugger/TraceColumns.h"
 
+class IDisassemblyMachine;
 class Microcode;
 class SymbolTable;
 
@@ -74,17 +75,19 @@ struct TraceFindQuery
 class TraceRowText
 {
 public:
-    static constexpr size_t  kMaxColumns = TraceColumns::kCount;
+    static constexpr size_t  kMaxColumns = TraceColumns::kCount + 1;
 
     using Cells = std::array<std::wstring, kMaxColumns>;
 
     //  Casso's columns, by TraceColumn: cycles, PC, bytes, label,
     //  instruction, registers, access, then A, X, Y, SP, the flags, the
-    //  processor, and the Z80's register pairs.
+    //  processor, and the Z80's register pairs. The bank is after them, on a
+    //  machine with banks.
     static constexpr size_t  kCassoPcColumn          = 1;
     static constexpr size_t  kCassoBytesColumn       = 2;
     static constexpr size_t  kCassoInstructionColumn = 4;
     static constexpr size_t  kCassoAccessColumn      = 6;
+    static constexpr size_t  kCassoBankColumn        = TraceColumns::kCount;
     static constexpr size_t  kFirstZ80Column         = (size_t) TraceColumn::Cpu;
 
     //  GSSquared's: cycles, A, X, Y, SP, P, PC, bytes, instruction, access
@@ -102,6 +105,11 @@ public:
     static size_t  GetInstructionColumn (TraceLayout layout);
 
     TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols, std::shared_ptr<const SymbolTable> symbolsZ80 = nullptr);
+
+    //  The machine's part of a disassembly: the Apple ///'s SOS calls and
+    //  the bank an indirect access went to. Null on an Apple II. Only its
+    //  inline call lookup is used, which is a table read.
+    void  SetMachine (const IDisassemblyMachine * machine) { m_machine = machine; }
 
     //  The record's instruction, length and symbols filled in from its
     //  bytes, not from memory now.
@@ -129,20 +137,25 @@ private:
     };
 
     void                 DescribeZ80 (TraceRecord & record);
-    const std::string  & GetName     (Word address);
+    const std::string  & GetName     (Word address, const DebugAddress & resolved);
     std::string          GetZ80Name  (Word address) const;
+    void                 Disassemble (const TraceRecord & record, bool isAccessListed, Described & outDescribed) const;
+
+    static uint64_t      GetSpaceBits   (const DebugAddress & address) { return ((uint64_t) address.GetSpace() << 4) | address.GetBank(); }
+    static DebugAddress  ResolveOperand (const TraceRecord & record, Word operand);
 
     static void  GetCassoCells     (const TraceRecord & record, Cells & outCells);
     static void  GetGSSquaredCells (const TraceRecord & record, Cells & outCells);
 
-    const Microcode                        * m_instructionSet = nullptr;
-    std::shared_ptr<const SymbolTable>       m_symbols;
-    std::shared_ptr<const SymbolTable>       m_symbolsZ80;     // null for no symbols
-    std::unordered_map<uint64_t, Described>  m_described;      // by the PC and the three bytes
-    std::unordered_map<uint64_t, Described>  m_describedZ80;   // by the PC and the four bytes
-    std::unordered_map<Word, std::string>    m_names;
-    TraceFindQuery                           m_query;
-    size_t                                   m_markColumn     = kCassoAccessColumn;
-    std::optional<std::wregex>               m_pattern;
-    bool                                     m_isBadPattern   = false;
+    const Microcode                            * m_instructionSet = nullptr;
+    const IDisassemblyMachine                  * m_machine        = nullptr;
+    std::shared_ptr<const SymbolTable>           m_symbols;
+    std::shared_ptr<const SymbolTable>           m_symbolsZ80;     // null for no symbols
+    std::unordered_map<uint64_t, Described>      m_described;      // by the PC, the three bytes, and the banks of the PC and the access
+    std::unordered_map<uint64_t, Described>      m_describedZ80;   // by the PC and the four bytes
+    std::unordered_map<uint64_t, std::string>    m_names;          // by the address and the memory it was mapped to
+    TraceFindQuery                               m_query;
+    size_t                                       m_markColumn     = kCassoAccessColumn;
+    std::optional<std::wregex>                   m_pattern;
+    bool                                         m_isBadPattern   = false;
 };

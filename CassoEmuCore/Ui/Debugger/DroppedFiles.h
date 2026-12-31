@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class BusinessBasicRelease;
+
 
 
 
@@ -61,6 +63,9 @@ public:
     //  BAS data as it is, an AppleSingle TXT file's or a listing's text
     //  tokenized; false with the reason when there is no program.
     static bool         TryGetBasicProgram (const std::wstring & path, const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error);
+
+    //  A listing's program as the Apple ///'s Business BASIC stores it.
+    static bool         TryGetBusinessBasicProgram (const std::vector<Byte> & bytes, const BusinessBasicRelease & release, std::vector<Byte> & tokenized, std::string & error);
 
     //  Sixteen bytes a line: the offset, the bytes in hex, and the printable
     //  ones as characters. A file longer than kMaxHexDumpBytes, as a hard

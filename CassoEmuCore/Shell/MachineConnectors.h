@@ -132,7 +132,7 @@ public:
     bool  DropCassoLinkConnections ();
 
     //  The bridges and the printer endpoint, after every instruction.
-    void  Tick (Byte cycles);
+    void  Tick (Byte cycles) { if (m_hasTickedEndpoint) { TickEndpoints (cycles); } }
 
     const ParallelCards  & GetParallelCards () const noexcept { return m_parallelCards; }
 
@@ -158,6 +158,8 @@ private:
     HRESULT  AttachCardEndpoint   (int port, const std::string & device, const std::string & path);
     void     AttachHostLink       (int port, const SerialPortDevice & device);
     void     UpdatePrinterRing    ();
+    void     TickEndpoints        (Byte cycles);
+    void     UpdateHasTicked      ();
     void     PublishListeningPort (int port, const Listener & listener);
 
     //  "Serial port 2" or "Super Serial Card, slot 2", for reports.
@@ -179,6 +181,9 @@ private:
     //  The ImageWriter II's endpoint on each serial port that has the
     //  printer, ticked with the bridges.
     std::array<AciaPrinterEndpoint *, kPortCount + 1>             m_printerEndpoints = {};
+
+    //  Whether any port has a bridge or a printer endpoint.
+    bool                                                          m_hasTickedEndpoint = false;
 
     //  The parallel cards by slot, and whether each has the printer.
     ParallelCards                                                 m_parallelCards    = {};

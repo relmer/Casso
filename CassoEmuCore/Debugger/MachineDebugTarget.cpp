@@ -6,6 +6,7 @@
 #include "Core/DeviceDisplayNames.h"
 #include "Core/ICoprocessor.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugZ80.h"
 #include "Debugger/IRunDriver.h"
 #include "Devices/RamDevice.h"
@@ -17,6 +18,10 @@
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DebugRegisters.h"
+#include "Machines/Apple3/Apple3DisassemblyMachine.h"
+#include "Machines/Apple3/Apple3DiskController.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
@@ -35,10 +40,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 MachineDebugTarget::MachineDebugTarget (MachineHost & host) :
-    m_host    (host),
-    m_view    (host),
-    m_runHook (host, m_view),
-    m_trace   (host)
+    m_host               (host),
+    m_view               (host),
+    m_runHook            (host, m_view),
+    m_trace              (host),
+    m_disassemblyMachine (std::make_unique<Apple3DisassemblyMachine>())
 {
 }
 
@@ -91,6 +97,9 @@ void MachineDebugTarget::SetHeatMapOn (bool on)
 
     if (on)
     {
+        //  The tables are sized for the banks the bank map has.
+        ConfigureBankMap (m_host, m_heat.GetBankMap());
+
         m_heat.SetPositionSource (m_host.GetRunner().GetPositionPtr());
         m_heat.Start (GetInstructionSet(), GetHistoryCycleCount());
 
@@ -217,6 +226,8 @@ void MachineDebugTarget::ConfigureBankMap (
         bankMap.SetAuxBanks (mmu);
     }
 
+    AddNumberedBanks (host, bankMap);
+
     if (card == nullptr)
     {
         return;
@@ -238,6 +249,34 @@ void MachineDebugTarget::ConfigureBankMap (
         bankMap.AddRegion (card->GetBank1   (isAux), kBankSize, space, kBank1Index);
         bankMap.AddRegion (card->GetBank2   (isAux), kBankSize, space, kBank2Index);
         bankMap.AddRegion (card->GetHighRam (isAux), kHighSize, space, kHighIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::AddNumberedBanks
+//
+//  The Apple ///'s installed 32K banks, each at $2000-$9FFF of its number;
+//  a machine without them adds none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::AddNumberedBanks (
+    MachineHost   & host,
+    HeatBankMap   & bankMap)
+{
+    Apple3System  * apple3 = host.GetApple3();
+    size_t          count  = (apple3 != nullptr) ? apple3->GetMmu().GetBankCount() : 0;
+
+
+
+    for (size_t bank = 0; bank < count; bank++)
+    {
+        bankMap.AddBank (apple3->GetMmu().GetDebugCell (DebugAddress::MakeBank ((Byte) bank, HeatBankMap::kBankFirst)), (Byte) bank);
     }
 }
 
@@ -413,6 +452,116 @@ void MachineDebugTarget::SetRegisters (const Cpu6502Registers & registers)
 {
     m_host.GetCpu()->GetCpu6502()->SetRegisters (registers);
     m_host.NoteDebuggerEdit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::IsApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::IsApple2Emulation() const
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    return apple3 != nullptr && apple3->GetMmu().IsLockedOut();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryGetPageMap
+//
+//  The Apple ///'s, from its memory panel. In Apple II emulation the map is
+//  an Apple II's, which MAP builds from the switches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGetPageMap (DiagnosticsMemoryMap & map) const
+{
+    Apple3System                * apple3 = m_host.GetApple3();
+    DiagnosticsSnapshot           snapshot;
+    const DiagnosticsMemoryMap  * pages  = nullptr;
+
+
+
+    if (apple3 == nullptr || IsApple2Emulation())
+    {
+        return false;
+    }
+
+    apple3->GetMmu().GetDiagnostics (snapshot);
+    pages = std::get_if<DiagnosticsMemoryMap> (&snapshot.visual);
+
+    if (pages != nullptr)
+    {
+        map = *pages;
+    }
+
+    return pages != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::GetMachineRegisters
+//
+//  The Apple ///'s E, B and Z; none on an Apple II, nor in Apple II
+//  emulation, where a program can't access them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::GetMachineRegisters (std::vector<DebugMachineRegister> & registers) const
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    registers.clear();
+
+    if (apple3 != nullptr && !IsApple2Emulation())
+    {
+        Apple3DebugRegisters::GetRegisters (*apple3, registers);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TrySetMachineRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TrySetMachineRegister (const std::string & name, Byte value)
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+    bool            isSet  = false;
+
+
+
+    isSet = apple3 != nullptr && !IsApple2Emulation() && Apple3DebugRegisters::TrySetRegister (*apple3, name, value);
+
+    if (isSet)
+    {
+        m_host.NoteDebuggerEdit();
+    }
+
+    return isSet;
 }
 
 
@@ -657,6 +806,139 @@ MemoryRegion MachineDebugTarget::GetRegion (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::TryPeek
+//
+//  An address in a given space, through the side-effect-free view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryPeek (const DebugAddress & address, Byte & value) const
+{
+    return m_view.TryPeek (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryPoke
+//
+//  A write in the current view counts as written for the heat map, which
+//  covers the current view only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryPoke (const DebugAddress & address, Byte value)
+{
+    bool  isPoked = m_view.TryPoke (address, value);
+
+
+
+    if (isPoked)
+    {
+        NoteDebuggerWrite (address);
+    }
+
+    return isPoked;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryPatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryPatch (const DebugAddress & address, Byte value)
+{
+    bool  isPatched = m_view.TryPatch (address, value);
+
+
+
+    if (isPatched)
+    {
+        NoteDebuggerWrite (address);
+    }
+
+    return isPatched;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::NoteDebuggerWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::NoteDebuggerWrite (const DebugAddress & address)
+{
+    m_host.NoteDebuggerEdit();
+
+    if (address.IsCurrentView())
+    {
+        m_heat.NoteHostWrite (address.GetAddress());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryGetRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGetRegion (const DebugAddress & address, MemoryRegion & region) const
+{
+    return m_view.TryGetRegion (address, region);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::ResolveSelectedView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress MachineDebugTarget::ResolveSelectedView (Word address) const
+{
+    return m_view.ResolveSelectedView (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::ResolveCurrentView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress MachineDebugTarget::ResolveCurrentView (Word address) const
+{
+    return m_view.ResolveCurrentView (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::TakeMemoryImage
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -737,7 +1019,7 @@ void MachineDebugTarget::WriteIo (Word address, Byte value)
 //
 //  The video switches every machine has, then the //e's, the MMU's banking
 //  switches, and the language card's state, each only where the machine has
-//  the part.
+//  the part. The Apple /// has the video switches in Apple II emulation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -752,6 +1034,17 @@ void MachineDebugTarget::GetSoftSwitches (std::vector<SoftSwitch> & switches) co
 
 
     switches.clear();
+
+    if (IsApple2Emulation())
+    {
+        const Apple3Video  & video = m_host.GetApple3()->GetVideo();
+
+        switches.push_back ({ "TEXT",  video.IsApple2Text() });
+        switches.push_back ({ "MIXED", video.IsApple2Mixed() });
+        switches.push_back ({ "PAGE2", video.IsPage2() });
+        switches.push_back ({ "HIRES", video.IsApple2HiRes() });
+        return;
+    }
 
     if (bank != nullptr)
     {
@@ -795,9 +1088,9 @@ void MachineDebugTarget::GetSoftSwitches (std::vector<SoftSwitch> & switches) co
 //
 //  MachineDebugTarget::TryGetExpansionRomSlot
 //
-//  From the cards' shared expansion space. On a machine with slots the slot
-//  is 0 when no card's expansion ROM is selected, or no card has one. A
-//  machine with no slots returns false.
+//  From the cards' shared expansion space, or the Apple ///'s slots. On a
+//  machine with slots the slot is 0 when no card's expansion ROM is
+//  selected, or no card has one. A machine with no slots returns false.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1036,6 +1329,30 @@ TapeDeck * MachineDebugTarget::GetTapeDeck()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::SetRegisterChangeSink
+//
+//  The Apple ///'s memory map; an Apple II has no such registers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::SetRegisterChangeSink (IRegisterChangeSink * sink)
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    if (apple3 != nullptr)
+    {
+        apple3->GetMmu().SetRegisterChangeSink (sink);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::GetDiskBays
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1079,8 +1396,9 @@ void MachineDebugTarget::SetDiskEventSink (int bay, IDisk2EventSink * sink)
 
 bool MachineDebugTarget::TryGetDiskState (int bay, DebugDiskState & state) const
 {
-    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
-    DiskImage        * disk       = nullptr;
+    Disk2Controller             * controller = m_host.GetStorage().FindDiskController (bay);
+    const Apple3DiskController  * apple3Disk = m_host.GetRefs().apple3Disk;
+    DiskImage                   * disk       = nullptr;
 
 
 
@@ -1091,15 +1409,25 @@ bool MachineDebugTarget::TryGetDiskState (int bay, DebugDiskState & state) const
 
     state               = DebugDiskState();
     state.slot          = controller->GetSlot();
-    state.selectedDrive = controller->GetLines().GetActiveDrive();
+    state.selectedDrive = controller->GetSignals().GetReportedDrive (controller->GetLines().GetActiveDrive());
     state.isMotorOn     = controller->GetLines().IsMotorOn();
     state.isWriteMode   = controller->GetLines().IsQ7();
     state.phases        = controller->GetLines().GetPhases();
+    state.driveCount    = (apple3Disk != nullptr) ? Apple3DiskController::kDriveCount : Disk2Controller::kDriveCount;
 
-    for (int drive = 0; drive < Disk2Controller::kDriveCount; drive++)
+    for (int drive = 0; drive < state.driveCount; drive++)
     {
-        disk                      = controller->GetDrive (drive).GetDisk();
-        state.quarterTrack[drive] = controller->GetDrive (drive).GetQuarterTrack();
+        if (apple3Disk != nullptr)
+        {
+            disk                      = apple3Disk->GetDisk (drive);
+            state.quarterTrack[drive] = apple3Disk->GetDriveActivity (drive).quarterTrack;
+        }
+        else
+        {
+            disk                      = controller->GetDrive (drive).GetDisk();
+            state.quarterTrack[drive] = controller->GetDrive (drive).GetQuarterTrack();
+        }
+
         state.isProtected[drive]  = disk != nullptr && disk->IsWriteProtected();
         state.hasDisk[drive]      = disk != nullptr && disk->IsLoaded();
         state.imageName[drive]    = (disk != nullptr && disk->IsLoaded()) ? disk->GetFilePath() : std::string();
@@ -1139,16 +1467,25 @@ const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord (int bay) const
 
 bool MachineDebugTarget::PeekDiskNibbles (int bay, int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const
 {
-    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
+    Disk2Controller             * controller = m_host.GetStorage().FindDiskController (bay);
+    const Apple3DiskController  * apple3Disk = m_host.GetRefs().apple3Disk;
+    int                           line       = drive;
 
 
 
-    if (controller == nullptr || drive < 0 || drive >= Disk2Controller::kDriveCount)
+    // On the Apple ///, an external drive is under a head only while it is
+    // connected to the logic's second drive line.
+    if (apple3Disk != nullptr && drive > 0)
+    {
+        line = (drive - 1 == apple3Disk->GetConnectedExternal()) ? 1 : -1;
+    }
+
+    if (controller == nullptr || line < 0 || line >= Disk2Controller::kDriveCount)
     {
         return false;
     }
 
-    controller->GetDrive (drive).GetEngine().PeekNibbles (count, nibbles, isRandom);
+    controller->GetDrive (line).GetEngine().PeekNibbles (count, nibbles, isRandom);
     return true;
 }
 
@@ -1301,17 +1638,20 @@ const Microcode * MachineDebugTarget::GetInstructionSet() const
 //
 //  The machine's name, its devices' bus registers, the card and ROM file in
 //  each slot that is turned on, the system ROM's file, and each Disk II
-//  card's two drives, with an empty entry for an empty drive. A machine
-//  with no Disk II controller has no drives.
+//  card's two drives or the Apple ///'s four, with an empty entry for an empty
+//  drive. A machine with no Disk II controller has no drives. An Apple /// in
+//  Apple II emulation is a ][+, with the built-in drive at slot 6's addresses.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
 {
-    static constexpr int    kDiskSlot = DebugMachineInfo::kMainDiskSlot;
-    const std::wstring    & name      = m_host.GetCurrentMachineName();
-    const DiskImageStore  & disks     = m_host.GetDiskStore();
-    DebugMachineInfo        info;
+    static constexpr int           kDiskSlot   = DebugMachineInfo::kMainDiskSlot;
+    static constexpr const char  * kEmulatedId = "Apple2Plus";
+    const std::wstring           & name        = m_host.GetCurrentMachineName();
+    const DiskImageStore         & disks       = m_host.GetDiskStore();
+    const int                      mainDrives  = (m_host.GetRefs().apple3Disk != nullptr) ? Apple3DiskController::kDriveCount : Disk2Controller::kDriveCount;
+    DebugMachineInfo               info;
 
 
 
@@ -1338,19 +1678,27 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
         }
     }
 
+    if (IsApple2Emulation())
+    {
+        info.name      = kEmulatedId;
+        info.machineId = kEmulatedId;
+
+        info.slotCards[(size_t) kDiskSlot] = DeviceDisplayNames::Get ("disk-ii");
+    }
+
     if (m_host.GetRefs().diskController == nullptr)
     {
         return info;
     }
 
-    for (int drive = 0; drive < DiskBayTable::kDriveCount; ++drive)
+    for (int drive = 0; drive < mainDrives; ++drive)
     {
         info.disks.push_back (disks.IsMounted (kDiskSlot, drive) ? disks.GetSourcePath (kDiskSlot, drive) : std::string());
     }
 
     for (int bay : GetDiskBays())
     {
-        for (int drive = 0; bay != kDiskSlot && drive < DiskBayTable::kDriveCount; ++drive)
+        for (int drive = 0; bay != kDiskSlot && drive < Disk2Controller::kDriveCount; ++drive)
         {
             info.secondCardDisks.push_back ({ bay, drive, disks.IsMounted (bay, drive) ? disks.GetSourcePath (bay, drive) : std::string() });
         }
@@ -1490,6 +1838,96 @@ std::vector<Word> MachineDebugTarget::GetMockingboardBases() const
     return bases;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::GetDisassemblyMachine
+//
+//  The Apple ///'s SOS calls, and at a stop the extended access of the
+//  instruction at the PC. None on an Apple II, nor in Apple II emulation,
+//  where a BRK isn't a SOS call. The access is resolved in the CPU's view,
+//  but not while the selected bank has other memory at the PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const IDisassemblyMachine * MachineDebugTarget::GetDisassemblyMachine (bool isAtStop, char separator) const
+{
+    Apple3System      * apple3    = m_host.GetApple3();
+    Cpu6502Registers    registers = {};
+    DebugMemoryView     cpuView   = m_view;
+
+
+
+    if (apple3 == nullptr || IsApple2Emulation())
+    {
+        return nullptr;
+    }
+
+    m_disassemblyMachine->SetSeparator (separator);
+    m_disassemblyMachine->ClearStop();
+
+    if (isAtStop)
+    {
+        registers = GetRegisters();
+        isAtStop  = m_view.ResolveSelectedView (registers.pc) == m_view.ResolveCurrentView (registers.pc);
+    }
+
+    if (isAtStop)
+    {
+        (void) cpuView.TrySelectSpace (std::string());
+
+        m_disassemblyMachine->SetStop (apple3->GetMmu(),
+                                       registers.pc,
+                                       registers.x,
+                                       registers.y,
+                                       [&cpuView] (Word address) { return PeekView (cpuView, address); });
+    }
+
+    return m_disassemblyMachine.get();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryGetStopAccess
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGetStopAccess (DebugAddress & outAccess) const
+{
+    return GetDisassemblyMachine (true, DebugAddress::kColon) != nullptr && m_disassemblyMachine->TryGetStopAccess (outAccess);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::PeekView
+//
+//  A byte of a view, with no side effects; 0 where nothing reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineDebugTarget::PeekView (const DebugMemoryView & view, Word address)
+{
+    Byte  value  = 0;
+    bool  isRead = false;
+
+
+
+    isRead = view.TryPeek (address, value);
+    IGNORE_RETURN_VALUE (isRead, false);
+
+    return value;
+}
 
 
 

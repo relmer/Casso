@@ -44,6 +44,10 @@ public:
     uint32_t      GetHorizontalPos   () const          { return m_cycleCounter % kCyclesPerScanline; }
     void          Reset              () override       { m_cycleCounter = 0; }
 
+    // For a machine whose beam position comes from a time base of its hardware
+    // and not from the CPU's cycles.
+    void          SetPosition        (uint32_t scanline, uint32_t cycleInLine) { m_cycleCounter = scanline * kCyclesPerScanline + cycleInLine; }
+
     // A /RESET reaches the 6502, not the video counters, so a soft reset
     // leaves the beam where it is and the counter in step with the CPU's
     // cycle count. Power-on zeroes both. PowerCycle accepts a Prng for

@@ -164,7 +164,7 @@ bool DxuiToolbar::IsInSeeMore (int commandId) const
 
 
 
-    return slot != nullptr && slot->hidden;
+    return slot != nullptr && slot->hidden && !slot->absent;
 }
 
 
@@ -202,9 +202,9 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
             continue;
         }
 
-        slot.hidden   = slot.entry.seeMoreOnly || IsLeftOff (slot);
+        slot.hidden   = slot.entry.seeMoreOnly || slot.absent || IsLeftOff (slot);
         slot.shrinkPx = 0;
-        any           = any || slot.entry.seeMoreOnly;
+        any           = any || (slot.entry.seeMoreOnly && !slot.absent);
     }
 
     if (moreSlot == nullptr)
@@ -1439,7 +1439,7 @@ int DxuiToolbar::GetEntryWidthPx (const Slot & slot, bool labeled) const
 
     if (labeled && slot.entry.command != nullptr)
     {
-        label  = GetFittedButtonText (*slot.entry.command, m_textRenderer, fontPx);
+        label  = GetFittedButtonText (*slot.entry.command, slot.isCompact, m_textRenderer, fontPx);
         width += (HasGlyph (slot) ? iconGap : 0) + MeasureLabelPx (label.c_str(), fontPx);
 
         if (slot.entry.command->widestLabelText)
@@ -1471,7 +1471,7 @@ int DxuiToolbar::GetEntryWidthPx (const Slot & slot, bool labeled) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd)
+std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd, bool isCompact)
 {
     std::wstring  stripped;
     int           mnIdx    = -1;
@@ -1479,7 +1479,7 @@ std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd)
 
 
 
-    DxuiMenuBar::ParseMnemonic (cmd.GetShortText(), stripped, mnIdx, mnCh);
+    DxuiMenuBar::ParseMnemonic (isCompact && cmd.compactLabelText ? cmd.compactLabelText() : cmd.GetShortText(), stripped, mnIdx, mnCh);
 
     return stripped;
 }
@@ -1501,10 +1501,11 @@ std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd)
 
 std::wstring DxuiToolbar::GetFittedButtonText (
     const DxuiCommand  & cmd,
+    bool                 isCompact,
     IDxuiTextRenderer  * text,
     float                fontPx) const
 {
-    std::wstring          label    = GetButtonText (cmd);
+    std::wstring          label    = GetButtonText (cmd, isCompact);
     const DxuiLabelFit  * fit      = nullptr;
     size_t                keptLen  = 0;
     bool                  isFitted = cmd.labelFit.has_value() && text != nullptr;
@@ -1735,7 +1736,7 @@ void DxuiToolbar::PlanLabels (int clientWidthPx)
 
         slot.planLabeled = true;
 
-        if (!m_labelCollapse || isMore || slot.entry.seeMoreOnly)
+        if (!m_labelCollapse || isMore || slot.entry.seeMoreOnly || slot.absent)
         {
             continue;
         }
@@ -1806,8 +1807,9 @@ void DxuiToolbar::RefreshMetrics()
 //
 //  DxuiToolbar::PlanForWidth
 //
-//  With label collapse on, drops labels and closes the group gaps first (see
-//  PlanLabels). Then, while the strip is too wide, moves whole entries
+//  When the entries don't all fit, first shortens each label that has a
+//  compact form. With label collapse on, then drops labels and closes the
+//  group gaps (see PlanLabels). Then, while the strip is too wide, moves whole entries
 //  into See more FROM THE RIGHT, so the leftmost entries stay longest and
 //  nothing is ever pushed off the end. The band thickness is fixed:
 //  everything stays on one row.
@@ -1816,12 +1818,30 @@ void DxuiToolbar::RefreshMetrics()
 
 int DxuiToolbar::PlanForWidth (int clientWidthPx, const DxuiDpiScaler & scaler)
 {
+    bool  isCrowded = false;
+
+
+
     m_scaler = scaler;
+    m_tight  = false;
     RefreshMetrics();
 
     for (Slot & slot : m_slots)
     {
-        slot.shrinkPx = 0;
+        bool  isMore = slot.entry.command != nullptr && slot.entry.command->id == kSeeMoreId;
+
+        slot.shrinkPx    = 0;
+        slot.absent      = slot.entry.isPresent && !slot.entry.isPresent();
+        slot.hidden      = isMore || slot.entry.seeMoreOnly || slot.absent;
+        slot.planLabeled = true;
+        slot.isCompact   = false;
+    }
+
+    isCrowded = GetTotalWidthPx (m_labels ? (int) m_slots.size() : 0) > clientWidthPx;
+
+    for (Slot & slot : m_slots)
+    {
+        slot.isCompact = isCrowded && slot.entry.command != nullptr && slot.entry.command->compactLabelText != nullptr;
     }
 
     PlanLabels  (clientWidthPx);
@@ -2750,7 +2770,7 @@ void DxuiToolbar::OpenSeeMore()
         std::vector<DxuiPopupMenuItem> &  into   = slot.entry.seeMoreOnly ? pinned : overflow;
         auto                              picker = m_pickers.end();
 
-        if (!slot.hidden || IsLeftOff (slot) || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
+        if (!slot.hidden || slot.absent || IsLeftOff (slot) || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
         {
             continue;
         }
@@ -3230,7 +3250,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
 
     if (slot.labeled && cmd != nullptr)
     {
-        label = GetFittedButtonText (*cmd, &text, fontDip);
+        label = GetFittedButtonText (*cmd, slot.isCompact, &text, fontDip);
 
         if (!label.empty())
         {
@@ -3443,7 +3463,7 @@ bool DxuiToolbar::IsSparkling (const Slot & slot) const
 
     if (isMore)
     {
-        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden; });
+        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden && !other.absent; });
     }
 
     return slot.entry.sparkles;

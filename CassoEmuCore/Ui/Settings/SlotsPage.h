@@ -172,6 +172,9 @@ private:
     void                 MeasureColumns         ();
     int                  GetDetailLabelColumnPx () const;
     int                  GetPanelMinWidthPx     ();
+    int                  GetFirstShownSlot      () const;
+    int                  GetLastShownSlot       () const;
+    bool                 IsSlotShown            (int slot) const { return slot >= GetFirstShownSlot() && slot <= GetLastRow(); }
     int                  FindSlotOf             (const char * device) const;
     int                  MeasureCardsPx         (int widthPx);
 

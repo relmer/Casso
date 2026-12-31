@@ -1,8 +1,10 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 
 struct DebugMemorySpace;
+struct DebugSpaceImage;
 
 class MachineHost;
 class PremiumSoftCard;
@@ -47,10 +49,22 @@ public:
     //  region, and for slot ROM in $C800-$CFFF the slot whose expansion ROM
     //  is selected. Never 0, which is unknown.
     uint16_t         GetSourceKey   (Word address) const;
-    static uint16_t  MakeSourceKey  (MemoryRegion region, Word address, int slot);
-    void             CopyAll        (DebugMemoryImage & image) const;
-    void             GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
-    bool             TrySelectSpace (const std::string & word);
+    //  The bank a source key is for, and the current view for a key that is
+    //  0 or is for memory no bank has.
+    static DebugAddress  GetSourceSpace (uint16_t source);
+    static uint16_t      MakeSourceKey  (MemoryRegion region, Word address, int slot);
+    void                 CopyAll        (DebugMemoryImage & image) const;
+    void                 GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
+    void                 CopySpaces     (std::vector<DebugSpaceImage> & images) const;
+    bool                 TrySelectSpace (const std::string & word);
+
+    //  An address in a given space, read and written without side effects.
+    bool          TryPeek             (const DebugAddress & address, Byte & value) const;
+    bool          TryPoke             (const DebugAddress & address, Byte value);
+    bool          TryPatch            (const DebugAddress & address, Byte value);
+    bool          TryGetRegion        (const DebugAddress & address, MemoryRegion & region) const;
+    DebugAddress  ResolveCurrentView  (Word address) const;
+    DebugAddress  ResolveSelectedView (Word address) const;
 
 private:
     static constexpr Word    kIoFirst      = 0xC000;
@@ -77,14 +91,19 @@ private:
     PremiumSoftCard  * GetSpaceCard () const;
     Word               ToApple      (Word address) const;
 
-    bool          TryPeekRomDevice   (Word address, Byte & value) const;
-    bool          TryPatchRom        (Word address, Byte value);
-    bool          TryPokeShown       (Word address, Byte value);
-    bool          IsAuxPage          (const Byte * page) const;
-    bool          IsInSpace          (Word address) const;
-    Byte        * GetSpaceByte       (Word address) const;
-    void          WriteSpace         (Word address, Byte value);
-    bool          TrySelectLcSpace   (const std::string & word);
+    bool          TryPeekRomDevice     (Word address, Byte & value) const;
+    bool          TryPatchRom          (Word address, Byte value);
+    bool          TryPokeShown         (Word address, Byte value);
+    bool          IsAuxPage            (const Byte * page) const;
+    bool          IsInSpace            (Word address) const;
+    Byte        * GetSpaceByte         (Word address) const;
+    void          WriteSpace           (Word address, Byte value);
+    bool          TrySelectLcSpace     (const std::string & word);
+    bool          TrySelectApple3Space (const std::string & word);
+    DebugAddress  GetInSpace           (Word address) const;
+    Byte        * GetApple3Cell        (const DebugAddress & address) const;
+
+    static MemoryRegion  GetSpaceRegion (const DebugAddress & address);
 
     MachineHost   & m_host;
     Byte          * m_spaceBase    = nullptr;   // the selected space's byte at m_spaceFirst, or null for the current view
@@ -94,4 +113,5 @@ private:
     MemoryRegion    m_spaceRegion  = MemoryRegion::MainRam;
     bool            m_isSpaceEmpty = false;     // whether the space is a memory board's bank that isn't installed
     bool            m_isZ80Space   = false;
+    DebugAddress    m_apple3Space;              // the selected Apple /// space, or the current view for none
 };

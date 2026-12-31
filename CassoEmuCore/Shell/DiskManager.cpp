@@ -5,7 +5,9 @@
 
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 #include "Debugger/Reverse/DiskFileChange.h"
+#include "Shell/DiskDriveCommands.h"
 #include "Shell/MachineHost.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
@@ -39,19 +41,19 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 DiskManager::DiskManager (
-    MachineHost                                     & machine,
-    DiskImageStore                                  & diskStore,
-    std::vector<std::unique_ptr<Disk2AudioSource>> & diskAudioSources,
-    WasapiAudio                                     & wasapiAudio,
-    DriveWidgetController                           & driveWidgets,
-    std::array<DriveWidgetState, 2>                 & driveWidgetState,
-    std::array<DriveWidget, 2>                      & driveChrome,
-    CpuManager                                      & cpuManager,
-    const std::wstring                              & currentMachineName,
-    UserConfigStore                                 & userConfigStore,
-    IFileSystem                                     & fileSystem,
-    std::array<bool, 2>                             & userWriteProtect,
-    const std::string                               & workingDirectory)
+    MachineHost                                              & machine,
+    DiskImageStore                                           & diskStore,
+    std::vector<std::unique_ptr<Disk2AudioSource>>           & diskAudioSources,
+    WasapiAudio                                              & wasapiAudio,
+    DriveWidgetController                                    & driveWidgets,
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>  & driveWidgetState,
+    std::array<DriveWidget, DiskBayTable::kDriveCount>       & driveChrome,
+    CpuManager                                               & cpuManager,
+    const std::wstring                                       & currentMachineName,
+    UserConfigStore                                          & userConfigStore,
+    IFileSystem                                              & fileSystem,
+    std::array<bool, DiskBayTable::kDriveCount>              & userWriteProtect,
+    const std::string                                        & workingDirectory)
     : m_machine            (machine),
       m_diskStore          (diskStore),
       m_diskAudioSources   (diskAudioSources),
@@ -164,7 +166,7 @@ HRESULT DiskManager::ToggleImageWriteProtect (int slot, int drive)
 
 
 
-    CBRAEx (drive == 0 || drive == 1, E_INVALIDARG);
+    CBRAEx (drive >= 0 && drive < DiskBayTable::kDriveCount, E_INVALIDARG);
 
     //  A command that arrives on this thread behind live changes nothing.
     isLive = !m_diskStore.IsFlushHeld() && !m_diskStore.IsReplaying();
@@ -494,7 +496,7 @@ DriveStatusChange DiskManager::PublishDriveStatus (bool isActivityDue)
     m_machine.GetStorage().SampleFloppies35 (floppies35);
     m_machine.GetStorage().SampleHardDisks  (hardDisks);
 
-    change = m_statusPublisher.Publish (m_diskStore, FindSlot6Controller(), isActivityDue, m_machine.GetRefs().diskControllers, floppies35, hardDisks);
+    change = m_statusPublisher.Publish (m_diskStore, FindSlot6Controller(), isActivityDue, m_machine.GetRefs().diskControllers, floppies35, hardDisks, m_machine.GetRefs().apple3Disk);
     isWake = change == DriveStatusChange::Bays && m_statusWake;
 
     if (isWake)
@@ -517,18 +519,18 @@ DriveStatusChange DiskManager::PublishDriveStatus (bool isActivityDue)
 //  wins, otherwise the last-session registry remembers it, except on a
 //  temporary machine. A missing
 //  remembered file is cleared on the spot (FR-047) so a moved or
-//  deleted image stops resurrecting every launch.
+//  deleted image stops resurrecting every launch. A drive past the
+//  machine's last is skipped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskManager::MountCommandLineDisks (
-    const std::string & disk1Path,
-    const std::string & disk2Path)
+void DiskManager::MountCommandLineDisks (const DrivePaths & paths)
 {
-    HRESULT      hr            = S_OK;
-    std::string  resolvedDisk1 = PathResolver::MakeAbsolutePath (disk1Path, m_workingDirectory);
-    std::string  resolvedDisk2 = PathResolver::MakeAbsolutePath (disk2Path, m_workingDirectory);
-    bool         useSaved      = !m_machine.GetConfig().isTemporary && !m_currentMachineName.empty();
+    HRESULT     hr         = S_OK;
+    DrivePaths  resolved;
+    int         driveCount = std::min (GetDriveCount(), DiskBayTable::kDriveCount);
+    int         drive      = 0;
+    bool        useSaved   = !m_machine.GetConfig().isTemporary && !m_currentMachineName.empty();
 
 
 
@@ -536,110 +538,157 @@ void DiskManager::MountCommandLineDisks (
     // card's drive.
     MountSecondCardDisks();
 
-    // A temporary machine starts with only the image it was opened with.
-    if (resolvedDisk1.empty() && useSaved)
+    for (drive = 0; drive < driveCount; drive++)
     {
-        std::wstring  saved;
-        HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,
-                                                                6, 0, m_currentMachineName, saved);
-
-        if (hrRead == S_OK && !saved.empty())
-        {
-            if (m_fileSystem.Exists (saved))
-            {
-                resolvedDisk1 = fs::path (saved).string();
-            }
-            else
-            {
-                OutputDebugStringW (L"[DiskManager] FR-047: drive 0 last-mounted image missing; clearing.\n");
-                HRESULT  hrClear = DiskSettings::WriteSavedDiskPath (
-                    m_userConfigStore, m_fileSystem, 6, 0, m_currentMachineName, std::wstring());
-                IGNORE_RETURN_VALUE (hrClear, S_OK);
-            }
-        }
+        resolved[drive] = PathResolver::MakeAbsolutePath (paths[drive], m_workingDirectory);
     }
 
-    // A saved drive 2 disk is cleared when the machine has no drive 2, such as
-    // a //c with its external drive disconnected. A drive connected later may
+    // A temporary machine starts with only the image it was opened with. A
+    // saved disk for a drive that isn't attached, such as a //c's
+    // disconnected external drive, is cleared: a drive connected later may
     // not take the disk.
-    if (resolvedDisk2.empty() && useSaved && !m_diskStore.IsDriveAttached (6, 1))
+    for (drive = 0; drive < driveCount; drive++)
     {
-        std::wstring  saved;
-        HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,
-                                                                6, 1, m_currentMachineName, saved);
-
-        if (hrRead == S_OK && !saved.empty())
+        if (!resolved[drive].empty() || !useSaved)
         {
-            HRESULT  hrClear = DiskSettings::WriteSavedDiskPath (
-                m_userConfigStore, m_fileSystem, 6, 1, m_currentMachineName, std::wstring());
-            IGNORE_RETURN_VALUE (hrClear, S_OK);
+            continue;
         }
-    }
-    else if (resolvedDisk2.empty() && useSaved)
-    {
-        std::wstring  saved;
-        HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,
-                                                                6, 1, m_currentMachineName, saved);
 
-        if (hrRead == S_OK && !saved.empty())
+        if (drive > 0 && !m_diskStore.IsDriveAttached (6, drive))
         {
-            if (m_fileSystem.Exists (saved))
-            {
-                resolvedDisk2 = fs::path (saved).string();
-            }
-            else
-            {
-                OutputDebugStringW (L"[DiskManager] FR-047: drive 1 last-mounted image missing; clearing.\n");
-                HRESULT  hrClear = DiskSettings::WriteSavedDiskPath (
-                    m_userConfigStore, m_fileSystem, 6, 1, m_currentMachineName, std::wstring());
-                IGNORE_RETURN_VALUE (hrClear, S_OK);
-            }
+            ClearSavedDrivePathUnlessGiven (drive, paths[drive]);
+        }
+        else
+        {
+            resolved[drive] = ReadSavedDrivePath (drive);
         }
     }
 
-    if (resolvedDisk1.empty() && resolvedDisk2.empty())
-    {
-        return;
-    }
-
-    // ONE FILE CANNOT GO IN BOTH DRIVES, and drive 1 is the one that keeps it:
-    // it is the drive the machine boots from. The store refuses the second bay
-    // whichever order they arrive in, and drive 2 goes in first, so without
-    // this the boot drive would be the one turned away.
+    // ONE FILE CANNOT GO IN TWO DRIVES, and the lower drive gets it: drive 1
+    // is the drive the machine boots from. The store fails the second bay's
+    // mount whichever order the mounts come in, and the higher drives go in
+    // first, so without this the boot drive's mount would be the one to fail.
     //
     // A DUPLICATE THAT CAME OUT OF THE SAVED PATHS IS CLEARED, not just
-    // skipped. Prefs written before the store refused this could hold the same
-    // file for both drives, and a launch that only skipped it would raise the
-    // same refusal on every launch after.
-    if (!resolvedDisk1.empty()
-     && MountedImageState::IsSamePath (resolvedDisk1, resolvedDisk2))
+    // skipped. Prefs written before the store checked for this can have the
+    // same file for two drives, and a launch that only skipped it would fail
+    // the same mount on every launch after.
+    for (drive = 1; drive < driveCount; drive++)
     {
-        resolvedDisk2.clear();
-
-        if (disk2Path.empty() && !m_currentMachineName.empty())
+        for (int lower = 0; lower < drive && !resolved[drive].empty(); lower++)
         {
-            HRESULT  hrClear = DiskSettings::WriteSavedDiskPath (
-                m_userConfigStore, m_fileSystem, 6, 1, m_currentMachineName, std::wstring());
+            if (!resolved[lower].empty() && MountedImageState::IsSamePath (resolved[lower], resolved[drive]))
+            {
+                resolved[drive].clear();
+                ClearSavedDrivePathUnlessGiven (drive, paths[drive]);
+            }
+        }
+    }
+
+    // The highest drive goes in first so drive 1's disk -- the one the
+    // machine boots from -- is the last of the mounts and therefore the top
+    // entry in the recent-disks picker, which the mount completion feeds in
+    // the order the mounts finish. The bays are independent, so the order
+    // costs nothing else.
+    for (drive = driveCount - 1; drive >= 0; drive--)
+    {
+        if (!resolved[drive].empty())
+        {
+            hr = MountFloppy (FloppyMedium::FiveQuarterInch, 6, drive, resolved[drive]);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadSavedDrivePath
+//
+//  The image last mounted in a drive of this machine, or empty. A saved
+//  file that no longer exists is cleared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskManager::ReadSavedDrivePath (int drive)
+{
+    std::wstring  saved;
+    std::string   path;
+    HRESULT       hrRead  = S_OK;
+    HRESULT       hrClear = S_OK;
+
+
+
+    if (m_currentMachineName.empty())
+    {
+        return path;
+    }
+
+    hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem, 6, drive, m_currentMachineName, saved);
+
+    if (hrRead == S_OK && !saved.empty())
+    {
+        if (m_fileSystem.Exists (saved))
+        {
+            path = fs::path (saved).string();
+        }
+        else
+        {
+            OutputDebugStringW (std::format (L"[DiskManager] FR-047: drive {} last-mounted image missing; clearing.\n", drive).c_str());
+            hrClear = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, 6, drive, m_currentMachineName, std::wstring());
             IGNORE_RETURN_VALUE (hrClear, S_OK);
         }
     }
 
-    // Drive 2 goes in first so drive 1's disk -- the one the machine boots
-    // from -- is the later of the two mounts and therefore the top entry in
-    // the recent-disks picker, which the mount completion feeds in the order
-    // the mounts finish. The two bays are independent, so the order costs
-    // nothing else.
-    if (!resolvedDisk2.empty())
-    {
-        hr = MountFloppy (FloppyMedium::FiveQuarterInch, 6, 1, resolvedDisk2);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+    return path;
+}
 
-    if (!resolvedDisk1.empty())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearSavedDrivePathUnlessGiven
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::ClearSavedDrivePathUnlessGiven (int drive, const std::string & given)
+{
+    HRESULT  hrClear = S_OK;
+
+
+
+    if (given.empty() && !m_currentMachineName.empty())
     {
-        hr = MountFloppy (FloppyMedium::FiveQuarterInch, 6, 0, resolvedDisk1);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        hrClear = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, 6, drive, m_currentMachineName, std::wstring());
+        IGNORE_RETURN_VALUE (hrClear, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDriveCount
+//
+//  The slot 6 drives this machine has: the Apple ///'s built-in drive and
+//  its external drives, or the Disk II controller's two.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskManager::GetDriveCount()
+{
+    const Apple3DiskController  * apple3Disk = m_machine.GetRefs().apple3Disk;
+
+
+
+    return (apple3Disk != nullptr) ? 1 + apple3Disk->GetExternalDriveCount() : Disk2Controller::kDriveCount;
 }
 
 
@@ -1235,7 +1284,7 @@ Disk2AudioSource * DiskManager::FindDriveAudio (int slot, int drive)
 
     if (slot != 6)
     {
-        index = DiskBayTable::kDriveCount;
+        index = Disk2Controller::kDriveCount;
 
         for (Disk2Controller * controller : refs.diskControllers)
         {
@@ -1402,9 +1451,8 @@ HRESULT DiskManager::Mount (int slot, int drive, const std::wstring & path)
         BAIL_OUT_IF (true, S_OK);
     }
 
-    CBRAEx (drive == 0 || drive == 1, E_INVALIDARG);
-
-    command = (drive == 0) ? IDM_DISK_INSERT1 : IDM_DISK_INSERT2;
+    command = DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::Insert, drive);
+    CBRAEx (command != 0, E_INVALIDARG);
 
     m_cpuManager.PostCommand (command, fs::path (path).string());
 
@@ -1467,8 +1515,8 @@ void DiskManager::EjectCardFloppy (int slot, int drive)
 //  transitions to empty, so clicking eject on an already-empty drive would be
 //  a visual no-op -- the user would press the button and see nothing happen.
 //
-//  Only slot 6 drives 1 and 2 have an eject affordance; anything else leaves
-//  the command at 0, which is the nothing-to-do signal for both halves.
+//  Only slot 6's drives have an eject affordance. For anything else the
+//  command is 0, which is the nothing-to-do signal for both halves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1478,12 +1526,11 @@ void DiskManager::Eject (int slot, int drive)
 
 
 
-    // Only slot 6 drives 1 and 2 have an eject affordance; command stays 0
-    // for anything else, which is the "nothing to do" signal below.
+    // Only slot 6's drives have an eject affordance; command stays 0 for
+    // anything else, which is the "nothing to do" signal below.
     if (slot == 6)
     {
-        if      (drive == 0) { command = IDM_DISK_EJECT1; }
-        else if (drive == 1) { command = IDM_DISK_EJECT2; }
+        command = DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::Eject, drive);
     }
     else
     {
@@ -1569,8 +1616,11 @@ void DiskManager::UpdateDriveWidgets()
     m_shownBayGeneration = m_shownStatus->GetBayGeneration();
 
     m_driveWidgets.SyncFromStates (m_driveWidgetState);
-    m_driveChrome[0].SyncFromState (m_driveWidgetState[0]);
-    m_driveChrome[1].SyncFromState (m_driveWidgetState[1]);
+
+    for (drive = 0; drive < static_cast<int> (m_driveChrome.size()); drive++)
+    {
+        m_driveChrome[drive].SyncFromState (m_driveWidgetState[drive]);
+    }
 }
 
 

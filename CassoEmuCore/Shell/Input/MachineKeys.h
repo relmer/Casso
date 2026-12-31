@@ -75,9 +75,30 @@ struct AppleKeyPair
     AppleKeyChoice  open   = AppleKeyChoice::LeftAlt;
     AppleKeyChoice  closed = AppleKeyChoice::RightAlt;
 
-    bool  HasAlt () const;
+    bool  Has    (AppleKeyChoice choice) const { return open == choice || closed == choice; }
+    bool  HasAlt ()                      const { return Has (AppleKeyChoice::LeftAlt) || Has (AppleKeyChoice::RightAlt); }
 
     bool  operator== (const AppleKeyPair &) const = default;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleKeyLayout
+//
+//  The pairs the Keyboard page has a choice for on an Apple ///: the Apple II
+//  line's keys, or both keys at the left of the Space bar as on the Apple ///'s
+//  keyboard.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class AppleKeyLayout
+{
+    SameAsAppleII,
+    Apple3Positions,
 };
 
 
@@ -121,13 +142,16 @@ public:
 
     using KeyStateFn = std::function<bool (int vk)>;
 
-    //  The choices this version of Casso can use, in the order they are listed.
+    //  The choices in the order they are listed.
     static std::vector<AppleKeyChoice>    GetChoices           ();
-    static bool                           IsChoiceAvailable    (AppleKeyChoice choice);
     static int                            GetVk                (AppleKeyChoice choice);
     static const wchar_t                * GetLabel             (AppleKeyChoice choice);
     static const char                   * ToSaved              (AppleKeyChoice choice);
     static std::optional<AppleKeyChoice>  ParseSaved           (std::string_view text);
+
+    //  A layout's two keys, and the layout with the two keys of a pair.
+    static AppleKeyPair                   GetLayoutKeys        (AppleKeyLayout layout);
+    static std::optional<AppleKeyLayout>  FindLayout           (const AppleKeyPair & keys);
 
     //  Whether a key can be a joystick button.
     static bool                           IsJoystickKeyAllowed (WPARAM vk);
@@ -136,7 +160,7 @@ public:
     AppleKeyChoice        GetAppleKey    (AppleKeyFamily family, AppleKeyId key) const;
     void                  SetAppleKey    (AppleKeyFamily family, AppleKeyId key, AppleKeyChoice choice);
 
-    //  For a saved pair: the defaults when the pair can't be used.
+    //  Sets the defaults when the two keys are the same.
     void                  SetAppleKeys   (AppleKeyFamily family, const AppleKeyPair & keys);
 
     //  Whether a key event's virtual key is one of the pair. Windows sends

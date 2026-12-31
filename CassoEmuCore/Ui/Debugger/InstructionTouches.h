@@ -1,6 +1,9 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Ui/Debugger/InstructionEffect.h"
+
+class DebugSession;
 
 
 
@@ -55,6 +58,10 @@ public:
 
         bool         isRead  = false;
         bool         isWrite = false;
+
+        //  The address in its bank as the instruction ran or would run, on a
+        //  machine with banks; the current view on any other.
+        DebugAddress  at;
     };
 
     struct Result
@@ -79,12 +86,30 @@ public:
         //  What a read with no peek feeds; each write it feeds has
         //  isUnknown set.
         InstructionEffect::Unknowns    unknowns;
+
+        //  Where the access went, when an extension byte sent it to another
+        //  bank.
+        std::optional<DebugAddress>    extendedAt;
+    };
+
+    //  The access of an instruction whose pointer's extension byte sends it
+    //  to another bank: the address there, and its byte where one can be
+    //  read.
+    struct ExtendedAccess
+    {
+        DebugAddress         at;
+        std::optional<Byte>  value;
     };
 
     //  Everything the instruction at `pc` touches, with the registers as they
     //  stand. `length` is how many bytes it occupies.
     static Result  Find (const IDebugExpressionContext & memory, const Microcode * instructionSet,
-                         const Cpu6502Registers & registers, Word pc, Word length);
+                         const Cpu6502Registers & registers, Word pc, Word length,
+                         const ExtendedAccess * extended = nullptr);
+
+    //  The same for a session's machine. The instruction at the PC is run
+    //  through its pointer's extension byte, as the machine will run it.
+    static Result  FindInSession (DebugSession & session, const Cpu6502Registers & registers, Word pc, Word length);
 
 private:
     //  One run of the instruction on a ShadowCpu.
@@ -96,6 +121,7 @@ private:
         bool                           hasUnknownRead = false;
     };
 
-    static HRESULT  RunTrial    (const IDebugExpressionContext & memory, const Microcode * instructionSet, const Cpu6502Registers & registers, Byte fill, Trial & trial);
+    static HRESULT  RunTrial    (const IDebugExpressionContext & memory, const Microcode * instructionSet, const Cpu6502Registers & registers, Byte fill,
+                                 const ExtendedAccess * extended, Trial & trial);
     static void     MarkUnknown (const Trial & first, const Trial & other, Result & result);
 };

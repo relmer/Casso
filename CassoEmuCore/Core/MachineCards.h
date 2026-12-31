@@ -89,7 +89,7 @@ public:
     //  Write's text without the images and without the settings that change
     //  with no power cycle: a Super Serial Card's connector and switches, a
     //  parallel card's printer, the Uthernet II's settings, and the devices on
-    //  a //c's serial ports. The same cards produce the same text whatever
+    //  a built-in serial port. The same cards produce the same text whatever
     //  those settings are.
     static std::string  RemoveLiveSettings (const std::string & cards);
 

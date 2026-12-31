@@ -73,6 +73,12 @@ public:
 
     //  A new snapshot: a find waiting for every line's text runs once it is in.
     void                               ApplyFind        ();
+
+    //  The bar's bank list, only on a machine with banks.
+    void                               ApplyBanks       (const DebuggerViewSnapshot & snapshot);
+
+    //  The bank list's id on the bar.
+    static constexpr int               kBankEntry       = 200;
     DebuggerPaneFrame                * GetFindFrame     () const override { return m_frame.get(); }
     std::vector<IDxuiControl *>        GetControls      () const override;
     std::vector<DxuiListView *>        GetLists         () const override { return { m_list }; }
@@ -84,6 +90,7 @@ public:
     bool                               AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
 
 private:
+    void                                                                SetBarEntries     ();
     std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>  GetFindLines      () const;
     std::optional<Word>                                                 GetFindStart      (bool isTop) const;
     void                                                                RequestFindLines  ();
@@ -92,6 +99,7 @@ private:
 
     IDebuggerWindowHost * const                 & m_windowHost;
     DxuiWindow                                  & m_paneWindow;
+    IPaneLayout                                 & m_paneLayout;
     IPaneBars                                   & m_paneBars;
     IPaneRouting                                & m_paneRouting;
     IPaneNavigator                              & m_paneNavigator;
@@ -110,4 +118,5 @@ private:
     std::unique_ptr<CodeViewFind>                 m_find;
     std::vector<DisassemblyOptions::Row>          m_rows;
     std::vector<DisassemblyCells::SourceParts>    m_sourceParts;
+    std::vector<std::string>                      m_bankWords;
 };

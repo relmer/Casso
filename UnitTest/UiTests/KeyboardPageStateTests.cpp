@@ -502,6 +502,34 @@ public:
     }
 
 
+    TEST_METHOD (AnAppleThreeLayout_SetsBothKeysAndIsReadFromThem)
+    {
+        KeyboardPageState  state = MakeState();
+        MachineKeyFacts    three = { .displayName = L"Apple ///", .hasAppleKeys = true, .hasGamePort = true, .family = AppleKeyFamily::Apple3 };
+
+
+
+        state.SetMachine (MakeMachine (true, true));
+        Assert::IsFalse  (state.HasAppleKeyLayouts(), L"an Apple //e");
+
+        state.SetMachine (three);
+        Assert::IsTrue   (state.HasAppleKeyLayouts());
+        Assert::IsTrue   (state.GetAppleKeyLayout() == AppleKeyLayout::SameAsAppleII);
+
+        state.SetAppleKeyLayout (AppleKeyLayout::Apple3Positions);
+        Assert::IsTrue (state.GetAppleKey (AppleKeyId::Open)   == AppleKeyChoice::LeftWindows);
+        Assert::IsTrue (state.GetAppleKey (AppleKeyId::Closed) == AppleKeyChoice::LeftAlt);
+        Assert::IsTrue (state.GetAppleKeyLayout() == AppleKeyLayout::Apple3Positions);
+        Assert::IsTrue (state.GetMachineKeys().GetAppleKeys (AppleKeyFamily::AppleII) == AppleKeyPair(), L"the Apple II line has its two keys");
+
+        state.SetAppleKey (AppleKeyId::Open, AppleKeyChoice::Menu);
+        Assert::IsFalse   (state.GetAppleKeyLayout().has_value(), L"neither layout has Menu");
+
+        state.SetAppleKeyLayout (AppleKeyLayout::SameAsAppleII);
+        Assert::IsTrue (state.GetMachineKeys().IsDefault());
+    }
+
+
     TEST_METHOD (AMachineSwitch_LeavesTheStagedKeys)
     {
         KeyboardPageState  state = MakeState();

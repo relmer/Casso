@@ -43,6 +43,7 @@ struct DebugProject
         SymbolTableId  table     = SymbolTableId::User;
         std::wstring   path;
         int            offset    = 0;
+        DebugAddress   bank;                  // the bank a debug file loaded in; the current view for none
 
         //  It could not be loaded, so it stays in the list until its table
         //  has another.
@@ -57,6 +58,7 @@ struct DebugProject
         SymbolTableId   table     = SymbolTableId::User;
         std::string     name;
         Word            address   = 0;
+        DebugAddress    space;                    // the space the address is in
         DebugProcessor  processor = DebugProcessor::M6502;
 
         bool operator== (const Symbol &) const = default;
@@ -200,6 +202,9 @@ private:
     void                      ReadItems          (const JsonValue & object, const std::wstring & directory);
     void                      ReadSettings       (const JsonValue & object);
     void                      ReadStartup        (const JsonValue & root);
+
+    static void               AddBank            (std::vector<std::pair<std::string, JsonValue>> & entry, const DebugAddress & bank);
+    static void               ReadBank           (const JsonValue & entry, DebugAddress & bank);
 
     static std::string        MakeSkipLine       (const StepFilterEntry & entry);
     static std::string        MakeDataLine       (const DataBlockEntry & entry);

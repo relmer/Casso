@@ -984,8 +984,15 @@ void ScratchCallReplayer::AttachRecorder()
     m_recorder.SetPeek  ([this] (Word address) { return PeekByte (address); });
     m_recorder.SetClock ([machine] { return machine->GetCpu()->GetHistoryCycles(); });
     m_recorder.SetSourceLocator ([this] (Word address) { return (m_view != nullptr) ? m_view->GetSourceKey (address) : (uint16_t) 0; });
+    m_recorder.SetSpaceLocator  ([this] (Word address) { return (m_view != nullptr) ? m_view->ResolveCurrentView (address) : DebugAddress (address); });
     m_recorder.SetSoftStackLocator ([this] { return m_softStackAddress; });
     m_recorder.SetRegisterReader   ([machine] { return machine->GetCpu()->GetCpu6502()->GetRegisters(); });
+
+    //  The stack page in use, which the Apple ///'s registers can move.
+    m_recorder.SetStackLocator ([this]
+    {
+        return (m_view != nullptr) ? m_view->ResolveCurrentView (CallStackFrame::kStackPage) : DebugAddress (CallStackFrame::kStackPage);
+    });
 
     m_recorder.SetWriterLocator ([this, machine]
     {

@@ -53,22 +53,25 @@ enum class DeskDeviceKind
 {
     Monitor2c,     // the //c's platinum 9-inch
     Monitor2,      // the //e's beige 12-inch (Monitor II)
+    Monitor3,      // the Apple ///'s 12-inch (Monitor ///)
     DiskII,
     Disk2c,        // the platinum 5.25 that pairs with the //c
     CassetteRecorder,  // the Panasonic RQ-309DS beside the stack: no lamp, door or glass
     HardDisk20SC,      // the Apple Hard Disk 20SC beside the stack: a lamp, no door or glass
+    Disk3,             // the Apple ///'s Disk ///, in the Apple ///'s cream
+    Apple3Body,        // the Apple ///: its built-in drive's lamp and latch, no glass
 };
 
 
 //
-//  Both monitors carry glass, a power lamp and a brand stamp, and differ only
-//  in where those sit -- so the load path keys off "is a monitor" rather than
+//  Every monitor has glass and a power lamp, and they differ only in where
+//  those are and in their marks -- so the load path keys off "is a monitor" rather than
 //  naming one of them, which is how the //e monitor first arrived wearing the
 //  //c's brand position.
 //
 inline bool IsMonitorKind (DeskDeviceKind kind)
 {
-    return kind == DeskDeviceKind::Monitor2c || kind == DeskDeviceKind::Monitor2;
+    return kind == DeskDeviceKind::Monitor2c || kind == DeskDeviceKind::Monitor2 || kind == DeskDeviceKind::Monitor3;
 }
 
 
@@ -87,7 +90,7 @@ inline bool IsMonitorKind (DeskDeviceKind kind)
 //
 inline bool IsDriveKind (DeskDeviceKind kind)
 {
-    return kind == DeskDeviceKind::DiskII || kind == DeskDeviceKind::Disk2c;
+    return kind == DeskDeviceKind::DiskII || kind == DeskDeviceKind::Disk2c || kind == DeskDeviceKind::Disk3;
 }
 
 
@@ -166,6 +169,7 @@ public:
     const std::vector<Dxui3DRenderer::Vertex> &   OpaqueVerts  () const { return m_opaque; }
     const std::vector<Dxui3DRenderer::Vertex> &   GlassVerts   () const { return m_glass; }
     const std::vector<Dxui3DRenderer::Vertex> &   LampVerts    () const { return m_lamp; }
+    const std::vector<Dxui3DRenderer::Vertex> &   PowerVerts   () const { return m_powerLed; }
     const std::vector<Dxui3DRenderer::Vertex> &   DoorVerts    () const { return m_door; }
 
     // The recorder's keys, each its own geometry so it can go down by itself,
@@ -174,24 +178,24 @@ public:
     // KeyBoxes holds each key's model-space box as lo xyz then hi xyz.
     static constexpr size_t  kRecorderKeyCount = 6;
 
-    const std::vector<Dxui3DRenderer::Vertex> &   KeyVerts     (size_t key) const { return m_keys[key]; }
-    const float *                                 KeyBoxes     () const { return &m_keyBoxes[0][0]; }
+    const std::vector<Dxui3DRenderer::Vertex>  & KeyVerts (size_t key) const { return m_keys[key]; }
+    const float                                * KeyBoxes () const { return &m_keyBoxes[0][0]; }
 
     // The recorder's cassette door (the smoked frame and what is printed on
     // it), which the scene swings open, and the cassette behind it, which it
     // leaves out with no tape in. LidBox is the door's box, lo xyz then hi xyz.
-    const std::vector<Dxui3DRenderer::Vertex> &   LidVerts      () const { return m_lid; }
-    const std::vector<Dxui3DRenderer::Vertex> &   CassetteVerts () const { return m_cassette; }
-    const std::vector<Dxui3DRenderer::Vertex> &   LidGlassVerts () const { return m_lidGlass; }
-    const std::vector<Dxui3DRenderer::Vertex> &   LidReliefVerts () const { return m_lidRelief; }   // molded up out of the pane
-    const std::vector<Dxui3DRenderer::Vertex> &   CassetteGlassVerts () const { return m_cassetteGlass; }   // its window, see-through
-    const float *                                 LidBox        () const { return m_lidBox.data(); }
+    const std::vector<Dxui3DRenderer::Vertex>  & LidVerts           () const { return m_lid; }
+    const std::vector<Dxui3DRenderer::Vertex>  & CassetteVerts      () const { return m_cassette; }
+    const std::vector<Dxui3DRenderer::Vertex>  & LidGlassVerts      () const { return m_lidGlass; }
+    const std::vector<Dxui3DRenderer::Vertex>  & LidReliefVerts     () const { return m_lidRelief; }   // molded up out of the pane
+    const std::vector<Dxui3DRenderer::Vertex>  & CassetteGlassVerts () const { return m_cassetteGlass; }   // its window, see-through
+    const float                                * LidBox             () const { return m_lidBox.data(); }
 
     // The recorder's volume thumbwheel, which the scene turns and the pointer
     // takes hold of. It lies flat, so it turns about the model's up axis
     // through the middle of its box, lo xyz then hi xyz.
-    const std::vector<Dxui3DRenderer::Vertex> &   VolumeWheelVerts () const { return m_volumeWheel; }
-    const float *                                 VolumeWheelBox   () const { return m_volumeWheelBox.data(); }
+    const std::vector<Dxui3DRenderer::Vertex>  & VolumeWheelVerts () const { return m_volumeWheel; }
+    const float                                * VolumeWheelBox   () const { return m_volumeWheelBox.data(); }
 
     // The recorder's two spindles, and the cassette hubs that sit on them,
     // which the scene turns while the tape moves: each about the model's up
@@ -199,9 +203,9 @@ public:
     // hubs go out with the cassette; the spindles are always there.
     static constexpr size_t  kRecorderReelCount = 2;
 
-    const std::vector<Dxui3DRenderer::Vertex> &   SpindleVerts (size_t reel) const { return m_spindles[reel]; }
-    const std::vector<Dxui3DRenderer::Vertex> &   HubVerts     (size_t reel) const { return m_hubs[reel]; }
-    const float *                                 SpindleBox   (size_t reel) const { return m_spindleBoxes[reel].data(); }
+    const std::vector<Dxui3DRenderer::Vertex>  & SpindleVerts (size_t reel) const { return m_spindles[reel]; }
+    const std::vector<Dxui3DRenderer::Vertex>  & HubVerts     (size_t reel) const { return m_hubs[reel]; }
+    const float                                * SpindleBox   (size_t reel) const { return m_spindleBoxes[reel].data(); }
 
     // Where a title is written on the cassette's label, lo xyz then hi xyz;
     // empty (lo above hi) on a model without one.
@@ -219,25 +223,30 @@ public:
 
     // Polished chrome (the recorder's handle), with its normals smoothed and
     // flagged for the shader to draw as a mirror.
-    const std::vector<Dxui3DRenderer::Vertex> &   ChromeVerts   () const { return m_chrome; }
-    const std::vector<Dxui3DRenderer::Vertex> &   PadlockVerts () const { return m_padlock; }
-    const std::vector<DeskLampAnchor> &           Lamps        () const { return m_lamps; }
-    const std::vector<DeskRegionBox> &            RegionBoxes  () const { return m_regions; }
+    const std::vector<Dxui3DRenderer::Vertex>  & ChromeVerts  () const { return m_chrome; }
+    const std::vector<Dxui3DRenderer::Vertex>  & PadlockVerts () const { return m_padlock; }
+    const std::vector<DeskLampAnchor>          & Lamps        () const { return m_lamps; }
+    const std::vector<DeskRegionBox>           & RegionBoxes  () const { return m_regions; }
 
     // THE TILTING ASSEMBLY: the bezel, its two tilt marks, and the tube
     // behind them. Its own batch because it moves as a body against a case
     // that does not, which is the same reason a drive's door has one.
-    const std::vector<Dxui3DRenderer::Vertex> &   TiltableVerts () const { return m_tiltable; }
-    const std::vector<DeskTiltGrip> &             TiltGrips     () const { return m_tiltGrips; }
-    bool                                          CanTilt       () const { return !m_tiltable.empty() && m_maxTiltRad > 0.0f; }
-    float                                         TiltPivotY    () const { return m_tiltPivotY; }
-    float                                         TiltPivotZ    () const { return m_tiltPivotZ; }
+    const std::vector<Dxui3DRenderer::Vertex>  & TiltableVerts () const { return m_tiltable; }
+    const std::vector<DeskTiltGrip>            & TiltGrips     () const { return m_tiltGrips; }
+    bool                                         CanTilt       () const { return !m_tiltable.empty() && m_maxTiltRad > 0.0f; }
+    float                                        TiltPivotY    () const { return m_tiltPivotY; }
+    float                                        TiltPivotZ    () const { return m_tiltPivotZ; }
 
     // HOW FAR IT GOES, and why it stops there: at the limit the leading edge
     // of the assembly has come back level with the frame around it. Derived
     // from the model rather than chosen, so a bezel that protrudes further or
     // stands taller carries its own travel.
     float                                         MaxTiltRad    () const { return m_maxTiltRad; }
+
+    // How far the tube leans back when the user hasn't tilted it. The
+    // Monitor ///'s whole face leans, and its glass is an upright sheet in the
+    // mesh, so the scene leans it by this angle.
+    float                                         RestTiltRad   () const { return m_restTiltRad; }
 
     // The Disk II faceplate's size, which is the case's outside less the
     // sheet that wraps it -- 6.125 x 3.625 in measured off a real drive.
@@ -271,6 +280,23 @@ public:
     static constexpr float  kDiskIiDoorPoleY   = 20.826f;
     static constexpr float  kDiskIiDoorPoleZ   = 60.828f;
     static constexpr float  kDiskIiDoorOpenRad = 1.3631f;
+
+    // The Disk ///'s latch is a flap in a notch above the slot, like the
+    // Disk II's door, and lifts out of it the same way. Solved as the Disk
+    // II's is: open, the tab's bottom edge (z 46.4, 3 mm proud) has risen to
+    // the notch's top at z 83, so the pole is on the line halfway between,
+    // at the back of the notch (cad_disk3.py).
+    static constexpr float  kDisk3DoorPoleY    = 14.0f;
+    static constexpr float  kDisk3DoorPoleZ    = 64.7f;
+    static constexpr float  kDisk3DoorOpenRad  = 1.644f;
+
+    // The Apple ///'s built-in drive has the Disk ///'s latch in a taller
+    // notch, on a face that leans back about 10 degrees. Solved the same way
+    // along that face: the tab's bottom edge is 40.1 mm up it and the notch's
+    // top 85.1, so the pole is 62.6 mm up it and 14 mm in (cad_apple3.py).
+    static constexpr float  kApple3DoorPoleY   = 24.71f;
+    static constexpr float  kApple3DoorPoleZ   = 104.0f;
+    static constexpr float  kApple3DoorOpenRad = 1.847f;
 
     // THE //c's LATCH DOES NOT TURN AT ALL. It travels: in toward the rear of
     // the drive, then straight up. No tilt, no pivot, no arc.
@@ -388,6 +414,10 @@ public:
     // owns these because they differ per drive and the model is shared.
     static void  StampDriveLabel (std::vector<Dxui3DRenderer::Vertex> & out, int driveNumber);
 
+    // Stamps the drive's number, 1 to 4, under "DRIVE" on a Disk ///'s
+    // drive label.
+    static void  StampDisk3Number (std::vector<Dxui3DRenderer::Vertex> & out, int driveNumber);
+
     // Stamps the HD20SC's model number, "20SC" or "32SC", beside its badge.
     // A character with no baked glyph is skipped.
     static void  StampHardDiskLabel (std::vector<Dxui3DRenderer::Vertex> & out, const std::wstring & label);
@@ -430,6 +460,7 @@ public:
     static constexpr const char *  s_kpszGlass       = "glass";
     static constexpr const char *  s_kpszLamp        = "lamp";
     static constexpr const char *  s_kpszLed         = "led";
+    static constexpr const char *  s_kpszPowerLed    = "power_led";   // lit whenever the machine is on
     static constexpr const char *  s_kpszDoor        = "door";
     static constexpr const char *  s_kpszLever       = "lever";   // the //c's door
     static constexpr const char *  s_kpszTab         = "tab";     // the //c's latch
@@ -448,6 +479,7 @@ public:
     static constexpr const char *  s_kpszSlotBack       = "slot_back";      // a 3.5-inch drive's slot
     static constexpr const char *  s_kpszBrandAnchor = "brand_anchor";
     static constexpr const char *  s_kpszFrontAnchor = "front_anchor";
+    static constexpr const char *  s_kpszRestTiltAnchor = "rest_tilt_anchor";
 
     // Sub-mesh identity colors, shared with scripts/modelgen/. Matching is
     // by value with kKdEpsilon. Only the FINISH markers below are still read
@@ -645,21 +677,23 @@ private:
     void     BuildInUseStamp    ();
 
     // The "disk ][" logotype, embossed low on the faceplate.
-    void     BuildWordmarkStamp ();
-    void     AddRegionBoxes     ();
-    void     ComputeBounds         ();
+    void  BuildWordmarkStamp ();
+    void  AddRegionBoxes     ();
+    void  ComputeBounds      ();
 
     // The tilting assembly's grips and its travel, both measured off the
     // loaded mesh rather than declared.
-    void     GrowTiltGrip          (int direction, size_t firstVert);
-    void     ComputeTiltTravel     ();
-    void     ComputeGroundFootprint ();
-    void     SmoothChromeNormals    ();
+    void  GrowTiltGrip           (int direction, size_t firstVert);
+    void  ComputeTiltTravel      ();
+    void  ApplyRestTiltAnchor    (const float low[3], const float high[3]);
+    void  ComputeGroundFootprint ();
+    void  SmoothChromeNormals    ();
 
     DeskDeviceKind                                                      m_kind             = DeskDeviceKind::Monitor2c;
     std::vector<Dxui3DRenderer::Vertex>                                 m_opaque;
     std::vector<Dxui3DRenderer::Vertex>                                 m_glass;
     std::vector<Dxui3DRenderer::Vertex>                                 m_lamp;
+    std::vector<Dxui3DRenderer::Vertex>                                 m_powerLed;
     std::vector<Dxui3DRenderer::Vertex>                                 m_door;
     std::array<std::vector<Dxui3DRenderer::Vertex>, kRecorderKeyCount>  m_keys;
     std::array<std::array<float, 6>, kRecorderKeyCount>                 m_keyBoxes         = {};
@@ -682,6 +716,7 @@ private:
     float                                                               m_tiltPivotY       = 0.0f;
     float                                                               m_tiltPivotZ       = 0.0f;
     float                                                               m_maxTiltRad       = 0.0f;
+    float                                                               m_restTiltRad      = 0.0f;
     std::vector<Dxui3DRenderer::Vertex>                                 m_padlock;
     std::vector<DeskLampAnchor>                                         m_lamps;
     std::vector<DeskRegionBox>                                          m_regions;

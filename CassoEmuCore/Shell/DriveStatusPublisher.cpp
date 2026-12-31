@@ -4,6 +4,7 @@
 
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 
 
 //  The main card's drives are this slot's bays, whichever slot the card is in.
@@ -51,7 +52,8 @@ DriveStatusChange DriveStatusPublisher::Publish (
     bool                                       isActivityDue,
     const std::vector<Disk2Controller *>     & controllers,
     const Floppy35Sample                     & floppies35,
-    const HardDiskSample                     & hardDisks)
+    const HardDiskSample                     & hardDisks,
+    const Apple3DiskController               * apple3Disk)
 {
     HRESULT                             hr              = S_OK;
     const ThreadOwnership             & ownership       = store.GetThreadOwnership();
@@ -70,6 +72,11 @@ DriveStatusChange DriveStatusPublisher::Publish (
     ASSERT_THREAD_OWNERSHIP (ownership);
 
     SampleActivity (controller, s_kMainBay, activity);
+
+    if (apple3Disk != nullptr)
+    {
+        SampleApple3Activity (*apple3Disk, activity);
+    }
 
     for (const Disk2Controller * card : controllers)
     {
@@ -195,7 +202,8 @@ void DriveStatusPublisher::BuildBays (const DiskImageStore & store, DriveStatus:
 //  SampleActivity
 //
 //  One card's drives: motor, head and nibble counters. With no controller,
-//  every drive is idle with no head position.
+//  every drive is idle with no head position, as is a bay past the card's
+//  last drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -209,7 +217,7 @@ void DriveStatusPublisher::SampleActivity (const Disk2Controller * controller, i
     {
         DriveActivity  activity;
 
-        if (controller != nullptr)
+        if (controller != nullptr && drive < Disk2Controller::kDriveCount)
         {
             const Disk2NibbleEngine &  engine = controller->GetDrive (drive).GetEngine();
 
@@ -220,5 +228,33 @@ void DriveStatusPublisher::SampleActivity (const Disk2Controller * controller, i
         }
 
         out[slot * DiskBayTable::kDriveCount + drive] = activity;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SampleApple3Activity
+//
+//  The Apple ///'s built-in drive and its external drives, in slot 6's bays.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveStatusPublisher::SampleApple3Activity (const Apple3DiskController & apple3Disk, DriveStatus::ActivityTable & out)
+{
+    for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+    {
+        Apple3DiskController::DriveActivity  sampled  = apple3Disk.GetDriveActivity (drive);
+        DriveActivity                      & activity = out[s_kMainBay * DiskBayTable::kDriveCount + drive];
+
+
+
+        activity.isMotorOn        = sampled.isMotorOn;
+        activity.headQuarterTrack = sampled.quarterTrack;
+        activity.readNibbles      = sampled.readNibbles;
+        activity.writeNibbles     = sampled.writeNibbles;
     }
 }

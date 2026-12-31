@@ -113,6 +113,7 @@ public:
     //  A memory window's Go to, as typed, to resolve against the machine.
     virtual void     GoToDebugMemory          (int window, const std::string & text)           = 0;
     virtual void     SelectDebugCode          (int view, Word address)                         = 0;
+    virtual void     SetDebugCodeSpace        (int view, const std::string & space, Word address, bool isTop) = 0;
 
     //  A code view's find requested every line's text, which the next build
     //  of a paused machine's views makes.
@@ -168,7 +169,7 @@ public:
     //  the kind, drive or flags, and path to record for it. The insert and
     //  eject commands for a slot are inputs where `storage` has a second Disk
     //  II card or a 3.5-inch drive there.
-    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr);
+    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr, bool resetNeedsControl = false);
 
     //  Whether the command runs when Casso closes with it in the queue: the
     //  user's answer about a disk, or a save to a file the user picked.
@@ -189,6 +190,8 @@ public:
 
 private:
 
+    static void  DispatchDiskDrive          (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
+    static bool  TryGetDiskDriveInput       (const EmulatorCommand & cmd, InputRecord & input);
     static bool  TryGetSlotDisk             (const EmulatorCommand & cmd, const MachineStorage * storage, InputRecord & input);
     static void  DispatchResolveChange      (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchSalvageWrite       (const std::string & payload, ICpuDiskCommands & disks);

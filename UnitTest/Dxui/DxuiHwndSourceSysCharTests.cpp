@@ -24,9 +24,12 @@ public:
     class KeyClient : public IDxuiHostClient
     {
     public:
-        DxuiMessageResult  claim = DxuiMessageResult::Handled;
+        DxuiMessageResult  claim     = DxuiMessageResult::Handled;
+        DxuiMessageResult  claimChar = DxuiMessageResult::NotHandled;
+        WPARAM             lastChar  = 0;
 
-        DxuiMessageResult  OnKeyDown (WPARAM, LPARAM) override { return claim; }
+        DxuiMessageResult  OnKeyDown (WPARAM, LPARAM) override    { return claim; }
+        DxuiMessageResult  OnSysChar (WPARAM ch, LPARAM) override { lastChar = ch; return claimChar; }
     };
 
 
@@ -38,7 +41,7 @@ public:
 
 
 
-    int  SendAltKeyAndCountDefault (DxuiMessageResult claim)
+    int  SendAltKeyAndCountDefault (DxuiMessageResult claim, DxuiMessageResult claimChar = DxuiMessageResult::NotHandled)
     {
         RECT                             bounds           = { 0, 0, 800, 600 };
         std::unique_ptr<DxuiHwndSource>  host             = std::make_unique<DxuiHwndSource> (bounds, 6.0f, std::make_unique<DxuiPanel>());
@@ -47,7 +50,8 @@ public:
 
 
 
-        client.claim = claim;
+        client.claim     = claim;
+        client.claimChar = claimChar;
         host->SetClient (&client);
         host->SetDefaultProcForTest ([&sysCharDefaults] (HWND, UINT msg, WPARAM, LPARAM) -> LRESULT
         {
@@ -57,6 +61,8 @@ public:
 
         (void) host->WndProc (WM_SYSKEYDOWN, 'F', 0);
         (void) host->WndProc (WM_SYSCHAR,    'f', 0);
+
+        Assert::AreEqual<WPARAM> ('f', client.lastChar, L"the client gets the character");
 
         host->SetClient (nullptr);
         return sysCharDefaults;
@@ -74,5 +80,12 @@ public:
     TEST_METHOD (UnclaimedAltKey_SysCharReachesDefaultProc)
     {
         Assert::AreEqual (1, SendAltKeyAndCountDefault (DxuiMessageResult::NotHandled));
+    }
+
+
+
+    TEST_METHOD (ClaimedSysChar_DoesNotReachDefaultProc)
+    {
+        Assert::AreEqual (0, SendAltKeyAndCountDefault (DxuiMessageResult::NotHandled, DxuiMessageResult::Handled));
     }
 };

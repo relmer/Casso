@@ -242,6 +242,11 @@ public:
         Assert::AreEqual (ThumbnailRecord::kVersion, record.version);
         Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false));
         Assert::IsTrue   (ThumbnailStore::IsCurrent (ThumbnailRecord(), false), L"A new record is from the current boot check");
+
+        record.reason = BootProbe::kpszNoApple3;
+        Assert::IsFalse  (ThumbnailStore::IsCurrent (record, false), L"An Apple /// disk from before the boot check had the machine");
+        record.reason = BootProbe::kpszNoIIgs;
+        Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false), L"An Apple IIgs disk");
     }
 
     //  The boot check before the current one had no machine with a Z80 card.
@@ -258,7 +263,7 @@ public:
 
         record.verdict = "not-tested";
         record.reason  = BootProbe::kpszNoApple3;
-        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"A disk for an Apple ///");
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"A disk for an Apple ///, which the boot check now has");
 
         record.reason  = BootProbe::kpszNoZ80Before;
         Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"A disk for a Z80 card");

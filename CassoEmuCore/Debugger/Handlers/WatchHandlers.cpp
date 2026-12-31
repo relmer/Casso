@@ -8,6 +8,7 @@
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicReferenceText.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugExpressionEvaluator.h"
@@ -114,7 +115,7 @@ std::string WatchHandlers::MakeDefinition (WatchListKind kind, const WatchItem &
     line = (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
          : !item.basicName.empty()           ? std::format ("{} BASIC {}", kAdd[(int) kind], item.basicName)
          : !item.expression.empty()          ? std::format ("{} EXPR {}",  kAdd[(int) kind], item.expression)
-         :                                     std::format ("{} {}",      kAdd[(int) kind], AppleWinText::FormatAddress (item.address));
+         :                                     std::format ("{} {}{}",    kAdd[(int) kind], item.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (item.address));
 
     return DebugProcessorText::GetPrefix (item.processor) + line;
 }
@@ -154,6 +155,7 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
         entry.expression = item.expression;
         entry.level      = item.level.value_or (ProjectLevel::Machine);
         entry.isRegister = item.kind == WatchItem::Kind::Register;
+        entry.space      = item.space;
 
         outer = session.SetLineProcessor (item.processor);
 
@@ -167,7 +169,7 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
         }
         else if (kind != WatchListKind::Bookmark)
         {
-            entry.value = PeekWord (session, item.address, kind);
+            entry.value = PeekWord (session, DebugAddress::MakeInSpace (item.space, item.address), kind);
         }
 
         session.SetLineProcessor (outer);
@@ -244,15 +246,15 @@ void WatchHandlers::Add (DebugSession & session, const DebugCommand & command, W
     }
     else if (TryGetSlot (command.sourceName, slot))
     {
-        id = table.AddAt (slot, address);
+        id = table.AddAt (slot, session.MakeCommandAddress (address));
     }
     else if (kind != WatchListKind::ZeroPage)
     {
-        id = table.Add (address, session.GetProcessor());
+        id = table.Add (session.MakeCommandAddress (address), session.GetProcessor());
     }
     else if (TryGetFreeSlot (table, slot))
     {
-        id = table.AddAt (slot, address);
+        id = table.AddAt (slot, session.MakeCommandAddress (address));
     }
     else
     {
@@ -473,11 +475,12 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
     std::string  suffix  = item.expression.substr (base.size());
     SymbolInfo   symbol;
     HRESULT      hr      = S_OK;
-    auto         readAt  = [&] (Word at, int as)
+    auto         readAt  = [&] (const DebugAddress & at, int as)
     {
         Byte  byte = 0;
 
-        entry.address         = at;
+        entry.address         = at.GetAddress();
+        entry.space           = at;
         entry.isValueEditable = as != WatchItem::kTextWidth;
 
         if (as == WatchItem::kTextWidth)
@@ -486,7 +489,7 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
         }
         else if (as == 1)
         {
-            entry.valueText = session.TryPeek (at, byte) ? std::format ("{:02X}", byte) : std::string ("--");
+            entry.valueText = TryPeekAt (session, at, byte) ? std::format ("{:02X}", byte) : std::string ("--");
         }
         else
         {
@@ -522,7 +525,7 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
     switch (item.kind)
     {
     case WatchItem::Kind::Address:
-        readAt (item.address, width);
+        readAt (DebugAddress::MakeInSpace (item.space, item.address), width);
         break;
 
     case WatchItem::Kind::Symbol:
@@ -533,8 +536,8 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
             break;
         }
 
-        readAt (address, (width != 0) ? width : IsTextAt (session, address) ? WatchItem::kTextWidth : 0);
         entry.expression = (session.GetSymbols().TryFindSymbol (base, symbol) ? symbol.name : base) + suffix;
+        readAt (DebugAddress::MakeInSpace (symbol.space, address), (width != 0) ? width : IsTextAt (session, address) ? WatchItem::kTextWidth : 0);
         break;
 
     case WatchItem::Kind::Register:
@@ -580,7 +583,7 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string WatchHandlers::ReadText (DebugSession & session, Word address)
+std::string WatchHandlers::ReadText (DebugSession & session, const DebugAddress & first)
 {
     static constexpr Byte  kLowBits    = 0x7F;
     static constexpr Byte  kFirstPrint = 0x20;
@@ -590,7 +593,7 @@ std::string WatchHandlers::ReadText (DebugSession & session, Word address)
 
 
 
-    for (uint32_t at = address; at <= 0xFFFF && count < kMaxTextChars && session.TryPeek ((Word) at, value) && value != 0; at++, count++)
+    for (uint32_t at = first.GetAddress(); at <= 0xFFFF && count < kMaxTextChars && TryPeekAt (session, DebugAddress::MakeInSpace (first, (Word) at), value) && value != 0; at++, count++)
     {
         value  = (Byte) (value & kLowBits);
         text  += (value >= kFirstPrint && value < kLowBits) ? (char) value : '.';
@@ -638,7 +641,9 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     bool                               isForced  = false;
     bool                               isMarked  = false;
     bool                               isLiteral = false;
-    ApplesoftProgram                   program ([&session] (Word at) { Byte value = 0; session.TryPeek (at, value); return value; });
+    std::string                        reason;
+    std::unique_ptr<IBasicProgram>     program   = BasicProgramFactory::Create (session, reason);
+    bool                               isRunning = IsProgramRunning (session, program.get());
 
 
 
@@ -650,9 +655,9 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     name.erase (0, std::min (name.size(), name.find_first_not_of (" \t")));
     std::erase (name, ' ');
 
-    isLiteral = ApplesoftProgram::TryParseReference (name, reference);
+    isLiteral = isRunning ? program->ParseReference (name, reference) : BasicProgramFactory::TryParseReference (name, reference);
 
-    if (!isLiteral && !BasicReferenceText::IsReference (name))
+    if (!isLiteral && !BasicReferenceText::IsReference (name, isRunning && program->HasLongNames()))
     {
         return false;
     }
@@ -673,12 +678,12 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     //  alone: S(I) can also be C.
     if (!isLiteral)
     {
-        return name.substr (0, name.find ('(')).ends_with ('$') || IsProgramRunning (session, program);
+        return name.substr (0, name.find ('(')).ends_with ('$') || isRunning;
     }
 
-    isMarked = name.find_first_of ("$%(") != std::string::npos;
+    isMarked = name.find_first_of ("$%&(") != std::string::npos;
 
-    return isMarked || (IsProgramRunning (session, program) && program.HasValue (reference));
+    return isMarked || (isRunning && !program->GetValueBytes (reference).empty());
 }
 
 
@@ -693,17 +698,18 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
 
 std::optional<std::string> WatchHandlers::ReadBasicValue (DebugSession & session, const std::string & name)
 {
-    BasicReference              reference;
-    std::optional<std::string>  value;
-    ApplesoftProgram            program ([&session] (Word at) { Byte peeked = 0; session.TryPeek (at, peeked); return peeked; });
-    auto                        read    = [&program] (const BasicReference & each)
+    BasicReference                  reference;
+    std::optional<std::string>      value;
+    std::string                     reason;
+    std::unique_ptr<IBasicProgram>  program = BasicProgramFactory::Create (session, reason);
+    auto                            read    = [&program] (const BasicReference & each)
     {
-        return (each.subscripts.empty() || program.HasValue (each)) ? std::optional<std::string> (program.GetValueText (each)) : std::nullopt;
+        return (each.subscripts.empty() || program->HasValue (each)) ? std::optional<std::string> (program->GetValueText (each)) : std::nullopt;
     };
 
 
 
-    if (!IsProgramRunning (session, program) || !BasicReferenceText::TryResolve (name, read, reference))
+    if (!IsProgramRunning (session, program.get()) || !BasicReferenceText::TryResolve (name, read, reference, program->HasLongNames()))
     {
         return std::nullopt;
     }
@@ -722,10 +728,10 @@ std::optional<std::string> WatchHandlers::ReadBasicValue (DebugSession & session
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WatchHandlers::IsProgramRunning (DebugSession & session, const ApplesoftProgram & program)
+bool WatchHandlers::IsProgramRunning (DebugSession & session, const IBasicProgram * program)
 {
-    return BasicStopMonitor::IsApplesoftVisible (session) && program.GetCurrentLine().has_value() &&
-           !program.IsAtPrompt (session.GetTarget().GetRegisters().sp);
+    return program != nullptr && program->GetCurrentLine().has_value() &&
+           !program->IsAtPrompt (session.GetTarget().GetRegisters().sp);
 }
 
 
@@ -1008,20 +1014,40 @@ bool WatchHandlers::TryGetFreeSlot (const WatchTable & table, int & slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchHandlers::TryPeekAt
+//
+//  A byte in the address's bank, or in the current view for an address
+//  without one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchHandlers::TryPeekAt (DebugSession & session, const DebugAddress & at, Byte & value)
+{
+    return at.IsCurrentView() ? session.TryPeek (at.GetAddress(), value) : session.GetTarget().TryPeek (at, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchHandlers::PeekWord
 //
 //  No value when either byte cannot be read. A zero-page pointer takes its
 //  high byte from within page zero, as (zp) addressing does, so the pointer
-//  at $FF reads $FF and $00.
+//  at $FF reads $FF and $00. An address in a bank reads that bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> WatchHandlers::PeekWord (DebugSession & session, Word address, WatchListKind kind)
+std::optional<Word> WatchHandlers::PeekWord (DebugSession & session, const DebugAddress & at, WatchListKind kind)
 {
     static constexpr int  kByteBits = 8;
+    Word                  address   = at.GetAddress();
     Byte                  low       = 0;
     Byte                  high      = 0;
     Word                  next      = (Word) (address + 1);
+    bool                  isRead    = false;
 
 
 
@@ -1030,7 +1056,9 @@ std::optional<Word> WatchHandlers::PeekWord (DebugSession & session, Word addres
         next = (Word) (next & 0xFF);
     }
 
-    if (!session.TryPeek (address, low) || !session.TryPeek (next, high))
+    isRead = TryPeekAt (session, at, low) && TryPeekAt (session, DebugAddress::MakeInSpace (at, next), high);
+
+    if (!isRead)
     {
         return std::nullopt;
     }

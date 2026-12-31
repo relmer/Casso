@@ -31,7 +31,7 @@ const std::vector<HeatMapBarCommands::Row> & HeatMapBarCommands::GetRows()
         { kView,        L"All",                   nullptr, L"Show every access, only code run, only data read and written, or only values changed", DxuiToolbar::Kind::DropDown, 0, false, false, true  },
         { kBlend,       L"Blend",                 nullptr, L"Mix the colors of an address touched more than one way",                            DxuiToolbar::Kind::Toggle,   0, false, false, true  },
         { kRangeSet,    L"All memory",            nullptr, L"Show all of memory, or only the ranges of a set",                                   DxuiToolbar::Kind::DropDown, 0, false, true,  true  },
-        { kBank,        L"Bank",                  nullptr, L"Every address from $0000 to $FFFF as the soft switches map it now, or one bank of RAM or ROM by itself", DxuiToolbar::Kind::DropDown, 0, false, true,  true  },
+        { kBank,        L"Bank",                  nullptr, L"Show the memory mapped now, or one bank",                                              DxuiToolbar::Kind::DropDown, 0, false, true,  true  },
     };
 
 

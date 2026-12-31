@@ -24,7 +24,9 @@ CallRecordKeeper::CallRecordKeeper (IDebugTarget & target, WatchpointTable & wat
     m_recorder.SetPeek             ([this] (Word address) { return PeekByte (address); });
     m_recorder.SetWriterLocator    ([this] { return FindStoreInProgress(); });
     m_recorder.SetSourceLocator    ([this] (Word address) { return GetSourceKey (m_target, address); });
+    m_recorder.SetSpaceLocator     ([this] (Word address) { return m_target.ResolveCurrentView (address); });
     m_recorder.SetClock            ([this] { return m_target.GetHistoryCycleCount(); });
+    m_recorder.SetStackLocator     ([this] { return m_target.ResolveCurrentView (CallStackFrame::kStackPage); });
     m_recorder.SetRegisterReader   ([this] { return m_target.GetRegisters(); });
     CallStackRecorder::MarkOpcodes (m_opcodes.data());
 
@@ -247,7 +249,8 @@ CallStackData CallRecordKeeper::GetCallStack (DebugProcessor processor, const Na
 
     if (data.lastReturn.has_value())
     {
-        ((data.processor == DebugProcessor::Z80) ? names.symbolsZ80 : names.symbols).TryFindRoutineName (data.lastReturn->target, data.lastReturn->symbol);
+        data.lastReturn->siteSpace = DebugMemoryView::GetSourceSpace (data.lastReturn->source);
+        ((data.processor == DebugProcessor::Z80) ? names.symbolsZ80 : names.symbols).TryFindRoutineAccessName (data.lastReturn->target, DebugAddress::MakeInSpace (data.lastReturn->targetSpace, data.lastReturn->target), data.lastReturn->symbol);
     }
 
     if (m_recorder.IsActive())
@@ -373,8 +376,10 @@ void CallRecordKeeper::Complete (CallStackFrame & frame, const Names & names) co
 
 
 
-    (isToZ80 ? names.symbolsZ80 : names.symbols).TryFindRoutineName        (frame.target, frame.symbol);
-    (isZ80   ? names.symbolsZ80 : names.symbols).TryFindNearestRoutineName (frame.callSite, kSiteSymbolReach, frame.siteSymbol);
+    frame.siteSpace = DebugMemoryView::GetSourceSpace (frame.source);
+
+    (isToZ80 ? names.symbolsZ80 : names.symbols).TryFindRoutineAccessName        (frame.target, DebugAddress::MakeInSpace (frame.targetSpace, frame.target), frame.symbol);
+    (isZ80   ? names.symbolsZ80 : names.symbols).TryFindNearestRoutineAccessName (frame.callSite, DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite), kSiteSymbolReach, frame.siteSymbol);
 
     if (frame.kind == CallFrameKind::Switch)
     {
@@ -525,7 +530,7 @@ void CallRecordKeeper::SetStepOutFrame (RunRequest & request, std::string & outN
         return std::none_of (frames.begin(), frames.end(), [&frame] (const CallStackFrame & each)
         {
             return each.callSite == frame.callSite && each.target == frame.target &&
-                   each.kind == frame.kind && each.stackLevel == frame.stackLevel;
+                   each.kind == frame.kind && each.stackLevel == frame.stackLevel && each.stack == frame.stack;
         });
     };
 }

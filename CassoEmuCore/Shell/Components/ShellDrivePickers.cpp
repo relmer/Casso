@@ -167,10 +167,14 @@ DrivePickers::Hooks ShellDrivePickers::MakeHooks()
 
         for (const DiskImageStore::MountedSource & source : m_shell.GetShownDriveStatus().GetMountedSources())
         {
-            int  cardSlot = m_shell.m_machine.GetConfig().GetDiskIiSlot();
-            int  slot     = (source.slot == DriveDropRule::kDiskIiSlot && cardSlot != 0) ? cardSlot : source.slot;
+            int   cardSlot    = m_shell.m_machine.GetConfig().GetDiskIiSlot();
+            int   slot        = (source.slot == DriveDropRule::kDiskIiSlot && cardSlot != 0) ? cardSlot : source.slot;
 
-            add (source.path, std::format (L"slot {} drive {}", slot, source.drive + 1));
+            //  An Apple ///'s drives are on its disk port, not in a slot.
+            bool  hasDiskPort = m_shell.m_machine.GetApple3() != nullptr && source.slot == DriveDropRule::kDiskIiSlot;
+
+            add (source.path, hasDiskPort ? std::format (L"drive {}", source.drive + 1)
+                                          : std::format (L"slot {} drive {}", slot, source.drive + 1));
         }
 
         //  An HD20SC is addressed by its SCSI ID.
@@ -236,7 +240,7 @@ void ShellDrivePickers::OpenForDiskII (int drive)
 
 
 
-    deskDrive.model   = m_shell.m_disks->HasDiskIicDrives() ? DeskDriveModel::Disk2c : DeskDriveModel::DiskII;
+    deskDrive.model   = m_shell.m_disks->GetFloppyModel();
     deskDrive.slot    = DriveDropRule::kDiskIiSlot;
     deskDrive.drive   = drive;
     deskDrive.builtIn = m_shell.m_disks->MachineHasBuiltInDrive() && drive == 0;
@@ -582,6 +586,14 @@ std::unique_ptr<ExplorerPickerHost> ShellDrivePickers::MakeHost (PickerRequest r
     if (request.createFolder.empty())
     {
         request.createFolder = m_shell.m_windowCommandManager->GetDiskCreateFolder();
+    }
+
+    //  An Apple ///'s drives list its SOS disks, and no Apple II demo disks.
+    if (request.stockDisks.empty() && m_shell.m_machine.GetApple3() != nullptr &&
+        request.receivingDrive.has_value() && request.receivingDrive->kind == ReceivingDriveKind::Floppy525)
+    {
+        request.stockDisks   = StartupDiskPicker::GetSosDisks();
+        request.onFetchStock = &StartupDiskPicker::FetchStockDisk;
     }
 
     //  A 5.25-inch drive on a machine with a Sider also lists the SiderWare

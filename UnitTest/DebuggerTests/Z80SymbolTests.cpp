@@ -520,8 +520,8 @@ namespace DebuggerTests
             Assert::IsTrue   (contents.rows[1].processor == DebugProcessor::Z80);
 
             auto  cells = SymbolsPane::GetCells (contents.rows, "65C02");
-            Assert::AreEqual (std::wstring (L"65C02"), cells[0][2].text);
-            Assert::AreEqual (std::wstring (L"Z80"),   cells[1][2].text);
+            Assert::AreEqual (std::wstring (L"65C02"), cells[0][3].text);
+            Assert::AreEqual (std::wstring (L"Z80"),   cells[1][3].text);
 
             groups = SymbolsPane::GetGroups (*ours, contents.tables, files, z80.get());
             Assert::AreEqual (std::wstring (L"user (1)"),                          groups[0].label);

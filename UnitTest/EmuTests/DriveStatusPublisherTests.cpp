@@ -12,6 +12,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 #include "Shell/DriveStatusPublisher.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -170,6 +171,32 @@ public:
 
         Assert::IsTrue (rig.Publish() == DriveStatusChange::None, L"nothing changed");
         Assert::IsTrue (rig.publisher.Take() == first,             L"so the same status is still published");
+    }
+
+
+    //  An Apple ///'s external drives take turns on one line, so a motor on
+    //  that line is the connected drive's.
+    TEST_METHOD (AnAppleThreePublishesEachDrivesActivity)
+    {
+        Rig                                 rig;
+        auto                                apple3 = std::make_unique<Apple3DiskController>();
+        std::shared_ptr<const DriveStatus>  status;
+
+
+
+        apple3->SetExternalDriveCount (3);
+        apple3->Read (0xC0D3);
+        apple3->Read (0xC0D0);
+        apple3->Read (0xC0EB);
+        apple3->Read (s_kMotorOn);
+
+        (void) rig.publisher.Publish (rig.store, &apple3->GetDiskII(), true, {}, {}, {}, apple3.get());
+        status = rig.publisher.Take();
+
+        Assert::IsFalse (status->GetActivity (s_kStatusSlot, 0).isMotorOn, L"the built-in drive");
+        Assert::IsFalse (status->GetActivity (s_kStatusSlot, 1).isMotorOn);
+        Assert::IsTrue  (status->GetActivity (s_kStatusSlot, 2).isMotorOn, L"the connected drive");
+        Assert::IsFalse (status->GetActivity (s_kStatusSlot, 3).isMotorOn);
     }
 
 

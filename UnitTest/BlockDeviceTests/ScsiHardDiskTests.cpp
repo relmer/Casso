@@ -299,4 +299,26 @@ public:
         Assert::IsTrue   (DriveLamp::IsLit (last, kReadCycle + kWindow - 1, kWindow), L"lit to the end of the window");
         Assert::IsFalse  (DriveLamp::IsLit (last, kReadCycle + kWindow,     kWindow), L"dark after it");
     }
+
+
+    //  A ProFile's READY light is on while the drive is idle, and is both on
+    //  and off within the lamp's window of one command.
+    TEST_METHOD (AReadyLightFlashesOnlyWhileTheDriveIsBusy)
+    {
+        constexpr int64_t  kStartMs  = 123'456;
+        constexpr int64_t  kWindowMs = 1000 / DriveLamp::kWindowsPerSecond;
+
+        int  lit = 0;
+        int  ms  = 0;
+
+
+
+        for (ms = 0; ms < kWindowMs; ms++)
+        {
+            Assert::IsTrue (DriveLamp::IsReadyLit (false, kStartMs + ms), L"on while the drive is ready");
+            lit += DriveLamp::IsReadyLit (true, kStartMs + ms) ? 1 : 0;
+        }
+
+        Assert::AreEqual ((int) kWindowMs / 2, lit, L"on for half of the window");
+    }
 };

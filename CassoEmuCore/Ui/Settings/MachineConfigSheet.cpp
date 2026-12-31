@@ -10,6 +10,7 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellNetworkCard.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Ui/Settings/SerialCardPage.h"
 #include "Ui/Settings/PortsPage.h"
 #include "Core/MachineConfig.h"
@@ -394,7 +395,7 @@ HRESULT MachineConfigSheet::OpenModeless (
 
             // The page opens on the machine's selected controller, with every
             // controller's own active profile.
-            m_controllersState.SetJoyportAvailable (snapshot.hasJoyport);
+            m_controllersState.SetJoyportAvailable (snapshot.hasJoyport, snapshot.hasPlayerPorts);
             m_controllersState.Load (snapshot.devices,
                                      service->GetModelSettings(),
                                      service->GetCalibrations(),
@@ -532,6 +533,9 @@ HRESULT MachineConfigSheet::OpenModeless (
     m_portsPage->SetAdapters    (&Win32NetworkAdapters::List);
     m_portsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_portsPage); });
     m_portsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
+
+    m_hardwarePage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_hardwarePage); });
+    m_hardwarePage->SetOnEmulationDiskNeeded ([this] () { return AssetBootstrap::OfferApple2EmulationDisk (GetHwnd(), &m_emuShell->GetChrome().GetTheme()); });
 
     // Pull the running machine into the pages.
     hr = m_stages.Open (runningId);
@@ -798,6 +802,8 @@ void MachineConfigSheet::OnDialogTick()
     m_sparkle.Update();
     UpdateTickInterval();
     OfferCardFirmware();
+    FollowInterlaceSwitch();
+    FollowApple2Emulation();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
     // staged card behind the Network page, and the connectors the printer
@@ -1630,6 +1636,70 @@ std::wstring MachineConfigSheet::GetSerialFirmwareStatus() const
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FollowInterlaceSwitch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfigSheet::FollowInterlaceSwitch()
+{
+    std::shared_lock<std::shared_mutex>  lifetime;
+
+
+
+    if (m_emuShell == nullptr || m_hardwarePage == nullptr || !m_state.IsTextInterlaceAvailable())
+    {
+        return;
+    }
+
+    lifetime = std::shared_lock<std::shared_mutex> (m_emuShell->GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+    if (lifetime.owns_lock() &&
+        m_emuShell->GetMachine().GetConfig().machineId == m_state.GetMachineName() &&
+        m_state.FollowTextInterlace (TextInterlaceSwitch::IsOn (m_emuShell->GetMachine())))
+    {
+        m_hardwarePage->SyncInterlace();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FollowApple2Emulation
+//
+//  The status bar changes the setting while the sheet is open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfigSheet::FollowApple2Emulation()
+{
+    std::shared_lock<std::shared_mutex>  lifetime;
+
+
+
+    if (m_emuShell == nullptr || m_hardwarePage == nullptr || !m_state.HasMemoryChoice())
+    {
+        return;
+    }
+
+    lifetime = std::shared_lock<std::shared_mutex> (m_emuShell->GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+    if (lifetime.owns_lock() &&
+        m_emuShell->GetMachine().GetConfig().machineId == m_state.GetMachineName() &&
+        m_state.FollowApple2Emulation (m_emuShell->GetMachine().GetConfig().apple2Emulation))
+    {
+        m_hardwarePage->SyncApple2Emulation();
+    }
 }
 
 

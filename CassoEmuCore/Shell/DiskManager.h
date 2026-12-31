@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/WriteProtectChange.h"
 #include "Shell/FloppyMedium.h"
@@ -56,19 +57,19 @@ class IFileSystem;
 class DiskManager
 {
 public:
-    DiskManager (class MachineHost                               & machine,
-                 DiskImageStore                                  & diskStore,
-                 std::vector<std::unique_ptr<Disk2AudioSource>> & diskAudioSources,
-                 WasapiAudio                                     & wasapiAudio,
-                 DriveWidgetController                           & driveWidgets,
-                 std::array<DriveWidgetState, 2>                 & driveWidgetState,
-                 std::array<DriveWidget, 2>                      & driveChrome,
-                 CpuManager                                      & cpuManager,
-                 const std::wstring                              & currentMachineName,
-                 UserConfigStore                                 & userConfigStore,
-                 IFileSystem                                     & fileSystem,
-                 std::array<bool, 2>                             & userWriteProtect,
-                 const std::string                               & workingDirectory);
+    DiskManager (class MachineHost                                        & machine,
+                 DiskImageStore                                           & diskStore,
+                 std::vector<std::unique_ptr<Disk2AudioSource>>           & diskAudioSources,
+                 WasapiAudio                                              & wasapiAudio,
+                 DriveWidgetController                                    & driveWidgets,
+                 std::array<DriveWidgetState, DiskBayTable::kDriveCount>  & driveWidgetState,
+                 std::array<DriveWidget, DiskBayTable::kDriveCount>       & driveChrome,
+                 CpuManager                                               & cpuManager,
+                 const std::wstring                                       & currentMachineName,
+                 UserConfigStore                                          & userConfigStore,
+                 IFileSystem                                              & fileSystem,
+                 std::array<bool, DiskBayTable::kDriveCount>              & userWriteProtect,
+                 const std::string                                        & workingDirectory);
 
     Disk2Controller *   FindSlot6Controller    ();
     bool                HasSlot6Controller     () { return FindSlot6Controller() != nullptr; }
@@ -147,9 +148,14 @@ public:
     void     OnBayChange            (int slot, int drive, BayChange change);
     void     OnBayMoved             (int slot, int drive, const std::string & path);
 
+    // An image path for each slot 6 drive; empty for none.
+    using DrivePaths = std::array<std::string, DiskBayTable::kDriveCount>;
+
     void     RemountDisks           ();
-    void     MountCommandLineDisks  (const std::string & disk1Path,
-                                     const std::string & disk2Path);
+    void     MountCommandLineDisks  (const DrivePaths & paths);
+
+    // The slot 6 drives the machine has.
+    int      GetDriveCount          ();
 
     // IDriveCommandSink-style entry points routed through the CPU
     // command queue so the actual mount/eject runs on the CPU thread.
@@ -219,11 +225,14 @@ private:
 
     //  Swaps the disks in a second Disk II card's drives for the ones the
     //  machine had last.
-    void                MountSecondCardDisks ();
+    void                MountSecondCardDisks           ();
 
     //  The sound source for a drive: the drive's for the main card, and the
     //  card's for a second one. Null without audio.
-    Disk2AudioSource *  FindDriveAudio       (int slot, int drive);
+    Disk2AudioSource *  FindDriveAudio                 (int slot, int drive);
+
+    std::string         ReadSavedDrivePath             (int drive);
+    void                ClearSavedDrivePathUnlessGiven (int drive, const std::string & given);
 
     //  Runs the guest to the end of a sector it is writing, ahead of an eject
     //  or insert. Half a sector can't be saved to a sector format. A paused
@@ -265,18 +274,18 @@ private:
     //  What follows an attempted mount, whichever way it went.
     void     CompleteMount (FloppyMountReport report);
 
-    class MachineHost                               & m_machine;
-    DiskImageStore                                  & m_diskStore;
-    std::vector<std::unique_ptr<Disk2AudioSource>>  & m_diskAudioSources;
-    WasapiAudio                                     & m_wasapiAudio;
-    DriveWidgetController                           & m_driveWidgets;
-    std::array<DriveWidgetState, 2>                 & m_driveWidgetState;
-    std::array<DriveWidget, 2>                      & m_driveChrome;
-    CpuManager                                      & m_cpuManager;
-    const std::wstring                              & m_currentMachineName;
-    UserConfigStore                                 & m_userConfigStore;
-    IFileSystem                                     & m_fileSystem;
-    std::array<bool, 2>                             & m_userWriteProtect;
+    class MachineHost                                          & m_machine;
+    DiskImageStore                                             & m_diskStore;
+    std::vector<std::unique_ptr<Disk2AudioSource>>             & m_diskAudioSources;
+    WasapiAudio                                                & m_wasapiAudio;
+    DriveWidgetController                                      & m_driveWidgets;
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>    & m_driveWidgetState;
+    std::array<DriveWidget, DiskBayTable::kDriveCount>         & m_driveChrome;
+    CpuManager                                                 & m_cpuManager;
+    const std::wstring                                         & m_currentMachineName;
+    UserConfigStore                                            & m_userConfigStore;
+    IFileSystem                                                & m_fileSystem;
+    std::array<bool, DiskBayTable::kDriveCount>                & m_userWriteProtect;
 
     //  What a relative command-line disk path is resolved against.
     std::string                                       m_workingDirectory;
@@ -287,15 +296,15 @@ private:
     std::unique_ptr<IDiskFileIo>          m_imageFileIo;
     std::unique_ptr<ThreadedDiskIoQueue>  m_ioQueue;
 
-    std::array<uint64_t, 2>  m_lastReadNibbles      {};
-    std::array<uint64_t, 2>  m_lastWriteNibbles     {};
+    std::array<uint64_t, DiskBayTable::kDriveCount>      m_lastReadNibbles      {};
+    std::array<uint64_t, DiskBayTable::kDriveCount>      m_lastWriteNibbles     {};
 
     //  The narrow source path each drive showed last frame, so UpdateDriveWidgets
     //  can tell whether the file in the bay changed with a cheap std::string
     //  compare and skip the wide-path conversion when it did not. Without this
     //  every frame built a fresh fs::path(src).wstring() for a value that
     //  changes only on a mount or eject.
-    std::array<std::string, 2>  m_lastDriveSourcePath  {};
+    std::array<std::string, DiskBayTable::kDriveCount>    m_lastDriveSourcePath  {};
 
     bool                     m_coldBootMountWindow  = true;
     bool                     m_programmaticRemount  = false;

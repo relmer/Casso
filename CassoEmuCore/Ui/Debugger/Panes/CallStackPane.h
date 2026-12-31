@@ -42,7 +42,7 @@ class CallStackPane
 public:
     using RunFn         = std::function<void (const DebuggerActionBuilder & build)>;
     using ShowFn        = std::function<void (Word address)>;
-    using ShowCodeFn    = std::function<void (Word address, DebugProcessor processor)>;
+    using ShowCodeFn    = std::function<void (const DebugAddress & at, DebugProcessor processor)>;
     using SelectFrameFn = std::function<void (size_t frame)>;
     using ShowSourceFn  = std::function<void (int file, int line)>;
 
@@ -60,6 +60,7 @@ public:
         bool                 isNote    = false;
         bool                 isReturn  = false;
         Word                 address   = 0;
+        DebugAddress         space;                // the bank address is in; the current view on a machine without banks
         DebugProcessor       processor = DebugProcessor::M6502;   // the one whose code address is in
         std::optional<Word>  basicLine;
         std::optional<Word>  routineAddress;

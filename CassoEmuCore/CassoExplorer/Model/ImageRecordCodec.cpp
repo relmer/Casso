@@ -420,6 +420,8 @@ JsonValue ImageRecordCodec::FormatContents (const ImageContents & contents)
     values.push_back (MakeNumber (contents.broken));
     values.push_back (MakeNumber (contents.listing.isReadOnly));
     values.push_back (MakeNumber (contents.listing.unitBytes));
+    values.push_back (MakeNumber (contents.listing.isDos32));
+    values.push_back (MakeNumber (contents.listing.isSos));
 
     return JsonValue (std::move (values));
 }
@@ -519,6 +521,8 @@ bool ImageRecordCodec::ParseContents (const JsonValue & value, ImageContents & o
     outContents.broken             = in.Flag();
     outContents.listing.isReadOnly = in.Flag();
     outContents.listing.unitBytes  = (uint32_t) in.Number();
+    outContents.listing.isDos32    = in.Flag();
+    outContents.listing.isSos      = in.Flag();
 
     return in.isGood && isGood;
 }

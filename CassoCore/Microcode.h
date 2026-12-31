@@ -184,6 +184,12 @@ public:
     // the timing differs. Defaults false; set only by the CMOS retiming pass.
     bool                                   crossingAPageCostsACycle = false;
 
+    // An indirect instruction whose data access the CPU passes to
+    // ResolveExtendedIndirect once the pointer is read: the Apple ///'s
+    // extended addressing, where a byte beside the pointer selects the bank
+    // of the access. Defaults false; set only by the Apple /// core.
+    bool                                   isExtendedIndirect = false;
+
     // A jump, call, return or software interrupt: it loads PC however it runs,
     // so it is a transfer even when it lands on the next instruction. A branch
     // is not one, since it may not be taken.

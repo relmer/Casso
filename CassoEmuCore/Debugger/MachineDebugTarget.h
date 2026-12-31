@@ -7,6 +7,7 @@
 #include "Debugger/RunStopHook.h"
 #include "Debugger/TraceController.h"
 
+class Apple3DisassemblyMachine;
 class IRunDriver;
 class MachineHost;
 
@@ -36,6 +37,9 @@ public:
     Cpu6502Registers    GetRegisters      () const override;
     void                SetRegisters      (const Cpu6502Registers & registers) override;
 
+    void                GetMachineRegisters   (std::vector<DebugMachineRegister> & registers) const override;
+    bool                TrySetMachineRegister (const std::string & name, Byte value) override;
+
     bool                HasZ80            () const override;
     bool                IsZ80Exclusive    () const override;
     DebugProcessor      GetNextProcessor  () const override;
@@ -53,9 +57,18 @@ public:
     bool          TryPatch               (Word address, Byte value) override;
     void          NoteHostFile           (const std::wstring & path) override;
     MemoryRegion  GetRegion              (Word address) const override;
+    bool          TryPeek                (const DebugAddress & address, Byte & value) const override;
+    bool          TryPoke                (const DebugAddress & address, Byte value) override;
+    bool          TryPatch               (const DebugAddress & address, Byte value) override;
+    bool          TryGetRegion           (const DebugAddress & address, MemoryRegion & region) const override;
+    DebugAddress  ResolveCurrentView     (Word address) const override;
+    DebugAddress  ResolveSelectedView    (Word address) const override;
+    bool          IsApple2Emulation      () const override;
+    bool          TryGetPageMap          (DiagnosticsMemoryMap & map) const override;
     void          GetMemorySpaces        (std::vector<DebugMemorySpace> & spaces) const override { m_view.GetSpaces (spaces); }
     bool          TrySelectMemorySpace   (const std::string & word) override                   { return m_view.TrySelectSpace (word); }
     void          TakeMemoryImage        (DebugMemoryImage & image) const override;
+    void          TakeSpaceImages        (std::vector<DebugSpaceImage> & images) const override { m_view.CopySpaces (images); }
     Byte          ReadIo                 (Word address) override;
     void          WriteIo                (Word address, Byte value) override;
     void          GetSoftSwitches        (std::vector<SoftSwitch> & switches) const override;
@@ -93,6 +106,7 @@ public:
 
     std::vector<int>           GetDiskBays           () const override;
     void                       SetDiskEventSink      (int bay, IDisk2EventSink * sink) override;
+    void                       SetRegisterChangeSink (IRegisterChangeSink * sink) override;
     bool                       TryGetDiskState       (int bay, DebugDiskState & state) const override;
     const Disk2NibbleRecord  * GetDiskRecord         (int bay) const override;
     bool                       PeekDiskNibbles       (int bay, int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const override;
@@ -137,9 +151,14 @@ public:
 
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override;
     std::vector<Word>                          GetMockingboardBases    () const override;
+    const IDisassemblyMachine                * GetDisassemblyMachine   (bool isAtStop, char separator) const override;
+    bool                                       TryGetStopAccess        (DebugAddress & outAccess) const override;
 
 private:
     static void         ConfigureBankMap  (MachineHost & host, HeatBankMap & bankMap);
+    static void         AddNumberedBanks  (MachineHost & host, HeatBankMap & bankMap);
+    void                NoteDebuggerWrite (const DebugAddress & address);
+    static Byte         PeekView          (const DebugMemoryView & view, Word address);
 
     MachineHost       & m_host;
     DebugMemoryView     m_view;
@@ -149,4 +168,6 @@ private:
     HeatHistory         m_heatHistory   { m_host, m_heat };
     IRunDriver        * m_driver        = nullptr;
     IRunObserver      * m_observer      = nullptr;
+
+    std::unique_ptr<Apple3DisassemblyMachine>  m_disassemblyMachine;
 };

@@ -15,10 +15,20 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items, DebugProcessor processor)
+void PaneMenuRows::AddBookmark (
+    const LatestSnapshot  & latest,
+    IPaneCommands         & commands,
+    Word                    address,
+    PaneMenuItems         & items,
+    const std::string     & space,
+    DebugProcessor          processor)
 {
-    auto  found = (latest.Get() == nullptr) ? std::vector<DebuggerViewSnapshot::WatchLine>::const_iterator()
-                                          : std::ranges::find_if (latest.Get()->bookmarks, [address, processor] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == address && each.processor == processor; });
+    auto  isHere = [address, processor, &space] (const DebuggerViewSnapshot::WatchLine & each)
+    {
+        return each.address == address && each.processor == processor && (space.empty() || each.space.IsCurrentView() || each.space.GetWord() == space);
+    };
+    auto  found  = (latest.Get() == nullptr) ? std::vector<DebuggerViewSnapshot::WatchLine>::const_iterator()
+                                             : std::ranges::find_if (latest.Get()->bookmarks, isHere);
 
 
 
@@ -28,7 +38,10 @@ void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & c
     }
     else
     {
-        items.push_back ({ L"Add bookmark", [&latest, &commands, address, processor] { commands.RunAction (WatchActions::GetAddBookmark (address, latest.GetMode(), processor)); } });
+        items.push_back ({ L"Add bookmark", [&latest, &commands, address, processor, space]
+        {
+            commands.RunAction (DebuggerActions::InSpace (WatchActions::GetAddBookmark (address, latest.GetMode(), processor), space, latest.GetMode()));
+        } });
     }
 }
 

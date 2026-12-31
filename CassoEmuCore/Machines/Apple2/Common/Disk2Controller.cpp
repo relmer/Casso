@@ -227,6 +227,32 @@ void Disk2Controller::Tick (uint32_t cpuCycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disk2Controller::GetCyclesToEvent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2Controller::GetCyclesToEvent() const
+{
+    uint32_t  spindown  = m_card.GetMotorSpindownCycles();
+    uint32_t  sinceIdle = m_signals.GetCyclesSinceIdle();
+    uint32_t  cycles    = (sinceIdle < Disk2Signals::kIdleCallbackCycles) ? Disk2Signals::kIdleCallbackCycles - sinceIdle : 0;
+
+
+
+    if (m_iwmMode || m_card.GetMotorSpinupRemaining() > 0)
+    {
+        return 0;
+    }
+
+    return (spindown > 0) ? std::min (cycles, spindown) : cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disk2Controller::IsWriting
 //
 //  An IWM is in write mode before its first cell gets to the engine.

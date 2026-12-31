@@ -3,6 +3,9 @@
 #include "Debugger/DisassemblyLineList.h"
 #include "Z80/Z80Disassembler.h"
 
+#include "Disassembler.h"
+#include "IDisassemblyMachine.h"
+
 
 
 
@@ -85,6 +88,11 @@ void DisassemblyLineList::Build (const Inputs & inputs)
             uint32_t  length = std::max<uint32_t> (1, inputs.isZ80 ? GetZ80Length (image, address) : inputs.lengths[image.bytes[address]]);
 
 
+
+            if (IsInlineCall (inputs, address))
+            {
+                length = Disassembler::kInlineCallBytes;
+            }
 
             length      = std::min (length, kBytes - address);
             line.source = debug[address] ? Source::DebugFile : known[address] ? Source::Fetched : Source::Decoded;
@@ -184,3 +192,36 @@ Word DisassemblyLineList::StepLines (Word address, int count) const
     index = std::clamp (index + count, 0, (int) m_lines.size() - 1);
     return m_lines[(size_t) index].address;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyLineList::IsInlineCall
+//
+//  Whether the bytes at address are an inline call of the machine's, which
+//  the views list as one line over its parameter list address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DisassemblyLineList::IsInlineCall (const Inputs & inputs, uint32_t address)
+{
+    const DebugMemoryImage  & image = *inputs.image;
+    std::string               mnemonic;
+    std::string               name;
+
+
+
+    if (inputs.machine == nullptr || address + Disassembler::kInlineCallBytes > DebugMemoryImage::kBytes)
+    {
+        return false;
+    }
+
+    return inputs.machine->TryGetInlineCall (image.bytes[address], image.bytes[address + 1], mnemonic, name);
+}
+
+
+
+

@@ -65,6 +65,11 @@ public:
     // Cycle-driven advance: the CPU pumps the instruction's cycles.
     void  Tick (uint32_t cpuCycles);
 
+    //  The cycles until a tick stops the motor or ends the idle window, with
+    //  no access first. 0 for an IWM and during the spin-up, whose ticks
+    //  can't be joined.
+    uint32_t  GetCyclesToEvent () const;
+
     //  A disk change in a drive, noted in the recent nibbles and sent to the
     //  sinks. SetExternalDisk attaches a disk another object has, typically
     //  the disk store's, or the drive's empty one with nullptr; it sends

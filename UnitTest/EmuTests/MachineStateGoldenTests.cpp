@@ -55,16 +55,16 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0x6726FD29335EB55F, 0xB4A78177D17B96D0, 0x1E855E0F3E998FB6 } },
-        { "Apple2Plus",      { 0xE18225964B7E0751, 0xB09E1C411A700034, 0xEB793489A13AB675 } },
-        { "Apple2e",         { 0x170C3097244CB61C, 0x45FA781E058CC003, 0x852344B66D3B8042 } },
-        { "Apple2eEnhanced", { 0x9A96AC5004F8E221, 0x210CA699539EDE36, 0x181383DE32982B36 } },
-        { "Apple2c",         { 0x649CC78D04D0B57D, 0xAC38D15729B886A6, 0x52C7508160AB5201 } },
-        { "Apple2cPlus",     { 0x4FEDF4A62AF16410, 0xF6252613CCFE59F4, 0xD27B841F7D82B03F } },
-        { "Apple2eGs",       { 0x09512CE1C67D038A, 0xF9DB4AEDBC886390, 0x1945F5EAE5935765 } },
+        { "Apple2",          { 0xA9E06B3986FF545F, 0x18061BF94C2E0B02, 0x650082FC28824A4C } },
+        { "Apple2Plus",      { 0xBF2D9AEAA8A44D44, 0x6DBC46C25BEF59DD, 0xFF2E9D8177549132 } },
+        { "Apple2e",         { 0xDA0BD4CACF02EFB0, 0x0EAF9E00F9CF4394, 0x1F5CC97DF5E40EEF } },
+        { "Apple2eEnhanced", { 0x8A4EA0382D5D76FC, 0xBD5F574F3542057F, 0x657B81FBA3614820 } },
+        { "Apple2c",         { 0x1070D3BAD2AE35A2, 0xB70476598F63560A, 0xF122EB372D5779C8 } },
+        { "Apple2cPlus",     { 0x36C8555A2F2CD3FF, 0x5A5535C7D2B165C4, 0x077386D1B6266C1B } },
+        { "Apple2eGs",       { 0xDE5437EE2485B6D3, 0xD4762E7ADF69F34F, 0xCB0E76D9002ABB0F } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0x5A90DFB995B5250C, 0x086B69FE0143D320, 0x9409F41AC9E2C6DA };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0x33F5B9528F0F7E85, 0xDE7A19CE12384D3E, 0x59D5362BBF1B60C2 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -91,7 +91,7 @@ public:
     //  was in its default setup, with the same bytes.
     TEST_METHOD (APlusWithAnEmptySlotZeroSavesTheSameBytes)
     {
-        constexpr uint64_t  kSums[kPoints] = { 0x9ED98EBA44E556F7, 0x34B1917D7CB3306B, 0x53F98170644C51A8 };
+        constexpr uint64_t  kSums[kPoints] = { 0x52F7A8C94EDB3176, 0x590B7C8B92662A25, 0xD5287DAE7CFD4441 };
         TestMachine         machine ("Apple2Plus", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
         {
             config.languageCard = false;

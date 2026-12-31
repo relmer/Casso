@@ -26,7 +26,9 @@ public:
 
     bool          TryGetRegister    (const std::string & name, Word & value) const override;
     bool          TryPeek           (Word address, Byte & value) const override;
+    bool          TryPeekBank       (Byte bank, Word address, Byte & value) const override;
     bool          TryPeekIo         (Word address, Byte & value) const override;
+    bool          IsApple2Emulation () const override;
     bool          TryResolveSymbol  (const std::string & name, Word & address) const override;
     bool          IsZ80             () const override { return m_processor == DebugProcessor::Z80; }
     NumberSyntax  GetNumberSyntax   () const override;

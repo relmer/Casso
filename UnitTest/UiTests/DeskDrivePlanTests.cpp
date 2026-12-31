@@ -237,7 +237,7 @@ public:
         liron.ports[0].device = kpszUniDisk35Device;
         config.slots = { scsi, liron };
 
-        auto  drives = DeskDrivePlan::Collect (config, 1, true);
+        auto  drives = DeskDrivePlan::Collect (config, 1, DeskDriveModel::Disk2c);
 
         Assert::AreEqual ((size_t) 5, drives.size());
         Assert::IsTrue (drives[0].model == M::Disk2c);
@@ -247,6 +247,188 @@ public:
         Assert::AreEqual (1, drives[2].drive, L"after the built-in drive");
         Assert::AreEqual (2, drives[3].drive);
         Assert::AreEqual (6, drives[4].drive);
+    }
+
+
+    //  The Apple ///'s drive 1 is its built-in drive and the rest are Disk
+    //  /// drives. The Apple /// itself goes under the monitor, and the
+    //  drives stack on the right.
+    TEST_METHOD (Collect_Apple3_Drive1IsBuiltIn)
+    {
+        MachineConfig  config;
+        auto           drives = DeskDrivePlan::Collect (config, 2, DeskDriveModel::Disk3);
+        auto           plan   = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 400.0f);
+
+
+
+        Assert::AreEqual ((size_t) 3, drives.size());
+        Assert::IsTrue  (drives[0].model == M::Disk3);
+        Assert::IsTrue  (drives[0].builtIn);
+        Assert::IsFalse (drives[1].builtIn);
+        Assert::IsFalse (drives[1].onPort);
+        Assert::IsTrue  (drives[2].model == M::Apple3Body);
+        Assert::IsFalse (DeskDrivePlan::HasDiskIiPairUnderMonitor (plan));
+        Assert::IsTrue  (plan[0].drive.model == M::Apple3Body);
+        Assert::IsTrue  (plan[0].spot == DeskDriveSpot::UnderMonitor);
+        Assert::AreEqual ((size_t) 2, plan.size(), L"the body stands in for drive 1");
+        Assert::AreEqual (1, plan[1].drive.drive);
+        Assert::IsTrue  (plan[1].spot == DeskDriveSpot::RightStack);
+        Assert::AreEqual (0, plan[1].level);
+    }
+
+
+    static MachineConfig MakeApple3WithProFile()
+    {
+        MachineConfig  config;
+        SlotConfig     slot;
+        PortConfig     port;
+
+
+
+        port.name    = "drive";
+        port.device  = kpszProFile5Device;
+        slot.slot    = 4;
+        slot.device  = kpszApple3ProFileCardDevice;
+        slot.enabled = true;
+        slot.ports   = { port };
+        config.slots = { slot };
+
+        return config;
+    }
+
+
+    static const DeskDrivePlacement & FindPlaced (const std::vector<DeskDrivePlacement> & plan, DeskDriveModel model, int drive)
+    {
+        auto  found = std::find_if (plan.begin(), plan.end(), [model, drive] (const DeskDrivePlacement & placed)
+        {
+            return placed.drive.model == model && placed.drive.drive == drive;
+        });
+
+
+
+        Assert::IsTrue (found != plan.end(), L"the drive is in the plan");
+
+        return *found;
+    }
+
+
+    //  The ProFile goes on the Apple /// and the three Disk /// drives in one
+    //  stack beside it, with drive 2 at the bottom.
+    TEST_METHOD (Place_Apple3_ProFileOnTheComputerAndThreeDrivesBeside)
+    {
+        auto  drives = DeskDrivePlan::Collect (MakeApple3WithProFile(), 4, DeskDriveModel::Disk3);
+        auto  plan   = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f);
+
+
+
+        Assert::AreEqual ((size_t) 5, plan.size());
+        Assert::IsTrue   (FindPlaced (plan, M::Apple3Body, 0).spot == DeskDriveSpot::UnderMonitor);
+        Assert::AreEqual (0, FindPlaced (plan, M::Apple3Body, 0).level);
+        Assert::IsTrue   (FindPlaced (plan, M::ProFile, 0).spot == DeskDriveSpot::UnderMonitor);
+        Assert::AreEqual (1, FindPlaced (plan, M::ProFile, 0).level);
+        Assert::AreEqual (4, FindPlaced (plan, M::ProFile, 0).drive.slot);
+
+        for (int drive = 1; drive < 4; drive++)
+        {
+            Assert::IsTrue   (FindPlaced (plan, M::Disk3, drive).spot == DeskDriveSpot::RightStack);
+            Assert::AreEqual (drive - 1, FindPlaced (plan, M::Disk3, drive).level);
+        }
+    }
+
+
+    //  With the case hidden, the built-in drive is a Disk /// at the bottom of
+    //  the stack, and the ProFile is on the desk under the monitor.
+    TEST_METHOD (Place_Apple3_CaseHidden_AllFourDrivesAreInTheStack)
+    {
+        auto  drives = DeskDrivePlan::Collect (MakeApple3WithProFile(), 4, DeskDriveModel::Disk3);
+        auto  plan   = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f, false, DeskDriveSpot::UnderMonitor, true);
+
+
+
+        Assert::AreEqual ((size_t) 5, plan.size());
+        Assert::IsTrue   (FindPlaced (plan, M::ProFile, 0).spot == DeskDriveSpot::UnderMonitor);
+        Assert::AreEqual (0, FindPlaced (plan, M::ProFile, 0).level);
+
+        for (int drive = 0; drive < 4; drive++)
+        {
+            Assert::IsTrue   (FindPlaced (plan, M::Disk3, drive).spot == DeskDriveSpot::RightStack);
+            Assert::AreEqual (drive, FindPlaced (plan, M::Disk3, drive).level);
+        }
+    }
+
+
+    //  The drive bar has nothing for the machine itself, so its built-in drive
+    //  is there with the others.
+    TEST_METHOD (GetCompactPlaces_Apple3_EveryDriveIsShown)
+    {
+        P     floppies  = P::Auto;
+        P     hardDisks = P::Auto;
+        auto  pair      = DeskDrivePlan::Collect (MachineConfig(), 2, DeskDriveModel::Disk3);
+        auto  all       = DeskDrivePlan::Collect (MakeApple3WithProFile(), 4, DeskDriveModel::Disk3);
+
+
+
+        DeskDrivePlan::GetCompactPlaces (all, floppies, hardDisks);
+
+        auto  plan = DeskDrivePlan::Place (all, floppies, hardDisks, 436.6f, false, DeskDriveSpot::UnderMonitor, true);
+
+        Assert::AreEqual ((size_t) 5, plan.size());
+
+        for (const DeskDrivePlacement & placed : plan)
+        {
+            Assert::IsTrue (placed.spot == S::DriveBar);
+        }
+
+        DeskDrivePlan::GetCompactPlaces (pair, floppies, hardDisks);
+
+        for (const DeskDrivePlacement & placed : DeskDrivePlan::Place (pair, floppies, hardDisks, 436.6f, false, DeskDriveSpot::UnderMonitor, true))
+        {
+            Assert::IsTrue (placed.spot != S::DriveBar, L"two drives are on the drive widgets, not the bar");
+        }
+    }
+
+
+    TEST_METHOD (Place_Apple3_ProFileFollowsItsSetting)
+    {
+        auto  drives = DeskDrivePlan::Collect (MakeApple3WithProFile(), 1, DeskDriveModel::Disk3);
+        auto  side   = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f, false, DeskDriveSpot::LeftStack);
+        auto  hidden = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f, false, DeskDriveSpot::DriveBar);
+        auto  bar    = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Bar,  436.6f);
+
+
+
+        Assert::IsTrue   (FindPlaced (side,   M::ProFile, 0).spot == DeskDriveSpot::LeftStack);
+        Assert::AreEqual (0, FindPlaced (side, M::ProFile, 0).level);
+        Assert::IsTrue   (FindPlaced (hidden, M::ProFile, 0).spot == DeskDriveSpot::DriveBar);
+        Assert::IsTrue   (FindPlaced (bar,    M::ProFile, 0).spot == DeskDriveSpot::DriveBar, L"the drive bar's switch puts it there too");
+    }
+
+
+    //  The scene's pair has drives 1 and 2. All four drives are the main
+    //  controller's.
+    TEST_METHOD (IsPairDrive_LeavesOutDrives3And4)
+    {
+        for (int drive = 0; drive < 4; drive++)
+        {
+            DeskDrive  disk3 = { M::Disk3, 6, drive };
+
+            Assert::IsTrue   (DeskDrivePlan::IsMainDiskII (disk3));
+            Assert::AreEqual (drive < 2, DeskDrivePlan::IsPairDrive (disk3));
+        }
+    }
+
+
+    TEST_METHOD (GetMountDrive_IsTheBuiltInDriveForTheApple3)
+    {
+        DeskDrive  built = DeskDrivePlan::GetMountDrive ({ M::Apple3Body, 6, 0, true });
+        DeskDrive  disk2 = DeskDrivePlan::GetMountDrive ({ M::DiskII, 5, 1 });
+
+
+
+        Assert::IsTrue   (built.model == M::Disk3 && built.builtIn);
+        Assert::IsTrue   (DeskDrivePlan::IsMainDiskII (built));
+        Assert::IsTrue   (disk2.model == M::DiskII);
+        Assert::AreEqual (5, disk2.slot);
     }
 
 
@@ -270,7 +452,7 @@ public:
         disk.chain[2].device = kpszUniDisk35Device;
         config.ports  = { internal, disk };
 
-        auto  drives = DeskDrivePlan::Collect (config, 0, true);
+        auto  drives = DeskDrivePlan::Collect (config, 0, DeskDriveModel::Disk2c);
 
         Assert::AreEqual ((size_t) 4, drives.size());
         Assert::IsTrue   (drives[0].model == M::Apple35Plus);
@@ -304,7 +486,7 @@ public:
         sider.ports[1].device = kpszSider10Device;
         config.slots = { sider };
 
-        auto  drives = DeskDrivePlan::Collect (config, 0, false);
+        auto  drives = DeskDrivePlan::Collect (config, 0, M::DiskII);
 
         Assert::AreEqual ((size_t) 2, drives.size());
 
@@ -373,7 +555,7 @@ public:
     TEST_METHOD (Collect_TheCsFirstDriveIsBuiltIn)
     {
         MachineConfig  config;
-        auto           drives = DeskDrivePlan::Collect (config, 2, true);
+        auto           drives = DeskDrivePlan::Collect (config, 2, DeskDriveModel::Disk2c);
 
 
 
@@ -527,7 +709,7 @@ public:
         card.slot   = 6;
         config.slots.push_back (card);
 
-        drives = DeskDrivePlan::Collect (config, 2, false);
+        drives = DeskDrivePlan::Collect (config, 2, M::DiskII);
 
         Assert::AreEqual ((size_t) 4, drives.size());
 
@@ -554,7 +736,7 @@ public:
         card.slot   = 5;
         config.slots.push_back (card);
 
-        drives = DeskDrivePlan::Collect (config, 2, false);
+        drives = DeskDrivePlan::Collect (config, 2, M::DiskII);
 
         Assert::AreEqual ((size_t) 2, drives.size());
         Assert::AreEqual (0, drives[0].labelSlot);

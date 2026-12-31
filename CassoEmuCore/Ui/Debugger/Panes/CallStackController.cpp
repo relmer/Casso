@@ -85,8 +85,8 @@ void CallStackController::CreateControls()
     m_model = std::make_unique<CallStackPane> (
         m_list, m_button,
         [this] (const DebuggerActionBuilder & build) { m_paneCommands.RunAction (build (m_latest.GetMode())); },
-        [this] (Word address, DebugProcessor processor) { m_paneNavigator.GoToCode (address, processor); },
-        [this] (Word line)                           { m_paneNavigator.ShowBasicLine (line); });
+        [this] (const DebugAddress & at, DebugProcessor processor) { m_paneNavigator.GoToCodeInBank (at, processor); },
+        [this] (Word line) { m_paneNavigator.ShowBasicLine (line); });
 
     m_model->SetCFrameActions (
         [this] (size_t frame)
@@ -204,8 +204,8 @@ bool CallStackController::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
 
     if (!frame.basicLine.has_value())
     {
-        items.push_back ({ L"Show call site", [this, at = frame.address, processor = frame.processor] { m_paneNavigator.GoToCode (at, processor); } });
-        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, frame.address, items, frame.processor);
+        items.push_back ({ L"Show call site", [this, at = DebugAddress::MakeInSpace (frame.space, frame.address), processor = frame.processor] { m_paneNavigator.GoToCodeInBank (at, processor); } });
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, frame.address, items, std::string(), frame.processor);
     }
 
     if (frame.returnMemory.has_value())

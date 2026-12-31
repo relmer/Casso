@@ -112,6 +112,47 @@ public:
 
 
 
+    //  The Apple /// boots SOS, so its drives are offered the Apple ///
+    //  System Utilities disk alone.
+    TEST_METHOD (StockDisks_AreTheSosDisk_OnAMachineThatBootsSos)
+    {
+        std::vector<StockDiskRow>  floppy = StartupDiskPicker::GetStockDisks (ReceivingDrive { ReceivingDriveKind::Floppy525, 0 }, true);
+
+
+
+        Assert::AreEqual ((size_t) 1, floppy.size());
+        Assert::AreEqual (std::wstring (L"Apple /// System Utilities"), floppy[0].label);
+        Assert::IsTrue   (floppy[0].path.ends_with (StockBootDisks::kpszSosSystemDiskFile));
+    }
+
+
+
+    //  A running Apple ///'s drive, and the window for every drive, also
+    //  list the SOS driver disk.
+    TEST_METHOD (SosDisks_AreTheUtilitiesAndTheDrivers)
+    {
+        std::vector<StockDiskRow>  sos    = StartupDiskPicker::GetSosDisks();
+        std::vector<StockDiskRow>  every  = StartupDiskPicker::GetEveryStockDisk();
+        size_t                     listed = 0;
+
+
+
+        Assert::AreEqual ((size_t) 3, sos.size());
+        Assert::IsTrue   (sos[0].path.ends_with (StockBootDisks::kpszSosSystemDiskFile));
+        Assert::IsTrue   (sos[1].path.ends_with (StockBootDisks::kpszSosDriverDiskFile));
+        Assert::IsTrue   (sos[2].path.ends_with (StockBootDisks::kpszApple2EmulationFile));
+        Assert::IsTrue   (sos[1].note.find (L"Washington Apple Pi") != std::wstring::npos, L"the tip credits the library");
+
+        for (const StockDiskRow & row : every)
+        {
+            listed += (row.path == sos[0].path || row.path == sos[1].path || row.path == sos[2].path) ? 1 : 0;
+        }
+
+        Assert::AreEqual (sos.size(), listed);
+    }
+
+
+
     TEST_METHOD (NoStockDisks_NoRows)
     {
         std::vector<CatalogRow>  rows = { CatalogRow() };

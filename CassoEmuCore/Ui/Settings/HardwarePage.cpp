@@ -10,6 +10,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/SerialPortDevice.h"
+#include "Controllers/PlayerModeRules.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 
@@ -175,6 +176,20 @@ HardwarePage::HardwarePage(std::wstring title)
             }
         }
     });
+
+
+    for (i = 0; i < (size_t) kJoystickPortCount; ++i)
+    {
+        Adopt (m_joystickLabels[i]);
+        Adopt (m_joystickDropdowns[i]);
+    }
+
+    Adopt (m_memorySizeDropdown);
+    Adopt (m_proFileLabel);
+    Adopt (m_proFileDropdown);
+    Adopt (m_emulationLabel);
+    Adopt (m_emulationDropdown);
+    Adopt (m_interlace);
 
     m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
     Adopt (m_runningNotice);
@@ -445,6 +460,22 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_acceleratorLabel.Layout (m_acceleratorLabel.GetBounds(), scaler);
     m_accelerator.Layout      (m_accelerator.GetBounds(), scaler);
 
+    y = PlaceJoystickRows (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
+    y = PlaceBankedRows   (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
+
+    // The Apple /// Plus's text interlace switch.
+    m_interlace.SetLabel           (L"Text interlace");
+    m_interlace.SetSingleLineLabel (true);
+    m_interlace.SetVisible         (m_showInterlace);
+
+    if (m_showInterlace)
+    {
+        m_interlace.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_interlace.Layout (m_interlace.GetBounds(), scaler);
+
     // A //c's memory expansion.
     m_memoryLabel.SetText       (L"Memory expansion:");
     m_memoryLabel.SetVisible    (m_showMemory);
@@ -530,6 +561,11 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         m_infoExtras[i].Layout (m_infoExtras[i].GetBounds(), scaler);
     }
 
+    // The Apple ///'s memory size is chosen on the Memory row itself.
+    m_memorySizeDropdown.SetVisible (m_showBanked);
+    m_memorySizeDropdown.SetRect    (MakeRect (controlsX, m_infoTop + (int) s_kMemoryRow * rowHeight, dropWidth, rowHeight));
+    m_memorySizeDropdown.Layout     (m_memorySizeDropdown.GetBounds(), scaler);
+
     // y now sits one row PAST the Memory header (which holds the RAM total).
     // Every region row stacks below that header now, so bump down by the full
     // region count to clear them before the device tree.
@@ -592,14 +628,22 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     m_machineDropdown.SetPopupHost (host);
     m_speed.SetPopupHost           (host);
 
+    for (DxuiComboBox & dropdown : m_joystickDropdowns)
+    {
+        dropdown.SetPopupHost (host);
+    }
+
+    m_memorySizeDropdown.SetPopupHost (host);
+    m_proFileDropdown.SetPopupHost    (host);
+    m_emulationDropdown.SetPopupHost  (host);
+    m_memoryDropdown.SetPopupHost     (host);
+    m_zramDropdown.SetPopupHost       (host);
+    m_zramSizeDropdown.SetPopupHost   (host);
+
     for (DxuiInfoTip & tip : m_runningTips)
     {
         tip.SetPopupHost (host);
     }
-
-    m_memoryDropdown.SetPopupHost   (host);
-    m_zramDropdown.SetPopupHost     (host);
-    m_zramSizeDropdown.SetPopupHost (host);
 }
 
 
@@ -705,8 +749,8 @@ void HardwarePage::ShowClockSpeeds()
 //
 //  HardwarePage::ShowMemoryTotal
 //
-//  The RAM total on the Memory line. It changes with the auxiliary card
-//  and the Z-RAM.
+//  The RAM total on the Memory line, or none beside the Apple ///'s size
+//  dropdown. It changes with the auxiliary card and the Z-RAM.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -714,7 +758,7 @@ void HardwarePage::ShowMemoryTotal()
 {
     if (m_state != nullptr)
     {
-        m_infoValues[s_kMemoryRow].SetText (m_state->GetRamSummary());
+        m_infoValues[s_kMemoryRow].SetText (m_showBanked ? std::wstring() : m_state->GetRamSummary());
     }
 }
 
@@ -770,6 +814,9 @@ void HardwarePage::Rebuild()
             SetRect (m_baseRect, m_scaler);
         }
 
+        RebuildJoysticks   (*state);
+        RebuildBanked      (*state);
+        RebuildInterlace   (*state);
         RebuildRunningCards();
         RebuildMemory      (*state);
         RebuildZRam        (*state);
@@ -1029,7 +1076,7 @@ std::vector<DxuiTreeNode> HardwarePage::BuildNodes (const std::vector<HardwareEn
 
 void HardwarePage::AddDriveRows (const HardwareEntry & entry, DxuiTreeNode & slotRow, size_t entryIndex)
 {
-    const BlockCardSpec  * card = BlockDeviceCatalog::FindCard (entry.type);
+    const BlockCardSpec  * card = BlockDeviceCatalog::FindPortCard (entry.type);
 
 
 
@@ -1149,6 +1196,399 @@ std::wstring HardwarePage::MakeTimingLabel (const HardwareEntry & entry, size_t 
 
 
     return std::format (L"Real timing, slot {} {}", entry.slot, unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildJoysticks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildJoysticks (SettingsPanelState & state)
+{
+    bool  show = state.HasJoystickPorts();
+
+
+
+    for (int port = 0; port < kJoystickPortCount; port++)
+    {
+        DxuiComboBox  & dropdown = m_joystickDropdowns[(size_t) port];
+
+        dropdown.SetItems    (MakeJoystickChoices());
+        dropdown.SetSelected (GetJoystickChoice (state.GetJoystickPortDevice (port), (size_t) port));
+        dropdown.SetSelect   ([statePtr = &state, port] (int choice)
+        {
+            statePtr->SetJoystickPortDevice (port, MakeJoystickDevice (choice, (size_t) port));
+        });
+    }
+
+    if (show != m_showJoysticks)
+    {
+        m_showJoysticks = show;
+        RelayoutRows();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RelayoutRows
+//
+//  Rows came or went, so the page is laid out again and the tab order
+//  rebuilt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RelayoutRows()
+{
+    SetRect (m_baseRect, m_scaler);
+
+    if (m_onLayoutChanged)
+    {
+        m_onLayoutChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::PlaceJoystickRows
+//
+//  The Apple ///'s joystick ports A and B. Returns the top of the next row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::PlaceJoystickRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap)
+{
+    static constexpr const wchar_t *  s_kpszLabels[kJoystickPortCount] = { L"Joystick port A:", L"Joystick port B:" };
+
+
+
+    for (size_t i = 0; i < (size_t) kJoystickPortCount; i++)
+    {
+        m_joystickLabels[i].SetText       (s_kpszLabels[i]);
+        m_joystickLabels[i].SetVisible    (m_showJoysticks);
+        m_joystickDropdowns[i].SetVisible (m_showJoysticks);
+
+        if (m_showJoysticks)
+        {
+            m_joystickLabels[i].SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+            m_joystickDropdowns[i].SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+            y += rowHeight + sectionGap;
+        }
+
+        m_joystickLabels[i].Layout    (m_joystickLabels[i].GetBounds(), m_scaler);
+        m_joystickDropdowns[i].Layout (m_joystickDropdowns[i].GetBounds(), m_scaler);
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeJoystickChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> HardwarePage::MakeJoystickChoices()
+{
+    return { L"None", PlayerModeRules::GetPlayerLabel (0), PlayerModeRules::GetPlayerLabel (1) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::GetJoystickChoice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::GetJoystickChoice (const std::string & device, size_t port)
+{
+    std::optional<size_t>  player = MachineConfig::GetJoystickPortPlayer (device, port);
+
+
+
+    return player.has_value() ? (int) *player + 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeJoystickDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HardwarePage::MakeJoystickDevice (int choice, size_t port)
+{
+    std::string  device = kpszJoystickNone;
+
+
+
+    if (choice == (int) port + 1)
+    {
+        device.clear();
+    }
+    else if (choice == 1)
+    {
+        device = kpszJoystickPlayer1;
+    }
+    else if (choice == 2)
+    {
+        device = kpszJoystickPlayer2;
+    }
+
+    return device;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildBanked
+//
+//  The Apple ///'s memory size and ProFile placement. A change in whether the
+//  machine has them moves every row below, so the page is laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildBanked (SettingsPanelState & state)
+{
+    const SettingsMachineInfo       & info    = state.GetMachineInfo();
+    const SettingsUiPrefs           & prefs   = state.GetPrefs();
+    bool                              show    = state.HasMemoryChoice();
+    std::vector<std::wstring>         sizes;
+    std::vector<std::wstring>         languages;
+    int                               current = 0;
+
+
+
+    for (size_t i = 0; i < info.memoryOptions.size(); i++)
+    {
+        sizes.push_back (Widen (info.memoryOptions[i]));
+
+        if (info.memoryOptions[i] == prefs.memory)
+        {
+            current = (int) i;
+        }
+    }
+
+    m_memorySizeDropdown.SetItems    (sizes);
+    m_memorySizeDropdown.SetSelected (current);
+    m_memorySizeDropdown.SetSelect   ([this, statePtr = &state] (int choice)
+    {
+        const std::vector<std::string>  & options = statePtr->GetMachineInfo().memoryOptions;
+
+        if (choice >= 0 && choice < (int) options.size())
+        {
+            HRESULT  hr = statePtr->SetMemory (options[(size_t) choice]);
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    });
+
+    m_proFileDropdown.SetItems    (MakeProFileChoices());
+    m_proFileDropdown.SetSelected ((int) prefs.proFilePlacement);
+    m_proFileDropdown.SetSelect   ([statePtr = &state] (int choice)
+    {
+        statePtr->SetProFilePlacement ((SettingsProFilePlacement) choice);
+    });
+
+    for (Apple2EmulationLanguage language : Apple2EmulationLanguages::kChoices)
+    {
+        languages.push_back (Apple2EmulationLanguages::GetLabel (language));
+    }
+
+    m_emulationDropdown.SetItems  (languages);
+    m_emulationDropdown.SetSelect ([this] (int choice) { ChooseApple2Emulation (choice); });
+    SyncApple2Emulation();
+
+    if (show != m_showBanked)
+    {
+        m_showBanked = show;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildInterlace
+//
+//  A change in whether the machine has the switch moves the rows below it, so
+//  the page is laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildInterlace (SettingsPanelState & state)
+{
+    m_interlace.SetOnChange ([statePtr = &state] (bool checked) { statePtr->SetTextInterlace (checked); });
+
+    if (m_showInterlace != state.IsTextInterlaceAvailable())
+    {
+        m_showInterlace = state.IsTextInterlaceAvailable();
+        RelayoutRows();
+    }
+
+    SyncInterlace();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SyncInterlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SyncInterlace()
+{
+    if (m_state != nullptr && m_state->IsTextInterlaceAvailable())
+    {
+        m_interlace.SetChecked (*m_state->GetPrefs().textInterlace);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SyncApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SyncApple2Emulation()
+{
+    const Apple2EmulationLanguage  * choice = nullptr;
+
+
+
+    if (m_state != nullptr)
+    {
+        choice = std::ranges::find (Apple2EmulationLanguages::kChoices, m_state->GetPrefs().apple2Emulation);
+        m_emulationDropdown.SetSelected ((int) std::distance (std::begin (Apple2EmulationLanguages::kChoices), choice));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::PlaceBankedRows
+//
+//  The Apple ///'s ProFile placement and Apple II emulation rows, below the
+//  joystick ports. Returns the top of the next row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::PlaceBankedRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap)
+{
+    m_proFileLabel.SetText       (L"ProFile placement:");
+    m_proFileLabel.SetVisible    (m_showBanked);
+    m_proFileDropdown.SetVisible (m_showBanked);
+
+    if (m_showBanked)
+    {
+        m_proFileLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_proFileDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_proFileLabel.Layout    (m_proFileLabel.GetBounds(), m_scaler);
+    m_proFileDropdown.Layout (m_proFileDropdown.GetBounds(), m_scaler);
+
+    m_emulationLabel.SetText        (L"Apple II emulation:");
+    m_emulationLabel.SetVisible     (m_showBanked);
+    m_emulationDropdown.SetVisible  (m_showBanked);
+
+    if (m_showBanked)
+    {
+        m_emulationLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_emulationDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_emulationLabel.Layout    (m_emulationLabel.GetBounds(), m_scaler);
+    m_emulationDropdown.Layout (m_emulationDropdown.GetBounds(), m_scaler);
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::ChooseApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::ChooseApple2Emulation (int choice)
+{
+    Apple2EmulationLanguage  language = Apple2EmulationLanguage::None;
+
+
+
+    if (m_state == nullptr || choice < 0 || choice >= (int) std::size (Apple2EmulationLanguages::kChoices))
+    {
+        return;
+    }
+
+    language = Apple2EmulationLanguages::kChoices[(size_t) choice];
+
+    if (language != Apple2EmulationLanguage::None && m_onEmulationDiskNeeded && !m_onEmulationDiskNeeded())
+    {
+        language = Apple2EmulationLanguage::None;
+        m_emulationDropdown.SetSelected (0);
+    }
+
+    m_state->SetApple2Emulation (language);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeProFileChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> HardwarePage::MakeProFileChoices()
+{
+    return { L"On the computer", L"To the side", L"Hidden" };
 }
 
 

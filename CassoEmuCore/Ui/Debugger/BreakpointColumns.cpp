@@ -2,7 +2,9 @@
 
 #include "Ui/Debugger/BreakpointColumns.h"
 
+#include "Ui/Debugger/BankColumnText.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/ProjectLevelText.h"
@@ -20,7 +22,7 @@
 
 std::wstring BreakpointColumns::GetHeading (Column column)
 {
-    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", ProjectLevelText::s_kpszKeepFor, L"CPU" };
+    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", ProjectLevelText::s_kpszKeepFor, L"Bank", L"CPU" };
 
 
 
@@ -70,6 +72,7 @@ BreakpointColumns::Cells BreakpointColumns::GetCells (const DebuggerViewSnapshot
     cells[(size_t) Column::Address]   = HasAddress (info) ? GetRange (info) : GetDiskAddress (info);
     cells[(size_t) Column::Data]      = (info.kind == BreakpointKind::Disk) ? GetDiskData (snapshot, info) : GetData (info);
     cells[(size_t) Column::KeptFor]   = TextEncoding::WideToNarrow (ProjectLevelText::GetColumnText (info.level));
+    cells[(size_t) Column::Bank]      = HasAddress (info) ? BankColumnText::Format (info.space, info.address, std::max (info.address, info.last)) : std::string();
     cells[(size_t) Column::Cpu]       = HasProcessor (info) ? snapshot.GetProcessorName (info.processor) : std::string();
 
     return cells;
@@ -94,8 +97,9 @@ BreakpointColumns::Cells BreakpointColumns::GetCells (const DebuggerViewSnapshot
 
 BreakpointColumns::RowKind BreakpointColumns::GetRowKind (const BreakpointInfo & info)
 {
-    static constexpr RowKind  kDataKinds[] = { RowKind::DataRead, RowKind::DataWrite, RowKind::DataReadOrWrite };
-    static constexpr RowKind  kDiskKinds[] =
+    static constexpr RowKind  kDataKinds[]     = { RowKind::DataRead, RowKind::DataWrite, RowKind::DataReadOrWrite };
+    static constexpr RowKind  kRegisterKinds[] = { RowKind::EnvironmentChange, RowKind::BankChange, RowKind::ZeroPageChange };
+    static constexpr RowKind  kDiskKinds[]     =
     {
         RowKind::DiskSectorRead, RowKind::DiskAddressField, RowKind::DiskHead,      RowKind::DiskWrite,  RowKind::DiskWrite,
         RowKind::DiskWrite,      RowKind::DiskDosSector,    RowKind::DiskBlock,     RowKind::DiskRwts,   RowKind::DiskDriver,
@@ -119,6 +123,7 @@ BreakpointColumns::RowKind BreakpointColumns::GetRowKind (const BreakpointInfo &
     case BreakpointKind::UnwrittenRead:  return RowKind::UnwrittenRead;
     case BreakpointKind::VideoLine:      return RowKind::VideoLine;
     case BreakpointKind::Beam:           return RowKind::Beam;
+    case BreakpointKind::RegisterChange: return kRegisterKinds[(size_t) info.registerChange.value_or (RegisterChangeSpec {}).reg];
     case BreakpointKind::UnstableOpcode: return RowKind::UnstableOpcode;
     case BreakpointKind::Address:        return info.symbol.empty() ? RowKind::Execution : RowKind::Function;
     }
@@ -145,7 +150,8 @@ std::string BreakpointColumns::GetKindText (RowKind kind)
                                                 "Register", "Opcode", "BRK", "Interrupt",
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
-                                                "BASIC", "BASIC", "BASIC", "Memory", "Video", "Video", "Opcode" };
+                                                "BASIC", "BASIC", "BASIC", "Memory", "Video", "Video",
+                                                "Register", "Register", "Register", "Opcode" };
 
 
 
@@ -174,7 +180,8 @@ std::string BreakpointColumns::GetTriggerText (RowKind kind)
                                                 "Condition", "Execute", "Execute", "IRQ or NMI",
                                                 "Read sector", "Read address", "Move head", "Write disk", "Access sector", "Access block",
                                                 "Call RWTS", "Call driver", "Switch motor", "Select drive", "Insert disk", "Eject disk",
-                                                "Line", "Variable change", "Error", "Uninitialized", "Scanline", "Beam position", "Unstable" };
+                                                "Line", "Variable change", "Error", "Uninitialized", "Scanline", "Beam position",
+                                                "Environment", "Bank", "Zero page", "Unstable" };
 
 
 
@@ -608,10 +615,33 @@ std::string BreakpointColumns::GetName (const DebuggerViewSnapshot::BreakpointLi
     case BreakpointKind::UnwrittenRead:  return info.isTracking ? "Reading uninitialized memory" : "Reading uninitialized memory, from the next power cycle";
     case BreakpointKind::VideoLine:      return (info.last > info.address) ? std::format ("Scanlines ${:X}-${:X}", info.address, info.last) : std::format ("Scanline ${:X}", info.address);
     case BreakpointKind::Beam:           return std::format ("Scanline ${:X}, cycle ${:X}", info.address, info.last);
+    case BreakpointKind::RegisterChange: return GetChangeName (info);
     case BreakpointKind::UnstableOpcode: return "Unstable opcodes";
     }
 
     return named;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointColumns::GetChangeName
+//
+//  The description, in sentence case: "Bank change to $02".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointColumns::GetChangeName (const BreakpointInfo & info)
+{
+    std::string  text = RegisterChangeSpecText::GetDescription (info.registerChange.value_or (RegisterChangeSpec {}));
+
+
+
+    text[0] = (char) std::toupper ((unsigned char) text[0]);
+    return text;
 }
 
 
@@ -693,7 +723,8 @@ std::string BreakpointColumns::GetDiskData (const DebuggerViewSnapshot & snapsho
         slot = snapshot.diskSlots.front();
     }
 
-    return (slot.has_value() ? std::format ("Slot {}, ", *slot) : std::string()) + ((drive == DiskDriveFilter::Drive1) ? "drive 1" : (drive == DiskDriveFilter::Drive2) ? "drive 2" : "either drive");
+    return (slot.has_value() ? std::format ("Slot {}, ", *slot) : std::string()) +
+           ((drive != DiskDriveFilter::Either) ? std::format ("drive {}", DiskBreakSpec::GetDriveNumber (drive)) : std::string ("either drive"));
 }
 
 

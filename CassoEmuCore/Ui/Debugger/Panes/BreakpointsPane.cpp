@@ -181,7 +181,7 @@ void BreakpointsPane::Configure()
         }
         else if (bp != nullptr && (BreakpointColumns::HasAddress (bp->info) || BreakpointColumns::HasRoutine (bp->info)))
         {
-            m_paneNavigator.GoToCode (bp->address, bp->info.processor);
+            m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (bp->info.space, bp->address), bp->info.processor);
         }
     });
 
@@ -541,9 +541,10 @@ std::optional<PaneColorKeySpec> BreakpointsPane::GetColorKey() const
 
 void BreakpointsPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    if (snapshot.hasZ80 != m_hasZ80)
+    if (snapshot.hasZ80 != m_hasZ80 || snapshot.hasBanks != m_hasBanks)
     {
-        m_hasZ80 = snapshot.hasZ80;
+        m_hasZ80   = snapshot.hasZ80;
+        m_hasBanks = snapshot.hasBanks;
         m_filters.Clear ((size_t) BreakpointColumns::Column::Cpu);
         SetColumns();
     }
@@ -593,7 +594,7 @@ bool BreakpointsPane::AddColumnMenuItems (DxuiListView * list, std::vector<std::
 
     for (size_t i = 1; i < BreakpointColumns::kCount; i++)
     {
-        if (i == (size_t) BreakpointColumns::Column::Cpu && !m_hasZ80)
+        if (!BreakpointColumns::IsInMenu ((BreakpointColumns::Column) i) || (i == (size_t) BreakpointColumns::Column::Cpu && !m_hasZ80))
         {
             continue;
         }
@@ -662,15 +663,15 @@ bool BreakpointsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
 
     if (BreakpointColumns::HasAddress (bp.info))
     {
-        items.push_back ({ L"Go to disassembly", [this, bp] { m_paneNavigator.GoToCode (bp.address, bp.info.processor); } });
+        items.push_back ({ L"Go to disassembly", [this, bp] { m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (bp.info.space, bp.address), bp.info.processor); } });
     }
 
     items.push_back ({ L"", {} });
 
     //  Its type and the fields of that type, in a dialog; the result is
     //  the definition BPEDIT takes, as a person could have typed it
-    //  (FR-094).
-    if (bp.info.kind != BreakpointKind::UnwrittenRead && bp.info.kind != BreakpointKind::UnstableOpcode)
+    //  (FR-094). The dialog has no type for a register change.
+    if (bp.info.kind != BreakpointKind::UnwrittenRead && bp.info.kind != BreakpointKind::RegisterChange && bp.info.kind != BreakpointKind::UnstableOpcode)
     {
         items.push_back ({ L"Settings...", [this, bp] { EditInDialog (bp); } });
     }
@@ -688,7 +689,7 @@ bool BreakpointsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
 
     if (BreakpointColumns::HasAddress (bp.info))
     {
-        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, bp.address, items, bp.info.processor);
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, bp.address, items, std::string(), bp.info.processor);
     }
 
     return true;
@@ -798,7 +799,7 @@ void BreakpointsPane::RunBarEntry (int id)
         break;
 
     case BreakpointBarCommands::kGoToCode:
-        m_paneNavigator.GoToCode (selected[0].address, selected[0].info.processor);
+        m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (selected[0].info.space, selected[0].address), selected[0].info.processor);
         break;
 
     default:
@@ -1040,7 +1041,7 @@ void BreakpointsPane::NewBreakpoint (BreakpointDialog::Type type)
 
 
     result = BreakpointDialog::RunNew (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), type, (snapshot != nullptr) ? snapshot->pc : (Word) 0,
-                                       (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), MakeValidator (std::nullopt),
+                                       (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), (snapshot != nullptr) ? snapshot->diskDriveCount : 2, MakeValidator (std::nullopt),
                                        GetSourceFiles (snapshot), GetLevels (snapshot), current, GetProcessors (snapshot));
 
     //  The dialog is modal, so the latest snapshot is read again for the id
@@ -1082,7 +1083,7 @@ void BreakpointsPane::EditInDialog (const DebuggerViewSnapshot::BreakpointLine &
         place = BreakpointDialog::SourcePlace { SourcePathList::Utf8ToWide (file), line };
     }
 
-    result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), std::nullopt,
+    result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), (snapshot != nullptr) ? snapshot->diskDriveCount : 2, std::nullopt,
                                            MakeValidator (editedId), GetSourceFiles (snapshot), place, GetLevels (snapshot), GetProcessors (snapshot));
     snapshot = m_latest.Get();
 
@@ -1558,7 +1559,17 @@ void BreakpointsPane::SetColumns()
         DxuiListView::Column  column;
 
         column.title   = BreakpointColumns::GetHeading ((BreakpointColumns::Column) i);
-        column.visible = i == (size_t) BreakpointColumns::Column::Name || (m_shown[i] && (m_hasZ80 || i != (size_t) BreakpointColumns::Column::Cpu));
+        column.visible = i == (size_t) BreakpointColumns::Column::Name || m_shown[i];
+
+        if (i == (size_t) BreakpointColumns::Column::Bank)
+        {
+            column.visible = m_hasBanks;
+        }
+        else if (i == (size_t) BreakpointColumns::Column::Cpu)
+        {
+            column.visible = m_shown[i] && m_hasZ80;
+        }
+
         columns.push_back (column);
     }
 

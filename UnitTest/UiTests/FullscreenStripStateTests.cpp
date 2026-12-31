@@ -76,6 +76,39 @@ public:
         Assert::IsTrue (fsm.Mode() == StripMode::Shown);
     }
 
+    //  A drag that turns the desk ends wherever it ends. The strip comes up
+    //  only when the pointer returns to the edge with no button down.
+    TEST_METHOD (A_Drag_To_The_Bottom_Edge_Does_Not_Reveal)
+    {
+        FullscreenStripState  fsm;
+        StripInputs           inputs;
+        int64_t               now = 1000;
+
+
+
+        inputs.pointerAtBottomEdge = true;
+        inputs.buttonDown          = true;
+        RunFor (fsm, inputs, now, 2000);
+        Assert::IsTrue (fsm.Mode() == StripMode::Hidden, L"during the drag");
+
+        inputs.buttonDown = false;
+        RunFor (fsm, inputs, now, 2000);
+        Assert::IsTrue (fsm.Mode() == StripMode::Hidden, L"after the release");
+
+        inputs.pointerAtBottomEdge = false;
+        RunFor (fsm, inputs, now, 60);
+        inputs.pointerAtBottomEdge = true;
+        RunFor (fsm, inputs, now, FullscreenStripState::kSlideMs * 3);
+        Assert::IsTrue (fsm.Mode() == StripMode::Shown, L"on the pointer's return");
+
+        // A press on a drive of the raised strip doesn't lower it.
+        inputs.pointerAtBottomEdge = false;
+        inputs.pointerOverStrip    = true;
+        inputs.buttonDown          = true;
+        RunFor (fsm, inputs, now, 2000);
+        Assert::IsTrue (fsm.Mode() == StripMode::Shown, L"during a press on a drive");
+    }
+
     //  The strip stays up while the pointer rests in the reveal zone, as it
     //  does while the pointer rests on it, so a strip that rises below the
     //  pointer does not hide and rise again.

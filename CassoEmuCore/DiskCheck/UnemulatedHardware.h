@@ -18,9 +18,8 @@
 //  image alone, so the boot check doesn't build or run a machine for it. The
 //  reason is one of BootProbe's not-tested reasons.
 //
-//  Apple ///: the first sector is Apple /// boot code, which an Apple II
-//  can't run. Apple IIgs: a ProDOS volume whose block 0 loads the PRODOS
-//  file, and that file prints that GS/OS requires a IIgs.
+//  Apple IIgs: a ProDOS volume whose block 0 loads the PRODOS file, and that
+//  file prints that GS/OS requires a IIgs.
 //
 //  A CP/M disk needs a Z80 card, which Casso emulates, so the boot check
 //  builds machines that have one for it. It is found here from a CP/M
@@ -39,11 +38,6 @@ public:
     //  The same, for a sector image as VolumeImage::Load returns it.
     static std::string  FindInSectors (const std::vector<Byte> & sectors);
 
-    //  Whether an image's first sector is Apple /// boot code: the SOS
-    //  loader, or code that addresses $A000 to $A1FF, where the Apple ///
-    //  loads it, and not $0800 to $08FF, where an Apple II loads it.
-    static bool         IsAppleIIIBoot (const std::vector<Byte> & image, DiskFormat format);
-
     //  Whether the disk, as BootImage::GetDisk returns it, is a CP/M disk
     //  with its system; false for one whose sectors can't be read.
     static bool         IsCpmDisk (const std::vector<Byte> & disk, DiskFormat format);
@@ -60,8 +54,7 @@ public:
     static bool         IsGsOsBoot (const std::vector<Byte> & sectors);
 
 private:
-    static HRESULT  LoadSectors (const std::vector<Byte> & disk, DiskFormat format, std::vector<Byte> & outSectors);
-    static bool     HasText     (std::span<const Byte> bytes, std::string_view text);
+    static bool  HasText (std::span<const Byte> bytes, std::string_view text);
 
     static constexpr size_t  s_k525Bytes       = 143360;
     static constexpr size_t  s_kCpmSystemBytes = (size_t) CpmVolume::kDirectoryTrack * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;

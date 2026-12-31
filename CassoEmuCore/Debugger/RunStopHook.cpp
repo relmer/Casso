@@ -5,6 +5,9 @@
 #include "Debugger/DebugMemoryView.h"
 #include "Debugger/DebugZ80.h"
 #include "Debugger/StepFilter.h"
+#include "Disassembler.h"
+#include "Machines/Apple3/Apple3System.h"
+#include "Machines/Apple3/SosCallNames.h"
 #include "IZ80DebugInfo.h"
 #include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Shell/MachineHost.h"
@@ -70,8 +73,9 @@ void RunStopHook::UseIdleFilter()
 //
 //  RunStopHook::Begin
 //
-//  A step over a JSR is over when the stack pointer is back at its level
-//  before the call; a step over anything else is a single step.
+//  A step over a JSR, or over an inline call, is over when the stack pointer
+//  is back at its level before the call; a step over anything else is a
+//  single step.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -88,8 +92,10 @@ void RunStopHook::Begin (const RunRequest & request)
     m_reason       = StopReason::Pause;
     m_instructions = 0;
     m_startSp      = m_host.GetCpu()->GetSP();
+    m_startStack   = GetStack();
     m_lastOpcode   = 0;
-    m_overCall     = request.kind == RunKind::StepOver && PeekOpcode (pc) == kJsr;
+    m_inlineCallPc = (request.kind == RunKind::StepOver && IsInlineCall (pc)) ? std::optional<Word> (pc) : std::nullopt;
+    m_overCall     = request.kind == RunKind::StepOver && (PeekOpcode (pc) == kJsr || m_inlineCallPc.has_value());
     m_callSp.reset();
     m_nestedCalls  = 0;
     m_lastPc       = pc;
@@ -259,8 +265,9 @@ bool RunStopHook::ShouldStopBefore (Word pc)
         {
             if (m_isInterruptTaken && !m_interruptSp.has_value() && IsRunThroughInterrupts())
             {
-                m_interruptSp = sp;
-                m_interruptPc = pc;
+                m_interruptSp    = sp;
+                m_interruptStack = GetStack();
+                m_interruptPc    = pc;
             }
 
             m_lastOpcode = m_isInterruptTaken ? kNoOpcode : PeekOpcode (pc);
@@ -530,7 +537,7 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
         //  stack. A jump after a pull is a tail call, a level deeper than
         //  the caller.
         isComplete = m_request.hasLeftFrame ? m_request.hasLeftFrame (pc, sp)
-                                            : sp > m_startSp && IsReturn (m_lastOpcode);
+                                            : GetStack() == m_startStack && sp > m_startSp && IsReturn (m_lastOpcode);
         break;
 
     case RunKind::Go:
@@ -631,7 +638,7 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
     bool                                  isPassed    = m_isFromC && position != nullptr && position->isSupport;
     bool                                  isStatement = position != nullptr && position->isStatement && !isPassed;
     int                                   depth       = (position != nullptr) ? position->inlineDepth : 0;
-    bool                                  hasReturned = sp > m_startSp && IsReturn (m_lastOpcode);
+    bool                                  hasReturned = GetStack() == m_startStack && sp > m_startSp && IsReturn (m_lastOpcode);
     bool                                  isComplete  = false;
 
 
@@ -679,6 +686,10 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
 //  jump with the stack above the caller's level ends it wherever it lands:
 //  the routine threw the call away.
 //
+//  An inline call a step over began on is a call too. Its BRK pushes the
+//  flags after the return address, and the handler returns past the call's
+//  bytes.
+//
 //  A step over follows every call. A step into follows a call only when the
 //  routine it reached, at pc, is in the step filter (FR-070): the step then
 //  ends as a step over would, and a filtered routine that never returns
@@ -689,8 +700,10 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
 void RunStopHook::TrackCall (Word pc, Byte sp)
 {
     static constexpr Byte  kReturnAddressBytes = 2;
+    static constexpr Byte  kInterruptBytes     = 3;
     static constexpr Word  kJsrBytes           = 3;
     bool                   isFiltered          = IsStepInto() && m_request.stepFilter != nullptr && m_request.stepFilter->Contains (pc);
+    bool                   isCallStack         = m_callSp.has_value() && GetStack() == m_callStack;
 
 
 
@@ -703,11 +716,11 @@ void RunStopHook::TrackCall (Word pc, Byte sp)
     {
         ++m_nestedCalls;
     }
-    else if (m_callSp.has_value() && IsReturn (m_lastOpcode) && m_nestedCalls > 0 && sp <= *m_callSp)
+    else if (m_callSp.has_value() && IsReturn (m_lastOpcode) && m_nestedCalls > 0 && (!isCallStack || sp <= *m_callSp))
     {
         --m_nestedCalls;
     }
-    else if (m_callSp.has_value() && sp >= *m_callSp &&
+    else if (isCallStack && sp >= *m_callSp &&
              (IsReturn (m_lastOpcode) || (IsTransfer (m_lastOpcode) && (sp > *m_callSp || (m_nestedCalls == 0 && IsBackInCaller (pc))))))
     {
         m_callSp.reset();
@@ -716,9 +729,19 @@ void RunStopHook::TrackCall (Word pc, Byte sp)
     else if (!m_callSp.has_value() && m_lastOpcode == kJsr && (m_request.kind == RunKind::StepOver || isFiltered || m_isInlineOut))
     {
         m_callSp      = (Byte) (sp + kReturnAddressBytes);
+        m_callStack   = GetStack();
         m_nestedCalls = 0;
         m_callReturn  = (Word) (m_lastPc + kJsrBytes);
         m_callTarget  = pc;
+    }
+    else if (!m_callSp.has_value() && m_inlineCallPc.has_value() && *m_inlineCallPc == m_lastPc && !m_isInterruptTaken)
+    {
+        m_callSp      = (Byte) (sp + kInterruptBytes);
+        m_callStack   = GetStack();
+        m_nestedCalls = 0;
+        m_callReturn  = (Word) (m_lastPc + Disassembler::kInlineCallBytes);
+        m_callTarget  = pc;
+        m_inlineCallPc.reset();
     }
 }
 
@@ -757,6 +780,29 @@ bool RunStopHook::IsBackInCaller (Word pc) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RunStopHook::GetStack
+//
+//  The memory mapped at the stack page now: page $01 on an Apple II, and on the
+//  Apple /// the page the zero page register and the alternate stack bit
+//  select.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress RunStopHook::GetStack() const
+{
+    static constexpr Word  kStackPage = 0x0100;
+
+
+
+    return m_view.ResolveCurrentView (kStackPage);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunStopHook::IsRunThroughInterrupts
 //
 //  A step over and a step out run an interrupt's handler to its end, as a
@@ -786,7 +832,7 @@ bool RunStopHook::IsRunThroughInterrupts() const
 
 bool RunStopHook::HasLeftInterrupt (Byte sp) const
 {
-    return sp >= *m_interruptSp && IsTransfer (m_lastOpcode);
+    return GetStack() == m_interruptStack && sp >= *m_interruptSp && IsTransfer (m_lastOpcode);
 }
 
 
@@ -869,7 +915,8 @@ std::optional<std::pair<int, int>> RunStopHook::GetStepLine (Word pc) const
 //
 //  The position at an address that a source step compares: a C line where
 //  there is one, or else the innermost for a step into or out, and the
-//  outermost for a step over. Null where no line produced the address.
+//  outermost for a step over. Null where no line produced the address, and
+//  where the line table's bank isn't mapped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -893,7 +940,7 @@ const SourcePosition * RunStopHook::GetStepPosition (const RunRequest & request,
 
     positions = &request.lineTable->GetPositionsAt (pc);
 
-    if (positions->empty())
+    if (positions->empty() || (request.isInLineBank && !request.isInLineBank (pc)))
     {
         return nullptr;
     }
@@ -948,6 +995,29 @@ bool RunStopHook::IsInterruptDue() const
 
 
     return cpu->IsNmiPending() || (cpu->IsIrqLineAsserted() && (cpu->GetRegisters().p & kInterruptDisable) == 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStopHook::IsInlineCall
+//
+//  A SOS call on an Apple /// outside Apple II emulation: a BRK, then a SOS
+//  call number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunStopHook::IsInlineCall (Word pc) const
+{
+    const Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    return apple3 != nullptr && !apple3->GetVideo().IsEmulationMode() &&
+           PeekOpcode (pc) == kBrk && SosCallNames::GetName (PeekOpcode ((Word) (pc + 1))) != nullptr;
 }
 
 

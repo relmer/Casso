@@ -87,4 +87,8 @@ private:
     static bool                         TryGetZ80Flags  (const DebuggerViewSnapshot & snapshot, Word & value);
     static std::vector<DebuggerAction>  GetZ80AutoEdit  (const DebuggerViewSnapshot & snapshot, const DebuggerViewSnapshot::AutoWatchLine & line,
                                                          const std::string & text, CommandMode mode);
+
+    //  The address an automatic watch's key has, and the bank ahead of it, as
+    //  in `M:0300` and `M:BANK2:3000`; false for a register's or a flag's.
+    static bool  TryParseKeyAddress (const std::string & key, std::string & space, Word & address);
 };

@@ -3,12 +3,17 @@
 #include "ShellStatusBar.h"
 
 #include "resource.h"
+#include "AssetBootstrap.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/WindowCommandManager.h"
+#include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Ui/Chrome/EmulatorCommands.h"
 #include "Ui/Chrome/VolumeFlyout.h"
+#include "Ui/Settings/SettingsPanelState.h"
+#include "Ui/Settings/SettingsSaveNotice.h"
 #include "Config/GlobalUserPrefs.h"
 
 
@@ -74,8 +79,73 @@ void ShellStatusBar::Initialize (EmulatorCommands & commands, VolumeFlyout & vol
         return m_shell.m_machine.GetAccelerator() != nullptr && !m_shell.m_machine.GetConfig().accelerator;
     });
 
+    commands.SetApple2ModeQuery ([this] ()
+    {
+        const Apple3System  * apple3 = m_shell.m_machine.GetApple3();
+
+
+
+        return apple3 != nullptr && apple3->GetVideo().IsEmulationMode();
+    });
+
+    commands.SetApple2EmulationQuery ([this] () -> std::optional<Apple2EmulationLanguage>
+    {
+        if (m_shell.m_machine.GetApple3() == nullptr)
+        {
+            return std::nullopt;
+        }
+
+        return m_shell.m_machine.GetConfig().apple2Emulation;
+    });
+
+    commands.SetApple2EmulationPickedFn ([this] (Apple2EmulationLanguage language) { PickApple2Emulation (language); });
+
     commands.BuildStatusBar (m_bar, volume);
     RefreshMachineList();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellStatusBar::PickApple2Emulation
+//
+//  Saves the setting and rebuilds the running machine from its saved
+//  settings, as OK in Machine configuration does. After a failed save the
+//  machine isn't restarted, since it would start without the change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellStatusBar::PickApple2Emulation (Apple2EmulationLanguage language)
+{
+    HRESULT  hr      = S_OK;
+    bool     isReady = language == Apple2EmulationLanguage::None
+                     || AssetBootstrap::OfferApple2EmulationDisk (m_shell.m_hwnd, &m_shell.GetChrome().GetTheme());
+
+
+
+    if (!isReady)
+    {
+        return;
+    }
+
+    hr = m_shell.EditSavedMachine ([language] (SettingsPanelState & state)
+    {
+        state.SetApple2Emulation (language);
+        return S_OK;
+    });
+
+    if (FAILED (hr))
+    {
+        m_shell.PostNotification (SettingsSaveNotice::kpszNotSaved);
+        return;
+    }
+
+    //  The automatic state is of the machine as it was before the change.
+    m_shell.DeleteAutoState();
+    m_catalog.DoMachineSelect (m_shell.GetCurrentMachineNameNarrow());
 }
 
 

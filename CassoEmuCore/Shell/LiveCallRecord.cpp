@@ -22,7 +22,9 @@ LiveCallRecord::LiveCallRecord (MachineHost & machine) :
     m_recorder.SetPeek  ([this] (Word address) { return PeekByte (address); });
     m_recorder.SetClock ([this] { return m_machine.GetCpu()->GetHistoryCycles(); });
     m_recorder.SetSourceLocator ([this] (Word address) { return m_view.GetSourceKey (address); });
+    m_recorder.SetSpaceLocator  ([this] (Word address) { return m_view.ResolveCurrentView (address); });
     m_recorder.SetRegisterReader ([this] { return m_machine.GetCpu()->GetCpu6502()->GetRegisters(); });
+    m_recorder.SetStackLocator ([this] { return m_view.ResolveCurrentView (CallStackFrame::kStackPage); });
 
     m_recorder.SetWriterLocator ([this]
     {
@@ -241,7 +243,8 @@ void LiveCallRecord::Drop()
 //  LiveCallRecord::OnWatchedFetch
 //
 //  A fetch the CPU doesn't buffer: the one after an interrupt or BRK, whose
-//  pushes the recorder reads from the stack page now.
+//  pushes the recorder reads from the stack page now. On an Apple ///, every
+//  watched fetch.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -253,6 +256,12 @@ void LiveCallRecord::OnWatchedFetch (
     WatchedFetch  fetch;
 
 
+
+    if (!m_isBuffered)
+    {
+        m_recorder.OnInstruction (pc, sp, opcode);
+        return;
+    }
 
     ProcessFetches();
 
@@ -323,11 +332,17 @@ void LiveCallRecord::OnWatchedAccess (
 //  The CPU buffers the record's opcodes, and the bus reports the stack page's
 //  stores. No debugger exists, so both are free.
 //
+//  An Apple ///'s stack page can move between instructions, and a buffered
+//  fetch has only a stack pointer. Its fetches aren't buffered, so each one
+//  is recorded with the page in use at the time.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void LiveCallRecord::Arm()
 {
-    m_machine.GetRunner().SetOpcodeWatch (m_opcodes.data(), this, &m_fetches);
+    m_isBuffered = m_machine.GetApple3() == nullptr;
+
+    m_machine.GetRunner().SetOpcodeWatch (m_opcodes.data(), this, m_isBuffered ? &m_fetches : nullptr);
     m_machine.GetMemoryBus().SetWatchSink (this);
     m_machine.GetMemoryBus().SetStoreWatchedPage (kStackPage, true);
     m_z80Calls.Attach (m_machine);

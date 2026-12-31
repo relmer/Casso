@@ -72,8 +72,9 @@ public:
 //  Gets each JSR a Cpu makes to a page it takes, once the return address is
 //  on the stack and PC is the target; each RTS and RTI while the return
 //  watch is on, with the address returned to; each interrupt taken, before
-//  anything is pushed; and each JMP from or to a page it takes, with the JMP's
-//  address and its target, which PC is at. It is apart from the opcode watch, so it can be
+//  anything is pushed; each JMP from or to a page it takes, with the JMP's
+//  address and its target, which PC is at; and each BRK, with its address,
+//  before anything is pushed. It is apart from the opcode watch, so it can be
 //  on while history, which has the watch, is off.
 //
 //  For the interrupt log it also gets each CLI, SEI, and PLP that changes the I

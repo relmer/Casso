@@ -4,6 +4,7 @@
 #include "Ui/Debugger/SourceSyntax.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/AppleKeyText.h"
 #include "Debugger/SymbolDescriptions.h"
 
 
@@ -441,7 +442,7 @@ void SourceLineText::AppendSymbolDetails (std::wstring & text, const std::string
 
     if (about != nullptr)
     {
-        text += L"\n" + TextEncoding::NarrowToWide (about);
+        text += L"\n" + AppleKeyText::ToSymbols (TextEncoding::NarrowToWide (about));
     }
 
     if (!comment.empty())

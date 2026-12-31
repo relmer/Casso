@@ -160,13 +160,13 @@ void CodeEditCommands::AddItems (int view, const DebuggerViewSnapshot::CodeLine 
     }
     else
     {
-        items.push_back ({ L"Add symbol here...", [this, at = line.address] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at, DebugProcessor::Z80); } });
-        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, line.address, items, DebugProcessor::Z80);
+        items.push_back ({ L"Add symbol here...", [this, at = line.address] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at, std::string(), DebugProcessor::Z80); } });
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, line.address, items, std::string(), DebugProcessor::Z80);
     }
 
     if (m_latest.Get()->isPaused)
     {
-        items.push_back ({ L"Replace with NOPs", [this, view, range] { ReplaceWithNops (view, range); } });
+        items.push_back ({ L"Replace with NOPs", [this, view, range, space = line.commandSpace] { ReplaceWithNops (view, range, space); } });
     }
 
     if (!m_undo.empty())
@@ -198,16 +198,17 @@ void CodeEditCommands::Add6502Items (int view, const DebuggerViewSnapshot::CodeL
     {
         { L"Bytes", "DB" }, { L"Words", "DW" }, { L"Addresses", "DA" }, { L"Text", "ASC" }, { L"Floats", "DF" },
     };
-    const DebuggerViewSnapshot  & snapshot = *m_latest.Get();
-    Word                          at       = line.address;
-    Word                          count    = (Word) std::max<size_t> (1, (line.bytes.size() + 1) / 3);
-    std::pair<Word, Word>         range    = GetSelection (view, row).value_or (std::pair<Word, Word> { at, (Word) (at + count - 1) });
-    std::pair<Word, Word>         data     = GetSelection (view, row, true).value_or (std::pair<Word, Word> { at, GetDataEnd (snapshot, at, (Word) (at + count - 1)) });
-    bool                          isCall   = line.instruction.starts_with ("JSR") && line.target.has_value();
-    Word         routine   = isCall ? *line.target : at;
-    std::string  name      = isCall ? line.shownOperand : line.label;
-    Word         dataFirst = 0;
-    Word         dataLast  = 0;
+    const DebuggerViewSnapshot  & snapshot  = *m_latest.Get();
+    Word                          at        = line.address;
+    Word                          count     = (Word) std::max<size_t> (1, (line.bytes.size() + 1) / 3);
+    std::pair<Word, Word>         range     = GetSelection (view, row).value_or (std::pair<Word, Word> { at, (Word) (at + count - 1) });
+    std::pair<Word, Word>         data      = GetSelection (view, row, true).value_or (std::pair<Word, Word> { at, GetDataEnd (snapshot, at, (Word) (at + count - 1)) });
+    bool                          isCall    = line.instruction.starts_with ("JSR") && line.target.has_value();
+    Word                          routine   = isCall ? *line.target : at;
+    std::string                   name      = isCall ? line.shownOperand : line.label;
+    std::string                   space     = line.commandSpace;
+    Word                          dataFirst = 0;
+    Word                          dataLast  = 0;
 
 
 
@@ -219,13 +220,19 @@ void CodeEditCommands::Add6502Items (int view, const DebuggerViewSnapshot::CodeL
 
     //  What is added at the line: a symbol, a bookmark, a step filter entry
     //  and the stopwatch's ends.
-    items.push_back ({ L"Add symbol here...", [this, at] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at); } });
+    items.push_back ({ L"Add symbol here...", [this, at, space] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at, space); } });
 
-    PaneMenuRows::AddBookmark (m_latest, m_paneCommands, at, items);
-    m_paneReplies.AddSkipItem (name, routine, items);
-    items.push_back ({ L"Start stopwatch here", [this, at] { m_stopwatchStart = at; } });
+    PaneMenuRows::AddBookmark (m_latest, m_paneCommands, at, items, space);
 
-    if (m_stopwatchStart.has_value())
+    //  The step filter and the stopwatch are by the PC's address, so a line
+    //  in a bank that isn't mapped has neither.
+    if (line.isMapped)
+    {
+        m_paneReplies.AddSkipItem (name, routine, items);
+        items.push_back ({ L"Start stopwatch here", [this, at] { m_stopwatchStart = at; } });
+    }
+
+    if (line.isMapped && m_stopwatchStart.has_value())
     {
         items.push_back ({ L"Stop stopwatch here", [this, at]
         {
@@ -239,10 +246,13 @@ void CodeEditCommands::Add6502Items (int view, const DebuggerViewSnapshot::CodeL
 
     for (const auto & [label, directive] : kMarks)
     {
-        items.push_back ({ PaneMenu::MakeInSubmenu (L"Mark as data", label), [this, data, directive] { m_paneCommands.RunAction (SymbolActions::GetMarkData (directive, data.first, data.second, m_latest.GetMode())); } });
+        items.push_back ({ PaneMenu::MakeInSubmenu (L"Mark as data", label), [this, data, directive, space]
+        {
+            m_paneCommands.RunAction (DebuggerActions::InSpace (SymbolActions::GetMarkData (directive, data.first, data.second, m_latest.GetMode()), space, m_latest.GetMode()));
+        } });
     }
 
-    if (snapshot.GetCodeHeat() != nullptr && HeatStrip::TryGetDataRange (*snapshot.GetCodeHeat(), at, dataFirst, dataLast))
+    if (line.isMapped && snapshot.GetCodeHeat() != nullptr && HeatStrip::TryGetDataRange (*snapshot.GetCodeHeat(), at, dataFirst, dataLast))
     {
         items.push_back ({ std::format (L"Mark ${:04X}-${:04X} as data (read or written, never run)", dataFirst, dataLast), [this, dataFirst, dataLast]
         {
@@ -250,15 +260,19 @@ void CodeEditCommands::Add6502Items (int view, const DebuggerViewSnapshot::CodeL
         } });
     }
 
-    items.push_back ({ L"Clear data marking", [this, range] { m_paneCommands.RunAction (SymbolActions::GetClearData (range.first, range.second, m_latest.GetMode())); } });
+    items.push_back ({ L"Clear data marking", [this, range, space] { m_paneCommands.RunAction (DebuggerActions::InSpace (SymbolActions::GetClearData (range.first, range.second, m_latest.GetMode()), space, m_latest.GetMode())); } });
 
     //  Changes to the machine at the line.
     items.push_back (PaneMenu::MakeSeparator());
 
-    if (snapshot.isPaused)
+    if (snapshot.isPaused && line.isMapped)
     {
         items.push_back ({ L"Call subroutine here", [this, at] { m_paneCommands.RunAction (RunActions::GetCallSubroutine (at, m_latest.GetMode())); } });
-        items.push_back ({ L"Edit instruction...",  [this, view, line]  { EditInstruction (view, line); } });
+    }
+
+    if (snapshot.isPaused)
+    {
+        items.push_back ({ L"Edit instruction...",  [this, view, line] { EditInstruction (view, line); } });
     }
 }
 
@@ -418,9 +432,9 @@ void CodeEditCommands::EditInstruction (int view, const DebuggerViewSnapshot::Co
         return;
     }
 
-    m_undo.push_back ({ DebugProcessor::M6502, line.address, before, bytes, std::format (L"edit at ${:04X}", line.address) });
+    m_undo.push_back ({ line.commandSpace, DebugProcessor::M6502, line.address, before, bytes, std::format (L"edit at ${:04X}", line.address) });
     m_redo.clear();
-    m_paneCommands.RunAction (MemoryActions::GetPatch (line.address, bytes, m_latest.GetMode(), before));
+    m_paneCommands.RunAction (DebuggerActions::InSpace (MemoryActions::GetPatch (line.address, bytes, m_latest.GetMode(), before), line.commandSpace, m_latest.GetMode()));
 }
 
 
@@ -435,7 +449,7 @@ void CodeEditCommands::EditInstruction (int view, const DebuggerViewSnapshot::Co
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CodeEditCommands::ReplaceWithNops (int view, std::pair<Word, Word> range)
+void CodeEditCommands::ReplaceWithNops (int view, std::pair<Word, Word> range, const std::string & space)
 {
     static constexpr Byte  k6502Nop  = 0xEA;
     static constexpr Byte  kZ80Nop   = 0x00;
@@ -463,7 +477,7 @@ void CodeEditCommands::ReplaceWithNops (int view, std::pair<Word, Word> range)
     }
 
     after.assign (before.size(), (processor == DebugProcessor::Z80) ? kZ80Nop : k6502Nop);
-    m_undo.push_back ({ processor, range.first, before, after, std::format (L"NOPs at {}${:04X}", TextEncoding::NarrowToWide (DebugProcessorText::GetPrefix (processor)), range.first) });
+    m_undo.push_back ({ space, processor, range.first, before, after, std::format (L"NOPs at {}${:04X}", TextEncoding::NarrowToWide (DebugProcessorText::GetPrefix (processor)), range.first) });
     m_redo.clear();
     m_paneCommands.RunAction (GetWrite (m_undo.back(), after, before));
 }
@@ -482,8 +496,12 @@ void CodeEditCommands::ReplaceWithNops (int view, std::pair<Word, Word> range)
 
 DebuggerAction CodeEditCommands::GetWrite (const Edit & edit, const std::vector<Byte> & bytes, const std::vector<Byte> & required) const
 {
-    return (edit.processor == DebugProcessor::Z80) ? MemoryActions::GetEnterZ80Bytes (edit.address, bytes, m_latest.GetMode(), required)
-                                                   : MemoryActions::GetPatch         (edit.address, bytes, m_latest.GetMode(), required);
+    if (edit.processor == DebugProcessor::Z80)
+    {
+        return MemoryActions::GetEnterZ80Bytes (edit.address, bytes, m_latest.GetMode(), required);
+    }
+
+    return DebuggerActions::InSpace (MemoryActions::GetPatch (edit.address, bytes, m_latest.GetMode(), required), edit.space, m_latest.GetMode());
 }
 
 

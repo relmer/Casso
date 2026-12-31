@@ -117,7 +117,7 @@ void CallStackPane::ActivateRow (int row)
     }
     else
     {
-        m_showCode (chosen->address, chosen->processor);
+        m_showCode (DebugAddress::MakeInSpace (chosen->space, chosen->address), chosen->processor);
     }
 }
 
@@ -357,16 +357,20 @@ bool CallStackPane::IsSameText (const std::vector<Row> & a, const std::vector<Ro
 
 CallStackPane::Row CallStackPane::GetFrameRow (const CallStackFrame & frame, DebugProcessor processor)
 {
-    Row   made;
-    bool  isOther = frame.processor != processor;
+    Row           made;
+    bool          isOther = frame.processor != processor;
+    std::wstring  other   = isOther ? TextEncoding::NarrowToWide (DebugProcessorText::GetWord (frame.processor)) + L" " : std::wstring();
+    std::wstring  site    = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed());
+    std::wstring  target  = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.targetSpace, frame.target).FormatListed());
 
 
 
-    made.site           = std::format (L"{}${:04X}", isOther ? TextEncoding::NarrowToWide (DebugProcessorText::GetWord (frame.processor)) + L" " : std::wstring(), frame.callSite);
-    made.routine        = std::format (L"{} ${:04X}", TextEncoding::NarrowToWide (CallStack::GetKindName (frame)), frame.target);
+    made.site           = other + site;
+    made.routine        = TextEncoding::NarrowToWide (CallStack::GetKindName (frame)) + L" " + target;
     made.foundBy        = (frame.provenance == CallProvenance::Recorded) ? L"found during execution" : L"found by stack walk";
     made.isDim          = !frame.isVerified || frame.site != CallSiteState::Present;
     made.address        = frame.callSite;
+    made.space          = frame.siteSpace;
     made.processor      = frame.processor;
     made.returnMemory   = frame.returnMemory;
     made.routineSymbol  = frame.symbol;

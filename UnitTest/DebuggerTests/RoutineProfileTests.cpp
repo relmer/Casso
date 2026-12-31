@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/ProfileTable.h"
 #include "Debugger/Reply.h"
 #include "Debugger/RoutineProfile.h"
 #include "Debugger/SymbolTable.h"
@@ -552,6 +553,71 @@ namespace DebuggerTests
             Assert::IsTrue (data.GetTopLevelTip().find ("begins where history does") != std::string::npos);
         }
 
+
+
+        //  Two banks' routines at one address are two routines, and a call
+        //  open at the start is its bank's.
+        TEST_METHOD (RoutinesAtOneAddressInTwoBanksAreTwo)
+        {
+            static constexpr Byte   kJsr       = RoutineProfile::kJsr;
+            DebugAddress            inBank1    = DebugAddress::MakeBank (1, 0x3000);
+            DebugAddress            inBank2    = DebugAddress::MakeBank (2, 0x3000);
+            RoutineProfile          profile;
+            RoutineProfile          seeded;
+            RoutineProfile          merged;
+            CallStackFrame          open;
+            ProfileRoutineEntry     entry;
+
+
+
+            profile.Record (0x0300,  kJsr, 6, 0xFD, 0,  kFrame);
+            profile.Record (inBank1, kRts, 6, 0xFF, 6,  kFrame);
+            profile.Record (0x0303,  kJsr, 6, 0xFD, 12, kFrame);
+            profile.Record (inBank2, kRts, 6, 0xFF, 18, kFrame);
+            profile.Record (inBank2, kLda, 2, 0xFF, 24, kFrame);
+
+            Assert::AreEqual ((size_t) 3, profile.GetRoutines().size(), L"Top level and one in each bank");
+            Assert::IsTrue   (profile.GetRoutines()[1].space.IsSameSpace (inBank1));
+            Assert::IsTrue   (profile.GetRoutines()[2].space.IsSameSpace (inBank2));
+            Assert::AreEqual ((uint64_t) 2, profile.GetTopCycles().at (ProfileTable::GetKey (inBank2)));
+
+            merged.Merge (profile);
+            Assert::AreEqual ((size_t) 3, merged.GetRoutines().size());
+
+            open.target      = 0x3000;
+            open.targetSpace = inBank2;
+            open.stackLevel  = 0xFF;
+            seeded.Seed ({ open }, 0xFD);
+            Assert::IsTrue (seeded.GetRoutines().back().space.IsSameSpace (inBank2));
+
+            entry.address = 0x3000;
+            entry.kind    = RoutineKind::Call;
+            entry.space   = inBank2;
+            Assert::AreEqual (std::string ("BANK2:$3000"), entry.GetName());
+        }
+
+
+        //  The nearest symbol in the bank the code ran in, with a symbol no
+        //  bank has at its address in each.
+        TEST_METHOD (TheNearestSymbolIsInTheCodesBank)
+        {
+            SymbolTable  symbols;
+            std::string  name;
+
+
+
+            symbols.Add (SymbolTableId::User, "INBANK1", DebugAddress::MakeBank (1, 0x3010));
+            symbols.Add (SymbolTableId::User, "INBANK2", DebugAddress::MakeBank (2, 0x3000));
+            symbols.Add (SymbolTableId::User, "ANYBANK", 0x3020);
+
+            Assert::IsTrue   (symbols.TryFindNearestAccessName (0x3014, DebugAddress::MakeBank (1, 0x3014), 64, name));
+            Assert::AreEqual (std::string ("INBANK1+$4"), name);
+            Assert::IsTrue   (symbols.TryFindNearestAccessName (0x3014, DebugAddress::MakeBank (2, 0x3014), 64, name));
+            Assert::AreEqual (std::string ("INBANK2+$14"), name);
+            Assert::IsTrue   (symbols.TryFindNearestAccessName (0x3020, DebugAddress::MakeBank (2, 0x3020), 64, name));
+            Assert::AreEqual (std::string ("ANYBANK"), name);
+            Assert::IsFalse  (symbols.TryFindNearestAccessName (0x3014, DebugAddress::MakeBank (3, 0x3014), 64, name));
+        }
 
 
         //  The tip lists Top level's hottest addresses with the nearest symbol,

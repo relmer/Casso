@@ -80,20 +80,20 @@ public:
     }
 
 
-    TEST_METHOD (AChoiceThatIsNotAvailable_IsNotSet)
+    TEST_METHOD (TheWindowsKeys_CanBeAppleKeys)
     {
         std::vector<AppleKeyChoice>  choices = MachineKeys::GetChoices();
         MachineKeys                  keys;
 
 
 
-        Assert::IsTrue (choices == std::vector<AppleKeyChoice> { AppleKeyChoice::LeftAlt, AppleKeyChoice::RightAlt, AppleKeyChoice::Menu });
+        Assert::IsTrue (choices == std::vector<AppleKeyChoice> { AppleKeyChoice::LeftAlt, AppleKeyChoice::RightAlt, AppleKeyChoice::LeftWindows, AppleKeyChoice::RightWindows, AppleKeyChoice::Menu });
 
         keys.SetAppleKey (kFamily, AppleKeyId::Open, AppleKeyChoice::LeftWindows);
-        Assert::IsTrue (keys.IsDefault());
+        AssertPair       (keys, kFamily, AppleKeyChoice::LeftWindows, AppleKeyChoice::RightAlt);
 
         keys.SetAppleKeys (kFamily, { AppleKeyChoice::Menu, AppleKeyChoice::RightWindows });
-        AssertPair (keys, kFamily, AppleKeyChoice::Menu, AppleKeyChoice::RightAlt);
+        AssertPair        (keys, kFamily, AppleKeyChoice::Menu, AppleKeyChoice::RightWindows);
     }
 
 
@@ -104,10 +104,21 @@ public:
 
 
         keys.SetAppleKeys (kFamily, { AppleKeyChoice::Menu, AppleKeyChoice::Menu });
-        Assert::IsTrue (keys.IsDefault());
+        Assert::IsTrue    (keys.IsDefault());
+    }
 
-        keys.SetAppleKeys (kFamily, { AppleKeyChoice::RightAlt, AppleKeyChoice::LeftWindows });
-        Assert::IsTrue (keys.IsDefault(), L"the key that isn't available reads as Right Alt");
+
+    TEST_METHOD (ALayout_IsFoundFromItsTwoKeys)
+    {
+        AppleKeyPair  atLeft = MachineKeys::GetLayoutKeys (AppleKeyLayout::Apple3Positions);
+
+
+
+        Assert::IsTrue  (atLeft == AppleKeyPair { AppleKeyChoice::LeftWindows, AppleKeyChoice::LeftAlt });
+        Assert::IsTrue  (MachineKeys::GetLayoutKeys (AppleKeyLayout::SameAsAppleII) == AppleKeyPair { AppleKeyChoice::LeftAlt, AppleKeyChoice::RightAlt });
+        Assert::IsTrue  (MachineKeys::FindLayout (atLeft)         == AppleKeyLayout::Apple3Positions);
+        Assert::IsTrue  (MachineKeys::FindLayout (AppleKeyPair()) == AppleKeyLayout::SameAsAppleII);
+        Assert::IsFalse (MachineKeys::FindLayout ({ AppleKeyChoice::LeftAlt, AppleKeyChoice::LeftWindows }).has_value(), L"the two keys the other way around");
     }
 
 

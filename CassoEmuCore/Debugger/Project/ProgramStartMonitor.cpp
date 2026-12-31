@@ -3,9 +3,18 @@
 #include "Debugger/Project/ProgramStartMonitor.h"
 
 #include "CpuFetchObservers.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/Events/DosCallDecoder.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3System.h"
+#include "Machines/Apple3/SosCallNames.h"
 #include "Shell/MachineHost.h"
+
+static constexpr Byte         kSosSetPrefix     = 0xC6;
+static constexpr Byte         kSosOpen          = 0xC8;
+static constexpr Byte         kSosRead          = 0xCA;
+static constexpr const char * s_kpszInterpreter = "SOS.INTERP";
 
 
 
@@ -19,11 +28,31 @@
 
 void ProgramStartMonitor::Follow (const bool * isLive)
 {
-    m_isLive      = isLive;
-    m_mliReturn   = 0;
-    m_fileReturn  = 0;
+    m_isLive     = isLive;
+    m_mliReturn  = 0;
+    m_fileReturn = 0;
+    m_sosReturn  = 0;
+
+    ForgetFiles();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::ForgetFiles
+//
+//  The files read or opened and not started yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProgramStartMonitor::ForgetFiles()
+{
     m_systemRead  = FileRead();
     m_commandRead = FileRead();
+    m_interpreter = FileRead();
 }
 
 
@@ -63,8 +92,7 @@ void ProgramStartMonitor::SetStarts (const ProgramStarts & starts, const std::st
 
     m_prefix = prefix;
     m_openFiles.fill (std::string());
-    m_systemRead  = FileRead();
-    m_commandRead = FileRead();
+    ForgetFiles();
 }
 
 
@@ -179,11 +207,11 @@ void ProgramStartMonitor::OnPowerCycle()
         starts = ProgramStarts();
     }
 
-    m_mliReturn   = 0;
-    m_fileReturn  = 0;
-    m_systemRead  = FileRead();
-    m_commandRead = FileRead();
+    m_mliReturn  = 0;
+    m_fileReturn = 0;
+    m_sosReturn  = 0;
 
+    ForgetFiles();
     Add (starts);
 }
 
@@ -196,16 +224,20 @@ void ProgramStartMonitor::OnPowerCycle()
 //  ProgramStartMonitor::GetJumpPages
 //
 //  A jump from a card's ROM, DOS 3.3 or BASIC.SYSTEM, or to a system program.
-//  Other jumps aren't reported, since a jump is a common instruction.
+//  Other jumps aren't reported, since a jump is a common instruction. An Apple
+//  /// has these in its Apple II mode, and in its native mode a jump to the boot
+//  block and one from the SOS loader.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const Byte * ProgramStartMonitor::GetJumpPages()
+const Byte * ProgramStartMonitor::GetJumpPages() const
 {
-    static constexpr int                      kPageShift = 8;
-    static constexpr std::array<Byte, 0x100>  s_kPages   = []
+    using Pages = std::array<Byte, 0x100>;
+
+    static constexpr int    kPageShift    = 8;
+    static constexpr Pages  s_kPages      = []
     {
-        std::array<Byte, 0x100>  pages {};
+        Pages  pages {};
 
 
 
@@ -223,10 +255,21 @@ const Byte * ProgramStartMonitor::GetJumpPages()
 
         return pages;
     }();
+    static constexpr Pages  s_kSosPages   = []
+    {
+        Pages  pages = s_kPages;
 
 
 
-    return s_kPages.data();
+        pages[kSosBootAddress >> kPageShift] |= CpuFetchObservers::kToPage;
+        pages[kSosLoaderPage  >> kPageShift] |= CpuFetchObservers::kFromPage;
+
+        return pages;
+    }();
+
+
+
+    return (m_machine.GetApple3() != nullptr) ? s_kSosPages.data() : s_kPages.data();
 }
 
 
@@ -248,6 +291,20 @@ void ProgramStartMonitor::OnJump (Word from, Word target)
 
     if (!IsLive())
     {
+        return;
+    }
+
+    if (IsSos())
+    {
+        if (from >= kSosRomFirst && target == kSosBootAddress)
+        {
+            OnSosBoot();
+        }
+        else if (!m_interpreter.file.empty())
+        {
+            StartInterpreter (from);
+        }
+
         return;
     }
 
@@ -308,8 +365,7 @@ void ProgramStartMonitor::OnBoot (Word from)
 
     m_prefix.clear();
     m_openFiles.fill (std::string());
-    m_systemRead  = FileRead();
-    m_commandRead = FileRead();
+    ForgetFiles();
 
     Add (starts);
 }
@@ -357,7 +413,7 @@ void ProgramStartMonitor::StartDiskFile (FileRead & read)
 
 void ProgramStartMonitor::OnCall (Word target)
 {
-    if (!IsLive())
+    if (!IsLive() || IsSos())
     {
         return;
     }
@@ -406,6 +462,15 @@ void ProgramStartMonitor::OnReturn (Word pc)
         }
 
         m_fileReturn = 0;
+    }
+    else if (pc == m_sosReturn && m_sosReturn != 0)
+    {
+        if (m_machine.GetCpu()->GetA() == 0)
+        {
+            EndSosCall();
+        }
+
+        m_sosReturn = 0;
     }
 }
 
@@ -613,6 +678,195 @@ void ProgramStartMonitor::EndFileCall()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProgramStartMonitor::IsSos
+//
+//  Whether the machine is an Apple /// in its native mode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProgramStartMonitor::IsSos() const
+{
+    Apple3System  * apple3 = m_machine.GetApple3();
+
+
+
+    return apple3 != nullptr && !apple3->GetVideo().IsEmulationMode();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::OnSosBoot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProgramStartMonitor::OnSosBoot()
+{
+    ProgramStarts  starts;
+
+
+
+    starts.bootSlot = Apple3DiskController::kDiskIiSlot;
+    starts.bootDisk = GetDiskPath (starts.bootSlot, starts.bootDrive);
+
+    if (starts.bootDisk.empty())
+    {
+        starts = ProgramStarts();
+    }
+
+    m_prefix.clear();
+    m_openFiles.fill (std::string());
+    ForgetFiles();
+
+    Add (starts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::StartInterpreter
+//
+//  The SOS loader's last instruction is a JMP through the interpreter's address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProgramStartMonitor::StartInterpreter (Word from)
+{
+    constexpr Byte  kJmpIndirect = 0x6C;
+
+
+
+    if (Read (from) == kJmpIndirect && ReadWord (static_cast<Word> (from + 1)) == kSosStartPointer)
+    {
+        StartDiskFile (m_interpreter);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::OnDiskRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProgramStartMonitor::OnDiskRead (int slot, int drive)
+{
+    m_readSlot  = slot;
+    m_readDrive = drive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::OnBreak
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProgramStartMonitor::OnBreak (Word pc)
+{
+    if (IsLive() && IsSos())
+    {
+        BeginSosCall (pc);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::BeginSosCall
+//
+//  The call's number and the parameter list's address follow the BRK. The path is
+//  read here, since the call can write over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProgramStartMonitor::BeginSosCall (Word pc)
+{
+    Byte  call = Read (static_cast<Word> (pc + 1));
+
+
+
+    if (call != kSosSetPrefix && call != kSosOpen && call != kSosRead)
+    {
+        return;
+    }
+
+    m_sosReturn = static_cast<Word> (pc + SosCallNames::kCallBytes);
+    m_sosCall   = call;
+    m_sosList   = ReadWord (static_cast<Word> (pc + 2));
+    m_sosPath   = (call == kSosRead) ? std::string() : ReadSosPath (m_sosList);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::EndSosCall
+//
+//  The interpreter is the first file with its name that is opened after a boot,
+//  which is the SOS loader's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProgramStartMonitor::EndSosCall()
+{
+    constexpr Word  kOpenNumber  = 3;            // in OPEN's parameter list
+    constexpr Word  kReadNumber  = 1;            // and in READ's
+    constexpr Word  kReadBuffer  = 2;
+    constexpr Byte  kDeviceBit   = 0x80;         // in the number of an open device
+    Byte            number       = Read (static_cast<Word> (m_sosList + (m_sosCall == kSosRead ? kReadNumber : kOpenNumber)));
+    std::string     file         = GetVolumePath (m_sosPath);
+    FileRead        read;
+
+
+
+    if (m_sosCall == kSosSetPrefix)
+    {
+        m_prefix = file;
+    }
+    else if ((number & kDeviceBit) != 0)
+    {
+        return;
+    }
+    else if (m_sosCall == kSosOpen)
+    {
+        m_openFiles[number % kOpenFiles] = file;
+
+        if (GetStarts().program == ProgramStarts::Program::None && file == s_kpszInterpreter)
+        {
+            m_interpreter = { 0, GetDiskPath (m_readSlot, m_readDrive), file };
+        }
+    }
+    else if (IsSosBasicAt (ReadWord (static_cast<Word> (m_sosList + kReadBuffer))))
+    {
+        read = { 0, GetDiskPath (m_readSlot, m_readDrive), m_openFiles[number % kOpenFiles] };
+        StartDiskFile (read);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProgramStartMonitor::GetDiskPath
 //
 //  The image in a card's drive, or empty. A SCSI card boots the disk with the
@@ -680,14 +934,15 @@ std::string ProgramStartMonitor::GetDiskPath (int slot, int drive) const
 //
 //  ProgramStartMonitor::GetVolumePath
 //
-//  A path without its volume's name, since the disk's image is the volume. A path
-//  with no slash at its start goes after the prefix.
+//  A path without its volume's name, since the disk's image is the volume, or
+//  without its device's, which starts with a period in SOS. Any other path goes
+//  after the prefix.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string ProgramStartMonitor::GetVolumePath (const std::string & path) const
 {
-    bool         isWhole = path.starts_with ('/');
+    bool         isWhole = path.starts_with ('/') || (IsSos() && path.starts_with ('.'));
     size_t       slash   = isWhole ? path.find ('/', 1) : 0;
     std::string  file;
 
@@ -736,6 +991,86 @@ std::string ProgramStartMonitor::ReadProDosPath (Word list) const
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::ReadSosPath
+//
+//  A pointer in the parameter list below $0100 is the zero page address of one,
+//  which can be an extended address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ProgramStartMonitor::ReadSosPath (Word list) const
+{
+    constexpr int   kMostLetters = 128;
+    constexpr Byte  kHighBit     = 0x80;
+    constexpr Word  kPageMask    = 0xFF00;
+    Word            pointer      = ReadWord (static_cast<Word> (list + 1));
+    bool            isIndirect   = (pointer & kPageMask) == 0;
+    Word            path         = isIndirect ? ReadWord (pointer) : pointer;
+    int             length       = 0;
+    std::string     text;
+    auto            read         = [&] (int index)
+    {
+        Apple3Mmu     & mmu     = m_machine.GetApple3()->GetMmu();
+        Word            address = static_cast<Word> (path + index);
+        DebugAddress    resolved;
+        const Byte    * cell    = nullptr;
+
+
+
+        if (isIndirect && mmu.TryResolveExtendedAccess (static_cast<Byte> (pointer + 1), address, resolved))
+        {
+            cell = mmu.GetDebugCell (resolved);
+        }
+
+        return (cell != nullptr) ? *cell : Read (address);
+    };
+
+
+
+    length = std::min<int> (read (0), kMostLetters);
+
+    for (int i = 1; i <= length; i++)
+    {
+        text += static_cast<char> (std::toupper (read (i) & ~kHighBit));
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramStartMonitor::IsSosBasicAt
+//
+//  Whether a READ's buffer, through a zero page pointer, is where Business
+//  BASIC's programs go.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProgramStartMonitor::IsSosBasicAt (Word pointer) const
+{
+    constexpr Word  kPageMask = 0xFF00;
+    Word            start     = BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kTxtTab;
+    Word            buffer    = static_cast<Word> (BusinessBasicProgram::kZeroPage + pointer);
+    Word            extension = BusinessBasicProgram::kExtension + 1;
+
+
+
+    return (pointer & kPageMask) == 0 &&
+           ReadWord (buffer) == ReadWord (start) &&
+           Read (static_cast<Word> (extension + pointer)) == Read (extension + BusinessBasicProgram::kTxtTab) &&
+           BusinessBasicRelease::Find ([this] (Word address) { return Read (address); }) != nullptr;
 }
 
 

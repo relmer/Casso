@@ -445,6 +445,7 @@ void MachineConnectors::AttachSerialPrinter (int port)
     m_printerEndpoints[(size_t) port] = raw;
 
     UpdatePrinterRing();
+    UpdateHasTicked();
 }
 
 
@@ -635,9 +636,17 @@ void MachineConnectors::PublishListeningPort (int port, const Listener & listene
 
 std::string MachineConnectors::GetPortTitle (int port) const
 {
-    bool  onCard = port >= 1 && port <= kPortCount && m_serialOnCard[(size_t) port];
+    bool  known   = port >= 1 && port <= kPortCount;
+    bool  onCard  = known && m_serialOnCard[(size_t) port];
+    bool  onePort = known && m_serialPorts[(size_t) port] != nullptr && m_serialPorts[(size_t) port]->GetCommPort() == Acia6551::kCommPortBuiltIn;
 
 
+
+    //  An Apple /// has one serial port, without a number.
+    if (onePort)
+    {
+        return "Serial port";
+    }
 
     return onCard ? std::format ("Super Serial Card, slot {}", port) : std::format ("Serial port {}", port);
 }
@@ -752,6 +761,7 @@ void MachineConnectors::InstallSerialEndpoint (int port, std::unique_ptr<IAciaEn
     m_serialEndpoints[(size_t) port] = std::move (endpoint);
     m_serialTcpPorts[(size_t) port]  = 0;
 
+    UpdateHasTicked();
     NotifyChange();
 }
 
@@ -799,6 +809,8 @@ void MachineConnectors::DetachSerialPorts()
     m_parallelCards    = {};
     m_parallelPrinters = {};
     m_serialCards      = {};
+
+    UpdateHasTicked();
 }
 
 
@@ -825,13 +837,33 @@ void MachineConnectors::WithdrawSerialPorts()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineConnectors::Tick
+//  MachineConnectors::UpdateHasTicked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::UpdateHasTicked()
+{
+    m_hasTickedEndpoint = false;
+
+    for (int port = 1; port <= kPortCount; port++)
+    {
+        m_hasTickedEndpoint = m_hasTickedEndpoint || m_serialBridges[(size_t) port] != nullptr || m_printerEndpoints[(size_t) port] != nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::TickEndpoints
 //
 //  The bridges and each ImageWriter II endpoint, after every instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineConnectors::Tick (Byte cycles)
+void MachineConnectors::TickEndpoints (Byte cycles)
 {
     for (AciaBridgeEndpoint * bridge : m_serialBridges)
     {

@@ -6,6 +6,7 @@
 #include "Debugger/AccessHeatMap.h"
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/BreakpointTable.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/HeatAccessJump.h"
@@ -60,6 +61,8 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
     TraceRowText                        text       (session.GetTarget().GetInstructionSet(), symbols, symbolsZ80);
 
 
+
+    text.SetMachine (session.GetTarget().GetDisassemblyMachine (false, session.GetSeparator()));
 
     for (TraceRecord & record : entries)
     {

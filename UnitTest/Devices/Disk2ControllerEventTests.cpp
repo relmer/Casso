@@ -703,6 +703,25 @@ namespace Disk2ControllerEventTests
         }
 
 
+        //  An Apple ///'s controller has four drives.
+        TEST_METHOD (NotifyDiskChange_firesForTheThirdAndFourthDrive)
+        {
+            RecordingEventSink   sink;
+            Disk2Controller      ctrl (6);
+
+
+
+            ctrl.SetEventSink (&sink);
+            ctrl.GetSignals().OnDiskInserted (2);
+            ctrl.GetSignals().OnDiskInserted (3);
+            ctrl.GetSignals().OnDiskEjected  (3);
+            ctrl.GetSignals().OnDiskEjected  (4);
+
+            Assert::AreEqual (2, sink.CountOf (RecordingEventSink::Event::DiskInserted));
+            Assert::AreEqual (1, sink.CountOf (RecordingEventSink::Event::DiskEjected));
+        }
+
+
         ////////////////////////////////////////////////////////////////
         //
         //  Spec-006 bug 14b. EmulatorShell drives mount/eject through

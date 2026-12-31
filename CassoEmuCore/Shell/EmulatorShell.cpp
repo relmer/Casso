@@ -69,6 +69,7 @@
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Core/JsonParser.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
@@ -899,8 +900,7 @@ HRESULT EmulatorShell::Initialize (
     HINSTANCE             hInstance,
     const wstring       & machineName,
     const MachineConfig & config,
-    const string        & disk1Path,
-    const string        & disk2Path,
+    const DiskPaths     & diskPaths,
     const string        & tapePath)
 {
     HRESULT          hr             = S_OK;
@@ -1003,39 +1003,43 @@ HRESULT EmulatorShell::Initialize (
     // it is drive 2 only when no 3.5 drive is ahead of it. It is slot 6
     // drive 1. A temporary machine opened with a 5.25-inch image has that
     // drive for it, so the image goes there.
-    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr && m_machine.GetConfig().isTemporary && !disk1Path.empty())
+    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr && m_machine.GetConfig().isTemporary && !diskPaths[0].empty())
     {
-        isLaunchFloppy = DiskImageFacts::Read (imageFiles, disk1Path).IsFloppy525();
+        isLaunchFloppy = DiskImageFacts::Read (imageFiles, diskPaths[0]).IsFloppy525();
     }
 
     if (isLaunchFloppy)
     {
-        m_disks->GetManager()->MountCommandLineDisks (disk1Path, std::string());
+        m_disks->GetManager()->MountCommandLineDisks ({ diskPaths[0] });
     }
     else if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
     {
-        if (!disk1Path.empty())
+        DiskManager::DrivePaths  slot6Paths {};
+
+
+
+        if (!diskPaths[0].empty())
         {
-            m_disks->InsertFloppy35 (0, 0, disk1Path);
+            m_disks->InsertFloppy35 (0, 0, diskPaths[0]);
         }
 
         if (m_machine.GetStorage().FindFloppy35 (0, 1) != nullptr)
         {
-            if (!disk2Path.empty())
+            if (!diskPaths[1].empty())
             {
-                m_disks->InsertFloppy35 (0, 1, disk2Path);
+                m_disks->InsertFloppy35 (0, 1, diskPaths[1]);
             }
-
-            m_disks->GetManager()->MountCommandLineDisks (std::string(), std::string());
         }
         else
         {
-            m_disks->GetManager()->MountCommandLineDisks (disk2Path, std::string());
+            slot6Paths[0] = diskPaths[1];
         }
+
+        m_disks->GetManager()->MountCommandLineDisks (slot6Paths);
     }
     else
     {
-        m_disks->GetManager()->MountCommandLineDisks (disk1Path, disk2Path);
+        m_disks->GetManager()->MountCommandLineDisks (diskPaths);
     }
 
     m_tapeDeck->InsertStartupTape (tapePath);
@@ -1046,7 +1050,7 @@ HRESULT EmulatorShell::Initialize (
     // A launch whose command line mounts media starts cold with them; any
     // other resumes the machine's automatic state, before the CPU thread
     // starts, so the first frame is the resumed machine.
-    m_isCommandLineMediaSession = !disk1Path.empty() || !disk2Path.empty() || !tapePath.empty();
+    m_isCommandLineMediaSession = std::ranges::any_of (diskPaths, [] (const string & path) { return !path.empty(); }) || !tapePath.empty();
     ResumeAutoState (true);
     QueueImageNotices();
 
@@ -1599,15 +1603,15 @@ HRESULT EmulatorShell::FinishUiShellLayout()
         // and the bottom command bar is clear of drive UI.
         // The joystick-mode button still paints, since
         // joystick input is independent of disk presence.
-        m_disks->GetDriveChrome()[0].Hide();
-        m_disks->GetDriveChrome()[1].Hide();
+        m_disks->HideDriveWidgets();
     }
-    else if (!m_disks->ShouldShowExternalDrive())
+    else
     {
         // //c with the optional external drive not connected: the
         // internal drive (widget 0) shows, the external (widget 1)
-        // stays collapsed until the user connects it in Settings.
-        m_disks->GetDriveChrome()[1].Hide();
+        // stays collapsed until the user connects it in Settings. The
+        // Apple ///'s widgets past its drives are collapsed too.
+        m_disks->HideDriveWidgets (m_disks->GetShownDriveCount());
     }
 
     if (!DeskSceneActive() && !m_scene->AreDrivesOnBar())
@@ -1617,11 +1621,7 @@ HRESULT EmulatorShell::FinishUiShellLayout()
 
         if (fHasDisk)
         {
-            m_uiShell.GetHitTester().Register (DxuiHitRect { m_disks->GetDriveChrome()[0].GetBodyRect(), DxuiHitSlot::Custom, 0 });
-            if (m_disks->ShouldShowExternalDrive())
-            {
-                m_uiShell.GetHitTester().Register (DxuiHitRect { m_disks->GetDriveChrome()[1].GetBodyRect(), DxuiHitSlot::Custom, 1 });
-            }
+            m_disks->RegisterDriveHitRects (m_uiShell.GetHitTester());
         }
 
         m_tapeDeck->RegisterTapeDropTarget();
@@ -1713,6 +1713,43 @@ void EmulatorShell::RefreshMachineChromeFacts()
 
     isTaken = MachineChromeFacts::TryCapture (m_machine, m_disks->GetExternalDriveConnectedFlag(), m_chromeFacts);
     (void) isTaken;
+
+    UpdateApple3KeyHook();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::UpdateApple3KeyHook
+//
+//  The hook is on while the window has the focus and Windows would act on a key
+//  of the running machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::UpdateApple3KeyHook()
+{
+    AppleKeyFamily              family = (m_chromeFacts.apple3Drives > 0) ? AppleKeyFamily::Apple3 : AppleKeyFamily::AppleII;
+    Apple3KeyFilter::TakenKeys  taken;
+
+
+
+    if (m_chromeFacts.hasAppleKeys)
+    {
+        taken = Apple3KeyFilter::GetTakenKeys (m_input->GetMachineKeys().GetAppleKeys (family), family);
+    }
+
+    if (!taken.IsEmpty() && m_hwnd != nullptr && GetFocus() == m_hwnd)
+    {
+        m_apple3KeyHook.Start (m_hwnd, taken);
+    }
+    else
+    {
+        m_apple3KeyHook.Stop();
+    }
 }
 
 
@@ -1761,6 +1798,25 @@ const Byte * EmulatorShell::GetAuxRamBuffer() const
 const Byte * EmulatorShell::GetMainRamBuffer() const
 {
     return m_machineBuilder != nullptr ? m_machineBuilder->GetMainRamBuffer() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetApple3Video
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const Apple3Video * EmulatorShell::GetApple3Video() const
+{
+    const Apple3System  * apple3 = m_machine.GetApple3();
+
+
+
+    return apple3 != nullptr ? &apple3->GetVideo() : nullptr;
 }
 
 

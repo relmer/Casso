@@ -113,6 +113,34 @@ namespace DebuggerTests
 
 
 
+        //  An Apple ///'s CPU runs up to two cycles for each of the beam's, so
+        //  two entries of one frame can have different starts. The same line
+        //  of the next frame is in another frame at either speed.
+        TEST_METHOD (FormatEntries_AFastCpusEntriesAreInOneFrame)
+        {
+            std::vector<DebugEventEntry<IoEvent>>  entries;
+            std::vector<std::string>               lines;
+
+
+
+            entries.push_back (MakeVideo (17030, 10, 0,  0xC051, IoEventLog::kColor, 0));
+            entries.push_back (MakeVideo (17030, 200, 0, 0xC052, 0, IoEventLog::k80Col));
+            entries.push_back (MakeVideo (17030, 200, 3, 0xC055, IoEventLog::kPage2, 0));
+
+            entries[1].event.cycle += 190 * VideoTiming::kCyclesPerScanline;
+            entries[2].event.cycle  = entries[1].event.cycle + VideoTiming::kCyclesPerFrame;
+
+            IoEventLog::FormatEntries (entries, lines);
+
+            Assert::AreEqual ((size_t) 5, lines.size());
+            Assert::AreEqual (std::string ("Frame from cycle 17030:"), lines[0]);
+            Assert::IsTrue   (lines[2].ends_with ("80COL off"));
+            Assert::IsTrue   (lines[3].starts_with ("Frame from cycle"));
+            Assert::IsTrue   (lines[4].ends_with ("PAGE2 on"));
+        }
+
+
+
         //  An AY write has no address, so its line has the card's slot there.
         TEST_METHOD (FormatEntries_AnAyWriteHasItsCardsSlot)
         {
@@ -222,6 +250,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Slot 2"), IoEventLog::GetSerialPortName (2));
             Assert::AreEqual (std::string ("Port 1"), IoEventLog::GetSerialPortName (Acia6551::kCommPortBuiltIn | 1));
             Assert::AreEqual (std::string ("Port 2"), IoEventLog::GetSerialPortName (Acia6551::kCommPortBuiltIn | 2));
+            Assert::AreEqual (std::string ("Built-in"), IoEventLog::GetSerialPortName (Acia6551::kCommPortBuiltIn));
 
             entry.kind  = IoEventKind::SerialSent;
             entry.chip  = 2;

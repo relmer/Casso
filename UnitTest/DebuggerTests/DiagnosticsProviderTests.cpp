@@ -1239,7 +1239,7 @@ namespace DebuggerTests
 
 
 
-            for (const char * id : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus" })
+            for (const char * id : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus", "Apple3", "Apple3Plus" })
             {
                 TestMachine  machine (id, TestMachine::Slots::AsShipped);
 
@@ -1599,6 +1599,24 @@ namespace DebuggerTests
             }
 
             AssertEachHasAPane (machine, "Apple2e with second cards");
+        }
+
+
+        //  The Apple ///'s panes and View menu rows have its panels' titles.
+        TEST_METHOD (TheAppleIiisPanesHaveItsPanelsTitles)
+        {
+            TestMachine  machine ("Apple3", TestMachine::Slots::AsShipped);
+
+
+
+            for (const IDiagnosticsProvider * provider : machine.GetClockPanel().GetProviders())
+            {
+                std::string  id   = provider->GetDiagnosticsId();
+                auto         pane = std::ranges::find_if (DebuggerLayout::GetDiagnosticsPanels(), [&id] (const DebuggerLayout::DiagnosticsPanel & each) { return id == each.id; });
+
+                Assert::IsTrue   (pane != DebuggerLayout::GetDiagnosticsPanels().end(), TextEncoding::NarrowToWide (id).c_str());
+                Assert::AreEqual (TextEncoding::NarrowToWide (provider->GetDiagnosticsTitle()), std::wstring (pane->title));
+            }
         }
 
 

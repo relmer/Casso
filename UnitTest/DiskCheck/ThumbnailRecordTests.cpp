@@ -40,7 +40,7 @@ public:
             ThumbnailRecord  record;
 
             record.verdict = "not-tested";
-            record.reason  = "Apple /// not available";
+            record.reason  = "Apple IIgs not available";
 
             return record;
         }
@@ -63,7 +63,7 @@ public:
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue   (found.empty(), L"No thumbnail");
         Assert::AreEqual (std::string ("not-tested"), read.verdict);
-        Assert::AreEqual (std::string ("Apple /// not available"), read.reason);
+        Assert::AreEqual (std::string ("Apple IIgs not available"), read.reason);
         Assert::IsFalse  (isUserSet);
 
         Assert::IsTrue  (rig.files.HasStream (rig.image, ThumbnailStore::kRecordStreamName), L"The record's stream");
@@ -245,7 +245,7 @@ public:
 
         Assert::IsFalse  (pictures.Find (rig.image.wstring(), picture, result));
         Assert::IsTrue   (picture == nullptr);
-        Assert::AreEqual (std::wstring (L"Not tested (Apple /// not available)."), result);
+        Assert::AreEqual (std::wstring (L"Not tested (Apple IIgs not available)."), result);
         Assert::IsTrue   (pictures.Load (rig.image.wstring(), 64) == nullptr);
         Assert::IsTrue   (pictures.IsChecked (rig.image.wstring()), L"A folder sweep passes over it");
         Assert::IsFalse  (pictures.HasThumbnail (rig.image.wstring()));

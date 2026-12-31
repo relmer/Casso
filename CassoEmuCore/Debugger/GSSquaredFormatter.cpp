@@ -21,7 +21,7 @@ void GSSquaredFormatter::Format (Reply & reply)
 {
     if (reply.status != CommandStatus::Ok || !TryFormatData (reply, reply.text))
     {
-        AppleWinFormatter::Format (reply);
+        AppleWinFormatter::Format (reply, DebugAddress::kSlash);
         return;
     }
 
@@ -172,6 +172,10 @@ void GSSquaredFormatter::FormatMemory (const MemoryData & data, bool isExamine, 
 
 void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines & lines)
 {
+    std::string  prefix = data.GetAddressPrefix ('/');
+
+
+
     if (data.processor == DebugProcessor::M6502)
     {
         lines.push_back ("M=8 X=8");
@@ -194,7 +198,7 @@ void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines 
         text.resize (std::max (text.size(), kOperandColumn + prefix.size()), ' ');
         text += line.instruction.operand;
 
-        lines.push_back (text);
+        lines.push_back (prefix + text);
     }
 }
 
@@ -224,7 +228,7 @@ void GSSquaredFormatter::FormatBreakpointList (const BreakpointListData & data, 
 
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
-        std::string  place       = FormatAddress (breakpoint.address, breakpoint.processor);
+        std::string  place       = FormatAddress (breakpoint.space, breakpoint.address, breakpoint.processor);
         std::string  text;
         bool         isDescribed = false;
 
@@ -350,7 +354,7 @@ void GSSquaredFormatter::FormatWatchList (const WatchListData & data, bool isAdd
     {
         lines.push_back (std::format ("[{}] {}", entry.id, !entry.basicName.empty()  ? entry.basicName  :
                                                            !entry.expression.empty() ? DebugProcessorText::GetPrefix (entry.processor, '/') + entry.expression :
-                                                                                       FormatAddress (entry.address, entry.processor)));
+                                                                                       FormatAddress (entry.space, entry.address, entry.processor)));
     }
 }
 
@@ -371,7 +375,7 @@ void GSSquaredFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 {
     for (const SymbolInfo & symbol : data.symbols)
     {
-        lines.push_back (std::format ("{}: {}{}", FormatAddress (symbol.address), symbol.name, symbol.isConstant ? " (constant)" : ""));
+        lines.push_back (std::format ("{}: {}{}", FormatAddress (symbol.space, symbol.address), symbol.name, symbol.isConstant ? " (constant)" : ""));
     }
 }
 
@@ -389,6 +393,24 @@ std::string GSSquaredFormatter::FormatAddress (Word address, DebugProcessor proc
 {
     return (processor == DebugProcessor::Z80) ? std::format ("{}{:04X}", DebugProcessorText::GetPrefix (processor, '/'), address)
                                               : std::format ("00/{:04X}", address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GSSquaredFormatter::FormatAddress
+//
+//  An address in an Apple /// space has the space's word in place of
+//  GSSquared's `00` bank, as `BANK2/3000`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string GSSquaredFormatter::FormatAddress (const DebugAddress & space, Word address, DebugProcessor processor)
+{
+    return space.IsCurrentView() ? FormatAddress (address, processor) : DebugAddress::MakeInSpace (space, address).Format (DebugAddress::kSlash);
 }
 
 

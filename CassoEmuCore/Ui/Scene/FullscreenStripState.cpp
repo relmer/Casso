@@ -21,9 +21,28 @@ StripEffects FullscreenStripState::Tick (const StripInputs & inputs)
 {
     StripEffects  effects;
     bool          guestOwns = inputs.guestPointer != GuestPointerMode::None;
-    bool          engaged   = inputs.pointerOverStrip || inputs.pinned || (inputs.pointerAtBottomEdge && !guestOwns);
+    bool          isDown    = m_mode == StripMode::Hidden || m_mode == StripMode::Hiding;
+    bool          atEdge    = inputs.pointerAtBottomEdge && !guestOwns;
+    bool          overStrip = inputs.pointerOverStrip;
+    bool          engaged   = false;
 
 
+
+    // A drag that crosses the edge or a strip on its way out doesn't raise it.
+    // Once the button is up, the pointer has to be off the edge once first.
+    if (!inputs.pointerAtBottomEdge)
+    {
+        m_isEdgeArmed = true;
+    }
+
+    if (isDown && inputs.buttonDown)
+    {
+        m_isEdgeArmed = m_isEdgeArmed && !inputs.pointerAtBottomEdge;
+        overStrip     = false;
+    }
+
+    atEdge  = atEdge && (m_isEdgeArmed || !isDown);
+    engaged = overStrip || inputs.pinned || atEdge;
 
     if (engaged)
     {
@@ -54,7 +73,7 @@ StripEffects FullscreenStripState::Tick (const StripInputs & inputs)
 
     // Edge reveal: host-owned pointer only -- while the guest owns it, edge
     // proximity is guest input, not a summon.
-    if (m_mode == StripMode::Hidden && inputs.pointerAtBottomEdge && !guestOwns)
+    if (m_mode == StripMode::Hidden && atEdge)
     {
         BeginReveal (inputs.nowMs);
     }

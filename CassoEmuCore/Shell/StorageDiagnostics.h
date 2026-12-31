@@ -10,6 +10,7 @@ struct DiagnosticsGroup;
 struct MachineRefs;
 class  AppleScsiCard;
 class  BlockDeviceMedia;
+class  Apple3ProFileCard;
 class  ProFileCard;
 class  SiderCard;
 class  Sony35Drive;
@@ -75,6 +76,7 @@ private:
     void  AddFloppies35      (DiagnosticsSnapshot & snapshot) const;
     void  AddSider           (DiagnosticsSnapshot & snapshot, SiderCard & card) const;
     void  AddProFile         (DiagnosticsSnapshot & snapshot, ProFileCard & card) const;
+    void  AddApple3ProFile   (DiagnosticsSnapshot & snapshot, Apple3ProFileCard & card) const;
     void  AddScsi            (DiagnosticsSnapshot & snapshot, AppleScsiCard & card) const;
     void  AddMemoryExpansion (DiagnosticsSnapshot & snapshot) const;
 

@@ -15,8 +15,9 @@
 //
 //  What the debugger's panes read from the machine, copied at one moment on
 //  the machine's thread so the panes can be built on any other: the
-//  registers, the clocks and beam, the 64K the CPU sees, the soft switches,
-//  the window of the instruction trace a pane shows, and the call record.
+//  registers, the clocks and beam, the 64K the CPU sees, the memory spaces,
+//  the soft switches, the window of the instruction trace a pane shows, and
+//  the call record.
 //  Take does only copying, so the machine's thread spends microseconds on it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -34,6 +35,7 @@ struct DebugViewCapture
     };
 
     Cpu6502Registers                                 registers        = {};
+    std::vector<DebugMachineRegister>                machineRegisters;
     uint64_t                                         cycleCount       = 0;
     VideoPosition                                    video;
     Byte                                             lastPenalties    = 0;
@@ -47,6 +49,13 @@ struct DebugViewCapture
     std::vector<SoftSwitch>                          softSwitches;
     HeatUnwrittenStatus                              unwrittenStatus;
     DebugMemoryImage                                 memory;
+    std::vector<DebugSpaceImage>                     spaces;             // none on a machine without them
+    std::vector<DebugAddress>                        currentView;        // the resolved address of each kViewBlockBytes, on a machine with spaces
+
+    //  Whether the machine has inline calls to disassemble, as the Apple ///'s
+    //  SOS calls are, and the bank and address of the access at the PC.
+    bool                                             hasInlineCalls   = false;
+    std::optional<DebugAddress>                      stopAccess;
     std::optional<Z80State>                          z80;
 
     std::vector<std::pair<int, DebugDiskState>>  diskStates;   // each Disk II card's bay and state, the main card's first
@@ -57,6 +66,8 @@ struct DebugViewCapture
     std::vector<TraceRecord>  trace;
 
     CallRecord                callRecord;
+
+    static constexpr size_t  kViewBlockBytes = 0x10;   // one block is in one space on every machine
 
     //  Copies everything above from target, and count trace entries from
     //  traceFirst, cut at the end of the trace.

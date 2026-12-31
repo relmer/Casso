@@ -6,7 +6,9 @@
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DiskCallVector.h"
 #include "Debugger/IDebugExpressionContext.h"
+#include "Debugger/IDebugTarget.h"
 #include "Debugger/DebugExpressionEvaluator.h"
+#include "Debugger/RegisterChangeSpecText.h"
 
 
 
@@ -33,7 +35,7 @@ BreakpointTable::BreakpointTable (int & nextId) :
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BreakpointTable::AddAddress (Word first, Word last, const Expression & condition, DebugProcessor processor)
+int BreakpointTable::AddAddress (const DebugAddress & first, Word last, const Expression & condition, DebugProcessor processor)
 {
     Breakpoint  entry;
 
@@ -41,7 +43,8 @@ int BreakpointTable::AddAddress (Word first, Word last, const Expression & condi
 
     entry.kind      = BreakpointKind::Address;
     entry.processor = processor;
-    entry.first     = first;
+    entry.first     = first.GetAddress();
+    entry.space     = first;
     entry.last      = last;
     entry.condition = condition;
     return Add (entry);
@@ -95,7 +98,7 @@ int BreakpointTable::AddAddresses (std::vector<Word> addresses, const Expression
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BreakpointTable::AddMemoryValue (Word first, Word last, Byte value, const Expression & condition, DebugProcessor processor)
+int BreakpointTable::AddMemoryValue (const DebugAddress & first, Word last, Byte value, const Expression & condition, DebugProcessor processor)
 {
     Breakpoint  entry;
 
@@ -103,7 +106,8 @@ int BreakpointTable::AddMemoryValue (Word first, Word last, Byte value, const Ex
 
     entry.kind      = BreakpointKind::MemoryValue;
     entry.processor = processor;
-    entry.first     = first;
+    entry.first     = first.GetAddress();
+    entry.space     = first;
     entry.last      = last;
     entry.value     = value;
     entry.condition = condition;
@@ -643,12 +647,13 @@ bool BreakpointTable::TrySetSymbol (int id, const std::string & symbol)
 //
 //  BreakpointTable::TryMove
 //
-//  The entry starts at first, its range the same length.
+//  The entry starts at firstAt, in its bank, its range the same length.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::TryMove (int id, Word first)
+bool BreakpointTable::TryMove (int id, const DebugAddress & firstAt)
 {
+    Word  first   = firstAt.GetAddress();
     bool  isFound = false;
 
 
@@ -664,6 +669,7 @@ bool BreakpointTable::TryMove (int id, Word first)
 
             entry.last  = (Word) (first + (entry.last - entry.first));
             entry.first = first;
+            entry.space = firstAt;
             isFound     = true;
         }
     }
@@ -766,6 +772,28 @@ int BreakpointTable::AddBasicError()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointTable::AddRegisterChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointTable::AddRegisterChange (const RegisterChangeSpec & spec, const Expression & condition)
+{
+    Breakpoint  entry;
+
+
+
+    entry.kind           = BreakpointKind::RegisterChange;
+    entry.registerChange = spec;
+    entry.condition      = condition;
+    return Add (entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointTable::TryMatchBasic
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -806,6 +834,72 @@ bool BreakpointTable::TryMatchBasic (const std::function<bool (const Breakpoint 
     }
 
     return isHit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::TryMatchRegisterChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::TryMatchRegisterChange (
+    ChangedRegister                 reg,
+    Byte                            previous,
+    Byte                            value,
+    const IDebugExpressionContext & context,
+    int                           & hitId)
+{
+    bool                    isHit          = false;
+    std::optional<int32_t>  conditionValue;
+
+
+
+    for (Breakpoint & entry : m_entries)
+    {
+        bool  isEntry = entry.enabled && entry.kind == BreakpointKind::RegisterChange && entry.registerChange.has_value() &&
+                        entry.registerChange->reg == reg;
+
+
+
+        if (!isEntry || !RegisterChangeSpecText::IsMatch (*entry.registerChange, previous, value) ||
+            !ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue))
+        {
+            continue;
+        }
+
+        ++entry.hits;
+        NoteLog (entry, context);
+
+        if (!entry.stops || isHit)
+        {
+            continue;
+        }
+
+        hitId                = entry.id;
+        m_lastConditionValue = conditionValue;
+        isHit                = true;
+    }
+
+    return isHit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::HasRegisterChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::HasRegisterChange() const
+{
+    return std::ranges::any_of (m_entries, [] (const Breakpoint & entry) { return entry.enabled && entry.kind == BreakpointKind::RegisterChange; });
 }
 
 
@@ -1277,7 +1371,8 @@ bool BreakpointTable::TryMatchWrite (
 
     for (Breakpoint & entry : m_entries)
     {
-        bool                             isTarget  = entry.enabled && entry.kind == BreakpointKind::MemoryValue && address.IsInRange (entry.processor, entry.first, entry.last) && entry.value == value;
+        bool                             isTarget  = entry.enabled && entry.kind == BreakpointKind::MemoryValue && address.IsInRange (entry.processor, entry.first, entry.last) && entry.value == value &&
+                                                     IsInSpace (entry, address);
         const IDebugExpressionContext  & registers = GetContext (entry, context);
 
 
@@ -1411,7 +1506,7 @@ bool BreakpointTable::TryFindStopOnWrite (
     for (const Breakpoint & entry : m_entries)
     {
         bool  isTarget = entry.enabled && entry.stops && entry.kind == BreakpointKind::MemoryValue && address.IsInRange (entry.processor, entry.first, entry.last) &&
-                         entry.value == value;
+                         entry.value == value && IsInSpace (entry, address);
 
 
 
@@ -1461,7 +1556,7 @@ bool BreakpointTable::TryMatchEntry (
     switch (entry.kind)
     {
     case BreakpointKind::Address:
-        return entry.IsExecutionAt (pc) &&
+        return entry.IsExecutionAt (pc) && IsInSpace (entry, pc) &&
                ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     case BreakpointKind::Opcode:
@@ -1539,3 +1634,31 @@ void BreakpointTable::RebuildAddressBits()
         }
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::IsInSpace
+//
+//  An entry in the current view matches its addresses in every bank. One in
+//  a bank or space matches only when the access resolves there; the target
+//  is asked only for such an entry, so a machine without banks pays nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::IsInSpace (const Breakpoint & entry, const ProcessorAddress & address) const
+{
+    if (entry.space.IsCurrentView())
+    {
+        return true;
+    }
+
+    return m_target != nullptr && address.m6502.has_value() && entry.space.IsInScope (m_target->ResolveCurrentView (*address.m6502));
+}
+
+
+
+

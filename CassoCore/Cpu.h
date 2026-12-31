@@ -97,14 +97,27 @@ public:
 
 protected:
     static Microcode::TargetAccess  GetTargetAccess (const Microcode & microcode);
+    static bool                     IsAbsoluteData  (const Microcode & microcode);
+
+    static constexpr Word  kLastZeroPageAddress = 0x00FF;
 
     void         SetTargetAccess               ();
+    void         StepOneExtended               ();
+    template <bool kIsExtended>
+    void         RunStep                       ();
+    template <bool kIsExtended>
     void         IndexAddress                  (const Microcode & microcode, CpuOperandInfo & operandInfo, Word base, Byte index);
+    Byte         GetIndirectPointerHigh        (const Microcode & microcode, const CpuOperandInfo & operandInfo) const;
+    void         ResolveExtension              (const Microcode & microcode, const CpuOperandInfo & operandInfo);
+    template <bool kIsExtended>
     void         FetchOperand                  (const Microcode & microcode, CpuOperandInfo & operandInfo);
+    template <bool kIsExtended>
     void         FetchOperandAbsoluteX         (const Microcode & microcode, CpuOperandInfo & operandInfo);
+    template <bool kIsExtended>
     void         FetchOperandAbsoluteY         (const Microcode & microcode, CpuOperandInfo & operandInfo);
     void         FetchOperandZeroPageX         (CpuOperandInfo & operandInfo);
     void         FetchOperandZeroPageY         (CpuOperandInfo & operandInfo);
+    template <bool kIsExtended>
     void         FetchOperandZeroPageIndirectY (const Microcode & microcode, CpuOperandInfo & operandInfo);
     void         FetchOperandAbsolute          (CpuOperandInfo & operandInfo);
     void         FetchOperandImmediate         (CpuOperandInfo & operandInfo);
@@ -123,6 +136,14 @@ protected:
     void FetchOperandJumpIndirectCmos  (CpuOperandInfo & operandInfo);
 
     void ExecuteInstruction            (const Microcode & microcode, const CpuOperandInfo & operandInfo);
+
+    // Called for an instruction flagged isExtendedIndirect, after the pointer
+    // is read and before the data access: the zero page offset of the
+    // pointer's high byte and the address the pointer and index produced. A
+    // derived core that redirects the access sets m_isExtendedAccess, and
+    // StepOne calls EndExtendedAccess once the instruction completes.
+    virtual void ResolveExtendedIndirect (Byte pointerHigh, Word effectiveAddress) { (void) pointerHigh; (void) effectiveAddress; }
+    virtual void EndExtendedAccess       ()                                        {}
 
     // Stack operations. `cycle` is the cycle of the first byte.
     void PushByte (Byte value, Byte cycle);
@@ -326,6 +347,16 @@ protected:
     bool                  m_hasLastBranchTo = false;
 
     Word                  m_instructionStart = 0;
+
+    // Set by a core with the Apple ///'s extended addressing. Its hardware
+    // latches the extension byte on any zero page read: an absolute
+    // instruction running in zero page reads its operand's high byte there,
+    // and its data access is resolved as an indirect one is, with that byte's
+    // offset. StepOne selects the step compiled for it.
+    bool                  m_hasExtendedAddressing = false;
+
+    // The instruction's data access is redirected; see ResolveExtendedIndirect.
+    bool                  m_isExtendedAccess      = false;
 
 public:
     // The penalty kinds the last instruction paid, one bit each, each worth one

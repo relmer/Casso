@@ -880,6 +880,31 @@ void DebuggerWindow::ShowCode (std::optional<Word> address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GoToCodeInBank
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::GoToCodeInBank (const DebugAddress & at, DebugProcessor processor)
+{
+    bool  isMapped = m_latest.Get() == nullptr || m_latest.Get()->IsMapped (at);
+
+
+
+    if (isMapped)
+    {
+        GoToCode (at.GetAddress(), processor);
+        return;
+    }
+
+    m_code->ShowCode (at.GetAddress(), at.GetWord());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::GoToCode
 //
 //  The processor changes first, so the address is put in its view.

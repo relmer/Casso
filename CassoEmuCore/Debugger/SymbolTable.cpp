@@ -60,7 +60,7 @@ SymbolTable::SymbolTable (Order order) :
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SymbolTable::Add (SymbolTableId table, const std::string & name, Word address, bool isConstant, Word size)
+void SymbolTable::Add (SymbolTableId table, const std::string & name, const DebugAddress & address, bool isConstant, Word size)
 {
     std::vector<Entry> & entries = m_tables[(int) table];
     std::string          upper   = ToUpper (name);
@@ -73,14 +73,15 @@ void SymbolTable::Add (SymbolTableId table, const std::string & name, Word addre
     {
         if (entry.upper == upper)
         {
-            entry.address    = address;
+            entry.address    = address.GetAddress();
             entry.isConstant = isConstant;
             entry.size       = size;
+            entry.space      = address;
             return;
         }
     }
 
-    entries.push_back ({ name, upper, address, isConstant, size });
+    entries.push_back ({ name, upper, address.GetAddress(), isConstant, size, address });
 }
 
 
@@ -357,7 +358,7 @@ void SymbolTable::GetAll (SymbolTableId table, std::vector<SymbolInfo> & symbols
 {
     for (const Entry & entry : m_tables[(int) table])
     {
-        symbols.push_back ({ entry.name, entry.address, table, entry.isConstant, entry.size });
+        symbols.push_back ({ entry.name, entry.address, table, entry.isConstant, entry.size, entry.space });
     }
 
     std::stable_sort (symbols.begin(), symbols.end(), [] (const SymbolInfo & a, const SymbolInfo & b) { return a.address < b.address; });
@@ -393,6 +394,50 @@ bool SymbolTable::TryResolve (const std::string & name, Word & address, SymbolTa
         {
             table = each;
             return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryGetSpace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryGetSpace (const std::string & name, DebugAddress & space) const
+{
+    SymbolTableId  table  = SymbolTableId::Main;
+    const Entry  * cEntry = FindCEntry (name, table);
+    std::string    upper  = ToUpper (name);
+
+
+
+    if (cEntry != nullptr)
+    {
+        space = cEntry->space;
+        return true;
+    }
+
+    for (int i = 0; i < kTableCount; ++i)
+    {
+        if (!m_enabled[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            if (entry.upper == upper)
+            {
+                space = entry.space;
+                return true;
+            }
         }
     }
 
@@ -478,9 +523,9 @@ bool SymbolTable::TryFindNear (Word address, Word maxBack, bool isRoutine, std::
 
         if (isFound && !isData)
         {
-            if (isRoutine && m_hasCNames[(int) table] && found.size() > 1 && found[0] == '_')
+            if (isRoutine)
             {
-                found.erase (0, 1);
+                found = GetRoutineName (found, table);
             }
 
             name = (back == 0) ? found : std::format ("{}+${:X}", found, back);
@@ -489,6 +534,130 @@ bool SymbolTable::TryFindNear (Word address, Word maxBack, bool isRoutine, std::
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::GetRoutineName
+//
+//  The C name of a cc65 label, or the label where it has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SymbolTable::GetRoutineName (const std::string & label, SymbolTableId table) const
+{
+    return (m_hasCNames[(int) table] && label.size() > 1 && label[0] == '_') ? label.substr (1) : label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryFindNearestAccessName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindNearestAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const
+{
+    return TryFindNearAccess (address, resolved, maxBack, false, name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryFindRoutineAccessName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindRoutineAccessName (Word address, const DebugAddress & resolved, std::string & name) const
+{
+    return TryFindNearAccess (address, resolved, 0, true, name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryFindNearestRoutineAccessName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindNearestRoutineAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const
+{
+    return TryFindNearAccess (address, resolved, maxBack, true, name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryFindNearAccess
+//
+//  One pass over the symbols, as each has its distance from the address. A
+//  symbol in a bank is compared in that bank alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindNearAccess (Word address, const DebugAddress & resolved, Word maxBack, bool isRoutine, std::string & name) const
+{
+    const Entry    * nearest = nullptr;
+    SymbolTableId    table   = SymbolTableId::Main;
+    int              least   = maxBack + 1;
+    std::string      found;
+
+
+
+    if (resolved.IsCurrentView())
+    {
+        return TryFindNear (address, maxBack, isRoutine, name);
+    }
+
+    for (int i = 0; i < kTableCount; ++i)
+    {
+        if (!m_enabled[i] || m_isHidden[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            bool  isInView  = entry.space.IsCurrentView();
+            int   back      = (int) (isInView ? address : resolved.GetAddress()) - (int) entry.address;
+            bool  isBuiltIn = (SymbolTableId) i == SymbolTableId::Main || (SymbolTableId) i == SymbolTableId::Basic;
+            bool  isData    = back > 0 && isBuiltIn && entry.address < kFirstFirmware;
+
+
+
+            if (back >= 0 && back < least && !isData && !entry.isConstant && (isInView || entry.space.IsSameSpace (resolved)))
+            {
+                nearest = &entry;
+                table   = (SymbolTableId) i;
+                least   = back;
+            }
+        }
+    }
+
+    if (nearest == nullptr)
+    {
+        return false;
+    }
+
+    found = isRoutine ? GetRoutineName (nearest->name, table) : nearest->name;
+    name  = (least == 0) ? found : std::format ("{}+${:X}", found, least);
+    return true;
 }
 
 
@@ -523,6 +692,53 @@ bool SymbolTable::TryFindName (Word address, std::string & name, SymbolTableId &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SymbolTable::TryFindAccessName
+//
+//  A symbol in a bank has its address in that bank, which the resolved
+//  address is compared with. A symbol without one has the address the CPU
+//  used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindAccessName (Word address, const DebugAddress & resolved, std::string & name, SymbolTableId & table) const
+{
+    if (resolved.IsCurrentView())
+    {
+        return TryFindName (address, name, table);
+    }
+
+    for (int i = 0; i < kTableCount; ++i)
+    {
+        if (!m_enabled[i] || m_isHidden[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            bool  isAt = entry.space.IsCurrentView() ? entry.address == address
+                                                     : entry.address == resolved.GetAddress() && entry.space.IsSameSpace (resolved);
+
+
+
+            if (isAt && !entry.isConstant)
+            {
+                name  = entry.name;
+                table = (SymbolTableId) i;
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SymbolTable::FindNames
 //
 //  Every name an address carries, rather than the first one found.
@@ -542,7 +758,7 @@ void SymbolTable::FindNames (Word address, std::vector<std::string> & names) con
 
         for (const Entry & entry : m_tables[each])
         {
-            if (entry.address == address && !entry.isConstant)
+            if (IsAt (entry, address))
             {
                 names.push_back (entry.name);
             }
@@ -597,7 +813,7 @@ bool SymbolTable::TryFindSymbol (const std::string & name, SymbolInfo & symbol) 
 
     if (cEntry != nullptr)
     {
-        symbol = { name, cEntry->address, table, false, cEntry->size };
+        symbol = { name, cEntry->address, table, false, cEntry->size, cEntry->space };
         return true;
     }
 
@@ -634,7 +850,7 @@ bool SymbolTable::TryFindSymbolIn (SymbolTableId table, const std::string & name
     {
         if (entry.upper == upper)
         {
-            symbol = { entry.name, entry.address, table, entry.isConstant };
+            symbol = { entry.name, entry.address, table, entry.isConstant, entry.size, entry.space };
             return true;
         }
     }
@@ -656,7 +872,7 @@ bool SymbolTable::TryFindNameIn (SymbolTableId table, Word address, std::string 
 {
     for (const Entry & entry : m_tables[(int) table])
     {
-        if (entry.address == address && !entry.isConstant)
+        if (IsAt (entry, address))
         {
             name = entry.name;
             return true;
@@ -672,14 +888,38 @@ bool SymbolTable::TryFindNameIn (SymbolTableId table, Word address, std::string 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SymbolTable::LoadFrom
+//  SymbolTable::IsAt
 //
-//  The table is replaced by the file's symbols. The offset moves every label
-//  and no constant.
+//  Whether the address looks up to the entry. The resolver is called only for
+//  an entry in a bank, so a machine without banks never calls it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT SymbolTable::LoadFrom (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error)
+bool SymbolTable::IsAt (const Entry & entry, Word address) const
+{
+    if (entry.address != address || entry.isConstant)
+    {
+        return false;
+    }
+
+    return entry.space.IsCurrentView() || !m_view.resolver || entry.space.IsInScope (m_view.resolver (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::LoadFrom
+//
+//  The table is replaced by the file's symbols. The offset moves every label
+//  and no constant. A constant, and a label outside the banked region, is in
+//  the current view whatever the bank.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SymbolTable::LoadFrom (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error, const DebugAddress & bank)
 {
     HRESULT                       hr     = S_OK;
     std::vector<SymbolFileEntry>  symbols;
@@ -696,10 +936,51 @@ HRESULT SymbolTable::LoadFrom (SymbolTableId table, const std::string & content,
 
     for (const SymbolFileEntry & symbol : symbols)
     {
-        Add (table, symbol.name, symbol.isConstant ? symbol.address : (Word) (symbol.address + offset), symbol.isConstant, symbol.size);
+        DebugAddress  address = symbol.isConstant ? symbol.address : (Word) (symbol.address + offset);
+
+        if (!symbol.isConstant && address.IsInBankedRegion())
+        {
+            address = DebugAddress::MakeInSpace (bank, address.GetAddress());
+        }
+
+        Add (table, symbol.name, address, symbol.isConstant, symbol.size);
     }
 
     loaded = symbols.size();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::AddFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SymbolTable::AddFrom (SymbolTableId table, const std::string & content, const DebugAddress & space, std::string & error)
+{
+    HRESULT                       hr     = S_OK;
+    std::vector<SymbolFileEntry>  symbols;
+    SymbolFileFormat              format = SymbolFileFormat::Unknown;
+
+
+
+    hr = SymbolFileReader::Read (content, symbols, format, error);
+    CHR (hr);
+
+    for (const SymbolFileEntry & symbol : symbols)
+    {
+        DebugAddress  address = symbol.isConstant ? DebugAddress (symbol.address) : DebugAddress::MakeInSpace (space, symbol.address);
+
+
+
+        Add (table, symbol.name, address, symbol.isConstant, symbol.size);
+    }
 
 Error:
     return hr;

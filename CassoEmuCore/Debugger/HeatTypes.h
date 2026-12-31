@@ -18,6 +18,10 @@
 //  Rom is the ROM a read of $C100-$FFFF reaches, by the address it is read
 //  at, a write there that no RAM takes included.
 //
+//  A machine with numbered 32K banks, the Apple ///, has more spaces from
+//  Banks on, two banks to a space, for the banks it has; HeatBankMap packs
+//  them and gives each bank's addresses back as $2000-$9FFF.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class HeatSpace
@@ -26,6 +30,7 @@ enum class HeatSpace
     Main,
     Aux,
     Rom,
+    Banks,
 };
 
 

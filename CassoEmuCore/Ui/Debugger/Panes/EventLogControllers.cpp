@@ -4,6 +4,7 @@
 
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/SymbolTable.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
@@ -46,7 +47,7 @@ static constexpr int  s_kLogGraphProfile   = 60;
 static constexpr float  s_kSeverityTint = 0.25f;
 
 //  The device panels of a machine with a drive the disk log lists.
-static constexpr std::string_view  s_kDrivePanels[] = { "disk", "hard-disks", "floppy35" };
+static constexpr std::string_view  s_kDrivePanels[] = { "disk", "hard-disks", "floppy35", "apple3.disk" };
 
 
 
@@ -1087,6 +1088,7 @@ void EventLogController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_shownBefore = snapshot.history.isBehindLive ? snapshot.history.position : UINT64_MAX;
     m_isTwoC      = snapshot.machine.find ("2c") != std::string::npos || snapshot.machine.find ("//c") != std::string::npos;
+    m_isApple3    = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "apple3.memory"; });
     m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return std::ranges::contains (s_kDrivePanels, panel.id); });
 
     if (snapshot.symbols != nullptr && snapshot.symbols->lookup != m_symbols)
@@ -1165,7 +1167,7 @@ void EventLogController::OnWindowClose()
 
 bool EventLogController::CopyRows (bool isAll)
 {
-    DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), GetModelText (!isAll));
+    DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), AppleKeyText::ToWords (GetModelText (!isAll)));
     return true;
 }
 
@@ -2147,6 +2149,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
 
     m_model->SetShown       (UpdateUse (isWindowVisible, m_panePlaces.IsPaneOpen (m_id)));
     m_model->SetShownBefore (m_shownBefore);
+    m_model->SetIsApple3    (m_isApple3);
     m_model->Refresh();
     m_model->FollowScroll();
 

@@ -26,4 +26,14 @@ public:
     {
         return lastActivityCycle != 0 && nowCycle >= lastActivityCycle && nowCycle - lastActivityCycle < windowCycles;
     }
+
+    //  A ProFile's READY light is on steadily while the drive is ready and
+    //  flashes rapidly while it reads or writes. The half period is shorter
+    //  than the lamp's window, so one command makes the light flash.
+    static constexpr int64_t   kReadyFlashHalfMs = 50;
+
+    static bool  IsReadyLit (bool isBusy, int64_t nowMs)
+    {
+        return !isBusy || (nowMs / kReadyFlashHalfMs) % 2 == 0;
+    }
 };

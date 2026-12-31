@@ -2,6 +2,7 @@
 
 #include "Shell/MachineChromeFacts.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinition.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/MachineHost.h"
@@ -25,13 +26,24 @@ MachineChromeFacts MachineChromeFacts::Capture (const MachineConfig & config, co
 
     facts.hasDiskController      = refs.diskController != nullptr;
     facts.hasCaseSwitches        = definition != nullptr && definition->hasCaseSwitches;
+    facts.hasInterlaceSwitch     = definition != nullptr && definition->hasTextInterlaceSwitch;
     facts.hasBuiltInDrive        = definition != nullptr && definition->hasBuiltInDrive;
     facts.hasBankedSystemRom     = config.systemRom.romBankSize != 0;
     facts.isSlotless             = config.slots.empty();
     facts.attachedDiskIiDrives   = config.AttachedDiskIiDriveCount();
     facts.diskPortFloppies       = config.CountDiskPortFloppies();
+    facts.apple3Drives           = (definition != nullptr && definition->hasBankedMemory) ? 1 + config.externalDrives : 0;
     facts.externalDriveConnected = externalDriveConnected;
+    facts.hasAppleKeys           = refs.iieKeyboard != nullptr || facts.apple3Drives > 0;
     facts.displayName            = TextEncoding::NarrowToWide (config.name);
+
+    for (const SlotConfig & slot : config.slots)
+    {
+        if (slot.enabled && slot.device == kpszApple3ProFileCardDevice)
+        {
+            facts.apple3ProFileSlots.push_back (slot.slot);
+        }
+    }
 
     return facts;
 }
@@ -92,7 +104,11 @@ bool MachineChromeFacts::ShouldShowExternalDrive() const
 
 
 
-    if (hasBankedSystemRom && !hasBuiltInDrive)
+    if (apple3Drives > 0)
+    {
+        isShown = apple3Drives >= kDiskIiPortCount;
+    }
+    else if (hasBankedSystemRom && !hasBuiltInDrive)
     {
         isShown = diskPortFloppies >= kDiskIiPortCount;
     }
@@ -144,6 +160,10 @@ int MachineChromeFacts::GetDeskSceneDriveCount() const
     if (!hasDiskController)
     {
         count = 0;
+    }
+    else if (apple3Drives > 0)
+    {
+        count = apple3Drives;
     }
     else if (isSlotless && hasBuiltInDrive)
     {

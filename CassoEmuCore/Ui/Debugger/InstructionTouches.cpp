@@ -4,6 +4,7 @@
 
 #include "Debugger/EffectiveAddress.h"
 #include "Debugger/InstructionSemantics.h"
+#include "Debugger/DebugSession.h"
 #include "Debugger/IDebugExpressionContext.h"
 
 
@@ -70,7 +71,8 @@ static void AddItem (std::vector<InstructionTouches::Item> & items, InstructionT
 ////////////////////////////////////////////////////////////////////////////////
 
 InstructionTouches::Result InstructionTouches::Find (const IDebugExpressionContext & memory, const Microcode * instructionSet,
-                                                     const Cpu6502Registers & registers, Word pc, Word length)
+                                                     const Cpu6502Registers & registers, Word pc, Word length,
+                                                     const ExtendedAccess * extended)
 {
     ShadowCpu                cpu (memory, instructionSet);
     Cpu6502Registers                before     = registers;
@@ -224,7 +226,7 @@ InstructionTouches::Result InstructionTouches::Find (const IDebugExpressionConte
     //  unknown: the core's own execution determines what the byte feeds.
     before.pc = pc;
 
-    hr = RunTrial (memory, instructionSet, before, s_kFills[0], first);
+    hr = RunTrial (memory, instructionSet, before, s_kFills[0], extended, first);
 
     if (SUCCEEDED (hr))
     {
@@ -236,11 +238,25 @@ InstructionTouches::Result InstructionTouches::Find (const IDebugExpressionConte
 
     for (size_t i = 1; SUCCEEDED (hr) && first.hasUnknownRead && i < std::size (s_kFills); i++)
     {
-        hr = RunTrial (memory, instructionSet, before, s_kFills[i], other);
+        hr = RunTrial (memory, instructionSet, before, s_kFills[i], extended, other);
 
         if (SUCCEEDED (hr))
         {
             MarkUnknown (first, other, result);
+        }
+    }
+
+    //  The access is the last address the instruction touches, after the
+    //  bytes of its pointer.
+    if (extended != nullptr)
+    {
+        auto  last = std::ranges::find (result.items.rbegin(), result.items.rend(), Kind::Address, &Item::kind);
+
+        result.extendedAt = extended->at;
+
+        if (last != result.items.rend())
+        {
+            last->at = extended->at;
         }
     }
 
@@ -255,11 +271,39 @@ InstructionTouches::Result InstructionTouches::Find (const IDebugExpressionConte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InstructionTouches::FindInSession
+//
+////////////////////////////////////////////////////////////////////////////////
+
+InstructionTouches::Result InstructionTouches::FindInSession (DebugSession & session, const Cpu6502Registers & registers, Word pc, Word length)
+{
+    const IDebugTarget  & target     = session.GetTarget();
+    ExtendedAccess        extended;
+    Byte                  value      = 0;
+    bool                  isExtended = pc == registers.pc && target.TryGetStopAccess (extended.at);
+
+
+
+    if (isExtended && target.TryPeek (extended.at, value))
+    {
+        extended.value = value;
+    }
+
+    return Find (session, target.GetInstructionSet(), registers, pc, length, isExtended ? &extended : nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InstructionTouches::RunTrial
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT InstructionTouches::RunTrial (const IDebugExpressionContext & memory, const Microcode * instructionSet, const Cpu6502Registers & registers, Byte fill, Trial & trial)
+HRESULT InstructionTouches::RunTrial (const IDebugExpressionContext & memory, const Microcode * instructionSet, const Cpu6502Registers & registers, Byte fill,
+                                      const ExtendedAccess * extended, Trial & trial)
 {
     HRESULT    hr  = S_OK;
     ShadowCpu  cpu (memory, instructionSet);
@@ -268,6 +312,11 @@ HRESULT InstructionTouches::RunTrial (const IDebugExpressionContext & memory, co
 
     cpu.SetUnknownReadValue (fill);
     cpu.SetRegisters        (registers);
+
+    if (extended != nullptr)
+    {
+        cpu.SetExtendedAccess (extended->value);
+    }
 
     hr = cpu.Step (trial.cycles);
     CHR (hr);

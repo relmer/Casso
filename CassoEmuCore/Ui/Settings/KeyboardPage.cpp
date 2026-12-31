@@ -114,6 +114,11 @@ void KeyboardPage::ConfigureMachineKeys()
     m_machineHeading.SetTextRole   (DxuiTextRole::Heading);
     m_machineHeading.SetFontWeight (DxuiFontWeight::SemiBold);
 
+    Adopt (m_layoutLabel);
+    Adopt (m_layouts);
+    m_layoutLabel.SetText (L"Apple keys:");
+    m_layouts.SetOptions  ({ { .label = L"Same as Apple II" }, { .label = L"Apple /// positions" } });
+
     for (size_t i = 0; i < kAppleKeyCount; i++)
     {
         Adopt (m_appleLabels[i]);
@@ -243,6 +248,15 @@ void KeyboardPage::WireCallbacks()
 
 void KeyboardPage::WireMachineKeys()
 {
+    m_layouts.SetOnChange ([this] (int index)
+    {
+        if (m_state != nullptr)
+        {
+            m_state->SetAppleKeyLayout ((AppleKeyLayout) index);
+            OnMachineKeysChanged();
+        }
+    });
+
     for (size_t i = 0; i < kAppleKeyCount; i++)
     {
         m_appleKeys[i].SetSelect ([this, i] (int index)
@@ -908,14 +922,26 @@ void KeyboardPage::Relayout()
 
 void KeyboardPage::SyncMachineKeys()
 {
-    const MachineKeyFacts                         & machine = m_state->GetMachine();
-    std::vector<AppleKeyChoice>                     choices = MachineKeys::GetChoices();
-    std::wstring                                    notice  = m_state->GetMachineKeysNotice();
+    const MachineKeyFacts                         & machine    = m_state->GetMachine();
+    std::vector<AppleKeyChoice>                     choices    = MachineKeys::GetChoices();
+    std::wstring                                    notice     = m_state->GetMachineKeysNotice();
+    bool                                            hasLayouts = m_state->HasAppleKeyLayouts();
+    std::optional<AppleKeyLayout>                   layout     = m_state->GetAppleKeyLayout();
     std::vector<std::vector<DxuiListView::Cell>>    rows;
 
 
 
     m_machineHeading.SetText (std::format (L"Keys for the {}", machine.displayName));
+
+    //  Before the choices are hidden, as for the reset button.
+    if (m_layouts.IsFocused() && !hasLayouts)
+    {
+        RequestFocus (machine.hasAppleKeys ? static_cast<IDxuiControl &> (m_appleKeys[0]) : m_joystickKeys[0]);
+    }
+
+    m_layouts.SetSelected    (layout.has_value() ? (int) *layout : -1);
+    m_layoutLabel.SetVisible (hasLayouts);
+    m_layouts.SetVisible     (hasLayouts);
 
     for (size_t i = 0; i < kAppleKeyCount; i++)
     {
@@ -985,7 +1011,7 @@ void KeyboardPage::OnMachineKeysChanged()
 void KeyboardPage::ShowMachineKeys()
 {
     RECT                                   rect     = m_machineHeading.GetBounds();
-    std::initializer_list<IDxuiControl *>  controls = { &m_appleKeys[0], &m_joystickKeys[0] };
+    std::initializer_list<IDxuiControl *>  controls = { &m_layouts, &m_appleKeys[0], &m_joystickKeys[0] };
     auto                               first    = std::ranges::find_if (controls, [] (const IDxuiControl * control) { return control->IsVisible(); });
 
 
@@ -1191,6 +1217,44 @@ int KeyboardPage::LayoutMachineRow (DxuiLabel & label, IDxuiControl & control, i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LayoutKeyLayouts
+//
+//  One choice under the other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int KeyboardPage::LayoutKeyLayouts (int x, int y)
+{
+    std::vector<DxuiRadioOption>  options = m_layouts.GetOptions();
+    int                           row     = m_lastScaler.ToPx (s_kRowDp);
+    int                           labelW  = m_lastScaler.ToPx (s_kKeyLabelDp);
+    int                           fieldW  = m_lastScaler.ToPx (s_kKeyFieldDp);
+    int                           count   = (int) options.size();
+
+
+
+    if (m_layouts.IsVisible())
+    {
+        for (int i = 0; i < count; i++)
+        {
+            options[(size_t) i].rect = MakeRect (x + labelW, y + row * i, fieldW, row);
+        }
+
+        m_layoutLabel.Layout (MakeRect (x, y, labelW, row), m_lastScaler);
+        m_layouts.SetOptions (std::move (options));
+        m_layouts.Layout     (MakeRect (x + labelW, y, fieldW, row * count), m_lastScaler);
+        y += row * count + m_lastScaler.ToPx (s_kGapDp);
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LayoutMachineKeys
 //
 //  The keys that can be changed at the left, the fixed keys at the right, and
@@ -1211,6 +1275,8 @@ int KeyboardPage::LayoutMachineKeys (int x, int y, int width)
 
 
     m_machineHeading.Layout (MakeRect (x, y, width, row), m_lastScaler);
+
+    left = LayoutKeyLayouts (x, left);
 
     for (size_t i = 0; i < kAppleKeyCount; i++)
     {

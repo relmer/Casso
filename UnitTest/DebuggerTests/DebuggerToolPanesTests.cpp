@@ -425,6 +425,66 @@ namespace DebuggerToolPanesTests
         }
 
 
+        TEST_METHOD (BankColumnsShowOnlyOnAMachineWithBanks)
+        {
+            static constexpr size_t  kSymbolsBank   = 2;
+            static constexpr size_t  kBookmarksBank = 4;
+            CassoTheme               theme          = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost        host;
+            ToolWindow               window         (theme, host);
+            auto                     appleII        = std::make_shared<DebuggerViewSnapshot>();
+            auto                     apple3         = std::make_shared<DebuggerViewSnapshot>();
+            BookmarksPane          * bookmarks      = nullptr;
+            SymbolsPane            * symbols        = nullptr;
+
+
+
+            apple3->hasBanks = true;
+
+            window.OnCreate();
+
+            bookmarks = dynamic_cast<BookmarksPane *> (window.FindPaneForTest (DebuggerLayout::kBookmarks));
+            symbols   = dynamic_cast<SymbolsPane *>   (window.FindPaneForTest (DebuggerLayout::kSymbols));
+            Assert::IsNotNull (bookmarks);
+            Assert::IsNotNull (symbols);
+
+            window.TakeSnapshot (appleII);
+            bookmarks->Apply (*appleII);
+            symbols->Apply   (*appleII);
+            Assert::IsFalse (bookmarks->GetList()->IsColumnVisible (kBookmarksBank), L"an Apple II's bookmarks look as before");
+            Assert::IsFalse (symbols->GetList()->IsColumnVisible   (kSymbolsBank));
+
+            window.TakeSnapshot (apple3);
+            bookmarks->Apply (*apple3);
+            symbols->Apply   (*apple3);
+            Assert::IsTrue  (bookmarks->GetList()->IsColumnVisible (kBookmarksBank));
+            Assert::IsTrue  (symbols->GetList()->IsColumnVisible   (kSymbolsBank));
+        }
+
+
+        TEST_METHOD (BankCellsListEachSpace)
+        {
+            DebuggerViewSnapshot::WatchLine               bookmark;
+            SymbolsPane::Row                              symbol;
+            std::vector<std::vector<DxuiListView::Cell>>  cells;
+
+
+
+            bookmark.address = 0x3000;
+            bookmark.space   = DebugAddress::MakeBank (2, 0x3000);
+            cells            = BookmarksPane::GetCells ({ bookmark }, nullptr);
+            Assert::AreEqual (std::wstring (L"BANK2"), cells[0][4].text);
+
+            cells = DataBlocksPane::GetCells ({ { "TABLE", 0x0800, 0x080F, DataBlockKind::Words } });
+            Assert::IsTrue   (cells[0][4].text.empty(), L"outside the switched region");
+
+            symbol.name    = "ENTRY";
+            symbol.address = 0x4000;
+            cells          = SymbolsPane::GetCells ({ symbol });
+            Assert::AreEqual (std::wstring (L"All banks"), cells[0][2].text, L"no bank in the switched region");
+        }
+
+
         TEST_METHOD (DataRangesLeaveOutAHiddenKind)
         {
             CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
@@ -1493,8 +1553,8 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual (FlameGraphView::GetRoutineColor (2), cells[0][0].swatch, L"each node in its routine's color");
             Assert::AreEqual (FlameGraphView::GetRoutineColor (0), cells[2][0].swatch);
 
-            Assert::AreEqual ((Word) 0x6000, ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 0).value_or (0));
-            Assert::AreEqual ((Word) 0x6200, ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 1).value_or (0));
+            Assert::AreEqual ((Word) 0x6000, ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 0).value_or (DebugAddress()).GetAddress());
+            Assert::AreEqual ((Word) 0x6200, ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 1).value_or (DebugAddress()).GetAddress());
             Assert::IsFalse  (ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 0).has_value(), L"Top level has no code to go to");
             Assert::IsFalse  (ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 9).has_value(), L"past the last row");
         }
@@ -1603,7 +1663,7 @@ namespace DebuggerToolPanesTests
             scaler.SetDpi (96);
             flame.SetData       (MakeRoutineProfile());
             flame.Layout        (RECT { 0, 0, 1000, 200 }, scaler);
-            flame.SetOnActivate ([&] (Word address)    { activated = address; });
+            flame.SetOnActivate ([&] (const DebugAddress & at) { activated = at.GetAddress(); });
             flame.SetOnSelect   ([&] (size_t routine)  { selected  = routine; });
             flame.SetOnZoom     ([&] (size_t node)     { zoomed    = node; });
 

@@ -93,6 +93,7 @@ private:
     static std::vector<Byte>                                       GetInstructionMarks (const AccessHeatMap & map, HeatSpace space, const std::vector<Byte> & opcodes);
     static void                                                    ReadHeatValues      (IDebugTarget & target, const AccessHeatMap & map, HeatMapOptions::Bank bank, std::vector<int16_t> & values, std::vector<uint16_t> & regions);
     static void                                                    FindHeatMarks       (IDebugTarget & target, const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state);
+    static void                                                    UnpackNumberedBank  (HeatMapOptions::Bank bank, std::vector<Byte> & levels);
 
     //  Every opcode's form for the instruction set, made again only when the
     //  machine brings another.

@@ -153,6 +153,7 @@ void SettingsApplyHost::SetMachineKeys (const MachineKeys & keys)
 
 
     m_shell.GetInput().SetMachineKeys (keys);
+    m_shell.UpdateApple3KeyHook();
 
     hr = m_shell.GetWindow().RebuildAcceleratorTable();
     IGNORE_RETURN_VALUE (hr, S_OK);

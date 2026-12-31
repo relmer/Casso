@@ -242,6 +242,8 @@ void AppleKeyboard::PressKey (Byte asciiChar)
     // Store key with bit 7 set (strobe) in a single atomic write
     m_latchedKey.store (
         TranslateTypedChar (asciiChar) | 0x80, memory_order_release);
+
+    OnKeyLatched (asciiChar, false);
 }
 
 
@@ -261,6 +263,7 @@ void AppleKeyboard::PressKeyOnCpuThread (Byte asciiChar)
 
 
     m_latchedKey.store (latch, memory_order_release);
+    OnKeyLatched (asciiChar, false);
 
     if (m_inputJournal != nullptr)
     {
@@ -596,9 +599,9 @@ Byte AppleKeyboard::TickAutoRepeat (uint32_t elapsedMicroseconds)
 
 
 
-    if (key == 0 || !keyHeld)
+    if (key == 0 || !keyHeld || !CanRepeat())
     {
-        // No armed key, or the physical key was released: stand down and reset
+        // No armed key, no repeat, or the physical key was released: reset
         // the cadence so the next press starts a fresh delay window.
         m_repeatAccumUs = 0;
         m_repeatStarted = false;
@@ -626,15 +629,18 @@ Byte AppleKeyboard::TickAutoRepeat (uint32_t elapsedMicroseconds)
 
         m_repeatAccumUs += elapsed;
 
-        threshold = m_repeatStarted ? kKeyRepeatIntervalUs
-                                    : kKeyRepeatDelayUs;
+        threshold = m_repeatStarted ? GetRepeatIntervalUs()
+                                    : GetRepeatDelayUs();
 
         if (m_repeatAccumUs >= threshold)
         {
             m_repeatAccumUs -= threshold;
             m_repeatStarted  = true;
             fired            = (Byte) (key & kKeyCodeMask);
-            PressKey (fired);
+
+            // The latch alone: a repeat is the same key, so OnKeyLatched
+            // isn't called again.
+            m_latchedKey.store (TranslateTypedChar (fired) | 0x80, memory_order_release);
 
             // The shell journals each repeat itself, so the read that sees
             // this latch is not the first to know of it.
@@ -749,7 +755,8 @@ Byte AppleKeyboard::PressSpecialKey (AppleSpecialKey key)
 
     if (code != 0)
     {
-        PressKey (code);
+        m_latchedKey.store (TranslateTypedChar (code) | 0x80, memory_order_release);
+        OnKeyLatched (code, true);
     }
 
     return code;

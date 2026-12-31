@@ -242,7 +242,7 @@ void DiskCardMonitor::FindBlockedWrites (const Disk2NibbleRecord & record)
         if (isBlocked)
         {
             event.kind        = DiskEvent::WriteBlocked;
-            event.drive       = ((entry.flags & Disk2NibbleRecord::kDrive2) != 0) ? 1 : 0;
+            event.drive       = Disk2NibbleRecord::GetDrive (entry.flags);
             event.instruction = entry.address;
             m_events.push_back (event);
             m_isBlockReported = true;
@@ -759,7 +759,7 @@ size_t DiskCardMonitor::FindMarkSet (const DiskBreakSpec & spec) const
 
 bool DiskCardMonitor::IsDrive (const DiskBreakSpec & spec, int drive) const
 {
-    int   wanted   = (spec.drive == DiskDriveFilter::Drive2) ? 1 : 0;
+    int   wanted   = DiskBreakSpec::GetDriveNumber (spec.drive) - 1;
     bool  isEither = spec.drive == DiskDriveFilter::Either;
     bool  isCard   = spec.slot.has_value() ? *spec.slot == m_slot : (isEither || m_bay == IDebugTarget::kMainDiskBay);
 

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerActions.h"
+#include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/DebuggerCommandLines.h"
 
 #include "Debugger/IDebugTarget.h"
@@ -37,6 +38,43 @@ DebuggerAction DebuggerActions::Make (DebugVerb verb, const std::string & appleW
     if (Is6502AddressVerb (verb))
     {
         action.processor = DebugProcessor::M6502;
+    }
+
+    return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerActions::InSpace
+//
+//  The echo has the space in front of the command's first address, as it is
+//  typed: a symbol's is after the =, and any other command's is its first
+//  argument.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction DebuggerActions::InSpace (DebuggerAction action, const std::string & space, CommandMode mode)
+{
+    static constexpr std::string_view  kEquals = " = ";
+    size_t                             equals  = action.echo.find (kEquals);
+    size_t                             at      = (equals != std::string::npos) ? equals + kEquals.size() - 1 : action.echo.find (' ');
+
+
+
+    if (space.empty())
+    {
+        return action;
+    }
+
+    action.command.space = space;
+
+    if (at != std::string::npos)
+    {
+        action.echo.insert (at + 1, space + BankList::GetSeparator (mode));
     }
 
     return action;

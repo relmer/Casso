@@ -4,6 +4,7 @@
 #include "JsonParser.h"
 #include "PathResolver.h"
 #include "Config/NetworkCardSettings.h"
+#include "Machines/Apple3/Apple2EmulationLanguage.h"
 
 
 
@@ -233,6 +234,17 @@ static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
 static constexpr const char *  kpszSerialPort1Name = "serial1";
 static constexpr const char *  kpszSerialPort2Name = "serial2";
 
+// The Apple ///'s one serial connector, which is port 1.
+static constexpr const char *  kpszApple3SerialPortName = "serial";
+
+// The Apple ///'s joystick ports, and what a port's device specifies: the
+// player whose joystick is plugged into it, or none. An empty device is
+// Player 1 on port A and Player 2 on port B.
+static constexpr const char *  kpszJoystickPortNames[] = { "joystickA", "joystickB" };
+static constexpr const char *  kpszJoystickPlayer1     = "player1";
+static constexpr const char *  kpszJoystickPlayer2     = "player2";
+static constexpr const char *  kpszJoystickNone        = "none";
+
 // The emulated ImageWriter II, as the device of a //c serial port, of a Super
 // Serial Card's connector or of a parallel card's connector. A parallel card
 // with no ports listed has it attached, as it did before a printer could be
@@ -428,6 +440,14 @@ struct MachineConfig
     vector<PortConfig>          ports;
     string                      keyboardType;
 
+    // A machine with banked memory (MachineDefinition::hasBankedMemory): its
+    // RAM in K from `memory`, and the external drives on its drive port from
+    // `externalDrives`. Zero on every other machine.
+    uint32_t                    memoryK        = 0;
+    int                         externalDrives = 0;
+    // An Apple /// that is turned on in Apple II emulation, from the
+    // document's top-level "apple2Emulation": the language it starts in.
+    Apple2EmulationLanguage     apple2Emulation = Apple2EmulationLanguage::None;
     // A ][ or ][+ with a Language Card in slot 0, from the document's
     // top-level "languageCard". A machine whose definition has one ignores it.
     bool                        languageCard = false;
@@ -501,6 +521,12 @@ struct MachineConfig
     // that have it, by slot from lowest to highest, then the //c's ports 1
     // and 2.
     vector<PrinterConnection>  GetPrinterConnections () const;
+
+
+    // The player, from 0, whose joystick is plugged into joystick port `port`
+    // (0 for A, 1 for B) with `device` as its setting, or nullopt for none.
+    // A device that is empty or not one of the choices is the port's default.
+    static std::optional<size_t>  GetJoystickPortPlayer (const string & device, size_t port);
 
 
     // The machine's own named connector, or nullptr when it has none by that
@@ -580,7 +606,7 @@ struct MachineConfig
 
     // Every byte of RAM the machine has, in K: its regions, plus a language
     // card's 16K for each bank -- main, and aux on a machine that has one.
-    // ROM is not counted.
+    // An Apple ///'s is its banked memory. ROM is not counted.
     uint32_t  GetTotalRamK () const
     {
         constexpr uint32_t  kBytesPerK    = 1024;
@@ -605,7 +631,7 @@ struct MachineConfig
             hasLanguageCard = hasLanguageCard || device.type == kpszLanguageCardDevice;
         }
 
-        return bytes / kBytesPerK + (hasLanguageCard ? banks * kLanguageCardRamK : 0);
+        return memoryK + bytes / kBytesPerK + (hasLanguageCard ? banks * kLanguageCardRamK : 0);
     }
 
 
@@ -886,6 +912,14 @@ private:
                                        MissingRomPolicy         missingRoms);
 
     static void    LoadKeyboardConfig (const JsonValue & keyboard, MachineConfig & outConfig);
+
+    // A machine with banked memory: `memory` and `externalDrives` checked
+    // against the definition, no `characterRom`, and only the slot devices
+    // the machine hosts.
+    static HRESULT LoadBankedMachine  (const JsonValue                & root,
+                                       const struct MachineDefinition & definition,
+                                       MachineConfig                  & outConfig,
+                                       string                         & outError);
 
     // Resolves a slot's optional `firmware` file into the slot's path and
     // status. Never fails the load.

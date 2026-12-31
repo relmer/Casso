@@ -958,6 +958,7 @@ private:
     //  The window's calls the panes make (PaneHostInterfaces.h).
     void                  GoToCode                (std::optional<Word> address) override { ShowCode (address); }
     void                  GoToCode                (Word address, DebugProcessor processor) override;
+    void                  GoToCodeInBank          (const DebugAddress & at, DebugProcessor processor) override;
     bool                  IsPaneOpen              (const std::wstring & pane) const override { return IsPaneShown (pane); }
     IDxuiControl        * GetFocusedControl       () const override { return GetFocused(); }
     void                  FocusDefault            () override { m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox()); }

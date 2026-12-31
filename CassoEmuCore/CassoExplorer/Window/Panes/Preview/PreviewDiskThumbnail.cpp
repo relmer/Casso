@@ -1699,6 +1699,11 @@ std::wstring PreviewDiskThumbnail::GetFileSystemText() const
         default:                                            break;
     }
 
+    if (m_result.analysis->fileMaps[0].fileSystem == MapFileSystem::ProDos && m_result.analysis->bootKind == BootSectorKind::Sos)
+    {
+        text = L"SOS";
+    }
+
     if (!text.empty() && m_result.analysis->verdict == FileSystemVerdict::Bad)
     {
         text += L", damaged";

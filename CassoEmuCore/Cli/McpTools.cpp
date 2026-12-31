@@ -12,6 +12,7 @@
 #include "Debugger/Channel/IInstanceDirectory.h"
 #include "Debugger/Channel/InstanceLister.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/IDebugTarget.h"
 
 
 
@@ -55,17 +56,17 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "step", "Step into, over or out of instructions.",
       R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Step },
 
-    { "registers", "Show the CPU registers and flags.",
+    { "registers", "Show the CPU registers and flags, and on the Apple /// the environment (E), bank (B) and zero page (Z) registers.",
       R"({"type":"object","properties":{"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Registers },
 
-    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text. For the Z80, any of af, bc, de, hl, ix, iy, sp and pc as a word and a, f, b, c, d, e, h, l, i and r as a byte. Returns the registers as they then are.",
-      R"({"type":"object","properties":{"a":{"type":"string","description":"Hex, such as 41"},"x":{"type":"string","description":"Hex"},"y":{"type":"string","description":"Hex"},"s":{"type":"string","description":"Hex"},"p":{"type":"string","description":"Hex"},"pc":{"type":"string","description":"Hex, such as 0803"},"af":{"type":"string","description":"Hex; this and the ones below are the Z80's"},"bc":{"type":"string"},"de":{"type":"string"},"hl":{"type":"string"},"ix":{"type":"string"},"iy":{"type":"string"},"sp":{"type":"string"},"f":{"type":"string"},"b":{"type":"string"},"c":{"type":"string"},"d":{"type":"string"},"e":{"type":"string"},"h":{"type":"string"},"l":{"type":"string"},"i":{"type":"string"},"r":{"type":"string"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::SetRegisters },
+    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text. On the Apple ///, e, b and z (the environment, bank and zero page registers) as a byte too. For the Z80, any of af, bc, de, hl, ix, iy, sp and pc as a word and a, f, b, c, d, e, h, l, i and r as a byte. Returns the registers as they then are.",
+      R"({"type":"object","properties":{"a":{"type":"string","description":"Hex, such as 41"},"x":{"type":"string","description":"Hex"},"y":{"type":"string","description":"Hex"},"s":{"type":"string","description":"Hex"},"p":{"type":"string","description":"Hex"},"pc":{"type":"string","description":"Hex, such as 0803"},"af":{"type":"string","description":"Hex; this and the ones below are the Z80's"},"bc":{"type":"string"},"de":{"type":"string"},"hl":{"type":"string"},"ix":{"type":"string"},"iy":{"type":"string"},"sp":{"type":"string"},"f":{"type":"string"},"b":{"type":"string","description":"The Z80's, or the Apple ///'s bank register"},"c":{"type":"string"},"d":{"type":"string"},"e":{"type":"string","description":"The Z80's, or the Apple ///'s environment register"},"h":{"type":"string"},"l":{"type":"string"},"i":{"type":"string"},"r":{"type":"string"},"z":{"type":"string","description":"The Apple ///'s zero page register"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::SetRegisters },
 
     { "read_memory", "Read bytes of memory.",
-      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF. With a Z80 card, Z80 for a Z80 address or M6502 for a 6502 address. The default is the memory the current CPU has switched in"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
+      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF, or on the Apple /// BANK0-BANKE for a bank at $2000-$9FFF, SYSTEM or ROM. With a Z80 card, Z80 for a Z80 address or M6502 for a 6502 address. The default is the memory the current CPU has switched in"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
 
     { "write_memory", "Write bytes to memory.",
-      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF. With a Z80 card, Z80 for a Z80 address or M6502 for a 6502 address. The default is the memory the current CPU has switched in"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
+      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF, or on the Apple /// BANK0-BANKE for a bank at $2000-$9FFF, SYSTEM or ROM. With a Z80 card, Z80 for a Z80 address or M6502 for a 6502 address. The default is the memory the current CPU has switched in"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
 
     { "disassemble", "Disassemble memory, at the PC by default.",
       R"({"type":"object","properties":{"address":{"type":"string"},"length":{"type":"integer","description":"Bytes to disassemble"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}}})", &McpTools::Disassemble },
@@ -74,7 +75,7 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{"first":{"type":"integer","minimum":0,"description":"Index of the first entry, 0 for the oldest. Indexes shift when the oldest entries are discarded as the machine runs."},"from_cycle":{"type":"integer","minimum":0,"description":"Start at the first entry at or after this cycle count, in place of first"},"count":{"type":"integer","description":"Entries; 50 by default, at most 500"}}})", &McpTools::Trace },
 
     { "set_breakpoint", "Set an execution breakpoint at an address, a symbol or a source line (file:line), with an optional condition.",
-      R"({"type":"object","properties":{"location":{"type":"string"},"condition":{"type":"string","description":"An expression, such as A == 41"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}},"required":["location"]})", &McpTools::SetBreakpoint },
+      R"({"type":"object","properties":{"location":{"type":"string","description":"An address, a symbol or file:line; on the Apple ///, BANK2:3000, SYSTEM:A000 or ROM:F000 stops in that bank only"},"condition":{"type":"string","description":"An expression, such as A == 41"},"cpu":{"type":"string","enum":["6502","z80"],"description":"On a machine with a Z80 card, the processor; the debugger's current one by default"}},"required":["location"]})", &McpTools::SetBreakpoint },
 
     { "breakpoint_messages", "List the last messages logging breakpoints (BPLOG) wrote at their hits, oldest first. The structured result has them as data.messages.",
       R"({"type":"object","properties":{"count":{"type":"integer","description":"Messages; 20 by default, at most 1000"}}})", &McpTools::BreakpointMessages },
@@ -95,10 +96,10 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{"keys":{"type":"array","items":{"type":"string"}}},"required":["keys"]})", &McpTools::PressKeys },
 
     { "insert_disk", "Insert a disk image in a drive.",
-      R"({"type":"object","properties":{"path":{"type":"string"},"drive":{"type":"integer","enum":[1,2]}},"required":["path"]})", &McpTools::InsertDisk },
+      R"({"type":"object","properties":{"path":{"type":"string"},"drive":{"type":"integer","enum":[1,2,3,4],"description":"1 by default; only an Apple /// has drives 3 and 4"}},"required":["path"]})", &McpTools::InsertDisk },
 
     { "eject_disk", "Eject the disk in a drive.",
-      R"({"type":"object","properties":{"drive":{"type":"integer","enum":[1,2]}}})", &McpTools::EjectDisk },
+      R"({"type":"object","properties":{"drive":{"type":"integer","enum":[1,2,3,4],"description":"1 by default; only an Apple /// has drives 3 and 4"}}})", &McpTools::EjectDisk },
 
     { "read_screen", "Read the text screen as displayed.",
       R"({"type":"object","properties":{}})", &McpTools::ReadScreen },
@@ -1066,8 +1067,8 @@ void McpTools::Registers (const JsonValue & arguments, McpToolResult & result)
 //
 //  McpTools::SetRegisters
 //
-//  One R command for each register given, in the order A, X, Y, S, P, PC.
-//  The first that fails is the result; otherwise the last, which lists the
+//  One R command for each register given, in the order of kNames. The first
+//  that fails is the result; otherwise the last, which lists the
 //  registers as they then are.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1075,7 +1076,7 @@ void McpTools::Registers (const JsonValue & arguments, McpToolResult & result)
 void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result)
 {
     static constexpr const char  * kNames[] = { "a",  "x",  "y",  "s",  "p", "pc", "af", "bc", "de", "hl", "ix", "iy",
-                                                "sp", "f",  "b",  "c",  "d", "e",  "h",  "l",  "i",  "r" };
+                                                "sp", "f",  "b",  "c",  "d", "e",  "h",  "l",  "i",  "r",  "z" };
     std::vector<std::string>       lines;
     std::string                    text;
     std::string                    prefix   = GetCpuPrefix (arguments);
@@ -1777,9 +1778,9 @@ void McpTools::InsertDisk (const JsonValue & arguments, McpToolResult & result)
 
 
 
-    if (path.empty() || (drive != 1 && drive != 2))
+    if (path.empty() || drive < 1 || drive > DebugDiskState::kDriveCount)
     {
-        result.Fail ("insert_disk requires a path, and drive 1 or 2.");
+        result.Fail ("insert_disk requires a path, and a drive from 1 to 4.");
         return;
     }
 
@@ -1802,9 +1803,9 @@ void McpTools::EjectDisk (const JsonValue & arguments, McpToolResult & result)
 
 
 
-    if (drive != 1 && drive != 2)
+    if (drive < 1 || drive > DebugDiskState::kDriveCount)
     {
-        result.Fail ("eject_disk takes drive 1 or 2.");
+        result.Fail ("eject_disk requires a drive from 1 to 4.");
         return;
     }
 

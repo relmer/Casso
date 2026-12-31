@@ -75,6 +75,7 @@ public:
 private:
     void         UpdateLastZ80Stop (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
     static bool  IsSameRegisters   (const Cpu6502Registers & left, const Cpu6502Registers & right);
+    static void  ResolveBanks      (const IDebugTarget & target, InstructionTouches::Result & touches);
     static void  AddAutoWatches  (DebugSession & session, const InstructionTouches::Result & touches,
                                   const Cpu6502Registers & now, bool isPrevious,
                                   std::vector<DebuggerViewSnapshot::AutoWatchLine> & lines);

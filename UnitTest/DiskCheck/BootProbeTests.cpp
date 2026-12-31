@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
 #include "Cpu.h"
 #include "DiskCheck/BootProbe.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -426,4 +427,66 @@ public:
 private:
 
     static constexpr size_t  k800KBytes = 1600 * 512;
+
+    //  The messages SOS's loader, SOS and the Apple /// ROM print when a boot
+    //  fails. A program's error with some of the same words is a boot, and so
+    //  is a prompt that is an error on an Apple II.
+    TEST_METHOD (Judge_TheMessagesOfSos_OnAnAppleIII)
+    {
+        struct Case
+        {
+            std::vector<std::string>  rows;
+            BootVerdict               verdict = BootVerdict::Unclear;
+        };
+
+        BootProbe::Limits        limits;
+        std::string              reason;
+        BootProbe::Trace         trace  = MakeTrace (100, 1, 11, 22, 40);
+        const std::vector<Case>  kCases =
+        {
+            { { "", "        FILE 'SOS.KERNEL' NOT FOUND" },  BootVerdict::NotBootable },
+            { { "", "INTERPRETER FILE NOT FOUND" },           BootVerdict::NotBootable },
+            { { "", "DRIVER FILE NOT FOUND" },                BootVerdict::NotBootable },
+            { { "", "                I/O ERROR" },            BootVerdict::NotBootable },
+            { { "RETRY" },                                    BootVerdict::NotBootable },
+            { { "INVALID KERNEL FILE:" },                     BootVerdict::DidNotBoot  },
+            { { "INCOMPATIBLE INTERPRETER" },                 BootVerdict::DidNotBoot  },
+            { { "SYSTEM FAILURE = $01" },                     BootVerdict::DidNotBoot  },
+            { { "Business BASIC", "?FILE NOT FOUND ERROR", ")" }, BootVerdict::Booted  },
+            { { "Business BASIC", "?I/O ERROR", ")" },        BootVerdict::Booted      },
+            { { "Menu", "", "*" },                            BootVerdict::Booted      },
+        };
+
+
+
+        trace.isAppleIII = true;
+
+        for (const Case & each : kCases)
+        {
+            trace.rows = each.rows;
+
+            Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == each.verdict, TextEncoding::NarrowToWide (each.rows.back() + ": " + reason).c_str());
+        }
+    }
+
+    //  SOS runs at $C100 and up, where an Apple II has its boot ROMs.
+    TEST_METHOD (CountCrashSigns_OnAnAppleIII_CountsNoBootRomEntries)
+    {
+        BootProbe::Trace           trace;
+        std::vector<CpuTraceStep>  steps (4);
+
+
+
+        for (CpuTraceStep & step : steps)
+        {
+            step.pc = 0xC600;
+        }
+
+        BootProbe::CountCrashSigns (steps, [] (Byte) { return true; }, trace);
+        Assert::AreEqual ((uint64_t) 4, trace.endBootRomEntries);
+
+        trace.isAppleIII = true;
+        BootProbe::CountCrashSigns (steps, [] (Byte) { return true; }, trace);
+        Assert::AreEqual ((uint64_t) 0, trace.endBootRomEntries);
+    }
 };

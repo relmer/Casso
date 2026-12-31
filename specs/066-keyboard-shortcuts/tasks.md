@@ -110,19 +110,19 @@
 
 ## Phase 7: User Story 5 - Apple /// layouts and the Windows keys (P2)
 
-**Where**: On the branch where this feature and `050-Apple-III` are combined. Not started on `065-settings-split`.
+**Where**: On `050-Apple-III`, after its merge of `Debugger` on 2026-12-29.
 
 **Also needed there**: `ShellInput::GetAppleKeyFamily` returns the Apple II line for every machine on this branch. When it can return the Apple ///, build the accelerator table again after a switch between an Apple /// and another machine, since the Apple keys in use can differ.
 
 **Independent Test**: Quickstart section 5.
 
-- [ ] T061 [US5] Change `Apple3KeyFilter` to take the set of Windows keys in use as Apple keys in place of its one flag, with a test for each of Left Windows, Right Windows, both, and neither, and for a press while another program is in front
-- [ ] T062 [US5] Have the shell start, stop, and update `Win32Apple3KeyHook` from `MachineKeys` for the running machine, on every machine and not only the Apple ///. Make `MachineKeys::IsChoiceAvailable` return true for the two Windows keys. Update `MachineKeysTests.cpp`
-- [ ] T063 [US5] Add the Apple /// layout choice to `KeyboardPage` and `KeyboardPageState` per data-model.md's layout table: each choice sets the pair, and the selected choice is derived from the pair. Add tests: each layout sets both keys; a pair that matches neither selects neither; the choice is on the page only for an Apple ///
-- [ ] T064 [US5] Read `apple3KeysAtLeft` in `GlobalUserPrefs`: when it is true and `machineKeys.apple3` is not saved, the pair is the Apple /// positions. Never write it. Remove the check box, its callback, and its fields from `WindowCommandManager.cpp` and from 050's `KeyboardMapText`. Add tests for the flag with and without a saved pair
-- [ ] T065 [US5] Add the Apple /// rows that 050's `KeyboardMapText` has to `MachineKeyRows`, with its tests moved
-- [ ] T066 [US5] Build, run `MachineKeys`, `MachineKeyRows`, `KeyboardPageState`, `GlobalUserPrefs`, and the `Apple3KeyFilter` class, and commit `feat(settings): Add Apple /// key layouts to the Keyboard tab`
-- [ ] T067 [US5] Walk quickstart section 5 in the Debug build, and repeat T053 for the new controls
+- [x] T061 [US5] Change `Apple3KeyFilter` to take the set of Windows keys in use as Apple keys in place of its one flag, with a test for each of Left Windows, Right Windows, both, and neither, and for a press while another program is in front
+- [x] T062 [US5] Have the shell start, stop, and update `Win32Apple3KeyHook` from `MachineKeys` for the running machine, on every machine and not only the Apple ///. Make the two Windows keys available. `MachineKeys::IsChoiceAvailable` is removed, since every choice is available. Update `MachineKeysTests.cpp`
+- [x] T063 [US5] Add the Apple /// layout choice to `KeyboardPage` and `KeyboardPageState` per data-model.md's layout table: each choice sets the pair, and the selected choice is derived from the pair. Add tests: each layout sets both keys; a pair that matches neither selects neither; the choice is on the page only for an Apple ///
+- [x] T064 [US5] Read `apple3KeysAtLeft` in `GlobalUserPrefs`: when it is true and `machineKeys.apple3` is not saved, the pair is the Apple /// positions. Never write it. Remove the check box, its callback, and its fields from `WindowCommandManager.cpp` and from 050's `KeyboardMapText`. Add tests for the flag with and without a saved pair
+- [x] T065 [US5] Add the Apple /// rows that 050's `KeyboardMapText` has to `MachineKeyRows`, with its tests moved
+- [x] T066 [US5] Build, run `MachineKeys`, `MachineKeyRows`, `KeyboardPageState`, `GlobalUserPrefs`, and the `Apple3KeyFilter` class, and commit `feat(settings): Add Apple /// key layouts to the Keyboard tab`
+- [x] T067 [US5] Walk quickstart section 5 in the Debug build, and repeat T053 for the new controls. Walked 2026-12-29 with real key presses. The walk found that Shift+Tab out of a joystick button field put up the message for a key that can't be used, which is fixed. Switching between an Apple /// and a //e in a running Casso was tested the same day, also with real key presses: the Apple keys, the Start menu, the page, and Ctrl+F12 with an Alt key down are right on each machine. Right Alt+Escape went to the machine with "Apple /// positions" selected. It now goes to Windows, since right Alt is not an Apple key there
 
 ## Dependencies
 

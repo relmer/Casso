@@ -696,9 +696,9 @@ HRESULT NibbleImageCodec::Serialize (
         //  Nothing to copy from, so the block size has to be chosen rather
         //  than measured.
         //
-        //  IT IS NOT THE TRACK'S OWN LENGTH. A synthesized track is trimmed to
-        //  the bits its content occupies -- a freshly encoded DOS 3.3 track is
-        //  50,624 bits, which is 6,328 bytes and not a nibble geometry at all.
+        //  IT IS NOT THE LENGTH OF THE TRACK. A synthesized track is one turn
+        //  of the disk, 51,024 bits, which is 6,378 bytes and not a nibble
+        //  geometry at all.
         //  Reading the size off the track therefore produces a file length no
         //  loader would accept. The standard size is the answer here; a caller
         //  that wants the smaller one names it, through Build.

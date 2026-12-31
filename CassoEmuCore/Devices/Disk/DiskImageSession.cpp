@@ -6,6 +6,7 @@
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/AppleIIIBootSector.h"
 #include "Devices/Disk/DiskCommandResult.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
@@ -674,6 +675,7 @@ std::string DiskImageSession::DescribeSurface (const OpenedImage & opened, bool 
     bool                    bitStream    = trackCount > 0;
     bool                    trackZeroOk  = true;
     bool                    bootCode     = false;
+    BootSectorKind          bootKind     = BootSectorKind::Other;
     std::string             text;
     char                    note[512]    = {};
     WozLoader::Description  woz;
@@ -792,6 +794,13 @@ std::string DiskImageSession::DescribeSurface (const OpenedImage & opened, bool 
                 bootCode = true;
                 break;
             }
+        }
+
+        bootKind = AppleIIIBootSector::GetKind (std::span<const Byte> (opened.sectors).first ((std::min) (opened.sectors.size(), (size_t) NibbleFormat::kSectorByteSize)));
+
+        if (bootKind != BootSectorKind::Other)
+        {
+            text += FormatDetailLine (kFileSystemLabel, bootKind == BootSectorKind::Sos ? "none (SOS boot sector)" : "none (Apple /// boot sector)");
         }
 
         text += FormatDetailLine ("boot sector",

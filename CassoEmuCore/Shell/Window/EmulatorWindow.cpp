@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "Core/TextEncoding.h"
+#include "Shell/DiskDriveCommands.h"
 #include "Shell/Components/ShellStateSave.h"
 #include "Shell/SavedImageLoader.h"
 #include "Shell/Components/ShellInput.h"
@@ -441,8 +442,12 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // painted under a startup error box before that frame, and the recorder
     // appeared in the title bar at the position of its measuring layout.
     m_tapeDeck->GetWidget().SetVisible (false);
-    m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[0]);
-    m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[1]);
+
+    for (DriveWidget & drive : m_disks->GetDriveChrome())
+    {
+        m_chrome->GetDriveWidgetPanel().Adopt (drive);
+    }
+
     m_host->GetRoot().Adopt (m_chrome->GetDriveWidgetPanel());
     m_chrome->AdoptDriveBarZoomReadout (m_host->GetRoot());
     m_host->GetRoot().Adopt (m_disks->GetChangeBanner());
@@ -596,28 +601,35 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         int   drive1  = m_disks->GetMenuDrive (0).diskIiDrive;
         int   drive2  = m_disks->GetMenuDrive (1).diskIiDrive;
         int   drive3  = m_disks->GetMenuDrive (2).diskIiDrive;
-        auto  isShown = [this] (int drive) { return drive == 0 || (drive == 1 && m_disks->ShouldShowExternalDrive()); };
+        int   drive4  = m_disks->GetMenuDrive (3).diskIiDrive;
+        auto  isShown = [this] (int drive) { return drive == 0 || (drive == 1 && m_disks->ShouldShowExternalDrive()) || drive >= 2; };
 
         switch (commandId)
         {
             case IDM_DISK_WP1:      return drive1 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive1);
             case IDM_DISK_WP2:      return drive2 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive2);
             case IDM_DISK_WP3:      return drive3 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive3);
+            case IDM_DISK_WP4:      return drive4 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive4);
             case IDM_DISK_SALVAGE1: return drive1 >= 0 && m_disks->IsSalvageOffered (6, drive1);
             case IDM_DISK_SALVAGE2: return drive2 >= 0 && m_disks->IsSalvageOffered (6, drive2);
             case IDM_DISK_SALVAGE3: return drive3 >= 0 && m_disks->IsSalvageOffered (6, drive3);
+            case IDM_DISK_SALVAGE4: return drive4 >= 0 && m_disks->IsSalvageOffered (6, drive4);
             case IDM_DISK_INSPECT1: return isShown (drive1) && m_disks->GetManager()->HasSlot6Controller();
             case IDM_DISK_INSPECT2: return isShown (drive2) && m_disks->GetManager()->HasSlot6Controller();
-            case IDM_DISK_INSPECT3: return isShown (drive3) && m_disks->GetManager()->HasSlot6Controller();
+            case IDM_DISK_INSPECT3: return isShown (drive3) && drive3 < m_inspectorHost.GetDriveCount() && m_disks->GetManager()->HasSlot6Controller();
+            case IDM_DISK_INSPECT4: return isShown (drive4) && drive4 < m_inspectorHost.GetDriveCount() && m_disks->GetManager()->HasSlot6Controller();
             case IDM_DISK_THUMBNAIL1: return isShown (drive1) && !m_disks->GetMountedImagePath (drive1).empty();
             case IDM_DISK_THUMBNAIL2: return isShown (drive2) && !m_disks->GetMountedImagePath (drive2).empty();
             case IDM_DISK_THUMBNAIL3: return isShown (drive3) && !m_disks->GetMountedImagePath (drive3).empty();
+            case IDM_DISK_THUMBNAIL4: return isShown (drive4) && !m_disks->GetMountedImagePath (drive4).empty();
             case IDM_STORAGE_DRIVE2:   return m_disks->IsSecondDriveOffered();
             case IDM_STORAGE_RECORDER: return m_tapeDeck->MachineHasCassettePort();
             case IDM_DISK_INSERT2:     return isShown (drive2);
             case IDM_DISK_EJECT2:      return isShown (drive2);
             case IDM_DISK_INSERT3:     return isShown (drive3);
             case IDM_DISK_EJECT3:      return isShown (drive3);
+            case IDM_DISK_INSERT4:     return isShown (drive4);
+            case IDM_DISK_EJECT4:      return isShown (drive4);
             case IDM_TAPE_INSERT:      return m_tapeDeck->IsTapeRecorderShown();
             case IDM_TAPE_NEW:         return m_tapeDeck->IsTapeRecorderShown();
             case IDM_TAPE_PLAY:        return m_tapeDeck->IsTapeRecorderShown() && TapeDeckWidget::IsRegionEnabled (TapeDeckRegion::Play,        m_tapeDeck->GetTapeView());
@@ -649,23 +661,32 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk) && DeskSceneActive();     break;
             case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
             case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
+            case IDM_VIEW_APPLE3_CASE:        visible = DeskSceneActive() && m_machine.GetApple3() != nullptr;                      break;
             case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;
 
             // The //c Plus's port drives are plugged in from the plug-in rows.
             // Each row is visible only while the port has room for its kind.
-            case IDM_STORAGE_DRIVE2:          visible = !portChain;                                                                 break;
+            // An Apple ///'s external drives are set on the Machine page.
+            case IDM_STORAGE_DRIVE2:          visible = !portChain && m_machine.GetApple3() == nullptr;                             break;
             case IDM_STORAGE_ATTACH_APPLE35:  visible = portChain && DiskPortChainRule::CanPlugIn (config, kpszApple35DriveDevice); break;
             case IDM_STORAGE_ATTACH_FLOPPY:   visible = portChain && DiskPortChainRule::CanPlugIn (config, kpszDiskIicDevice);      break;
 
             // The drive 3 commands are for a //c Plus with two 5.25-inch
-            // drives on its port. Its built-in drive 1 has only insert and
-            // eject.
+            // drives on its port, and the drive 3 and drive 4 commands for an
+            // Apple /// with that many drives. The //c Plus's built-in drive 1
+            // has only insert and eject.
             case IDM_DISK_INSERT3:
             case IDM_DISK_EJECT3:
             case IDM_DISK_WP3:
             case IDM_DISK_SALVAGE3:
             case IDM_DISK_INSPECT3:
             case IDM_DISK_THUMBNAIL3:         visible = m_disks->GetMenuDrive (2).IsDiskIi();                                       break;
+            case IDM_DISK_INSERT4:
+            case IDM_DISK_EJECT4:
+            case IDM_DISK_WP4:
+            case IDM_DISK_SALVAGE4:
+            case IDM_DISK_INSPECT4:
+            case IDM_DISK_THUMBNAIL4:         visible = m_disks->GetMenuDrive (3).IsDiskIi();                                       break;
             case IDM_DISK_WP1:
             case IDM_DISK_SALVAGE1:
             case IDM_DISK_INSPECT1:
@@ -731,6 +752,12 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                                                          : std::wstring (L"Show mo&nitor frame");
             }
 
+            case IDM_VIEW_APPLE3_CASE:
+            {
+                return m_settings->GetPrefs().IsApple3CaseOnDesk() ? std::wstring (L"Hide Apple /// &case")
+                                                                   : std::wstring (L"Show Apple /// &case");
+            }
+
             case IDM_VIEW_SWITCH_BAR:
             {
                 return m_settings->GetPrefs().showSwitchBar ? std::wstring (L"Hide //c s&witch bar")
@@ -740,6 +767,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_DISK_WP1:
             case IDM_DISK_WP2:
             case IDM_DISK_WP3:
+            case IDM_DISK_WP4:
             {
                 // Give the mounted image and the ACTION the click will take:
                 // write-enable when the WOZ flag or the read-only attribute
@@ -747,7 +775,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                 // preference is a different toggle and does not flip it. An
                 // empty return keeps the static "Write-protect disk N" label
                 // for an empty (disabled) drive.
-                int           drive = m_disks->GetMenuDrive ((commandId == IDM_DISK_WP1) ? 0 : ((commandId == IDM_DISK_WP3) ? 2 : 1)).diskIiDrive;
+                int           drive = m_disks->GetMenuDrive (DiskDriveCommands::GetMenuDrive (commandId)).diskIiDrive;
                 BayStatus     bay   = (drive >= 0) ? GetShownDriveStatus().GetBay (6, drive) : BayStatus {};
                 std::wstring  name;
 
@@ -791,8 +819,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         }
     }
 
-    m_disks->GetDriveChrome()[0].Initialize (6, 0, m_disks.get());
-    m_disks->GetDriveChrome()[1].Initialize (6, 1, m_disks.get());
+    for (int drive = 0; drive < (int) m_disks->GetDriveChrome().size(); drive++)
+    {
+        m_disks->GetDriveChrome()[(size_t) drive].Initialize (6, drive, m_disks.get());
+    }
 
     // Settle the desk-scene scale (monitor fit + band heights) BEFORE laying
     // the drive widgets, so they are born at the settled scale rather than
@@ -823,7 +853,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         {
             m_chrome->HideDriveBar();
             m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, driveBottomPx, m_chrome->GetSceneScale(),
-                                                      m_disks->ShouldShowExternalDrive() ? 2 : 1);
+                                                      m_disks->GetShownDriveCount());
         }
 
         if (!AreDrivesOnStrip())
@@ -1410,6 +1440,8 @@ void EmulatorShell::OnDestroy()
 
     m_canDrawFrames = false;
 
+    m_apple3KeyHook.Stop();
+
     // P6 -- revoke the IDropTarget before the HWND is destroyed.
     // RevokeDragDrop requires a valid window handle.
     m_window->ShutdownDragDrop();
@@ -1507,6 +1539,23 @@ DxuiMessageResult EmulatorShell::OnActivateApp (bool active)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnSetFocus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnSetFocus()
+{
+    UpdateApple3KeyHook();
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnInputLanguageChange
 //
 //  The menus show a shortcut in the characters of the current layout.
@@ -1540,6 +1589,7 @@ DxuiMessageResult EmulatorShell::OnKillFocus()
     // across a focus change (Enter while a window pops up, Alt-Tab mid-key)
     // can never leave the emulated key repeating forever.
     m_input->ReleaseGuestKeys();
+    m_apple3KeyHook.Stop();
     return DxuiMessageResult::NotHandled;
 }
 

@@ -5,6 +5,7 @@
 #include "Debugger/DebugCommandPayload.h"
 #include "Debugger/HeatMapRangeSets.h"
 #include "resource.h"
+#include "Shell/DiskDriveCommands.h"
 #include "Core/TextEncoding.h"
 #include "Shell/CpuManager.h"
 #include "Shell/DeploySave.h"
@@ -106,11 +107,6 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchNetworkConfigure (cmd.payload, targets.machine);
             break;
 
-        case IDM_DISK_INSERT1:
-        case IDM_DISK_INSERT2:
-            hr = targets.disks.MountDisk ((cmd.id == IDM_DISK_INSERT1) ? 0 : 1, cmd.payload);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-            break;
 
         case IDM_FLOPPY35_INSERT:
         case IDM_FLOPPY35_EJECT:
@@ -133,26 +129,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchStartFromSlotOnce (cmd.payload, targets.machine);
             break;
 
-        case IDM_DISK_EJECT1:
-        case IDM_DISK_EJECT2:
-            targets.disks.EjectDisk ((cmd.id == IDM_DISK_EJECT1) ? 0 : 1);
-            break;
-
-        case IDM_DISK_WRITEPROTECT1:
-        case IDM_DISK_WRITEPROTECT2:
-            targets.disks.SetDriveUserWriteProtect ((cmd.id == IDM_DISK_WRITEPROTECT1) ? 0 : 1,
-                                                    !cmd.payload.empty() && cmd.payload[0] == '1');
-            break;
-
         case IDM_SSC_SWITCHES:
             DispatchSerialCardSwitches (cmd.payload, targets.machine);
-            break;
-
-        case IDM_DISK_WP1:
-        case IDM_DISK_WP2:
-            // The payload is a second Disk II card's slot, empty for slot 6.
-            hr = targets.disks.ToggleImageWriteProtect (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), (cmd.id == IDM_DISK_WP1) ? 0 : 1);
-            IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 
         case IDM_FLOPPY_REALSPEED:
@@ -165,8 +143,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_DISK_SALVAGE1:
         case IDM_DISK_SALVAGE2:
+        case IDM_DISK_SALVAGE3:
+        case IDM_DISK_SALVAGE4:
             // The payload is a second Disk II card's slot, empty for slot 6.
-            targets.disks.AssessSalvage (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), (cmd.id == IDM_DISK_SALVAGE1) ? 0 : 1);
+            targets.disks.AssessSalvage (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), DiskDriveCommands::GetMenuDrive (cmd.id));
             break;
 
         case IDM_DISK_SALVAGE_WRITE:
@@ -317,7 +297,55 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         default:
+            DispatchDiskDrive (cmd, targets.disks);
             break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchDiskDrive
+//
+//  A Disk II drive's insert, eject or write-protect command, for any of the
+//  drives DiskDriveCommands lists. Anything else does nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchDiskDrive (const EmulatorCommand & cmd, ICpuDiskCommands & disks)
+{
+    HRESULT                  hr    = S_OK;
+    DiskDriveCommands::Kind  kind  = DiskDriveCommands::Kind::Insert;
+    int                      drive = 0;
+
+
+
+    if (DiskDriveCommands::TryGetDrive (cmd.id, kind, drive))
+    {
+        switch (kind)
+        {
+            case DiskDriveCommands::Kind::Insert:
+                hr = disks.MountDisk (drive, cmd.payload);
+                IGNORE_RETURN_VALUE (hr, S_OK);
+                break;
+
+            case DiskDriveCommands::Kind::Eject:
+                disks.EjectDisk (drive);
+                break;
+
+            case DiskDriveCommands::Kind::ImageWriteProtect:
+                // The payload is a second Disk II card's slot, empty for slot 6.
+                hr = disks.ToggleImageWriteProtect (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()), drive);
+                IGNORE_RETURN_VALUE (hr, S_OK);
+                break;
+
+            case DiskDriveCommands::Kind::UserWriteProtect:
+                disks.SetDriveUserWriteProtect (drive, !cmd.payload.empty() && cmd.payload[0] == '1');
+                break;
+        }
     }
 }
 
@@ -367,7 +395,8 @@ bool CpuCommandDispatcher::IsRunAtStop (WORD id)
 //  change. Each is journaled with the drive in value, and a reset with the
 //  Apple keys that are down in detail, so a replay can make the same call.
 //  A reboot is a reset with kResetReboots in detail, since memory survives
-//  it. Everything else --
+//  it. The Reset key alone is a reset, or, on a machine whose reset needs
+//  Control, the Apple ///'s NMI. Everything else --
 //  audio, the debugger, a machine switch, which replaces the whole machine --
 //  is not an input.
 //
@@ -376,7 +405,8 @@ bool CpuCommandDispatcher::IsRunAtStop (WORD id)
 bool CpuCommandDispatcher::TryGetJournalInput (
     const EmulatorCommand  & cmd,
     InputRecord            & input,
-    const MachineStorage   * storage)
+    const MachineStorage   * storage,
+    bool                     resetNeedsControl)
 {
     bool  isInput = true;
 
@@ -407,7 +437,7 @@ bool CpuCommandDispatcher::TryGetJournalInput (
             break;
 
         case IDM_MACHINE_RESET_KEY:
-            input.kind = InputKind::Reset;
+            input.kind = resetNeedsControl ? InputKind::ResetKey : InputKind::Reset;
             break;
 
         case IDM_MACHINE_REBOOT:
@@ -420,36 +450,9 @@ bool CpuCommandDispatcher::TryGetJournalInput (
             input.detail = (cmd.payload.find ("escape") != std::string::npos) ? kResetHoldsEscape : 0;
             break;
 
-        case IDM_DISK_INSERT1:
-        case IDM_DISK_INSERT2:
-            input.kind    = InputKind::DiskMount;
-            input.value   = (cmd.id == IDM_DISK_INSERT1) ? 0 : 1;
-            input.payload = cmd.payload;
-            break;
-
-        case IDM_DISK_EJECT1:
-        case IDM_DISK_EJECT2:
-            input.kind  = InputKind::DiskEject;
-            input.value = (cmd.id == IDM_DISK_EJECT1) ? 0 : 1;
-            break;
-
-        case IDM_DISK_WRITEPROTECT1:
-        case IDM_DISK_WRITEPROTECT2:
-            input.kind   = InputKind::DriveWriteProtect;
-            input.value  = (cmd.id == IDM_DISK_WRITEPROTECT1) ? 0 : 1;
-            input.detail = (!cmd.payload.empty() && cmd.payload[0] == '1') ? 1 : 0;
-            break;
-
         case IDM_HARDDISK_ATTACH:
             input.kind    = InputKind::HardDiskAttach;
             input.payload = cmd.payload;
-            break;
-
-        case IDM_DISK_WP1:
-        case IDM_DISK_WP2:
-            input.kind  = InputKind::ImageWriteProtect;
-            input.value = (cmd.id == IDM_DISK_WP1) ? 0 : 1;
-            input.SetDiskBay (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()));
             break;
 
         case IDM_FLOPPY35_INSERT:
@@ -458,8 +461,60 @@ bool CpuCommandDispatcher::TryGetJournalInput (
             break;
 
         default:
-            isInput = false;
+            isInput = TryGetDiskDriveInput (cmd, input);
             break;
+    }
+
+    return isInput;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetDiskDriveInput
+//
+//  A Disk II drive's insert, eject or write-protect command as a journal
+//  input, with the drive in value. A write-protect command's payload is a
+//  second Disk II card's slot, empty for slot 6.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::TryGetDiskDriveInput (const EmulatorCommand & cmd, InputRecord & input)
+{
+    DiskDriveCommands::Kind  kind    = DiskDriveCommands::Kind::Insert;
+    int                      drive   = 0;
+    bool                     isInput = DiskDriveCommands::TryGetDrive (cmd.id, kind, drive);
+
+
+
+    if (isInput)
+    {
+        input.value = static_cast<decltype (input.value)> (drive);
+
+        switch (kind)
+        {
+            case DiskDriveCommands::Kind::Insert:
+                input.kind    = InputKind::DiskMount;
+                input.payload = cmd.payload;
+                break;
+
+            case DiskDriveCommands::Kind::Eject:
+                input.kind = InputKind::DiskEject;
+                break;
+
+            case DiskDriveCommands::Kind::ImageWriteProtect:
+                input.kind = InputKind::ImageWriteProtect;
+                input.SetDiskBay (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()));
+                break;
+
+            case DiskDriveCommands::Kind::UserWriteProtect:
+                input.kind   = InputKind::DriveWriteProtect;
+                input.detail = (!cmd.payload.empty() && cmd.payload[0] == '1') ? 1 : 0;
+                break;
+        }
     }
 
     return isInput;

@@ -2,6 +2,7 @@
 #include "Shell/Components/ShellInput.h"
 
 #include "Devices/Tape/TapeTurboGovernor.h"
+#include "Machines/Apple3/Apple3System.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
@@ -15,6 +16,7 @@
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/TapeManager.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Debugger/Reverse/DivergenceGate.h"
@@ -57,9 +59,11 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FloppyTurboGovernor.h"
 #include "Shell/FrameCycleBudget.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Layout/DriveRowLayout.h"
@@ -99,7 +103,7 @@
 //  ApplyPersistedMachinePrefs
 //
 //  Seeds the input mapping, the //c default pointer, the drive sounds, the
-//  tape settings and the //c case switches from the per-machine
+//  tape settings and the case switches from the per-machine
 //  $cassoUiPrefs JSON, before the audio thread first opens the output.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -119,6 +123,8 @@ void EmulatorShell::ApplyPersistedMachinePrefs()
     m_input->AdoptInputModeForMachine (uiPrefs, m_machine.GetConfig().machineId);
     m_input->ApplyDefaultPointerForMachine();
     m_input->GetControllers().SyncPaddleSourceList();
+
+    m_scene->RestoreProFilePlacement (uiPrefs);
 
     ApplyMachineDevicePrefs (uiPrefs);
 }
@@ -164,6 +170,8 @@ void EmulatorShell::ApplyMachineDevicePrefs (const JsonValue * uiPrefs)
         iieKbd->SetEightyColumnSwitchIn (eightyIn);
         iieKbd->SetKeyboardSwitchDvorak (dvorak);
     }
+
+    TextInterlaceSwitch::Restore (m_machine, uiPrefs);
 }
 
 
@@ -308,9 +316,10 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
 
 
-    // Posted for a machine that resets without Control. A machine switch ahead
-    // of it in the queue can put in one that doesn't, with nothing to journal.
-    if (cmd.id == IDM_MACHINE_RESET_KEY && m_machine.DoesResetNeedControl())
+    // Posted for a machine whose Reset key works without Control. A machine
+    // switch ahead of it in the queue can put in one whose key doesn't, with
+    // nothing to journal.
+    if (cmd.id == IDM_MACHINE_RESET_KEY && !m_machine.DoesResetKeyWorkAlone())
     {
         return;
     }
@@ -351,7 +360,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // Journaled before it is applied, so the stamp is the boundary the
     // machine was at when the reset, power cycle or disk change landed. A
     // power cycle that discards history is not part of it.
-    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input, &m_machine.GetStorage()))
+    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input, &m_machine.GetStorage(), m_machine.DoesResetNeedControl()))
     {
         m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
     }
@@ -872,24 +881,26 @@ void EmulatorShell::ApplyLoadTurbo()
 //
 //  UpdateAcceleratorSlowdown
 //
-//  A frame is slow when most of its cycles ran at the machine's clock. The
-//  shown turbo reason is updated here too, since both set the status bar's
-//  speed.
+//  A frame is slow when most of its cycles ran at the machine's clock. An
+//  Apple /// frame is slow when it ends in the 1 MHz mode. The shown turbo
+//  reason is updated here too, since both set the status bar's speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::UpdateAcceleratorSlowdown()
 {
     ICpuClockScaler         * accelerator = m_machine.GetAccelerator();
+    Apple3System            * apple3      = m_machine.GetApple3();
+    const void              * source      = (accelerator != nullptr) ? static_cast<const void *> (accelerator) : apple3;
     AcceleratorSpeedSample    sample;
 
 
 
     //  A new machine starts with a new governor. An accelerator turned off in
     //  the settings is reported as off from the first frame.
-    if (accelerator != m_governedAccelerator)
+    if (source != m_governedSource)
     {
-        m_governedAccelerator = accelerator;
+        m_governedSource = source;
         m_slowdownGovernor.Reset ((accelerator != nullptr && !m_machine.GetConfig().accelerator) ? SlowdownReason::Off
                                                                                                  : SlowdownReason::None);
     }
@@ -898,6 +909,10 @@ void EmulatorShell::UpdateAcceleratorSlowdown()
     {
         sample = accelerator->TakeSpeedSample();
         m_slowdownGovernor.Observe (sample.slowCycles * 2 > sample.cycles, sample.reason);
+    }
+    else if (apple3 != nullptr)
+    {
+        m_slowdownGovernor.Observe (apple3->GetTimeBase().IsOneMhz(), SlowdownReason::SlowClock);
     }
 
     m_cpuManager.SetSlowdownReason (m_slowdownGovernor.GetShownReason());
@@ -1197,7 +1212,7 @@ void EmulatorShell::ExecuteCpuSlices()
 
         // Feed the next paste character if available; the slice budget is
         // the guest-time currency the settle pacing is measured in.
-        if (!isBehindLive && m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
+        if (!isBehindLive && m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget, GetApple3Video()) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
         {
             m_isInstallTurbo.store (false, std::memory_order_release);
         }

@@ -63,7 +63,7 @@ struct ProgramChecks
 //
 //  DebugSessionFiles
 //
-//  A loaded debug file, its path, key and symbol table, the line table built
+//  A loaded debug file, its path, key, symbol table and bank, the line table built
 //  from it, and the text of its source files: what changes only when a debug
 //  file is loaded or cleared.
 //
@@ -75,6 +75,7 @@ struct DebugSessionFiles
     std::wstring                  path;
     std::string                   key;
     std::optional<SymbolTableId>  table;
+    DebugAddress                  bank;
     LineTable                     lineTable;
     DataBlockTable                data;
 

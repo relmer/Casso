@@ -14,6 +14,7 @@
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
+#include "Shell/TextInterlaceSwitch.h"
 
 
 
@@ -364,6 +365,58 @@ SettingsWriteMode  SettingsJson::WriteModeFromString (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProFilePlacementToString
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * SettingsJson::ProFilePlacementToString (SettingsProFilePlacement placement)
+{
+    // Also the answer for a value outside the enum.
+    const char *  text = "computer";
+
+
+
+    switch (placement)
+    {
+        case SettingsProFilePlacement::OnComputer: text = "computer"; break;
+        case SettingsProFilePlacement::Side:       text = "side";     break;
+        case SettingsProFilePlacement::Hidden:     text = "hidden";   break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFilePlacementFromString
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SettingsProFilePlacement SettingsJson::ProFilePlacementFromString (
+    const std::string         & s,
+    SettingsProFilePlacement    fallback)
+{
+    SettingsProFilePlacement  placement = fallback;
+
+
+
+    if      (s == "computer") { placement = SettingsProFilePlacement::OnComputer; }
+    else if (s == "side")     { placement = SettingsProFilePlacement::Side;       }
+    else if (s == "hidden")   { placement = SettingsProFilePlacement::Hidden;     }
+
+    return placement;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CloneJson
 //
 //  Deep-copy a JsonValue by writing+re-parsing. Cheap enough for the
@@ -518,6 +571,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     size_t              i              = 0;
     JsonType            mergedRootType = JsonType::Null;
     bool                hasUiPrefs     = false;
+    bool                isInterlaced   = false;
     int                 memoryKB       = 0;
     ZRam::Model         zramModel      = ZRam::Model::kNone;
 
@@ -529,9 +583,15 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs   = SettingsUiPrefs {};
     hasUiPrefs = mergedJson.HasObject (SettingsPanelState::kpszUiPrefsKey, uiObj);
 
-    outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
-    outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
-    outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
+    outPrefs.languageCard   = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
+    outPrefs.memory         = GetStringOpt  (mergedJson, kpszMemoryKey, "");
+    outPrefs.externalDrives = GetIntOpt     (mergedJson, kpszExternalDrivesKey, 0);
+
+    // An unrecognized word loads with emulation off.
+    (void) Apple2EmulationLanguages::TryParse (GetStringOpt (mergedJson, kpszApple2EmulationKey, ""), outPrefs.apple2Emulation);
+
+    outPrefs.noSlotClock    = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey, true);
+    outPrefs.accelerator    = TryGetBoolOpt (mergedJson, kpszAcceleratorKey, true);
 
     memoryKB = GetIntOpt (mergedJson, kpszMemoryExpansionKBKey, 0);
 
@@ -582,6 +642,13 @@ HRESULT SettingsJson::ExtractUiPrefs (
 
     outPrefs.externalDriveConnected = TryGetBoolOpt (*uiObj, "externalDriveConnected", false);
     outPrefs.mouseConnected         = TryGetBoolOpt (*uiObj, "mouseConnected", true);
+    outPrefs.proFilePlacement       = ProFilePlacementFromString (GetStringOpt (*uiObj, kpszProFilePlacementKey, ""),
+                                                                  SettingsProFilePlacement::OnComputer);
+
+    if (uiObj->HasBool (TextInterlaceSwitch::kPrefKey, isInterlaced))
+    {
+        outPrefs.textInterlace = isInterlaced;
+    }
 
     outPrefs.driveMotorVolume = (float) GetNumberOpt (*uiObj, "driveMotorVolume", SettingsUiPrefs::kDefaultDriveMotorVolume);
     outPrefs.driveHeadVolume  = (float) GetNumberOpt (*uiObj, "driveHeadVolume",  SettingsUiPrefs::kDefaultDriveHeadVolume);
@@ -889,6 +956,16 @@ HRESULT SettingsJson::ExtractMachineInfo (
     {
         outInfo.diskPortApple35  = MachineDefinitions::Find (machineId)->diskPortApple35Count;
         outInfo.diskPortFloppies = MachineDefinitions::Find (machineId)->diskPortFloppyCount;
+    }
+
+    // A machine with banked memory, the Apple ///: its memory sizes, its
+    // drive port, and its slots, which start at 1.
+    if (MachineDefinitions::Find (machineId) != nullptr && MachineDefinitions::Find (machineId)->hasBankedMemory)
+    {
+        outInfo.memoryOptions     = MachineDefinitions::Find (machineId)->memoryOptions;
+        outInfo.maxExternalDrives = MachineDefinitions::Find (machineId)->maxExternalDrives;
+        outInfo.firstSlot         = 1;
+        outInfo.lastSlot          = MachineDefinitions::Find (machineId)->slotCount;
     }
 
     hrRead = mergedJson.GetArray ("internalDevices", internalDevices);
@@ -1424,6 +1501,12 @@ JsonValue SettingsJson::BuildJson (
             continue;
         }
 
+        // A banked machine's memory and drives are written from the prefs.
+        if (!prefs.memory.empty() && (key == kpszMemoryKey || key == kpszExternalDrivesKey || key == kpszApple2EmulationKey))
+        {
+            continue;
+        }
+
         // Root `ports` is rebuilt from the staged list below when there is
         // one; cloning it here would write the machine's back panel back
         // exactly as loaded and silently discard the toggle.
@@ -1720,6 +1803,17 @@ JsonValue SettingsJson::BuildJson (
     }
 
     uiObj.emplace_back ("mouseConnected",         JsonValue (prefs.mouseConnected));
+
+    if (!prefs.memory.empty())
+    {
+        uiObj.emplace_back (kpszProFilePlacementKey, JsonValue (std::string (ProFilePlacementToString (prefs.proFilePlacement))));
+    }
+
+    if (prefs.textInterlace.has_value())
+    {
+        uiObj.emplace_back (TextInterlaceSwitch::kPrefKey, JsonValue (*prefs.textInterlace));
+    }
+
     uiObj.emplace_back ("driveMotorVolume",   JsonValue ((double) prefs.driveMotorVolume));
     uiObj.emplace_back ("driveHeadVolume",    JsonValue ((double) prefs.driveHeadVolume));
     uiObj.emplace_back ("driveDoorVolume",    JsonValue ((double) prefs.driveDoorVolume));
@@ -1739,6 +1833,17 @@ JsonValue SettingsJson::BuildJson (
     if (prefs.languageCard || mergedJson.HasBool (kpszLanguageCardKey, hadLanguageCard))
     {
         root.emplace_back (kpszLanguageCardKey, JsonValue (prefs.languageCard));
+    }
+
+    if (!prefs.memory.empty())
+    {
+        root.emplace_back (kpszMemoryKey,         JsonValue (prefs.memory));
+        root.emplace_back (kpszExternalDrivesKey, JsonValue ((double) prefs.externalDrives));
+    }
+
+    if (!prefs.memory.empty() && prefs.apple2Emulation != Apple2EmulationLanguage::None)
+    {
+        root.emplace_back (kpszApple2EmulationKey, JsonValue (std::string (Apple2EmulationLanguages::GetWord (prefs.apple2Emulation))));
     }
 
     if (!prefs.noSlotClock)
@@ -1865,8 +1970,13 @@ bool SettingsJson::ArePrefsEqual (
         && a.externalDriveConnected == b.externalDriveConnected
         && a.mouseConnected         == b.mouseConnected
         && a.languageCard           == b.languageCard
+        && a.memory                 == b.memory
+        && a.externalDrives         == b.externalDrives
+        && a.apple2Emulation        == b.apple2Emulation
+        && a.proFilePlacement       == b.proFilePlacement
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator
+        && a.textInterlace          == b.textInterlace
         && a.memoryExpansionKB      == b.memoryExpansionKB
         && a.zramModel              == b.zramModel
         && a.zramKB                 == b.zramKB

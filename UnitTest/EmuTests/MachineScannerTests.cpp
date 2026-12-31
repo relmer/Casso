@@ -128,6 +128,30 @@ public:
     }
 
 
+    TEST_METHOD (Scan_ListsTheApple3MachinesAfterEveryApple2)
+    {
+        DirMap dirs =
+        {
+            { "C:/app/Machines", { "C:/app/Machines/Apple2Plus", "C:/app/Machines/Apple3", "C:/app/Machines/Apple3Plus", "C:/app/Machines/Apple2c" } },
+        };
+        FileMap files =
+        {
+            { "C:/app/Machines/Apple2Plus/Apple2Plus.json", "{\"name\":\"+\",\"releaseYear\":1979}"  },
+            { "C:/app/Machines/Apple3/Apple3.json",         "{\"name\":\"3\",\"releaseYear\":1980}"  },
+            { "C:/app/Machines/Apple3Plus/Apple3Plus.json", "{\"name\":\"3+\",\"releaseYear\":1983}" },
+            { "C:/app/Machines/Apple2c/Apple2c.json",       "{\"name\":\"c\",\"releaseYear\":1984}"  },
+        };
+
+        auto results = MachineScanner::Scan ({ "C:/app" }, MakeLister (dirs), MakeReader (files), AcceptsAll);
+
+        Assert::AreEqual (size_t (4), results.size());
+        Assert::AreEqual (wstring (L"Apple2Plus"), results[0].fileName);
+        Assert::AreEqual (wstring (L"Apple2c"),    results[1].fileName);
+        Assert::AreEqual (wstring (L"Apple3"),     results[2].fileName);
+        Assert::AreEqual (wstring (L"Apple3Plus"), results[3].fileName);
+    }
+
+
     ////////////////////////////////////////////////////////////////////////////
     //
     //  SelectCanonical_*

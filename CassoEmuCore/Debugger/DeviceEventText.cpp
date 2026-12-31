@@ -2,6 +2,7 @@
 
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/IoEventLog.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "Devices/Network/W5100Registers.h"
 
 
@@ -305,6 +306,14 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
     case IoEventKind::MemorySwitch:
         return FormatMapBits (entry.turnedOn, entry.turnedOff);
 
+    case IoEventKind::Apple3Register:
+        switch (static_cast<ChangedRegister> (entry.chip))
+        {
+        case ChangedRegister::Environment: return std::format ("Environment ${:02X} to ${:02X}", entry.reg, entry.value);
+        case ChangedRegister::ZeroPage:    return std::format ("Zero page ${:02X} to ${:02X}",   entry.reg, entry.value);
+        default:                           return std::format ("Bank {} to {}",                  entry.reg, entry.value);
+        }
+
     case IoEventKind::InterruptOn:
         return "Requested an interrupt" + (GetMovement (entry).empty() ? std::string() : ", " + GetMovement (entry));
 
@@ -487,11 +496,12 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
     case IoEventKind::InterruptMissed:
         switch (static_cast<IrqDevice> (entry.chip))
         {
-        case IrqDevice::Serial:        return (entry.slot > 0) ? std::string ("Serial card") : std::format ("Serial port {}", entry.reg);
+        case IrqDevice::Serial:        return (entry.slot > 0) ? "Serial card" : (entry.reg > 0) ? std::format ("Serial port {}", entry.reg) : "Serial port";
         case IrqDevice::Mockingboard:  return std::format ("Mockingboard 6522 {}", entry.reg);
         case IrqDevice::MouseMovement: return "Mouse movement";
         case IrqDevice::MouseVbl:      return "Mouse VBL";
         case IrqDevice::Network:       return "Uthernet II";
+        case IrqDevice::SystemVia:     return (entry.reg == 1) ? "VIA D" : "VIA E";
         default:                       return "Unknown";
         }
 

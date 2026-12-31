@@ -72,7 +72,7 @@ void Disk2CardSequencer::Write (int offset, Byte value)
     if (m_lines.IsQ7() && m_lines.IsQ6())
     {
         GetActive().LoadWriteLatch (value, m_lines.IsMotorOn());
-        m_recorder.NoteWrite (GetActive(), m_lines.GetActiveDrive(), value, m_lines.IsMotorOn());
+        m_recorder.NoteWrite (GetActive(), m_signals.GetReportedDrive (m_lines.GetActiveDrive()), value, m_lines.IsMotorOn());
     }
 }
 
@@ -467,7 +467,7 @@ Byte Disk2CardSequencer::HandleReadDispatch()
     if (isFresh)
     {
         m_recorder.NoteRead (drive,
-                             m_lines.GetActiveDrive(),
+                             m_signals.GetReportedDrive (m_lines.GetActiveDrive()),
                              fresh,
                              (m_motorSpinupRemaining > 0) ? Disk2NibbleRecord::kSpinUp : 0,
                              m_clock.GetNow());
@@ -503,7 +503,7 @@ bool Disk2CardSequencer::TryGetFixedByte (bool q6, bool q7, const Disk2Drive & d
 
     if (q6)
     {
-        value = drive.IsWriteProtected() ? 0x80 : 0x00;
+        value = drive.IsSensorOn() ? 0x80 : 0x00;
         return true;
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/IWatchSink.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/DebugProcessor.h"
 #include "Debugger/DiagnosticsSnapshot.h"
@@ -14,10 +15,12 @@ class Disk2NibbleRecord;
 class IDisk2EventSink;
 class DebugHook;
 class IDiagnosticsProvider;
+class IDisassemblyMachine;
 class IHeatAccessFinder;
 class IHeatRebuilder;
 class IHistoryObserver;
 class IOpcodeWatcher;
+class IRegisterChangeSink;
 class IRunObserver;
 class IZ80InstructionWatcher;
 class KeyframeStore;
@@ -56,6 +59,14 @@ struct DebugMemorySpace
     std::string  word;
     Word         first = 0;
     Word         last  = 0;
+};
+
+//  A copy of one of those ranges: its bytes, and the region they are in.
+struct DebugSpaceImage
+{
+    DebugMemorySpace   space;
+    MemoryRegion       region = MemoryRegion::MainRam;
+    std::vector<Byte>  bytes;
 };
 
 struct VideoPosition
@@ -99,18 +110,22 @@ struct DebugMachineInfo
 
 //  The Disk II controller's state, read from its getters, never through the
 //  bus: the selected drive, each drive's head, the motor, write mode, the
-//  magnets on, and each drive's disk.
+//  magnets on, and each drive's disk. An Apple II has drives 0 and 1, and
+//  the Apple /// up to four.
 struct DebugDiskState
 {
-    int                          slot          = 0;
-    int                          selectedDrive = 0;
-    std::array<int, 2>           quarterTrack  = {};
-    bool                         isMotorOn     = false;
-    bool                         isWriteMode   = false;
-    Byte                         phases        = 0;
-    std::array<bool, 2>          isProtected   = {};
-    std::array<bool, 2>          hasDisk       = {};
-    std::array<std::string, 2>   imageName;
+    static constexpr int  kDriveCount = 4;
+
+    int                                     slot          = 0;
+    int                                     driveCount    = 2;
+    int                                     selectedDrive = 0;
+    std::array<int, kDriveCount>            quarterTrack  = {};
+    bool                                    isMotorOn     = false;
+    bool                                    isWriteMode   = false;
+    Byte                                    phases        = 0;
+    std::array<bool, kDriveCount>           isProtected   = {};
+    std::array<bool, kDriveCount>           hasDisk       = {};
+    std::array<std::string, kDriveCount>    imageName;
 };
 
 static constexpr size_t  s_kDebugPageCount = 256;
@@ -138,6 +153,11 @@ public:
 
     virtual Cpu6502Registers    GetRegisters      () const = 0;
     virtual void                SetRegisters      (const Cpu6502Registers & registers) = 0;
+
+    //  The machine's registers outside the CPU, as the Apple ///'s E, B and
+    //  Z, and a write to one by its name. The default list is empty.
+    virtual void                GetMachineRegisters   (std::vector<DebugMachineRegister> & registers) const { registers.clear(); }
+    virtual bool                TrySetMachineRegister (const std::string & name, Byte value)                { (void) name; (void) value; return false; }
 
     //  The Z80 of a SoftCard or an Applied Engineering board. Nothing else
     //  here applies on a machine without one. It is exclusive when it runs
@@ -203,6 +223,9 @@ public:
         }
     }
 
+    //  Every range GetMemorySpaces lists, copied. The default list is empty.
+    virtual void                TakeSpaceImages   (std::vector<DebugSpaceImage> & images) const { images.clear(); }
+
     //  A memory window's edit: RAM as a write, ROM into the image the CPU
     //  reads from, I/O refused.
     virtual bool                TryPatch          (Word address, Byte value) = 0;
@@ -212,9 +235,38 @@ public:
     virtual void                NoteHostFile      (const std::wstring & path) { (void) path; }
 
     virtual MemoryRegion        GetRegion         (Word address) const = 0;
+
+    //  The same for an address in a given space. A target without banks
+    //  accepts the current view only, and fails for any other space.
+    virtual bool                TryPeek           (const DebugAddress & address, Byte & value) const          { value = 0; return address.IsCurrentView() && TryPeek (address.GetAddress(), value); }
+    virtual bool                TryPoke           (const DebugAddress & address, Byte value)                  { return address.IsCurrentView() && TryPoke (address.GetAddress(), value); }
+    virtual bool                TryPatch          (const DebugAddress & address, Byte value)                  { return address.IsCurrentView() && TryPatch (address.GetAddress(), value); }
+    virtual bool                TryGetRegion      (const DebugAddress & address, MemoryRegion & region) const
+    {
+        region = address.IsCurrentView() ? GetRegion (address.GetAddress()) : MemoryRegion::MainRam;
+        return address.IsCurrentView();
+    }
+
+    //  The memory the current view shows at an address, as an address in a
+    //  fixed space; the address itself on a target without banks.
+    virtual DebugAddress        ResolveCurrentView (Word address) const { return DebugAddress (address); }
+
+    //  The memory TryPeek reads at an address: in the space selected with
+    //  TrySelectMemorySpace where it covers the address, and otherwise in
+    //  the current view.
+    virtual DebugAddress        ResolveSelectedView (Word address) const { return ResolveCurrentView (address); }
+
     virtual Byte                ReadIo            (Word address) = 0;
     virtual void                WriteIo           (Word address, Byte value) = 0;
     virtual void                GetSoftSwitches   (std::vector<SoftSwitch> & switches) const = 0;
+
+    //  Whether an Apple /// is in its Apple II emulation mode. The machine's
+    //  info, switches and registers are then an Apple II's.
+    virtual bool                IsApple2Emulation () const { return false; }
+
+    //  What each page reads and writes, on a machine whose map isn't an
+    //  Apple II's; false on every other.
+    virtual bool                TryGetPageMap     (DiagnosticsMemoryMap & map) const { (void) map; return false; }
 
     // The slot of the card whose $C800 expansion ROM is selected, 0 for
     // none; false where that is not known.
@@ -279,6 +331,10 @@ public:
     virtual const Disk2NibbleRecord   * GetDiskRecord           (int) const { return nullptr; }
     virtual bool                        PeekDiskNibbles         (int, int, int, std::vector<Byte> &, bool &) const { return false; }
     virtual Word                        GetInstructionAddress   () const { return 0; }
+
+    // The Apple ///'s memory map's listener for a change of its environment,
+    // bank or zero page register. A target without them has none.
+    virtual void                        SetRegisterChangeSink   (IRegisterChangeSink *) {}
 
     // The cassette deck and the bus cycle its transport runs by; null on a
     // target with no deck.
@@ -387,4 +443,15 @@ public:
     // The address the Mockingboard's page starts at; false where the machine
     // has none, which is the default.
     virtual std::vector<Word>  GetMockingboardBases () const { return {}; }
+
+    // The machine's part of a disassembly of live memory: inline calls, and at a
+    // stop, the resolved extended access of the instruction at the PC. Null on
+    // a machine with neither, which is the default. The resolved address is
+    // written with separator, ':' or '/'.
+    virtual const IDisassemblyMachine  * GetDisassemblyMachine (bool isAtStop, char separator) const { (void) isAtStop; (void) separator; return nullptr; }
+
+    // The address in its bank that the indirect instruction at the PC reads or
+    // writes; false when its access is in the current view, which is the
+    // default.
+    virtual bool  TryGetStopAccess (DebugAddress & outAccess) const { (void) outAccess; return false; }
 };
