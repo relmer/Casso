@@ -61,6 +61,7 @@ public:
         ProgramRig       rig;
         DriveTestPrompt  prompt;
         Fixture          saved;
+        DiskId           formatId = DriveTestRunRig::MakeTestId (1);
 
 
         Rig() : rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0))
@@ -94,6 +95,8 @@ public:
             DriveSpeedFeed             feed;
             DriveTestPageModel         model;
             TestDiskId                 disk;
+            DiskCheckResult            check;
+            std::vector<Byte>          noRequest;
             DiagnosticRun              run;
             VerifyFindings             findings;
             bool                       isFaulty = false;
@@ -107,6 +110,14 @@ public:
             };
 
 
+
+            //  A new ID is random, and a request with escaped bytes in its ID
+            //  or its CRC takes longer to send. With some IDs, the format then
+            //  starts a frame later, at another angle. Every run here has one
+            //  ID.
+            check.hasDiskId = true;
+            check.diskId    = formatId;
+            Assert::IsTrue (disk.Choose (check, CassoLinkCodec::kDriveTestCheck, noRequest, prompt, nullptr), L"the disk's ID is set");
 
             model.SetDriveMap     (1);
             model.SelectIndex     (0);
@@ -167,7 +178,9 @@ public:
 
     //  A cell `after` cells past the start of a sector that a machine's first
     //  format writes. Each new machine formats the track from the same angle,
-    //  so the cell is in the same sector on the next one's first pass.
+    //  so the cell is in the same sector on the next one's first pass. The
+    //  sector isn't sector 0: the long gap where the format starts is before
+    //  it, and the second pass would write that gap over the spot.
     static size_t  FindSpotBit (size_t after)
     {
         Rig                          rig;
@@ -181,9 +194,10 @@ public:
 
         DriveTestRunRig::ReadFieldCells (rig.rig, kSpotTrack, address, data);
 
-        for (int64_t cell : address)
+        for (size_t sector = 1; sector < address.size(); sector++)
         {
-            bool  isInner = cell > kSectorCells && cell < (TrackVerifyTest::kSectorsPerTrack - 2) * kSectorCells;
+            int64_t  cell    = address[sector];
+            bool     isInner = cell > kSectorCells && cell < (TrackVerifyTest::kSectorsPerTrack - 2) * kSectorCells;
 
 
 

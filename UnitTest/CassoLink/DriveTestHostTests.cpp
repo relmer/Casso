@@ -226,7 +226,7 @@ public:
         held = WaitFor ([&rig] () { return rig.apple.driveTestHeld.load(); });
         Assert::IsTrue (held, L"the test is running on the Apple");
 
-        logger = std::jthread ([&] () { logged = rig.host->PromptReady(); logged = SUCCEEDED (logged) ? rig.host->SendLog (1, 2, "HELLO") : logged; });
+        logger = std::jthread ([&] () { logged = rig.host->SendLog (1, 2, "HELLO"); });
 
         std::this_thread::sleep_for (std::chrono::milliseconds (kQuietMs));
 

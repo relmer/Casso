@@ -296,20 +296,22 @@ struct DriveTestRunRig
 
     //  A neighbor-track check of one track, with a bit of one sector's data
     //  field prologue changed at the check's first read. The bit is put back
-    //  at the first retry when isRestored is set.
+    //  at the first retry when isRestored is set. The sector is about half a
+    //  turn past the head, as the Apple has read a frame's worth of the track
+    //  by the time its message is read here.
     static void  AssertNeighborResult (bool isRestored, VerifyResult expected)
     {
-        static constexpr int     kDamagedSector = 4;
-        static constexpr int     kPrologueBit   = 2;      // $D5 becomes $F5
-        static constexpr size_t  kBitsPerByte   = 8;
-        static constexpr int     kRetries       = 2;
+        static constexpr int     kPrologueBit = 2;      // $D5 becomes $F5
+        static constexpr size_t  kBitsPerByte = 8;
+        static constexpr int     kRetries     = 2;
 
         ProgramRig   rig (std::vector<Byte> {});
         VerifyRun    run;
         FieldCells   address;
         FieldCells   data;
-        int          reads = 0;
-        size_t       bit   = 0;
+        int          reads         = 0;
+        int          damagedSector = -1;
+        size_t       bit           = 0;
 
 
 
@@ -331,9 +333,10 @@ struct DriveTestRunRig
             if (reads == 1)
             {
                 ReadFieldCells (rig, kIdTrack, address, data);
-                bit       = (size_t) data[kDamagedSector] + kPrologueBit;
-                isChanged = data[kDamagedSector] >= 0;
+                damagedSector = FindSectorHalfATurnOn (rig, kIdTrack, data);
+                isChanged     = damagedSector >= 0;
                 Assert::IsTrue (isChanged, L"the data field is found");
+                bit = (size_t) data[(size_t) damagedSector] + kPrologueBit;
             }
 
             if (reads == 1 || (reads == 2 && isRestored))
@@ -352,8 +355,8 @@ struct DriveTestRunRig
 
 
 
-            Assert::AreEqual<int> ((int) (sector == kDamagedSector ? expected : VerifyResult::Pass), (int) TrackVerifyTest::GetKind (result), std::format (L"sector {}", sector).c_str());
-            Assert::AreEqual<int> ((int) (sector == kDamagedSector ? VerifyResult::NoDataField : VerifyResult::Pass), (int) TrackVerifyTest::GetReadError (result), std::format (L"sector {}: the failed read", sector).c_str());
+            Assert::AreEqual<int> ((int) (sector == damagedSector ? expected : VerifyResult::Pass), (int) TrackVerifyTest::GetKind (result), std::format (L"sector {}", sector).c_str());
+            Assert::AreEqual<int> ((int) (sector == damagedSector ? VerifyResult::NoDataField : VerifyResult::Pass), (int) TrackVerifyTest::GetReadError (result), std::format (L"sector {}: the failed read", sector).c_str());
         }
     }
 
@@ -492,6 +495,34 @@ struct DriveTestRunRig
     static int64_t  GetCellDistance (int64_t a, int64_t b, int64_t cells)
     {
         return (std::min) (GetCellsAfter (a, b, cells), GetCellsAfter (b, a, cells));
+    }
+
+
+    //  The sector whose data field is the first one half a turn or more after
+    //  the head, or -1 when no data field is found.
+    static int  FindSectorHalfATurnOn (ProgramRig & rig, int track, const FieldCells & data)
+    {
+        int64_t  cells   = (int64_t) rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->GetTrackBitCount (track);
+        int64_t  head    = (int64_t) rig.machine.GetRefs().diskController->GetDrive (0).GetEngine().GetBitPosition();
+        int64_t  nearest = cells;
+        int      found   = -1;
+
+
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            int64_t  after = GetCellsAfter (head, data[(size_t) sector], cells);
+
+
+
+            if (data[(size_t) sector] >= 0 && after >= cells / 2 && after < nearest)
+            {
+                nearest = after;
+                found   = sector;
+            }
+        }
+
+        return found;
     }
 
 
