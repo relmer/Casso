@@ -91,6 +91,44 @@ std::wstring DebuggerLayout::GetMemoryPaneId (int window)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerLayout::GetPCodePaneId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerLayout::GetPCodePaneId (int view)
+{
+    return (view <= 0) ? std::wstring (kPCode) : std::format (L"{}{}", kPCode, view + 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetPCodeView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DebuggerLayout::GetPCodeView (const std::wstring & pane)
+{
+    for (int view = 0; view < kMaxPCodeViews; view++)
+    {
+        if (pane == GetPCodePaneId (view))
+        {
+            return view;
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerLayout::GetCodePaneId
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -200,6 +238,11 @@ std::vector<std::wstring> DebuggerLayout::GetPaneIds()
     for (int view = 1; view < DebuggerViewState::kMaxCodeViews; view++)
     {
         ids.push_back (GetCodePaneId (view));
+    }
+
+    for (int view = 1; view < kMaxPCodeViews; view++)
+    {
+        ids.push_back (GetPCodePaneId (view));
     }
 
     for (int slot = 1; slot < SourceDocuments::kMaxDocuments; slot++)
@@ -533,6 +576,11 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kConsole;
     }
 
+    if (GetPCodeView (pane) > 0 && layout.Contains (kPCode))
+    {
+        return kPCode;
+    }
+
     if ((pane == kBasicProgram || pane == kPCode) && layout.Contains (kCode))
     {
         return kCode;
@@ -671,7 +719,6 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
 {
     static const std::pair<const wchar_t *, int>  kFixed[] =
     {
-        { kPCode,            88 },
         { kBasicProgram,     89 },
         { kCallStack,        90 },
         { kBreakpoints,      91 },
@@ -732,6 +779,11 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
         {
             return 110 + window;
         }
+    }
+
+    if (GetPCodeView (pane) >= 0)
+    {
+        return 80 + GetPCodeView (pane);
     }
 
     for (const auto & [id, rank] : kFixed)
@@ -895,6 +947,11 @@ std::wstring DebuggerLayout::GetViewMenuGroup (const std::wstring & pane)
         }
     }
 
+    if (GetPCodeView (pane) >= 0)
+    {
+        return L"P-code";
+    }
+
     if (pane == kBasicProgram)
     {
         return L"Source files";
@@ -929,7 +986,7 @@ bool DebuggerLayout::IsOpenedLater (const std::wstring & pane)
 
 
 
-    return IsBasicPane (pane) || std::ranges::find (tools, pane) != tools.end();
+    return IsBasicPane (pane) || GetPCodeView (pane) > 0 || std::ranges::find (tools, pane) != tools.end();
 }
 
 

@@ -138,6 +138,11 @@ public:
     static bool  TryGetBranchArrow (const DxuiListView & list, const std::vector<DebuggerViewSnapshot::CodeLine> & lines,
                                     const std::vector<DisassemblyOptions::Row> & rows, const ArrowEnds & ends, BranchArrow::Input & input);
 
+    //  The same by row, over any list whose `column` has the mnemonics: from a
+    //  row to a row, each -1 when it is above every row and the row count when it
+    //  is below them, and no target row for one that isn't known.
+    static bool  TryGetRowArrow (const DxuiListView & list, size_t column, int fromRow, std::optional<int> toRow, bool isTargetBelow, BranchArrow::Input & input);
+
     //  The arrow of the branch a step took to the PC, which ends at the PC's
     //  row, and the PC's arrow, which starts there: each is drawn to the row a
     //  little to the side of its other end, and the PC's is moved a lane to the left when both run the

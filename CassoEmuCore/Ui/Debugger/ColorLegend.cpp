@@ -34,6 +34,16 @@ const std::vector<ColorLegend::Entry> & ColorLegend::GetEntries()
         { Pane::Disassembly,    Meaning::Changed,           Swatch::Text    },
         { Pane::Disassembly,    Meaning::Annotation,        Swatch::Text    },
         { Pane::Disassembly,    Meaning::Result,            Swatch::Text    },
+        { Pane::PCode,          Meaning::PcMarker,          Swatch::Marker  },
+        { Pane::PCode,          Meaning::PcRow,             Swatch::Row     },
+        { Pane::PCode,          Meaning::JumpTarget,        Swatch::Row     },
+        { Pane::PCode,          Meaning::JumpTaken,         Swatch::Line    },
+        { Pane::PCode,          Meaning::JumpNotTaken,      Swatch::Line    },
+        { Pane::PCode,          Meaning::BreakpointEnabled, Swatch::Dot     },
+        { Pane::PCode,          Meaning::BreakpointDisabled,Swatch::Ring    },
+        { Pane::PCode,          Meaning::BreakpointHover,   Swatch::Dot     },
+        { Pane::PCode,          Meaning::Annotation,        Swatch::Text    },
+        { Pane::PCode,          Meaning::Result,            Swatch::Text    },
         { Pane::Source,         Meaning::PcRow,             Swatch::Row     },
         { Pane::Source,         Meaning::BreakpointEnabled, Swatch::Dot     },
         { Pane::Source,         Meaning::BreakpointDisabled,Swatch::Ring    },
@@ -164,6 +174,7 @@ const wchar_t * ColorLegend::GetPaneTitle (Pane pane)
     switch (pane)
     {
     case Pane::Disassembly: return L"Disassembly";
+    case Pane::PCode:       return L"P-code";
     case Pane::Source:      return L"Source";
     case Pane::Registers:   return L"Registers";
     case Pane::Watch:       return L"Watch";
@@ -272,6 +283,9 @@ const wchar_t * ColorLegend::GetText (Meaning meaning)
     case Meaning::TargetRow:          return L"Where the branch at the PC goes";
     case Meaning::BranchTaken:        return L"Branch taken: the flags as they stand send the PC to the target";
     case Meaning::BranchNotTaken:     return L"Branch not taken: the flags as they stand fall through";
+    case Meaning::JumpTarget:         return L"Where the next instruction jumps to";
+    case Meaning::JumpTaken:          return L"Jump that will be taken";
+    case Meaning::JumpNotTaken:       return L"Jump that won't be taken";
     case Meaning::BreakpointEnabled:  return L"Breakpoint";
     case Meaning::BreakpointDisabled: return L"Disabled breakpoint";
     case Meaning::BreakpointHover:    return L"Click to set a breakpoint here";
@@ -361,6 +375,9 @@ uint32_t ColorLegend::GetArgb (Meaning meaning, const Palette & palette)
     case Meaning::TargetRow:          return palette.text.targetRow;
     case Meaning::BranchTaken:        return palette.pcMarker;
     case Meaning::BranchNotTaken:     return palette.disabled;
+    case Meaning::JumpTarget:         return palette.text.targetRow;
+    case Meaning::JumpTaken:          return palette.pcMarker;
+    case Meaning::JumpNotTaken:       return palette.disabled;
     case Meaning::BreakpointEnabled:  return palette.breakpoint;
     case Meaning::BreakpointDisabled: return palette.breakpoint;
     case Meaning::BreakpointHover:    return palette.muted;

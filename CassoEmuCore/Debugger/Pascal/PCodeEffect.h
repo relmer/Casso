@@ -59,6 +59,7 @@ public:
         std::vector<Value>  inputs;                // the stack's in the order they were pushed, and then the memory's
         std::vector<Value>  results;
         std::optional<int>  target;                // the offset a jump goes to
+        std::optional<int>  passedTarget;          // the offset a jump that isn't taken would go to
         bool                isJump  = false;       // a jump that can go on to the next instruction
         bool                isKnown = false;       // false when only the inputs are
     };

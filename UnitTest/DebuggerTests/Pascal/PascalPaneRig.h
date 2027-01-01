@@ -113,6 +113,11 @@ public:
     using DebuggerWindow::GetFocused;
     using DebuggerWindow::GetPascalNoticeForTest;
     using DebuggerWindow::GetSourceGroup;
+    using DebuggerWindow::GetPCodeGroup;
+    using DebuggerWindow::GetCursorForPoint;
+    using DebuggerWindow::IsPaneShown;
+    using DebuggerWindow::ShowPane;
+    using DebuggerWindow::IsAnyHeatColumnOn;
     using DebuggerWindow::GetProfilerPane;
     using DebuggerWindow::FocusControl;
 

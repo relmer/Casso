@@ -10,6 +10,17 @@
 #include "Debugger/HeatMapSymbols.h"
 #include "Disassembler.h"
 #include "Debugger/HeatAccessJump.h"
+#include "Debugger/Pascal/PascalAddress.h"
+#include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/Pascal/PascalSegmentTable.h"
+
+
+
+
+
+//  An address in each of the two banks that an extension byte selects.
+static constexpr Word  s_kLowerBank = 0x4000;
+static constexpr Word  s_kUpperBank = 0xA000;
 
 
 
@@ -72,6 +83,12 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
         m_heatColumnsReadZ80 = ReadHeatColumns (*map, HeatMapOptions::Bank::Z80, target.HasPremiumZ80());
     }
 
+    if (m_isHeatColumnsShown)
+    {
+        ReadPascalColumns (session, *map, isPaused, isDue);
+        snapshot.heatColumnsPascal = m_heatColumnsReadPascal;
+    }
+
     if (m_isHeatMapShown && (m_heatRead == nullptr || isDue))
     {
         read = std::make_shared<DebuggerViewSnapshot::HeatMapState>();
@@ -109,6 +126,91 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
                                                                                  state.bank,
                                                                                  GetHeatAccess (session, hovered, true),
                                                                                  GetHeatAccess (session, hovered, false) });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::GetPascalBank
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatMapOptions::Bank HeatMapReader::GetPascalBank (const PascalInterpreterInfo & interpreter, const DebugAddress & address)
+{
+    if (address.GetSpace() == DebugAddressSpace::Bank)
+    {
+        return HeatMapOptions::MakeNumberedBank (address.GetBank());
+    }
+
+    return interpreter.is128K ? HeatMapOptions::Bank::Aux : HeatMapOptions::Bank::Cpu;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::ReadPascalColumns
+//
+//  The banks are the ones with segments at the last stop, since the segments aren't
+//  looked up while the machine runs. On the Apple ///, an extension byte selects
+//  two banks, and a segment can go from one into the other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapReader::ReadPascalColumns (DebugSession & session, const AccessHeatMap & map, bool isPaused, bool isDue) const
+{
+    PascalMachine                  & machine = session.GetPascal().GetMachine();
+    std::set<HeatMapOptions::Bank>   banks;
+
+
+
+    if (!machine.HasInterpreter())
+    {
+        m_heatColumnsReadPascal.clear();
+        return;
+    }
+
+    if (isPaused)
+    {
+        for (int number = 0; number < machine.GetInterpreter().GetSegmentCount(); number++)
+        {
+            PCodeAddress  last      = 0;
+            bool          isLoaded  = PascalSegmentTable::TryGetAddress (machine, number, last);
+            Byte          extension = PascalAddress::GetExtension (last);
+
+            for (Word address : { s_kLowerBank, s_kUpperBank })
+            {
+                if (isLoaded)
+                {
+                    banks.insert (GetPascalBank (machine.GetInterpreter(), PascalAddress::GetDebugAddress (PascalAddress::Make (extension, address))));
+                }
+            }
+        }
+
+        std::erase_if (m_heatColumnsReadPascal, [&banks] (const auto & entry) { return !banks.contains (entry.first); });
+
+        for (HeatMapOptions::Bank bank : banks)
+        {
+            m_heatColumnsReadPascal.try_emplace (bank, nullptr);
+        }
+    }
+
+    for (auto & [bank, levels] : m_heatColumnsReadPascal)
+    {
+        if (bank == HeatMapOptions::Bank::Cpu)
+        {
+            levels = m_heatColumnsRead;
+        }
+        else if (levels == nullptr || isDue)
+        {
+            levels = ReadHeatColumns (map, bank, false);
+        }
     }
 }
 

@@ -29,6 +29,9 @@ public:
         TargetRow,
         BranchTaken,
         BranchNotTaken,
+        JumpTarget,
+        JumpTaken,
+        JumpNotTaken,
         BreakpointEnabled,
         BreakpointDisabled,
         BreakpointHover,
@@ -116,6 +119,7 @@ public:
     enum class Pane
     {
         Disassembly,
+        PCode,
         Source,
         Registers,
         Watch,

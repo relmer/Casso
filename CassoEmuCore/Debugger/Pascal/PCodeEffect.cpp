@@ -774,9 +774,9 @@ bool PCodeEffect::RunJump (PCodeOp op)
     m_result.isJump  = op != PCodeOp::Ujp;
     m_result.isKnown = m_result.isKnown && m_line.target.has_value();
 
-    if (isTaken && m_result.isKnown)
+    if (m_result.isKnown)
     {
-        m_result.target = (int) *m_line.target;
+        (isTaken ? m_result.target : m_result.passedTarget) = (int) *m_line.target;
     }
 
     return true;

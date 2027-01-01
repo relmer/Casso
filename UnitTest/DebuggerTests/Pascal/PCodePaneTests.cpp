@@ -2,6 +2,8 @@
 
 #include "Config/GlobalUserPrefs.h"
 #include "DebuggerTests/Pascal/PascalPaneRig.h"
+#include "Ui/Debugger/PCodeOptions.h"
+#include "Ui/Debugger/Panes/PCodeGroup.h"
 #include "DebuggerTests/Pascal/PascalVariableRig.h"
 #include "Ui/Debugger/Panes/AutosPane.h"
 
@@ -30,7 +32,7 @@ namespace DebuggerTests
         static constexpr int  kStore    = 6;     // the store into DEPTH
         static constexpr int  kStoreRow = 4;
 
-        static std::unique_ptr<PascalPaneWindow> MakeWindow (PascalVariableRig & rig, const std::string & options = "")
+        static std::unique_ptr<PascalPaneWindow> MakeWindow (PascalVariableRig & rig, const std::string & options = "-source")
         {
             std::unique_ptr<PascalPaneWindow>  window = std::make_unique<PascalPaneWindow>();
 
@@ -93,7 +95,7 @@ namespace DebuggerTests
 
 
             Assert::IsTrue  (pane->GetList()->IsColumnVisible (PCodePane::kCommentColumn));
-            pane->ToggleOption (PCodeOptions::Option::Comments);
+            window->GetPCodeGroup().ToggleOption (PCodeOptions::Option::Comments);
             Assert::IsFalse (pane->GetList()->IsColumnVisible (PCodePane::kCommentColumn));
             Assert::IsFalse (PCodeOptions::FromText (window->host.pcodeOptions).IsOn (PCodeOptions::Option::Comments));
 

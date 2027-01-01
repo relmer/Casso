@@ -56,6 +56,7 @@ public:
     static constexpr const wchar_t * kSoftRegisters  = L"softregisters";
     static constexpr const wchar_t * kSoftStack      = L"softstack";
     static constexpr const wchar_t * kPCode           = L"pcode";
+    static constexpr int             kMaxPCodeViews   = 4;
     static constexpr const wchar_t * kPascalRegisters = L"pascalregisters";
     static constexpr const wchar_t * kPascalStack     = L"pascalstack";
 
@@ -70,6 +71,9 @@ public:
     //  one; empty for a row of View itself.
     static std::optional<int>         GetViewMenuRank  (const std::wstring & pane);
     static std::wstring               GetViewMenuGroup (const std::wstring & pane);
+
+    //  Which P-code view a pane is, -1 for another pane.
+    static int                        GetPCodeView     (const std::wstring & pane);
     static constexpr int              kDevicePanelRank = 310;
 
     //  The section of its submenu a device panel or a log is in, the same
@@ -94,6 +98,7 @@ public:
     //  "code" for the first disassembly view (index 0), "code2" to "code4"
     //  for the others.
     static std::wstring    GetCodePaneId   (int view);
+    static std::wstring    GetPCodePaneId  (int view);
 
     //  "source" for the first source document (slot 0), "source2" onward for
     //  the others.

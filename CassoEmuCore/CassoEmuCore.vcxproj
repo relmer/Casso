@@ -321,6 +321,8 @@
     <ClCompile Include="Ui\Debugger\Panes\PascalRegistersPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\PascalStackPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\PascalValuePane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\PCodeArrows.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\PCodeGroup.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\PCodePane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\UndoListPanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoFrameModes.cpp" />
@@ -2839,6 +2841,8 @@
     <ClInclude Include="Ui\Debugger\Panes\PascalRegistersPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\PascalStackPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\PascalValuePane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\PCodeArrows.h" />
+    <ClInclude Include="Ui\Debugger\Panes\PCodeGroup.h" />
     <ClInclude Include="Ui\Debugger\Panes\PCodePane.h" />
     <ClInclude Include="Ui\Debugger\Panes\SourceDocuments.h" />
     <ClInclude Include="Ui\Debugger\Panes\SourcePane.h" />

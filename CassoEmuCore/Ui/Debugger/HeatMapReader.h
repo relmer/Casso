@@ -11,6 +11,7 @@ class IDebugTarget;
 class Microcode;
 class SymbolTable;
 struct HeatAccessInfo;
+struct PascalInterpreterInfo;
 
 
 
@@ -52,6 +53,9 @@ public:
     void                    SetHeatMapOptions (const HeatMapOptions & options) { m_heatMapOptions = options; m_isHeatReadDue = true; }
     const HeatMapOptions &  GetHeatMapOptions () const                         { return m_heatMapOptions; }
 
+    //  The bank of the heat map that has the code at an address of a segment.
+    static HeatMapOptions::Bank  GetPascalBank (const PascalInterpreterInfo & interpreter, const DebugAddress & address);
+
     //  The next build reads the heat map again whatever the time, as after
     //  anything the window did; and the milliseconds the reading interval is
     //  timed by.
@@ -85,6 +89,7 @@ private:
     void  ReadHeatMap (DebugSession & session, const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state) const;
 
     std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  ReadHeatColumns     (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80) const;
+    void                                                           ReadPascalColumns   (DebugSession & session, const AccessHeatMap & map, bool isPaused, bool isDue) const;
     static uint64_t                                                GetMostTotal        (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80);
     void                                                           ReadLevels          (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80, HeatKind kind, std::vector<Byte> & levels) const;
     static void                                                    ReadMarks           (const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state);
@@ -118,6 +123,7 @@ private:
     mutable std::shared_ptr<const DebuggerViewSnapshot::HeatMapState>     m_heatRead;
     mutable std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> m_heatColumnsRead;
     mutable std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> m_heatColumnsReadZ80;
+    mutable std::map<HeatMapOptions::Bank, std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>>  m_heatColumnsReadPascal;
     mutable uint64_t                                                      m_heatReadAt     = 0;
     mutable uint64_t                                                      m_heatSerial     = 0;
     mutable bool                                                          m_isHeatReadDue  = true;

@@ -113,6 +113,12 @@ public:
 
     static HeadingTip    GetHeadingTip (bool isTokens);
 
+    //  The P-code pane's, whose bytes the interpreter reads as it runs them.
+    static HeadingTip    GetPCodeHeadingTip ();
+
     //  A scale's meaning in one line, as "Run: yellow to red".
     static std::wstring  GetScaleName  (Kind kind);
+
+private:
+    static void          AddScales     (const std::vector<Kind> & kinds, HeadingTip & tip);
 };

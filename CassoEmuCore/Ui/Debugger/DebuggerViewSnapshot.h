@@ -643,8 +643,14 @@ struct DebuggerViewSnapshot
     //  result. Null between two instructions' parts.
     struct PCodeValues
     {
-        std::string  inputs;
-        std::string  result;
+        std::string         inputs;
+        std::string         result;
+
+        //  The offset a jump would go to, whether it is taken, and the offset of
+        //  the jump that the last step took to this instruction.
+        std::optional<int>  target;
+        bool                isTaken = false;
+        std::optional<int>  jumpedFrom;
     };
 
     std::shared_ptr<const PCodeValues>    pcodeValues;
@@ -782,6 +788,11 @@ struct DebuggerViewSnapshot
     //  The same at the Z80's addresses, while the Z80 is the current processor;
     //  and the levels for the disassembly's lines.
     std::shared_ptr<const HeatColumnLevels>  heatColumnsZ80;
+
+    //  The levels of each bank with a loaded Pascal segment, for the P-code pane's
+    //  lines. The code of a 128K system is in auxiliary memory, and on the
+    //  Apple /// it is in the numbered banks.
+    std::map<HeatMapOptions::Bank, std::shared_ptr<const HeatColumnLevels>>  heatColumnsPascal;
 
     const HeatColumnLevels  * GetCodeHeat () const { return (processor == DebugProcessor::Z80 ? heatColumnsZ80 : heatColumns).get(); }
 

@@ -38,6 +38,7 @@
 #include "Ui/Debugger/ViewMenuRows.h"
 #include "Ui/Debugger/Panes/DisassemblyGutter.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
+#include "Ui/Debugger/Panes/PCodeGroup.h"
 #include "Ui/Debugger/Panes/FindWidgets.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/ToolPanes.h"
@@ -1476,7 +1477,7 @@ void DebuggerWindow::SyncHeatMapRecording()
 bool DebuggerWindow::IsAnyHeatColumnOn() const
 {
     return (m_code != nullptr && (m_code->GetOptions().IsOn (DisassemblyOptions::Option::Heat) || m_code->GetOptions().IsOn (DisassemblyOptions::Option::SourceHeat))) ||
-           (m_memoryGroup != nullptr && m_memoryGroup->IsAnyHeatOn());
+           (m_pcode != nullptr && m_pcode->IsHeatOn()) || (m_memoryGroup != nullptr && m_memoryGroup->IsAnyHeatOn());
 }
 
 

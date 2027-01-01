@@ -471,6 +471,45 @@ HeatStrip::HeadingTip HeatStrip::GetHeadingTip (bool isTokens)
                           L"in the color of what was done to it most.\n"
                           L"A byte that nothing touched has no color.\n";
 
+    AddScales (kinds, tip);
+    return tip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatStrip::GetPCodeHeadingTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatStrip::HeadingTip HeatStrip::GetPCodeHeadingTip()
+{
+    HeadingTip  tip;
+
+
+
+    tip.text = L"How often the instruction was run or changed in memory.\n"
+               L"An instruction that hasn't run has no color.\n";
+
+    AddScales ({ Kind::Run, Kind::Write }, tip);
+    return tip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatStrip::AddScales
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatStrip::AddScales (const std::vector<Kind> & kinds, HeadingTip & tip)
+{
     tip.lineScales.resize ((size_t) std::ranges::count (tip.text, L'\n'));
 
     for (size_t i = 0; i < kinds.size(); i++)
@@ -482,8 +521,6 @@ HeatStrip::HeadingTip HeatStrip::GetHeadingTip (bool isTokens)
         tip.text += ((i > 0) ? L"\n" : L"") + GetScaleName (kinds[i]) + L", least to most";
         tip.lineScales.push_back (std::vector<uint32_t> (stops.begin(), stops.end()));
     }
-
-    return tip;
 }
 
 

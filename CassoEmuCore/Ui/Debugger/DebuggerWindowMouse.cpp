@@ -5,6 +5,7 @@
 #include "Ui/Debugger/TraceSavedInfobar.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
+#include "Ui/Debugger/Panes/PCodeGroup.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 
 
@@ -344,7 +345,7 @@ bool DebuggerWindow::RouteOverPanesMouse (const DxuiMouseEvent & ev)
         NoteTabFocus (ev.positionDip);
     }
 
-    if (isDocked && isLeftPress && m_code->GetArrows().ClickBranchArrow (ev.positionDip))
+    if (isDocked && isLeftPress && (m_code->GetArrows().ClickBranchArrow (ev.positionDip) || m_pcode->GetArrows().Click (ev.positionDip)))
     {
         return true;
     }

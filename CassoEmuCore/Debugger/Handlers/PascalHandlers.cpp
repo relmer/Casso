@@ -234,7 +234,7 @@ bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens
         return false;
     }
 
-    code->GetInstructions (ioData.position.procedure, ioData.code);
+    code->GetCode (ioData.position.procedure, ioData.code);
 
     return true;
 }

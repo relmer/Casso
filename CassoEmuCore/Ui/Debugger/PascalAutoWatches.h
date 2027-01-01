@@ -55,11 +55,13 @@ private:
         bool                                 isValid = false;
         PCodeTouches::Result                 here;
         std::optional<PCodeTouches::Result>  before;
+        std::optional<int>                   jumpedFrom;
     };
 
     void  BuildLine        (const PascalWatchContext & context, uint64_t cycles, const PascalSourceList & sources, DebuggerViewSnapshot & snapshot);
     void  BuildInstruction (const PascalWatchContext & context, uint64_t cycles, DebuggerViewSnapshot & snapshot);
 
+    static bool                          IsJumpTo            (const PCodeTouches::Result & from, int offset);
     static std::string                   GetLine             (const PascalSource & source, int line);
     static std::vector<PascalReference>  GetAssigned         (const PascalWatchContext & context, const std::string & text);
     static std::vector<PascalReference>  GetAssignedAbove    (const PascalWatchContext & context, const PascalSource & source, const PascalPosition & position, int line);

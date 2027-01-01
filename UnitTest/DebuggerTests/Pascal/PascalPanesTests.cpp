@@ -86,12 +86,12 @@ namespace DebuggerTests
 
             window->OnCreate();
             window->Show (snapshot);
-            snapshot->pascalView->FindSegment (frame.position.segment)->code->GetInstructions (frame.position.procedure, expected);
+            snapshot->pascalView->FindSegment (frame.position.segment)->code->GetCode (frame.position.procedure, expected);
 
             Assert::IsTrue   (!expected.empty());
             Assert::AreEqual (expected.size(), window->GetPCode()->GetLines().size());
             Assert::IsTrue   (window->GetPCode()->GetMarkedRow() >= 0);
-            Assert::AreEqual ((size_t) 3, window->GetPCode()->GetLines()[(size_t) window->GetPCode()->GetMarkedRow()].offset);
+            Assert::AreEqual ((size_t) 3, window->GetPCode()->GetLines()[(size_t) window->GetPCode()->GetMarkedLine()].offset);
             Assert::AreEqual (window->GetPCode()->GetMarkedRow(), window->GetPCode()->GetList()->GetSelectedRow());
             Assert::IsTrue   (window->GetPCode()->GetHeading()->GetText().find (L"procedure 2") != std::wstring::npos);
         }

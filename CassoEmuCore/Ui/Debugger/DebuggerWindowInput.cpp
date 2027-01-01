@@ -35,6 +35,7 @@
 #include "Ui/Debugger/ViewMenuRows.h"
 #include "Ui/Debugger/Panes/DisassemblyGutter.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
+#include "Ui/Debugger/Panes/PCodeGroup.h"
 #include "Ui/Debugger/Panes/FindWidgets.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/ToolPanes.h"
@@ -196,8 +197,9 @@ void DebuggerWindow::NoteTabFocus (POINT pointDip)
         return;
     }
 
-    if (pane == DebuggerLayout::kPCode)
+    if (DebuggerLayout::GetPCodeView (pane) >= 0)
     {
+        m_pcode->SetActive (DebuggerLayout::GetPCodeView (pane));
         NoteViewFocus (StepUnit::PCode);
         return;
     }
@@ -1960,7 +1962,7 @@ LPCWSTR DebuggerWindow::GetCursorForPoint (POINT clientPx) const
 
     //  A code view's glyph margin and the lanes of its branch arrows are not
     //  text, though they lie among the code's cells.
-    if (m_code->GetArrows().IsOverArrowsOrGutter (clientPx))
+    if (m_code->GetArrows().IsOverArrowsOrGutter (clientPx) || m_pcode->GetArrows().IsOverArrowsOrGutter (clientPx))
     {
         return IDC_ARROW;
     }

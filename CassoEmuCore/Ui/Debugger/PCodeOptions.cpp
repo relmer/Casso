@@ -78,7 +78,9 @@ const wchar_t * PCodeOptions::GetLabel (Option option)
 {
     switch (option)
     {
-        case Option::Comments:  return L"Comments";
+        case Option::Comments:  return L"Show comments";
+        case Option::Heat:      return L"Show heat";
+        case Option::Source:    return L"Show source code";
         default:                return L"";
     }
 }
@@ -98,6 +100,8 @@ const char * PCodeOptions::GetKey (Option option)
     switch (option)
     {
         case Option::Comments:  return "comments";
+        case Option::Heat:      return "heat";
+        case Option::Source:    return "source";
         default:                return "";
     }
 }

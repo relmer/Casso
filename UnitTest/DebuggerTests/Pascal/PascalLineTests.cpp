@@ -252,7 +252,7 @@ namespace DebuggerTests
             Assert::IsTrue (window->OnMappedCommand ((int) DebuggerKeySchemes::Action::SwitchPascalView));
 
             Assert::AreEqual (1,  pcode->GetPosition().procedure);
-            Assert::AreEqual (0,  pcode->GetList()->GetSelectedRow());
+            Assert::AreEqual (pcode->FindRow (0), pcode->GetList()->GetSelectedRow());
             Assert::AreEqual (-1, pcode->GetMarkedRow(), L"the program is in the other procedure");
             Assert::IsTrue   (window->GetFocused() == pcode->GetList());
 

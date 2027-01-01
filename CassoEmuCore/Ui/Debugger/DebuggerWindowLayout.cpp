@@ -29,6 +29,7 @@
 #include "Ui/Debugger/ViewMenuRows.h"
 #include "Ui/Debugger/Panes/DisassemblyGutter.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
+#include "Ui/Debugger/Panes/PCodeGroup.h"
 #include "Ui/Debugger/Panes/FindWidgets.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/ToolPanes.h"
@@ -690,6 +691,8 @@ void DebuggerWindow::PaintTopLayer (IDxuiPainter & painter, IDxuiTextRenderer & 
         m_code->GetArrows().PaintBranchArrow (painter, view);
     }
 
+    m_pcode->GetArrows().Paint (painter);
+
     m_dockSite->PaintSlidUnder (painter, theme);
     DxuiPanel::PaintTopLayer   (painter, text, theme);
     m_dockSite->PaintSlidOver  (painter, text, theme);
@@ -766,7 +769,7 @@ void DebuggerWindow::PaintTimelineShimmer (IDxuiPainter & painter)
 
 bool DebuggerWindow::HasTopLayer() const
 {
-    if (DxuiWindow::HasTopLayer() || m_windowZoom.IsShown())
+    if (DxuiWindow::HasTopLayer() || m_windowZoom.IsShown() || m_pcode->GetArrows().HasArrow())
     {
         return true;
     }

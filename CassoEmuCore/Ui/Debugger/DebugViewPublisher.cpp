@@ -146,22 +146,23 @@ void DebugViewPublisher::BuildPending()
 
 void DebugViewPublisher::MergeLive (const DebuggerViewSnapshot & live, DebuggerViewSnapshot & snapshot)
 {
-    snapshot.panels           = live.panels;
-    snapshot.diagnostics      = live.diagnostics;
-    snapshot.heatMap          = live.heatMap;
-    snapshot.heatColumns      = live.heatColumns;
-    snapshot.heatColumnsZ80   = live.heatColumnsZ80;
-    snapshot.history          = live.history;
-    snapshot.profile          = live.profile;
-    snapshot.profileByAddress = live.profileByAddress;
-    snapshot.builtProfile     = live.builtProfile;
-    snapshot.isProfiling      = live.isProfiling;
-    snapshot.profileProgress  = live.profileProgress;
-    snapshot.dataBlocks       = live.dataBlocks;
-    snapshot.stepFilters      = live.stepFilters;
-    snapshot.traceFind        = live.traceFind;
-    snapshot.symbolFiles      = live.symbolFiles;
-    snapshot.projects         = live.projects;
+    snapshot.panels            = live.panels;
+    snapshot.diagnostics       = live.diagnostics;
+    snapshot.heatMap           = live.heatMap;
+    snapshot.heatColumns       = live.heatColumns;
+    snapshot.heatColumnsZ80    = live.heatColumnsZ80;
+    snapshot.heatColumnsPascal = live.heatColumnsPascal;
+    snapshot.history           = live.history;
+    snapshot.profile           = live.profile;
+    snapshot.profileByAddress  = live.profileByAddress;
+    snapshot.builtProfile      = live.builtProfile;
+    snapshot.isProfiling       = live.isProfiling;
+    snapshot.profileProgress   = live.profileProgress;
+    snapshot.dataBlocks        = live.dataBlocks;
+    snapshot.stepFilters       = live.stepFilters;
+    snapshot.traceFind         = live.traceFind;
+    snapshot.symbolFiles       = live.symbolFiles;
+    snapshot.projects          = live.projects;
 
     snapshot.trace.entryCount        = live.trace.entryCount;
     snapshot.trace.skip              = live.trace.skip;

@@ -99,6 +99,7 @@ class BreakpointsPane;
 class CodeEditCommands;
 class DisassemblyGutter;
 class DisassemblyGroup;
+class PCodeGroup;
 class SourceDocumentGroup;
 class SourceDocumentPane;
 class MemoryPane;
@@ -463,6 +464,7 @@ protected:
     BreakpointsPane        & GetBreakpointsPane () const { return *m_breakpointsPane; }
     CodeEditCommands       & GetCodeEdits       () const { return *m_codeEdits; }
     DisassemblyGroup       & GetCodeGroup       () const { return *m_code; }
+    PCodeGroup             & GetPCodeGroup      () const { return *m_pcode; }
     DisassemblyGutter      & GetCodeGutter      () const override { return *m_gutter; }
     PaneColorKeys          & GetColorKeys       () const { return *m_colorKeys; }
     ConsolePane            & GetConsolePane     () const { return *m_consolePane; }
@@ -840,6 +842,9 @@ private:
 
     //  The disassembly views and what they share.
     std::unique_ptr<DisassemblyGroup>       m_code;
+
+    //  The P-code views and what they share.
+    std::unique_ptr<PCodeGroup>             m_pcode;
 
     //  The searchable panes' find widgets.
     std::unique_ptr<FindWidgetSet>          m_finds;

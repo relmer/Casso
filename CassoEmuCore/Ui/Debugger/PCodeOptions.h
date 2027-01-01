@@ -21,6 +21,8 @@ public:
     enum class Option
     {
         Comments,
+        Heat,
+        Source,
         Count_,
     };
 
@@ -40,5 +42,5 @@ public:
     static const char    * GetKey   (Option option);
 
 private:
-    std::array<bool, kOptionCount>  m_on = { true };
+    std::array<bool, kOptionCount>  m_on = { true, false, true };
 };

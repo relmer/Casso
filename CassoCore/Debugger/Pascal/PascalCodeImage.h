@@ -74,6 +74,10 @@ struct PascalCodeSegment
     //  `first` is the variable's word, and the operand's text is what the code has.
     void  GetInstructions (int procedure, std::vector<PCodeLine> & outLines) const;
 
+    //  The same without the jump table, for a listing. All of them when the
+    //  procedure has no return.
+    void  GetCode (int procedure, std::vector<PCodeLine> & outLines) const;
+
     //  The return of a procedure, from its instructions: the first at or
     //  after its exit code. What is after it is the jump table. Null for none.
     const PCodeLine *  FindReturn (int procedure, const std::vector<PCodeLine> & lines) const;

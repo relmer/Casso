@@ -71,6 +71,31 @@ void PascalCodeSegment::GetInstructions (int procedure, std::vector<PCodeLine> &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalCodeSegment::GetCode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalCodeSegment::GetCode (int procedure, std::vector<PCodeLine> & outLines) const
+{
+    const PCodeLine  * last = nullptr;
+
+
+
+    GetInstructions (procedure, outLines);
+    last = FindReturn (procedure, outLines);
+
+    if (last != nullptr)
+    {
+        outLines.resize ((size_t) (last - outLines.data()) + 1);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalCodeSegment::FindReturn
 //
 //  The outer block of the operating system ends with XIT, and so does that of a

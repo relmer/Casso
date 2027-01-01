@@ -341,7 +341,7 @@ namespace DebuggerLayoutTests
 
 
             Assert::IsFalse  (restored.Contains (L"gone"), L"a pane this build lacks is dropped");
-            Assert::AreEqual ((size_t) 6, restored.GetGroup (DebuggerLayout::kCode).size(), L"the code view, the three more that open beside it, the BASIC program and the p-code");
+            Assert::AreEqual ((size_t) 9, restored.GetGroup (DebuggerLayout::kCode).size(), L"the code view, the three more that open beside it, the BASIC program, the p-code and its three more");
 
             for (const std::wstring & pane : DebuggerLayout::GetPaneIds())
             {

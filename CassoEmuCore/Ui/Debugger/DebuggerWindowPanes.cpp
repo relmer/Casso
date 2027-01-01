@@ -28,6 +28,7 @@
 #include "Ui/Debugger/Panes/BasicVariablesPane.h"
 #include "Ui/Debugger/Panes/LocalsPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
+#include "Ui/Debugger/Panes/PCodeGroup.h"
 #include "Ui/Debugger/Panes/PCodePane.h"
 #include "Ui/Debugger/Panes/PascalRegistersPane.h"
 #include "Ui/Debugger/Panes/PascalStackPane.h"
@@ -79,6 +80,8 @@ void DebuggerWindow::CreatePanes()
     m_sources   = std::make_unique<SourceDocumentGroup> (parts);
     m_code      = std::make_unique<DisassemblyGroup> (parts, *m_gutter, *m_codeEdits, *m_sources, *memory);
 
+    m_pcode     = std::make_unique<PCodeGroup> (parts);
+
     for (std::unique_ptr<IDebuggerPane> & view : m_code->CreateViews())
     {
         m_panes.push_back (std::move (view));
@@ -115,7 +118,12 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::make_unique<BasicVariablesPane> (parts, *m_memoryGroup));
     m_panes.push_back (std::make_unique<SoftRegistersPane>  (parts));
     m_panes.push_back (std::make_unique<SoftStackPane>      (parts, *m_memoryGroup));
-    m_panes.push_back (std::make_unique<PCodePane>          (parts));
+
+    for (std::unique_ptr<IDebuggerPane> & view : m_pcode->CreateViews())
+    {
+        m_panes.push_back (std::move (view));
+    }
+
     m_panes.push_back (std::make_unique<PascalRegistersPane> (parts));
     m_panes.push_back (std::make_unique<PascalStackPane>    (parts));
     m_panes.push_back (std::move (bps));
@@ -664,8 +672,7 @@ void DebuggerWindow::OpenSource (int fileId, int line)
 
 void DebuggerWindow::ShowPCode (const PascalPosition & position)
 {
-    static_cast<PCodePane *> (FindPane (DebuggerLayout::kPCode))->ShowPosition (position);
-    OpenPane (DebuggerLayout::kPCode, true);
+    OpenPane (m_pcode->ShowPosition (position), true);
 }
 
 
@@ -696,7 +703,7 @@ void DebuggerWindow::SetPaneTabMark (const std::wstring & pane, const DxuiTabGro
 
 bool DebuggerWindow::IsTipBlocked() const
 {
-    return m_gutter->IsDragging() || IsAnyMenuOpen();
+    return m_gutter->IsDragging() || m_pcode->IsDragging() || IsAnyMenuOpen();
 }
 
 
@@ -810,8 +817,12 @@ void DebuggerWindow::SyncCodeOnScreen()
         found.isDisassembly = found.isDisassembly || isOnScreen (DebuggerLayout::GetCodePaneId (view));
     }
 
+    for (int view = 0; view < DebuggerLayout::kMaxPCodeViews; view++)
+    {
+        found.isPCode = found.isPCode || isOnScreen (DebuggerLayout::GetPCodePaneId (view));
+    }
+
     found.isBasic               = isOnScreen (DebuggerLayout::kBasicProgram);
-    found.isPCode               = isOnScreen (DebuggerLayout::kPCode);
     found.isSourceInDisassembly = found.isDisassembly && m_code->IsSourceShown();
 
     if (found.IsNone() || found == m_codeOnScreen)
@@ -1352,7 +1363,7 @@ std::optional<DebugAddress> DebuggerWindow::GetPascalCursor()
         }
     }
 
-    return static_cast<PCodePane *> (FindPane (DebuggerLayout::kPCode))->GetFocusAddress (GetFocused());
+    return m_pcode->GetFocusAddress (GetFocused());
 }
 
 

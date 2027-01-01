@@ -114,7 +114,7 @@ namespace DebuggerTests
             }
 
             text += effect->target.has_value()          ? std::format (" jump {}", *effect->target) : "";
-            text += effect->isJump && !effect->target.has_value() ? " no jump" : "";
+            text += effect->passedTarget.has_value()    ? std::format (" no jump to {}", *effect->passedTarget) : "";
             text += effect->isKnown                     ? "" : " ?";
             return text;
         }
@@ -205,7 +205,7 @@ namespace DebuggerTests
         {
             Assert::AreEqual (std::string ("-> jump 4"),               GetText ({ (Byte) PCodeOp::Ujp, 2 }, {}));
             Assert::AreEqual (std::string ("s0=FALSE -> jump 4"),      GetText ({ (Byte) PCodeOp::Fjp, 2 }, { 0 }));
-            Assert::AreEqual (std::string ("s0=TRUE -> no jump"),      GetText ({ (Byte) PCodeOp::Fjp, 2 }, { 1 }));
+            Assert::AreEqual (std::string ("s0=TRUE -> no jump to 4"),      GetText ({ (Byte) PCodeOp::Fjp, 2 }, { 1 }));
             Assert::AreEqual (std::string ("s1=3 s0=3 -> jump 4"),     GetText ({ (Byte) PCodeOp::Nfj, 2 }, { 3, 3 }));
         }
 

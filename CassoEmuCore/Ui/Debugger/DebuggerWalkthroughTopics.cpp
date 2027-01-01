@@ -294,7 +294,7 @@ static const DebuggerWalkthroughTopics::Step  s_kPascalSteps[] =
     { DebuggerArea::PCode, L"P-code",
       L"Apple's compiler turns Pascal into p-code, which its interpreter runs. This pane shows the procedure's p-code. The next "
       L"instruction to run is highlighted. Press F9 on an instruction to set a breakpoint there.\n\n"
-      L"View > \"P-code\" opens it." },
+      L"View > \"P-code\" > \"P-code 1\" opens it." },
 
     { DebuggerArea::PascalRegisters, L"Pascal registers",
       L"Shows the Pascal interpreter's registers. IPC is the address of the next p-code instruction. MP points to the procedure's "

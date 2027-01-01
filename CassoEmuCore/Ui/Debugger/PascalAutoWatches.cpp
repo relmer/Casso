@@ -327,16 +327,13 @@ void PascalAutoWatches::BuildInstruction (const PascalWatchContext & context, ui
         effect = PCodeEffect::Find (view, readWord);
     }
 
-    if (effect.has_value())
-    {
-        snapshot.pcodeValues = std::make_shared<const DebuggerViewSnapshot::PCodeValues> (PCodeEffectText::FormatInputs (context, *effect), PCodeEffectText::FormatResult (context, *effect));
-    }
-
     if (isInner && (!m_lastInstruction.isValid || m_lastInstruction.cycles != cycles))
     {
         isNext = m_lastInstruction.isValid && view.isAtFetch && m_lastInstruction.mp == frame.frame.mp &&
                  m_lastInstruction.position.segmentHash == frame.position.segmentHash && m_lastInstruction.position.procedure == frame.position.procedure &&
                  m_lastInstruction.here.IsBefore (frame.position.offset, (int) view.stack.size());
+
+        m_lastInstruction.jumpedFrom = (isNext && IsJumpTo (m_lastInstruction.here, frame.position.offset)) ? std::optional<int> (m_lastInstruction.position.offset) : std::nullopt;
 
         m_lastInstruction.before   = isNext ? std::optional<PCodeTouches::Result> (std::move (m_lastInstruction.here)) : std::nullopt;
         m_lastInstruction.cycles   = cycles;
@@ -344,6 +341,16 @@ void PascalAutoWatches::BuildInstruction (const PascalWatchContext & context, ui
         m_lastInstruction.position = frame.position;
         m_lastInstruction.here     = *here;
         m_lastInstruction.isValid  = true;
+    }
+
+    if (effect.has_value())
+    {
+        snapshot.pcodeValues = std::make_shared<const DebuggerViewSnapshot::PCodeValues> (DebuggerViewSnapshot::PCodeValues {
+            .inputs     = PCodeEffectText::FormatInputs (context, *effect),
+            .result     = PCodeEffectText::FormatResult (context, *effect),
+            .target     = effect->target.has_value() ? effect->target : effect->passedTarget,
+            .isTaken    = effect->target.has_value(),
+            .jumpedFrom = m_lastInstruction.jumpedFrom });
     }
 
     for (const PCodeTouches::Item & item : here->items)
@@ -368,6 +375,24 @@ void PascalAutoWatches::BuildInstruction (const PascalWatchContext & context, ui
     {
         AddTouched (context, view, snapshot.pascalFrame, { .kind = PCodeTouches::Item::Kind::Stack, .number = i, .address = view.stack[(size_t) i].address }, true, snapshot.pcodeAutoWatches);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalAutoWatches::IsJumpTo
+//
+//  The places an instruction can lead to have the instruction after it last, and
+//  each other one is a jump's target.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalAutoWatches::IsJumpTo (const PCodeTouches::Result & from, int offset)
+{
+    return from.next.size() > 1 && offset != from.next.back();
 }
 
 

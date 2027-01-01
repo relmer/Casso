@@ -513,25 +513,14 @@ bool DisassemblyCells::TryGetPcArrowEnds (const std::vector<DebuggerViewSnapshot
 bool DisassemblyCells::TryGetBranchArrow (const DxuiListView & list, const std::vector<DebuggerViewSnapshot::CodeLine> & lines,
                                           const std::vector<DisassemblyOptions::Row> & rows, const ArrowEnds & ends, BranchArrow::Input & input)
 {
-    int    current  = -1;
-    int    target   = -1;
-    int    beyond   = -1;
-    int    firstRow = 0;
-    int    endRow   = 0;
-    RECT   bounds   = {};
-    RECT   column   = {};
-    RECT   cell     = {};
-    float  scale    = 1.0f;
-    float  top      = 0.0f;
-    float  bottom   = 0.0f;
-    int    rowPx    = 0;
-    bool   isAbove  = false;
+    int                 current = -1;
+    int                 target  = -1;
+    int                 outside = -1;
+    std::optional<int>  beyond;
 
 
 
-    firstRow = list.GetTopRow();
-
-    if (lines.empty() || !list.GetCellTextRectPx (firstRow, kInstructionColumn, column))
+    if (lines.empty())
     {
         return false;
     }
@@ -570,17 +559,58 @@ bool DisassemblyCells::TryGetBranchArrow (const DxuiListView & list, const std::
         return false;
     }
 
-    bounds = list.GetBounds();
-    rowPx  = column.bottom - column.top;
+    if (target >= 0)
+    {
+        beyond = target;
+    }
+    else if (GetOutsideRow (list, lines, ends.goesTo, outside))
+    {
+        beyond = outside;
+    }
+
+    return TryGetRowArrow (list, kInstructionColumn, current, beyond, (target >= 0) ? target > current : ends.goesTo > ends.from, input);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyCells::TryGetRowArrow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DisassemblyCells::TryGetRowArrow (const DxuiListView & list, size_t column, int fromRow, std::optional<int> toRow, bool isTargetBelow, BranchArrow::Input & input)
+{
+    int    firstRow = list.GetTopRow();
+    int    endRow   = 0;
+    int    rowPx    = 0;
+    RECT   bounds   = list.GetBounds();
+    RECT   first    = {};
+    RECT   cell     = {};
+    float  scale    = 1.0f;
+    float  top      = 0.0f;
+    float  bottom   = 0.0f;
+    bool   isAbove  = fromRow < firstRow;
+
+
+
+    if (!list.GetCellTextRectPx (firstRow, column, first))
+    {
+        return false;
+    }
+
+    rowPx  = first.bottom - first.top;
     scale  = (float) rowPx / (float) (std::max) (1, list.GetRowHeightDip());
     endRow = firstRow + (std::min) (list.GetVisibleRowCapacity(), list.GetRowCount() - firstRow);
-    top    = (float) (bounds.top + column.top);
+    top    = (float) (bounds.top + first.top);
     bottom = top + (float) ((endRow - firstRow) * rowPx);
 
-    input.mnemonicX     = (float) (bounds.left + column.left);
-    input.isTargetBelow = (target >= 0) ? target > current : ends.goesTo > ends.from;
-    input.edgeY         = input.isTargetBelow ? bottom : top;
-    input.sourceEdgeY   = input.isTargetBelow ? top : bottom;
+    input.mnemonicX     = (float) (bounds.left + first.left);
+    input.isTargetBelow = isTargetBelow;
+    input.edgeY         = isTargetBelow ? bottom : top;
+    input.sourceEdgeY   = isTargetBelow ? top : bottom;
     input.marginPx     *= scale;
     input.stubPx       *= scale;
     input.radiusPx     *= scale;
@@ -589,27 +619,19 @@ bool DisassemblyCells::TryGetBranchArrow (const DxuiListView & list, const std::
 
     //  A source out of view counts only while the line runs on across the
     //  rows: above them toward a target below, or below toward one above.
-    if (current < firstRow || current >= endRow)
+    if (fromRow < firstRow || fromRow >= endRow)
     {
-        isAbove = current < firstRow;
-        beyond  = target;
-
-        if (beyond < 0 && !GetOutsideRow (list, lines, ends.goesTo, beyond))
-        {
-            return false;
-        }
-
-        if (isAbove != input.isTargetBelow || (isAbove ? beyond < firstRow : beyond >= endRow))
+        if (!toRow.has_value() || isAbove != isTargetBelow || (isAbove ? *toRow < firstRow : *toRow >= endRow))
         {
             return false;
         }
     }
-    else if (list.GetCellTextRectPx (current, kInstructionColumn, cell))
+    else if (list.GetCellTextRectPx (fromRow, column, cell))
     {
         input.sourceY = (float) (bounds.top + (cell.top + cell.bottom) / 2);
     }
 
-    if (target >= 0 && list.GetCellTextRectPx (target, kInstructionColumn, cell))
+    if (toRow.has_value() && *toRow >= 0 && *toRow < list.GetRowCount() && list.GetCellTextRectPx (*toRow, column, cell))
     {
         input.targetY = (float) (bounds.top + (cell.top + cell.bottom) / 2);
     }

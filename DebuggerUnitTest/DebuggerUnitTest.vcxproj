@@ -570,6 +570,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeCommentsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeEffectTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodePaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeViewTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeTouchesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTokenizerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTypeInferenceTests.cpp" />
