@@ -637,6 +637,65 @@ public:
 
 
 
+    //  The list is in a folder inside the renamed one, so it moves up to the
+    //  nearest folder that exists. A rename reported as a deletion and an
+    //  addition closes the folder in the tree.
+    TEST_METHOD (AFolderRenamedOutside_AboveTheOneListed_IsStillInTheTree)
+    {
+        for (bool isPaired : { true, false })
+        {
+            Rig             rig;
+            std::wstring    disksId = TreeModel::MakeFolderId (true, L"C:\\Disks");
+            std::wstring    oldId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\Old");
+            std::wstring    newId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\New");
+            DxuiTreeView  * tree   = nullptr;
+            bool            isGone = false;
+
+
+
+            AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt", "x"));
+            rig.Open();
+            rig.parts->folderSync.StartWatch();
+            rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+            rig.browser.GetTreeModel().SetDirectoryProbe ([&isGone] (const std::wstring & path) { return path.find (L"Old") == std::wstring::npos || !isGone; });
+            rig.browser.GetTreeModel().InvalidateAll();
+            rig.parts->treePane.RefreshTree();
+            rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+            rig.parts->treePane.ExpandNode (disksId);
+            rig.parts->treePane.ExpandNode (oldId);
+            rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks\\Old\\Deeper");
+            rig.parts->listPane.FillList();
+            rig.parts->folderSync.UpdateWatchedFolders();
+
+            isGone = true;
+            AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\New\\Deeper\\Deepest\\note.txt", "x"));
+            AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt"));
+
+            if (isPaired)
+            {
+                rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Renamed, L"New", L"Old" } });
+            }
+            else
+            {
+                rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Removed, L"Old" }, { FolderChange::Kind::Added, L"New" } });
+            }
+
+            rig.watcher.Fire (L"c:\\disks\\old",         { FolderChange() });
+            rig.watcher.Fire (L"c:\\disks\\old\\deeper", { FolderChange() });
+            rig.parts->folderSync.RefreshChangedFolders();
+
+            tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+
+            Assert::AreEqual (std::wstring (L"C:\\Disks"), rig.browser.GetLocation().path);
+            Assert::IsTrue   (tree->FindNodeById (oldId) == nullptr);
+            Assert::IsTrue   (tree->FindNodeById (newId) != nullptr);
+            Assert::AreEqual (isPaired, tree->FindNodeById (newId)->expanded);
+            Assert::IsTrue   (!tree->FindNodeById (newId)->childrenLoaded || !tree->FindNodeById (newId)->children.empty(), L"The renamed folder has an expander");
+        }
+    }
+
+
+
     TEST_METHOD (FilesChangedOutside_LeaveTheSelectionOnTheSameFile)
     {
         Rig   rig;

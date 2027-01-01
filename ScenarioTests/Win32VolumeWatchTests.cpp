@@ -26,6 +26,9 @@ public:
     static constexpr DWORD  kWaitMs = 5000;
     static constexpr DWORD  kStepMs = 20;
 
+    //  Longer than the watch collects changes between two reads.
+    static constexpr DWORD  kQuietMs = 300;
+
 
 
     //  A folder tree that is deleted when the test ends, however it ends.
@@ -163,6 +166,37 @@ public:
 
 
     //  Windows reports a folder by the name the program used for it.
+    //  A read is waiting when each rename starts, so it ends at the first part of
+    //  the rename.
+    TEST_METHOD (ARenameByItself_IsOneChange)
+    {
+        Scratch                scratch (L"single");
+        std::filesystem::path  folder  = scratch.root / L"top";
+        Win32FolderWatcher     watcher;
+        FolderWatch            watch (watcher);
+        std::wstring           from    = L"middle";
+
+        watch.SetWatched ({ folder.wstring() });
+
+        for (const wchar_t * to : { L"first", L"second", L"third" })
+        {
+            std::error_code  error;
+
+            Sleep (kQuietMs);
+            std::filesystem::rename (folder / from, folder / to, error);
+            Assert::IsFalse ((bool) error);
+
+            Assert::IsTrue (WaitFor (watch, folder, [&] (const FolderChanges & changes)
+            {
+                return std::any_of (changes.GetEntries().begin(), changes.GetEntries().end(), [&] (const FolderChanges::Entry & entry) { return entry.name == to && entry.oldName == from; });
+            }), to);
+
+            from = to;
+        }
+    }
+
+
+
     TEST_METHOD (AChangeMadeThroughAShortPath_IsReported)
     {
         Scratch                scratch (L"short names");

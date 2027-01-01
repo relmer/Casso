@@ -70,6 +70,8 @@ private:
     bool  Start            ();
     void  Run              ();
     void  ReadUntilStopped (OVERLAPPED & overlapped);
+    void  Route            (const std::vector<Record> & records);
+    void  RouteUnknown     ();
     void  Deliver          (const std::vector<FolderChangeRouter::Delivery> & deliveries);
     void  Parse            (DWORD bytes, std::vector<Record> & outRecords);
 
@@ -101,6 +103,9 @@ private:
     std::vector<Byte>                           m_buffer;
     std::map<std::wstring, std::wstring>        m_longFolders;
     std::deque<std::wstring>                    m_longPaths;
+
+    //  The old path of a rename whose new one wasn't in the same read.
+    std::wstring                                m_renamedFrom;
 
     //  Guards the rest.
     std::mutex                                  m_lock;

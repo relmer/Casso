@@ -2404,6 +2404,18 @@ TreeModel::HostUpdate TreeModel::UpdateHostListing (const std::wstring & id, con
         BAIL_OUT_IF (isNewNode, S_OK);
     }
 
+    //  A folder opened before its check finished has no result from it, so its
+    //  expander comes from its children, as it does when the folder is listed.
+    for (TreeNode & node : cached->second)
+    {
+        auto  listed = m_children.find (node.id);
+
+        if (node.kind == TreeNode::Kind::HostFolder && listed != m_children.end())
+        {
+            node.canExpand = !listed->second.empty();
+        }
+    }
+
     update = changed ? HostUpdate::Updated : HostUpdate::Current;
 
 Error:

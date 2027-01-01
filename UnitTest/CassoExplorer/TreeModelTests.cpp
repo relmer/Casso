@@ -847,6 +847,33 @@ public:
 
 
 
+    TEST_METHOD (HostUpdate_KeepsTheExpanderOfAFolderOpenedBeforeItsCheck)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::wstring           id = TreeModel::MakeFolderId (true, kDisks);
+        std::vector<TreeNode>  nodes;
+
+        model.GetChildChecks().SetManualRun (true);
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Alpha\\Inner\\x.txt", "x"));
+        Configure (model);
+
+        GetLabels (model, id);
+        GetLabels (model, TreeModel::MakeFolderId (true, L"C:\\Disks\\Alpha"));
+        model.GetChildChecks().RunQueued();
+        model.ApplyChildChecks();
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Beta\\x.txt", "x"));
+        Assert::IsTrue  (model.UpdateHostListing (id, MakeChanges (L"c:\\disks", { { FolderChange::Kind::Added, L"Beta" } })) == TreeModel::HostUpdate::Updated);
+
+        AssertSucceeded  (model.GetChildren (id, nodes));
+        Assert::AreEqual ((size_t) 2, nodes.size());
+        Assert::IsTrue   (nodes[0].canExpand, L"Alpha is open");
+    }
+
+
+
     TEST_METHOD (HostUpdate_WithoutTheEntries_HasToBeRead)
     {
         InMemoryFileSystem  fs;

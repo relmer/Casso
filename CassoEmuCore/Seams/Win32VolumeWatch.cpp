@@ -274,10 +274,9 @@ void Win32VolumeWatch::Remove (uint64_t id)
 
 void Win32VolumeWatch::Run()
 {
-    HRESULT                                    hr         = S_OK;
-    OVERLAPPED                                 overlapped = {};
-    std::vector<FolderChangeRouter::Delivery>  deliveries;
-    bool                                       isStopping = false;
+    HRESULT     hr         = S_OK;
+    OVERLAPPED  overlapped = {};
+    bool        isStopping = false;
 
 
 
@@ -293,13 +292,7 @@ void Win32VolumeWatch::Run()
 
     if (!isStopping)
     {
-        {
-            std::lock_guard<std::mutex>  guard (m_lock);
-
-            deliveries = m_router.RouteUnknown();
-        }
-
-        Deliver (deliveries);
+        RouteUnknown();
     }
 
 Error:
@@ -323,6 +316,10 @@ Error:
 //  first read's. A read that succeeds with zero bytes indicates that the buffer
 //  overflowed and the changes in it are lost.
 //
+//  Windows reports a rename in two parts, and a read already waiting ends at the
+//  first. The next read has the second, so it starts at once. A first part with
+//  no second after kCollectMs is routed by itself.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Win32VolumeWatch::ReadUntilStopped (OVERLAPPED & overlapped)
@@ -336,12 +333,14 @@ void Win32VolumeWatch::ReadUntilStopped (OVERLAPPED & overlapped)
 
     for (;;)
     {
-        std::vector<FolderChangeRouter::Delivery>  deliveries;
-        DWORD                                      bytes     = 0;
-        DWORD                                      waited    = 0;
-        DWORD                                      error     = ERROR_SUCCESS;
-        BOOL                                       succeeded = FALSE;
-        bool                                       isLost    = false;
+        DWORD         bytes       = 0;
+        DWORD         waited      = 0;
+        DWORD         error       = ERROR_SUCCESS;
+        BOOL          succeeded   = FALSE;
+        bool          isLost      = false;
+        std::wstring  renamedFrom = std::move (m_renamedFrom);
+
+        m_renamedFrom.clear();
 
         succeeded = ReadDirectoryChangesW (m_handle, m_buffer.data(), (DWORD) m_buffer.size(), TRUE, kFilter, nullptr, &overlapped, nullptr);
         CWR (succeeded);
@@ -349,7 +348,15 @@ void Win32VolumeWatch::ReadUntilStopped (OVERLAPPED & overlapped)
         m_isAlive = true;
         SetEvent (m_armed);
 
-        waited = WaitForMultipleObjects (ARRAYSIZE (waits), waits, FALSE, INFINITE);
+        waited = WaitForMultipleObjects (ARRAYSIZE (waits), waits, FALSE, renamedFrom.empty() ? INFINITE : kCollectMs);
+
+        if (waited == WAIT_TIMEOUT)
+        {
+            Route ({ Record { FolderChangeRouter::Action::RenamedFrom, renamedFrom } });
+            renamedFrom.clear();
+
+            waited = WaitForMultipleObjects (ARRAYSIZE (waits), waits, FALSE, INFINITE);
+        }
 
         //  The kernel writes into the buffer and `overlapped` until the read
         //  ends, so a canceled one is waited for.
@@ -370,15 +377,27 @@ void Win32VolumeWatch::ReadUntilStopped (OVERLAPPED & overlapped)
 
         Parse (isLost ? 0 : bytes, records);
 
+        if (isLost)
         {
-            std::lock_guard<std::mutex>  guard (m_lock);
+            RouteUnknown();
+        }
+        else
+        {
+            if (!renamedFrom.empty())
+            {
+                records.insert (records.begin(), Record { FolderChangeRouter::Action::RenamedFrom, renamedFrom });
+            }
 
-            deliveries = isLost ? m_router.RouteUnknown() : m_router.Route (records);
+            if (!records.empty() && records.back().action == FolderChangeRouter::Action::RenamedFrom)
+            {
+                m_renamedFrom = records.back().path;
+                records.pop_back();
+            }
+
+            Route (records);
         }
 
-        Deliver (deliveries);
-
-        waited = WaitForSingleObject (m_stop, bytes < kBusyBytes ? kCollectMs : 0);
+        waited = WaitForSingleObject (m_stop, bytes < kBusyBytes && m_renamedFrom.empty() ? kCollectMs : 0);
 
         if (waited == WAIT_OBJECT_0)
         {
@@ -388,6 +407,56 @@ void Win32VolumeWatch::ReadUntilStopped (OVERLAPPED & overlapped)
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32VolumeWatch::Route
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32VolumeWatch::Route (const std::vector<Record> & records)
+{
+    std::vector<FolderChangeRouter::Delivery>  deliveries;
+
+
+
+    {
+        std::lock_guard<std::mutex>  guard (m_lock);
+
+        deliveries = m_router.Route (records);
+    }
+
+    Deliver (deliveries);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32VolumeWatch::RouteUnknown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32VolumeWatch::RouteUnknown()
+{
+    std::vector<FolderChangeRouter::Delivery>  deliveries;
+
+
+
+    {
+        std::lock_guard<std::mutex>  guard (m_lock);
+
+        deliveries = m_router.RouteUnknown();
+    }
+
+    Deliver (deliveries);
 }
 
 
