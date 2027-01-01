@@ -74,6 +74,9 @@ Error:
 //  source. That the loader takes a resolver at all is the point: where a ROM
 //  lives is the host's business, not the configuration's.
 //
+//  Casso writes the JSON files at its first launch, so a machine Casso ships
+//  can have none yet.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT HeadlessMachineFactory::LoadConfig (
@@ -82,13 +85,15 @@ HRESULT HeadlessMachineFactory::LoadConfig (
     MachineConfig      & config,
     std::string        & error)
 {
-    HRESULT      hr = S_OK;
-    std::string  jsonText;
+    HRESULT                   hr      = S_OK;
+    std::vector<std::string>  shipped = MachineDefinitions::GetKnownIds();
+    bool                      isKnown = std::find (shipped.begin(), shipped.end(), machineId) != shipped.end();
+    std::string               jsonText;
 
 
 
     hr = source.GetMachineJson (machineId, jsonText);
-    CHRF (hr, error = std::format ("{} is not a machine Casso ships.", machineId));
+    CHRF (hr, error = machineId + (isKnown ? " isn't set up on this computer yet. Start Casso once, then try again." : " is not a machine Casso ships."));
 
     hr = MachineConfigLoader::Load (jsonText,
                                     machineId,

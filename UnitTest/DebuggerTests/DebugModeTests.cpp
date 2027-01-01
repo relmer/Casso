@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Shell/IRomSource.h"
 #include "UiTests/InMemoryFileSystem.h"
 
 #include "CppUnitTest.h"
@@ -27,6 +28,27 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace DebugModeTests
 {
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  EmptyRomSource
+    //
+    //  A computer where Casso has never been launched: no machine files and no
+    //  ROMs.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class EmptyRomSource : public IRomSource
+    {
+    public:
+        HRESULT                             GetMachineJson (const std::string &, std::string & jsonText) const override { jsonText.clear(); return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND); }
+        std::filesystem::path               ResolveRom     (const std::filesystem::path &) const override               { return {}; }
+        std::vector<std::filesystem::path>  GetSearchPaths() const override                                             { return {}; }
+    };
+
+
+
+
+
     ////////////////////////////////////////////////////////////////////////////////
     //
     //  BatchRig
@@ -321,6 +343,30 @@ namespace DebugModeTests
             Assert::AreEqual (3, rig.Run (rig.Script ("budget.txt")));
             rig.AssertOutputIs ("budget.txt");
         }
+
+        //  Before Casso's first launch, no machine has its files yet.
+        TEST_METHOD (AMachineWithNoFilesYet_IsNotReportedAsUnknown)
+        {
+            BatchRig          rig;
+            EmptyRomSource    empty;
+            DebugBatchRunner  runner (empty, rig.files, rig.diskIo);
+            HRESULT           hr     = S_OK;
+
+
+
+            rig.options.machine = "apple2e";
+            hr = runner.Run (rig.options, "R\n", rig.result);
+            Assert::IsTrue (FAILED (hr));
+            Assert::IsTrue (rig.result.diagnostics.find ("Apple2e isn't set up on this computer yet. Start Casso once, then try again.") != std::string::npos, BatchRig::Widen (rig.result.diagnostics).c_str());
+
+            rig.options.machine = "Apple9";
+            rig.result          = DebugBatchResult();
+            hr = runner.Run (rig.options, "R\n", rig.result);
+            Assert::IsTrue (FAILED (hr));
+            Assert::IsTrue (rig.result.diagnostics.find ("Apple9 is not a machine Casso ships.") != std::string::npos, BatchRig::Widen (rig.result.diagnostics).c_str());
+        }
+
+
 
         //  An unknown command and a command that fails both set the status,
         //  and neither stops the script.

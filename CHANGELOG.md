@@ -38,6 +38,8 @@ Entries before versioning was introduced use dates only.
 - Update an open disk inspector when you move through history.
 - Update an open disk inspector when a program writes a half track.
 - Fix the `type_text` tool failing with "No reply arrived" for AI clients.
+- Fix `CassoCli debug` reporting a real machine as unknown before Casso's first
+  launch.
 - Stop coloring the debugger's heat map while its pane is closed.
 - Use much less processor time while the debugger is open.
 - Stop repainting an open disk inspector while its drive is idle.
