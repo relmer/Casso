@@ -6191,11 +6191,14 @@ void ShellDeskScene::ToggleRecorderOnDesk()
 //
 //  ShellDeskScene::IsFloppyPairBesideOffered
 //
+//  The choice is saved for every machine, so a pair that can't go under the
+//  monitor, such as the Apple ///'s drives, has no row even when it is on.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::IsFloppyPairBesideOffered() const
 {
-    return m_shell.m_settings->GetPrefs().deskFloppyPairBeside || (m_floppyPairMovable && !m_shell.AreDrivesAutoHidden());
+    return m_floppyPairMovable && (m_shell.m_settings->GetPrefs().deskFloppyPairBeside || !m_shell.AreDrivesAutoHidden());
 }
 
 
