@@ -27,7 +27,7 @@ std::vector<MachineKeyRow> MachineKeyRows::Build (const MachineKeyFacts & machin
     if (isApple3)
     {
         rows.push_back ({ L"Caps Lock",      L"Alpha Lock" });
-        rows.push_back ({ L"Numeric keypad", L"Keypad 0-9, period and minus" });
+        rows.push_back ({ L"Numeric keypad", L"Keypad 0-9, period, minus, and Enter" });
         rows.push_back ({ L"Keypad +",       L"Keypad comma" });
     }
 

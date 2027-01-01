@@ -240,21 +240,21 @@ public:
 
     TEST_METHOD (PcKeypad_MapsToTheKeypadKeys)
     {
-        struct Case { WPARAM vk; Byte code; };
+        struct Case { WPARAM vk; Byte code; bool isExtended; };
 
 
 
-        for (const Case & each : { Case { VK_NUMPAD0, 0xB0 }, Case { VK_NUMPAD9,  0xB9 }, Case { VK_DECIMAL, 0xAE },
-                                   Case { VK_SUBTRACT, 0xAD }, Case { VK_ADD,     0xAC } })
+        for (const Case & each : { Case { VK_NUMPAD0,  0xB0, false }, Case { VK_NUMPAD9, 0xB9, false }, Case { VK_DECIMAL, 0xAE, false },
+                                   Case { VK_SUBTRACT, 0xAD, false }, Case { VK_ADD,     0xAC, false }, Case { VK_RETURN,  0x8D, true } })
         {
-            Apple3Keyboard::Stroke  stroke = Apple3Keyboard::GetStrokeForKeypadVk (each.vk);
+            Apple3Keyboard::Stroke  stroke = Apple3Keyboard::GetStrokeForKeypadVk (each.vk, each.isExtended);
 
             Assert::IsTrue   (stroke.isValid);
             Assert::AreEqual (each.code, stroke.code);
         }
 
-        Assert::IsFalse (Apple3Keyboard::GetStrokeForKeypadVk (VK_RETURN).isValid);
-        Assert::IsFalse (Apple3Keyboard::GetStrokeForKeypadVk ('5').isValid);
+        Assert::IsFalse (Apple3Keyboard::GetStrokeForKeypadVk (VK_RETURN, false).isValid, L"Return");
+        Assert::IsFalse (Apple3Keyboard::GetStrokeForKeypadVk ('5', false).isValid);
     }
 
 

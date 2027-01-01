@@ -104,9 +104,10 @@ public:
 
     static Stroke  GetStrokeForChar     (Byte asciiChar);
 
-    //  The keypad key a PC keypad key maps to: the digits, period and minus
-    //  to their own keys, and plus to the comma. Not valid for any other key.
-    static Stroke  GetStrokeForKeypadVk (WPARAM vk);
+    //  The keypad key a PC keypad key maps to: the digits, period, minus and
+    //  Enter to the same keys, and plus to the comma. Enter has Return's
+    //  virtual key and is extended. Not valid for any other key.
+    static Stroke  GetStrokeForKeypadVk (WPARAM vk, bool isExtended);
 
     HRESULT  SaveState      (StateWriter & writer) const override;
     HRESULT  LoadState      (StateReader & reader) override;

@@ -191,6 +191,10 @@ static constexpr LPARAM  s_kPreviousKeyDownLParamBit = 0x40000000;
 // WM_SYSKEYDOWN lParam bit 29 (context code): set when Alt is held.
 static constexpr LPARAM  s_kAltContextLParamBit      = 0x20000000;
 
+// WM_KEYDOWN lParam bit 24: an extended key. Return and the keypad's Enter
+// have the same virtual key, and this bit is set for Enter alone.
+static constexpr LPARAM  s_kExtendedKeyLParamBit     = 0x01000000;
+
 // Emulated joystick axis extremes. The PREAD model reads 0..255; an axis
 // deflected to a key maps to a rail, neutral sits at s_knPaddleCenter.
 static constexpr Byte    s_kPaddleAxisMin            = 0;

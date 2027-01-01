@@ -147,7 +147,7 @@ public:
         const MachineDefinition  * plus    = MachineDefinitions::Find ("Apple3Plus");
         const MachineDefinition  * apple3  = MachineDefinitions::Find ("Apple3");
         TestMachine                machine ("Apple3Plus");
-        Apple3Keyboard::Stroke     stroke  = Apple3Keyboard::GetStrokeForKeypadVk (VK_NUMPAD7);
+        Apple3Keyboard::Stroke     stroke  = Apple3Keyboard::GetStrokeForKeypadVk (VK_NUMPAD7, false);
 
 
 

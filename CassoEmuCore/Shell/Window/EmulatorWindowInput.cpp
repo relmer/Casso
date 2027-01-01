@@ -1719,12 +1719,13 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
     {
         DxuiKeyEvent  ev;
 
-        ev.kind   = DxuiKeyEventKind::Down;
-        ev.vk     = vk;
-        ev.repeat = isRepeat;
-        ev.ctrl   = ctrlHeld;
-        ev.alt    = altHeld;
-        ev.shift  = DxuiInputState::IsKeyDown (VK_SHIFT);
+        ev.kind     = DxuiKeyEventKind::Down;
+        ev.vk       = vk;
+        ev.repeat   = isRepeat;
+        ev.ctrl     = ctrlHeld;
+        ev.alt      = altHeld;
+        ev.shift    = DxuiInputState::IsKeyDown (VK_SHIFT);
+        ev.extended = (lParam & s_kExtendedKeyLParamBit) != 0;
 
         (void) m_viewport->OnKey (ev);
     }
