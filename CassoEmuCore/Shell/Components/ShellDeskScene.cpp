@@ -2202,6 +2202,39 @@ void ShellDeskScene::SetStripLabelMarquee (DxuiShadowedText & label, int cell, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::TryGetExtraFront
+//
+//  The box whose lowest-y side is the front of extra drive `index`, and its
+//  place in the scene. For the Apple /// that is the built-in drive's front,
+//  not the front of the keyboard.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::TryGetExtraFront (const DeskSceneComposition & comp, int index, float outMin[3], float outMax[3], float outWorld[16]) const
+{
+    bool  isFound = index >= 0 && index < comp.extraCount && index < kMaxDeskExtras &&
+                    m_deskScene.GetExtraModelBounds (index, outMin, outMax);
+
+
+
+    if (isFound && m_deskScene.GetExtraDrive (index).model == DeskDriveModel::Apple3Body)
+    {
+        DeskSceneHitTester::GetApple3DriveFront (comp.extraWorld[index], outWorld, outMin, outMax);
+    }
+    else if (isFound)
+    {
+        memcpy (outWorld, comp.extraWorld[index], sizeof (float) * 16);
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::IsOverDriveFront
 //
 //  Model space is X right, Y back from the front, Z up, so the front face
@@ -2214,21 +2247,21 @@ bool ShellDeskScene::IsOverDriveFront (const DeskSceneComposition & comp, bool i
     static constexpr float    kFront[3]    = { 0.0f, -1.0f, 0.0f };
     float                     boundsMin[3] = {};
     float                     boundsMax[3] = {};
+    float                     extra[16]    = {};
     const float             * world        = nullptr;
     float                     center[3]    = {};
     float                     normal[3]    = {};
-    float                   screen[4][2] = {};
-    bool                    isMade       = false;
-    bool                    isInside     = true;
-    float                   side         = 0.0f;
+    float                     screen[4][2] = {};
+    bool                      isMade       = false;
+    bool                      isInside     = true;
+    float                     side         = 0.0f;
 
 
 
     if (isExtra)
     {
-        isMade = index >= 0 && index < comp.extraCount && index < kMaxDeskExtras &&
-                 m_deskScene.GetExtraModelBounds (index, boundsMin, boundsMax);
-        world  = isMade ? comp.extraWorld[index] : nullptr;
+        isMade = TryGetExtraFront (comp, index, boundsMin, boundsMax, extra);
+        world  = extra;
     }
     else if (index >= 0 && index < comp.driveCount && index < 2)
     {
@@ -2857,7 +2890,8 @@ bool ShellDeskScene::TryMakeSceneLabelQuad (const DeskSceneComposition & comp, i
 //
 //  One of a drive's two label rows: its disk's name (row 0) or its caption
 //  (row 1). The rows hang under the drive, unless the row would land on
-//  another device, as under a drive stacked on another. Then both rows lie
+//  another device, as under a drive stacked on another, or the drive is the
+//  Apple ///'s built-in one, with the keyboard under it. Then both rows lie
 //  on the drive's front, centered on it, at the size they were baked. In
 //  both places the quad moves `offsetXPx` right and `dropPx` down, which
 //  puts the info icon after the name.
@@ -2878,6 +2912,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     float          bottomPx[2]  = {};
     float          down[3]      = {};
     float          across[3]    = {};
+    float          extra[16]    = {};
     const float  * world        = nullptr;
     int            rowGapPx     = gapPx + dropPx + row * size.cy;
     size_t         nameCell     = (size_t) (isExtra ? s_kSceneExtraNameCell + index : index);
@@ -2888,14 +2923,16 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     bool           isCovered    = false;
     bool           isMade       = false;
     bool           isLow        = isExtra || m_shell.m_disks->GetFloppyModel() == DeskDriveModel::Disk3;
+    bool           isBuiltIn    = false;
+    float          heightFrac   = isLow ? DeskSceneLayout::kFaceLabelHeightFrac : DeskSceneLayout::kDiskIiFaceLabelHeightFrac;
 
 
 
     if (isExtra)
     {
-        isMade = GetExtraLabelAnchor (comp, index, anchor) &&
-                 m_deskScene.GetExtraModelBounds (index, boundsMin, boundsMax);
-        world  = comp.extraWorld[index];
+        isMade    = GetExtraLabelAnchor (comp, index, anchor) && TryGetExtraFront (comp, index, boundsMin, boundsMax, extra);
+        world     = extra;
+        isBuiltIn = isMade && m_deskScene.GetExtraDrive (index).model == DeskDriveModel::Apple3Body;
     }
     else if (index >= 0 && index < comp.driveCount && index < 2)
     {
@@ -2925,7 +2962,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
 
     // In the auto-hide dock the drives stand at different heights, so every
     // drive's rows go on its front, where they line up.
-    isCovered = isCovered || m_shell.IsDeskSlideActive();
+    isCovered = isCovered || isBuiltIn || m_shell.IsDeskSlideActive();
 
     for (int j = 0; j < comp.driveCount && j < 2; j++)
     {
@@ -2938,6 +2975,11 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
                                   PtInRect (&comp.extraRectPx[k], rowPx));
     }
 
+    if (isBuiltIn)
+    {
+        heightFrac = DeskSceneHitTester::kApple3DriveLabelHeightFrac;
+    }
+
     if (!isCovered)
     {
         return DeskSceneLayout::TryMakeLabelQuad (comp, anchor, size, rowGapPx, corners, offsetXPx, world);
@@ -2945,8 +2987,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
 
     isMade = size.cy > 0 &&
              DeskSceneLayout::TryMakeFaceLabelQuad (world, boundsMin, boundsMax, (float) size.cx / (float) size.cy, corners, normal,
-                                                    isLow ? DeskSceneLayout::kFaceLabelHeightFrac
-                                                          : DeskSceneLayout::kDiskIiFaceLabelHeightFrac) &&
+                                                    heightFrac) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[0], comp.viewportPx, topPx) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[1], comp.viewportPx, rightPx) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[2], comp.viewportPx, bottomPx);
@@ -3085,6 +3126,8 @@ bool ShellDeskScene::TryMakeHoverLabelQuad (const DeskSceneComposition & comp, c
     float          center[3]    = {};
     float          topPx[2]     = {};
     float          bottomPx[2]  = {};
+    float          extra[16]    = {};
+    float          heightFrac   = DeskSceneLayout::kFaceLabelHeightFrac;
     const float *  world        = nullptr;
     LONG           cellW        = GetSceneLabelCellWidthPx  (s_kSceneHoverCell, cellPx);
     LONG           cellH        = GetSceneLabelCellHeightPx (s_kSceneHoverCell, cellPx);
@@ -3095,18 +3138,13 @@ bool ShellDeskScene::TryMakeHoverLabelQuad (const DeskSceneComposition & comp, c
 
     m_hoverLabelAlpha = 0.0f;
 
-    if (comp.IsExtraShown (m_hoverExtra) && m_deskScene.GetExtraModelBounds (m_hoverExtra, boundsMin, boundsMax))
+    if (comp.IsExtraShown (m_hoverExtra) && TryGetExtraFront (comp, m_hoverExtra, boundsMin, boundsMax, extra))
     {
-        world = comp.extraWorld[m_hoverExtra];
+        world = extra;
 
-        // The Apple /// is drawn for its built-in drive, so the name goes
-        // under that drive's slot rather than across the whole machine, and
-        // on the face rather than the front of the keyboard.
         if (m_deskScene.GetExtraDrive (m_hoverExtra).model == DeskDriveModel::Apple3Body)
         {
-            boundsMin[0] = DeskSceneHitTester::kApple3DriveMinXMm;
-            boundsMax[0] = DeskSceneHitTester::kApple3DriveMaxXMm;
-            boundsMin[1] = 0.0f;
+            heightFrac = DeskSceneHitTester::kApple3DriveLabelHeightFrac;
         }
     }
     else if (m_hoverDiskIi >= 0 && m_hoverDiskIi < comp.driveCount)
@@ -3116,7 +3154,7 @@ bool ShellDeskScene::TryMakeHoverLabelQuad (const DeskSceneComposition & comp, c
         world = comp.driveWorld[m_hoverDiskIi];
     }
 
-    isMade = world != nullptr && DeskSceneLayout::TryMakeFaceLabelQuad (world, boundsMin, boundsMax, aspect, corners, normal);
+    isMade = world != nullptr && DeskSceneLayout::TryMakeFaceLabelQuad (world, boundsMin, boundsMax, aspect, corners, normal, heightFrac);
 
     for (int axis = 0; isMade && axis < 3; axis++)
     {
@@ -6153,11 +6191,14 @@ void ShellDeskScene::ToggleRecorderOnDesk()
 //
 //  ShellDeskScene::IsFloppyPairBesideOffered
 //
+//  The choice is saved for every machine, so a pair that can't go under the
+//  monitor, such as the Apple ///'s drives, has no row even when it is on.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::IsFloppyPairBesideOffered() const
 {
-    return m_shell.m_settings->GetPrefs().deskFloppyPairBeside || (m_floppyPairMovable && !m_shell.AreDrivesAutoHidden());
+    return m_floppyPairMovable && (m_shell.m_settings->GetPrefs().deskFloppyPairBeside || !m_shell.AreDrivesAutoHidden());
 }
 
 

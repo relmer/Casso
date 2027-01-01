@@ -105,6 +105,25 @@ public:
     }
 
 
+    //  The Apple ///'s drives go beside the monitor, with its case on the
+    //  desk or hidden.
+    TEST_METHOD (DiskIiPairUnderMonitor_NeverForTheApple3)
+    {
+        std::vector<DeskDrive>  drives = { { M::Apple3Body, 0, 0 }, { M::Disk3, 6, 0, true }, { M::Disk3, 6, 1 } };
+
+
+
+        for (bool hideCase : { false, true })
+        {
+            auto  plan = DeskDrivePlan::Place (drives, P::Desk, P::Auto, kMonitorII, false, S::UnderMonitor, hideCase);
+
+
+
+            Assert::IsFalse (DeskDrivePlan::HasDiskIiPairUnderMonitor (plan));
+        }
+    }
+
+
     //  The shipped //e: two Disk IIs and a UniDisk 3.5 are three floppies, so
     //  they go on the drive bar, and so does the HD20SC.
     TEST_METHOD (ThreeFloppies_GoOnTheDriveBarByDefault)

@@ -493,6 +493,41 @@ public:
     }
 
 
+    //  The disk's name goes on the built-in drive's sloped front, under the
+    //  slot, and not on the keyboard in front of it.
+    TEST_METHOD (TheBuiltInDrivesLabelIsUnderItsSlot)
+    {
+        constexpr float       kSlot[3]      = { 362.5f, 26.0f, 93.3f };
+        DeskSceneMetrics      metrics       = MakeApple3();
+        DeskSceneComposition  comp          = Compose (metrics, 1);
+        float                 front[16]     = {};
+        float                 boxMin[3]     = {};
+        float                 boxMax[3]     = {};
+        float                 corners[4][3] = {};
+        float                 normal[3]     = {};
+        float                 slot[3]       = {};
+        float                 slotPx[2]     = {};
+
+
+
+        DeskSceneHitTester::GetApple3DriveFront (comp.extraWorld[0], front, boxMin, boxMax);
+
+        Assert::IsTrue (DeskSceneLayout::TryMakeFaceLabelQuad (front, boxMin, boxMax, 8.0f, corners, normal, DeskSceneHitTester::kApple3DriveLabelHeightFrac));
+        Assert::IsTrue (SceneCamera::TransformPoint (comp.extraWorld[0], kSlot, slot));
+        Assert::IsTrue (SceneCamera::ProjectToScreen (comp.viewProj, slot, comp.viewportPx, slotPx));
+        Assert::IsTrue (DeskSceneLayout::GetFacing (comp.viewProj, corners[0], normal) > DeskSceneLayout::kFaceLabelFullFacing, L"the label faces the viewer");
+
+        for (const auto & corner : corners)
+        {
+            float  px[2] = {};
+
+            Assert::IsTrue (SceneCamera::ProjectToScreen (comp.viewProj, corner, comp.viewportPx, px));
+            Assert::IsTrue (DeskSceneHitTester::IsOverApple3Drive (comp, comp.extraWorld[0], px[0], px[1]), L"the label is on the drive");
+            Assert::IsTrue (px[1] > slotPx[1], L"the label is below the slot");
+        }
+    }
+
+
     //  The built-in drive has no Disk /// on the desk, so there is no gap for it.
     TEST_METHOD (NoGapIsLeftForTheBuiltInDrive)
     {
