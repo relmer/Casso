@@ -7,6 +7,13 @@
 
 
 
+class  Win32VolumeWatch;
+struct FolderChange;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Win32ImageWatcher
@@ -24,11 +31,16 @@
 //  held on the image itself sees its own replacement as a deletion and goes
 //  deaf at exactly the moment it was there to report.
 //
-//  A THREAD PER DIRECTORY. The call blocks, and the alternative -- one thread
-//  multiplexing several with overlapped I/O -- buys nothing here: a session
-//  watches one or two folders, and the cost of a waiting thread is a stack.
+//  A LOCAL DIRECTORY IS WATCHED THROUGH ITS DRIVE, by Win32VolumeWatch.
+//  Windows fails a rename, move or delete of every folder above an open one,
+//  so a handle on the directory itself would block other programs for as long
+//  as a disk from it is mounted.
 //
-//  EVERY CALLBACK ARRIVES ON THAT THREAD, so a handler must do no more than
+//  A NETWORK DIRECTORY IS WATCHED BY ITSELF, as is a local one whose drive
+//  can't be watched, each with a thread and a handle. A session watches one or
+//  two, and the cost of a waiting thread is a stack.
+//
+//  EVERY CALLBACK ARRIVES ON THE WATCH'S THREAD, so a handler must do no more than
 //  record. DiskImageStore's does exactly that, and the work happens later on
 //  the thread that owns disk writes.
 //
@@ -45,6 +57,21 @@ public:
     void  Unwatch (const std::string & directory) override;
 
 private:
+
+    //  A directory watched through its drive.
+    struct VolumeEntry
+    {
+        std::shared_ptr<Win32VolumeWatch>  volume;
+        uint64_t                           id = 0;
+    };
+
+    bool  TryWatchVolume (const std::string & directory, const Callback & callback);
+    void  CloseVolume    (const std::string & directory);
+
+    //  Calls `callback` with the path of each file that changed. When Windows
+    //  drops its record of the changes, any file in the directory can be one
+    //  of them, so it is called for every file.
+    static void  ReportChanges (const std::string & directory, const std::vector<FolderChange> & changes, const Callback & callback);
 
     //  One watched directory: the thread reading it, the handle it reads, and
     //  the event that tells it to stop.
@@ -92,7 +119,9 @@ private:
 
     std::unordered_map<std::string, std::unique_ptr<DirectoryWatch>>  m_watches;
 
-    //  Guards the map alone. Watch and Unwatch are called from the thread that
-    //  mounts and ejects; the worker threads never touch it.
+    std::unordered_map<std::string, VolumeEntry>                      m_volumes;
+
+    //  Guards the maps alone. Watch and Unwatch are called from the thread that
+    //  mounts and ejects; the worker threads never touch them.
     std::mutex                                               m_mutex;
 };

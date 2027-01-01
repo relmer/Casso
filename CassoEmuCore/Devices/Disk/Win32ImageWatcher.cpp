@@ -1,7 +1,9 @@
 #include "Pch.h"
+#include "Core/FolderChange.h"
 #include "Core/LongPath.h"
 
 #include "Core/ThreadName.h"
+#include "Seams/Win32VolumeWatch.h"
 
 #include "Win32ImageWatcher.h"
 
@@ -29,6 +31,11 @@ Win32ImageWatcher::~Win32ImageWatcher()
     }
 
     m_watches.clear();
+
+    while (!m_volumes.empty())
+    {
+        CloseVolume (m_volumes.begin()->first);
+    }
 }
 
 
@@ -60,6 +67,11 @@ bool Win32ImageWatcher::Watch (const std::string & directory, Callback callback)
 
 
     if (m_watches.find (directory) != m_watches.end())
+    {
+        return true;
+    }
+
+    if (TryWatchVolume (directory, callback))
     {
         return true;
     }
@@ -147,7 +159,138 @@ void Win32ImageWatcher::Unwatch (const std::string & directory)
         m_watches.erase (found);
     }
 
+    CloseVolume (directory);
+
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ImageWatcher::TryWatchVolume
+//
+//  A directory whose drive went away is watched again, for one plugged in again.
+//  Called with m_mutex locked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32ImageWatcher::TryWatchVolume (const std::string & directory, const Callback & callback)
+{
+    auto          found = m_volumes.find (directory);
+    std::wstring  folder;
+    std::wstring  root;
+    VolumeEntry   entry;
+
+
+
+    if (found != m_volumes.end() && found->second.volume->IsAlive())
+    {
+        return true;
+    }
+
+    CloseVolume (directory);
+
+    if (!Win32VolumeWatch::TryFindRoot (LongPath::ToWin32 (directory), folder, root))
+    {
+        return false;
+    }
+
+    entry.volume = Win32VolumeWatch::Open (root);
+
+    if (entry.volume == nullptr)
+    {
+        return false;
+    }
+
+    entry.id = entry.volume->Add (folder, [directory, callback] (const std::vector<FolderChange> & changes) { ReportChanges (directory, changes, callback); });
+    m_volumes.emplace (directory, std::move (entry));
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ImageWatcher::CloseVolume
+//
+//  Returns once a callback for the directory that is already running is done.
+//  Called with m_mutex locked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ImageWatcher::CloseVolume (const std::string & directory)
+{
+    auto         found = m_volumes.find (directory);
+    VolumeEntry  entry;
+
+
+
+    if (found == m_volumes.end())
+    {
+        return;
+    }
+
+    entry = std::move (found->second);
+    m_volumes.erase (found);
+    entry.volume->Remove (entry.id);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ImageWatcher::ReportChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ImageWatcher::ReportChanges (
+    const std::string                & directory,
+    const std::vector<FolderChange>  & changes,
+    const Callback                   & callback)
+{
+    fs::path         folder    = fs::path (directory);
+    bool             isUnknown = false;
+    std::error_code  error;
+
+
+
+    if (!callback)
+    {
+        return;
+    }
+
+    for (const FolderChange & change : changes)
+    {
+        isUnknown = isUnknown || change.kind == FolderChange::Kind::Unknown;
+    }
+
+    if (isUnknown)
+    {
+        for (fs::directory_iterator it (LongPath::ToWin32 (directory), error), end; !error && it != end; it.increment (error))
+        {
+            callback ((folder / it->path().filename()).string());
+        }
+
+        return;
+    }
+
+    for (const FolderChange & change : changes)
+    {
+        if (!change.oldName.empty())
+        {
+            callback ((folder / change.oldName).string());
+        }
+
+        callback ((folder / change.name).string());
+    }
 }
 
 
