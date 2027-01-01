@@ -325,6 +325,8 @@ Entries before versioning was introduced use dates only.
 - Detect a `.dsk` file in ProDOS order. It was read in DOS order.
 - Fix drive speed tests that failed on a disk image made of sectors, such as a
   `.dsk`. Its tracks were about 1% too short.
+- Fix some captured protected disks that booted only as far as "Requires 16
+  sector controller card". They were mistaken for 13-sector disks.
 
 #### Casso Explorer
 
@@ -365,6 +367,8 @@ Entries before versioning was introduced use dates only.
 - Fix Full Send capturing some full CP/M data disks as copy-protected.
 - Fix full CP/M data disks that opened read-only with files missing from the
   list.
+- Fix protected disks labeled 13-sector, with bad sectors, when random bits on
+  them looked like a sector.
 - Speed up search. Files that match by name are listed first, and matches inside
   disk images and zips are added as they are found.
 - Stop saving a thumbnail for a disk with no boot code, and remove the ones
