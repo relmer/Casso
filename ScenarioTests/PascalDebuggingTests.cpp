@@ -134,8 +134,8 @@ public:
 
 
 
-        image.FindSegment (1)->GetInstructions (kLongRun, code);
-        image.FindSegment (1)->GetInstructions (1,        caller);
+        image.FindSegment (1)->GetCode (kLongRun, code);
+        image.FindSegment (1)->GetCode (1,        caller);
         Assert::IsTrue (!code.empty() && !caller.empty());
 
         guest.RunToProgram (image);
@@ -150,7 +150,9 @@ public:
         Assert::AreEqual (0,        frame.position.offset,    label.c_str());
         CheckAgainstMemory (guest, label.c_str());
 
-        //  The listing of the procedure against the code file.
+        //  The listing of the procedure against the code file. It ends at the return,
+        //  before the jump table.
+        Assert::IsTrue (PCodeDisassembler::IsReturn (code.back()), label.c_str());
         shown = std::get<PascalData> (guest.rig.RunOk ("PASCAL PCODE").data);
         Assert::AreEqual (code.size(), shown.code.size(), label.c_str());
 
