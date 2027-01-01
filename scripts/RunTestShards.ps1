@@ -16,8 +16,11 @@
     time so far. A test's predicted time is its seconds in the last passing run
     of the same DLLs and configuration, which that run saved to
     %TEMP%\CassoTestTimes\<Dll>-<Config>.csv, where <Dll> is the first DLL. A
-    test with no record costs the median recorded time, so with no record at
-    all the shards are balanced by test count. A class always runs whole in one process, so its
+    test with no record costs the median time. With no record at all, as on CI,
+    the times are those in TestTimes.csv beside this script, which
+    has the seconds of each class that takes a quarter of a second or more in
+    Debug. UpdateTestTimes.ps1 writes it. Any other class costs a hundredth of
+    a second per test. A class always runs whole in one process, so its
     CLASS_INITIALIZE and any state its methods share are not split.
     Predicted and actual seconds per shard are printed after the run.
 
@@ -35,8 +38,9 @@
 .PARAMETER Parts
     How many machines the tests are split across. Each one runs this script
     with the same DLLs, -Shards, -Filter and -Parts, and a different -Part.
-    The classes are dealt by test count, since the saved times differ
-    between machines, and each class must be in only one part. Default: 1.
+    The classes are dealt by the times in TestTimes.csv, since the saved
+    times differ between machines, and each class must be in only one part.
+    Default: 1.
 
 .PARAMETER Part
     Which part to run, from 1 to -Parts. Default: 1.
@@ -187,6 +191,16 @@ if ($Parts -eq 1 -and (Test-Path $timesPath)) {
     }
 }
 
+#  Seconds per class, the same on every machine.
+$classTimes     = @{}
+$classTimesPath = Join-Path $PSScriptRoot 'TestTimes.csv'
+
+if ($recorded.Count -eq 0 -and (Test-Path $classTimesPath)) {
+    foreach ($row in (Import-Csv $classTimesPath)) {
+        $classTimes[$row.Class] = [double] $row.Seconds
+    }
+}
+
 $costFloor = 0.01
 $median    = $costFloor
 
@@ -208,7 +222,7 @@ $classes = @($byClass |
         [pscustomobject]@{
             Name  = $_.Name
             Count = $_.Count
-            Cost  = ($_.Group | ForEach-Object { $costOf[$_] } | Measure-Object -Sum).Sum
+            Cost  = $classTimes.ContainsKey($_.Name) ? $classTimes[$_.Name] : ($_.Group | ForEach-Object { $costOf[$_] } | Measure-Object -Sum).Sum
         }
     } |
     Sort-Object @{ Expression = 'Cost'; Descending = $true }, Name)
@@ -250,7 +264,11 @@ if ($Parts -gt 1) {
     Write-Host "Part $Part of ${Parts}: $($allTests.Count) of $listedCount tests"
 }
 
-Write-Host ("{0} tests in {1} classes in {2}, {3} shards ({4})" -f $allTests.Count, $byClass.Count, $dllNames, $shardCount, ($recorded.Count -gt 0 ? "balanced by times in $timesPath" : 'no recorded times, balanced by count'))
+$balancedBy = $recorded.Count -gt 0   ? "balanced by times in $timesPath" :
+              $classTimes.Count -gt 0 ? "balanced by times in $classTimesPath" :
+                                        'no recorded times, balanced by count'
+
+Write-Host ("{0} tests in {1} classes in {2}, {3} shards ({4})" -f $allTests.Count, $byClass.Count, $dllNames, $shardCount, $balancedBy)
 
 #
 #  One vstest.console per shard. The filter is the full name of each test,
