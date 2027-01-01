@@ -42,6 +42,7 @@ Entries before versioning was introduced use dates only.
 - Fix the `type_text` tool failing with "No reply arrived" for AI clients.
 - Fix `CassoCli debug` reporting a real machine as unknown before Casso's first
   launch.
+- Fix a pane's menu moving closed panes to the new window too.
 - Stop coloring the debugger's heat map while its pane is closed.
 - Use much less processor time while the debugger is open.
 - Stop repainting an open disk inspector while its drive is idle.

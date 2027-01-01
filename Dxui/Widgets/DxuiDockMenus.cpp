@@ -129,6 +129,10 @@ std::vector<DxuiDockMenus::MenuItem> DxuiDockMenus::GetPaneMenu (const std::wstr
 
         documents = (documents.empty() && holdsDocument && !holdsMe) ? group.active : documents;
         active    = holdsMe ? group.active : active;
+
+        //  A group also has its closed panes, which are not counted
+        //  or floated.
+        mine      = holdsMe ? group.panes : mine;
     }
 
     documents = (isDocument && !isDocument (pane)) ? documents : std::wstring();

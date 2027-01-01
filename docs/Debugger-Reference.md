@@ -442,9 +442,10 @@ group; drag a divider to resize. A tab dragged out of the window floats in a
 separate window. Every pane, docked or floating, has a close button; the
 **View** menu lists every pane and brings the chosen one back where it was,
 docked or floating. Right-click a pane's tab or title bar, or press Shift+F10,
-for **Dock to**, which offers each edge, each group, Float and Auto hide; a
-right-click over a pane's content opens only the content's menu, if it has one; Alt+Shift with an
-arrow key moves the focused pane. The pin on a pane's title bar hides it too.
+for **Dock**, **Dock in tab group**, **Auto hide**, **Move to new window**,
+**All to new window**, and **Close**. A right-click over a pane's content opens
+only the content's menu, if it has one. Alt+Shift with an arrow key moves the
+focused pane. The pin on a pane's title bar hides it too.
 An auto-hidden pane is a tab on the window's edge: click it and the pane
 slides out over the others, click it again or anywhere else and it slides
 back; the tab is marked when its pane has new output. A slid-out pane has a
@@ -1519,8 +1520,8 @@ in their bytes' colors, and the Language Card's and aux RAM's in the memory
 map's. While the boxes are drawn, the gaps before and after the values are a
 character wider, so a box's edge doesn't crowd the addresses or the text.
 
-Right-click a byte for **Show last writer**, **Show last reader**, **Rewind to last
-write time** and **Rewind to last read time**; see
+Right-click a byte and open **Last access** for **Show last writer**, **Show last
+reader**, **Rewind to last write time**, and **Rewind to last read time**; see
 [last writer and last reader](#last-writer-and-last-reader).
 **Add as pointer watch** over a byte in zero page runs `ZP`.
 

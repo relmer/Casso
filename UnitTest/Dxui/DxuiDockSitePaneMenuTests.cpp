@@ -256,6 +256,31 @@ namespace DxuiDockSitePaneMenuTests
         }
 
 
+        //  A closed pane is not counted or floated.
+        TEST_METHOD (APaneWithTheRestOfItsGroupClosedMovesAlone)
+        {
+            Rig                        rig;
+            std::vector<std::wstring>  panes;
+            std::vector<MenuItem>      items;
+            const MenuItem           * item  = nullptr;
+
+
+
+            rig.site.SetOnFloatGroupRequested ([&] (const std::vector<std::wstring> & group, const std::wstring &, POINT) { panes = group; });
+            rig.site.SetShownFn ([] (const std::wstring & pane) { return pane != L"stack"; });
+
+            items = rig.site.GetPaneMenu (L"regs", false);
+            item  = Find (items, L"Move to new window");
+
+            RequireItem (item);
+            Assert::IsTrue   (item->enabled);
+            Assert::IsNull   (Find (items, L"All to new window"));
+            Assert::IsTrue   (item->action());
+            Assert::AreEqual (std::wstring (L"regs"), rig.floated);
+            Assert::IsTrue   (panes.empty());
+        }
+
+
         TEST_METHOD (CloseClosesThePane)
         {
             Rig                    rig;
