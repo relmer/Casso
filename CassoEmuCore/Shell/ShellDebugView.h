@@ -27,8 +27,9 @@ struct DebuggerViewSnapshot;
 //  while the machine runs and at once after anything the window did, it
 //  gathers what only that thread may touch and submits it to the publisher,
 //  which builds the panes off the CPU thread and posts the snapshot to the
-//  mailbox. While the window is closed, nothing is built, and the heat map is
-//  on only for BRKUNINIT.
+//  mailbox. While the window is closed or minimized, nothing is built. The
+//  heat map is on while the window is minimized, and only for BRKUNINIT while
+//  it is closed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,6 +55,10 @@ public:
     void  SetWindowShown (bool isShown) { m_isWindowShown.store (isShown); }
     bool  IsWindowShown  () const       { return m_isWindowShown.load(); }
 
+    //  Whether the window is minimized, which hides its floating panes too. No
+    //  view is built then. Any thread.
+    void  SetWindowMinimized (bool isMinimized) { m_isWindowMinimized.store (isMinimized); }
+
     //  The milliseconds a build is timed by, which a test replaces with a
     //  clock it moves on rather than sleeping; and how many views have been
     //  sent to be built, so a test checks that a pass built nothing without
@@ -75,6 +80,7 @@ private:
     DebugWindowMailbox      & m_mailbox;
 
     std::atomic<bool>         m_isWindowShown      { false };
+    std::atomic<bool>         m_isWindowMinimized  { false };
     ULONGLONG                 m_builtAt            = 0;
     bool                      m_wasPausedAtBuild   = false;
     bool                      m_wasHeatRebuilding  = false;   // the last build's heat map awaited its rebuilt heat

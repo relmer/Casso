@@ -1607,8 +1607,8 @@ int BreakpointTable::Add (Breakpoint entry)
 
 void BreakpointTable::RebuildAddressBits()
 {
-    std::ranges::fill (m_addressBits,    false);
-    std::ranges::fill (m_z80AddressBits, false);
+    std::fill (m_addressBits.begin(),    m_addressBits.end(),    false);
+    std::fill (m_z80AddressBits.begin(), m_z80AddressBits.end(), false);
     m_hasZ80Opcode = std::ranges::any_of (m_entries, [] (const Breakpoint & entry) { return entry.enabled && entry.kind == BreakpointKind::Opcode && entry.processor == DebugProcessor::Z80; });
     m_has6502Other = std::ranges::any_of (m_entries, [] (const Breakpoint & entry) { return entry.enabled && entry.kind != BreakpointKind::Address && entry.processor == DebugProcessor::M6502; });
 

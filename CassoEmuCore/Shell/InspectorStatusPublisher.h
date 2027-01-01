@@ -66,6 +66,8 @@ struct DriveHeadState
     //  Shared with the state before while the log has not changed.
     std::shared_ptr<const DriveAccess>                   access;
     uint64_t                                             accessGeneration  = 0;
+
+    bool  operator== (const DriveHeadState & other) const = default;
 };
 
 

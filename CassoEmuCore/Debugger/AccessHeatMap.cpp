@@ -685,6 +685,42 @@ uint64_t AccessHeatMap::GetTotal (HeatSpace space, HeatKind kind, Word address) 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AccessHeatMap::CopyTotals
+//
+//  The totals GetTotal returns for a run of addresses in one space, each no
+//  higher than UINT32_MAX.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::CopyTotals (HeatSpace space, HeatKind kind, Word first, std::span<uint32_t> totals) const
+{
+    const int64_t  * from  = nullptr;
+    uint32_t       * to    = totals.data();
+    size_t           count = std::min<size_t> (totals.size(), (size_t) kAddressCount - first);
+
+
+
+    std::ranges::fill (totals, 0u);
+
+    if (!HasSpace (space))
+    {
+        return;
+    }
+
+    from = m_totals.data() + GetIndex (space, kind, first);
+
+    for (size_t at = 0; at < count; at++)
+    {
+        to[at] = (from[at] <= 0) ? 0u : (from[at] >= (int64_t) UINT32_MAX) ? UINT32_MAX : (uint32_t) from[at];
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AccessHeatMap::GetLevels
 //
 //  One level per address for one kind, of the rate its heat stands for;

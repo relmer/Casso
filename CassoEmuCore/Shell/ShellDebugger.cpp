@@ -1835,6 +1835,7 @@ void ShellDebugger::RenderWindowFrame()
 {
     if (m_debuggerWindow != nullptr)
     {
+        m_view.SetWindowMinimized (IsIconic (m_debuggerWindow->GetHwnd()) != FALSE);
         m_debuggerWindow->RenderFrame();
     }
 }

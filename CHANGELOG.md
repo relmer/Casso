@@ -18,6 +18,8 @@ Entries before versioning was introduced use dates only.
 
 - Update an open disk inspector when you move through history.
 - Stop coloring the debugger's heat map while its pane is closed.
+- Use much less processor time while the debugger is open.
+- Stop repainting an open disk inspector while its drive is idle.
 
 ## [1.36.0] - 2026-12-31
 

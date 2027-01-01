@@ -282,6 +282,25 @@ namespace ShellDebuggerViewStateTests
         }
 
 
+        //  Nobody can see a minimized window, so its view isn't built. The
+        //  first pass after the window is back builds one.
+        TEST_METHOD (AMinimizedWindowsViewIsBuiltWhenItIsBack)
+        {
+            ViewRig  rig;
+
+
+
+            (void) rig.PassBuilds (true);
+
+            rig.shell->GetDebugger().GetView().SetWindowMinimized (true);
+            Assert::IsFalse (rig.PassBuilds (true), L"none while minimized");
+            Assert::IsFalse (rig.PassBuilds (true), L"nor later");
+
+            rig.shell->GetDebugger().GetView().SetWindowMinimized (false);
+            Assert::IsTrue (rig.PassBuilds (false), L"built at once when it is back");
+        }
+
+
         //  Each setter waits for the view state's lock, so a build reading
         //  the state never sees it half changed.
         TEST_METHOD (EachSetterTakesTheViewStateLock)

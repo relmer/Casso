@@ -174,6 +174,9 @@ bool DebugMemoryView::TryPeekApple (Word address, Byte & value) const
 //  directly is copied whole, I/O is what TryPeekIo reads, and only the slot
 //  ROM pages and any page no device maps directly are read a byte at a time.
 //
+//  This runs for every view the debugger builds, so the bits that most bytes
+//  have in common are set together.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugMemoryView::CopyAll (DebugMemoryImage & image) const
@@ -184,10 +187,8 @@ void DebugMemoryView::CopyAll (DebugMemoryImage & image) const
 
 
 
-    for (size_t address = 0; address < DebugMemoryImage::kBytes; address++)
-    {
-        image.fetched[address] = bus.IsFetched ((Word) address);
-    }
+    image.readable.set();
+    CopyFetched (image);
 
     for (size_t index = 0; index < DebugMemoryImage::kPages; index++)
     {
@@ -208,18 +209,58 @@ void DebugMemoryView::CopyAll (DebugMemoryImage & image) const
         if (page != nullptr && (first < kSlotRomFirst || first > kSlotRomLast))
         {
             std::copy_n (page, DebugMemoryImage::kPageBytes, image.bytes.begin() + first);
-
-            for (size_t offset = 0; offset < DebugMemoryImage::kPageBytes; offset++)
-            {
-                image.readable[first + offset] = true;
-            }
-
             continue;
         }
 
         for (size_t offset = 0; offset < DebugMemoryImage::kPageBytes; offset++)
         {
             image.readable[first + offset] = TryPeek ((Word) (first + offset), image.bytes[first + offset]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::CopyFetched
+//
+//  Each byte's fetch bit, as MemoryBus::IsFetched returns it. Few bytes are
+//  fetched, so eight at a time are passed over when none is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugMemoryView::CopyFetched (DebugMemoryImage & image) const
+{
+    Byte * const  * table = m_host.GetMemoryBus().GetFetchTable();
+    uint64_t        eight = 0;
+
+
+
+    image.fetched.reset();
+
+    for (size_t address = 0; address < DebugMemoryImage::kBytes; address += sizeof (eight))
+    {
+        const Byte  * page = table[address / DebugMemoryImage::kPageBytes];
+
+
+
+        if (page == nullptr)
+        {
+            continue;
+        }
+
+        page += address % DebugMemoryImage::kPageBytes;
+        std::memcpy (&eight, page, sizeof (eight));
+
+        for (size_t offset = 0; eight != 0 && offset < sizeof (eight); offset++)
+        {
+            if (page[offset] != 0)
+            {
+                image.fetched.set (address + offset);
+            }
         }
     }
 }

@@ -646,6 +646,12 @@ namespace DebuggerTests
             Assert::IsFalse  (symbols.TryFindNearestName (0x0820, 0x100, name), L"code past it is not labeled from it");
             Assert::IsFalse  (symbols.TryFindNearestName (0x01D8, 0x100, name), L"nor code in the stack page from Applesoft BASIC's ROT");
 
+            //  A routine before the memory location is found past it.
+            symbols.Add (SymbolTableId::User, "MYCODE", 0x07F0);
+            Assert::IsTrue   (symbols.TryFindNearestName (0x0800, 0x100, name));
+            Assert::AreEqual (std::string ("MYCODE+$10"), name);
+            Assert::IsFalse  (symbols.TryFindNearestName (0x0800, 0x0F, name), L"one byte too far back");
+
             data.topAddresses = { { 0xD7D5, "NEWSTT+3", 12345 } };
 
             Assert::IsTrue (data.GetTopLevelTip().starts_with ("Top level: the cycles in code that wasn't called by a JSR in the period, such as code entered by a jump"));
