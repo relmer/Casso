@@ -103,6 +103,38 @@ public:
 
 
 
+    TEST_METHOD (PlaceRows_PutsAddedRowsWhereASortWould)
+    {
+        for (bool descending : { false, true })
+        {
+            for (RowGrouping::Field group : { RowGrouping::Field::None, RowGrouping::Field::Name })
+            {
+                Rig           rig;
+                std::wstring  placed;
+
+
+
+                rig.AddRow (L"f");
+                rig.AddRow (L"b");
+                rig.AddRow (L"d");
+                rig.order.SetSortAndGroup (CatalogModel::Column::Name, descending, group, false);
+                rig.order.SortRows();
+
+                rig.AddRow (L"g");
+                rig.AddRow (L"a");
+                rig.AddRow (L"c");
+                rig.order.PlaceRows (3);
+                placed = rig.GetRowText();
+
+                rig.order.SortRows();
+                Assert::AreEqual (rig.GetRowText(), placed);
+                Assert::AreEqual ((size_t) 6, rig.rows.size());
+            }
+        }
+    }
+
+
+
     TEST_METHOD (SortByColumn_UnknownColumn_LeavesTheSort)
     {
         Rig  rig;

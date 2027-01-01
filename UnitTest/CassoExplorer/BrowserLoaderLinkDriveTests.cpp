@@ -56,6 +56,7 @@ public:
         bool                   IsVolumeLocation             () const                       override { return true; }
         const VolumeListing  & GetListing                   () const                       override { return listing; }
         void                   UpdatePreviewAndStatus       ()                             override {}
+        void                   UpdateSelectionStatus        ()                             override {}
 
         VolumeListing  listing;
     };

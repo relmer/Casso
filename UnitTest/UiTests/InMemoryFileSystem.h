@@ -206,8 +206,38 @@ public:
     HRESULT EnumerateAllEntries  (const std::wstring           & directory,
                                   std::vector<FileSystemEntry> & outEntries) override
     {
+        m_fullListings++;
+
         return ListEntries (directory, true, outEntries);
     }
+
+
+    HRESULT FindEntry            (const std::wstring & directory,
+                                  const std::wstring & name,
+                                  FileSystemEntry    & outEntry,
+                                  bool               & outFound) override
+    {
+        std::vector<FileSystemEntry>  entries;
+        HRESULT                       hr = ListEntries (directory, true, entries);
+
+        outEntry = FileSystemEntry();
+        outFound = false;
+
+        for (const FileSystemEntry & entry : entries)
+        {
+            if (_wcsicmp (entry.name.c_str(), name.c_str()) == 0)
+            {
+                outEntry = entry;
+                outFound = true;
+            }
+        }
+
+        return hr;
+    }
+
+
+    //  How many times a whole folder was listed with EnumerateAllEntries.
+    int  GetFullListingCount () const { return m_fullListings; }
 
 
     HRESULT ListEntries          (const std::wstring           & directory,
@@ -479,6 +509,7 @@ private:
     std::mutex                            m_mutex;
     std::map<std::wstring, Entry>         m_files;
     std::map<std::wstring, int64_t>       m_folderTimes;
+    std::atomic<int>                      m_fullListings = 0;
     std::set<std::wstring>                m_directories;
     std::map<std::wstring, std::wstring>  m_links;
 };

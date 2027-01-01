@@ -637,6 +637,86 @@ public:
 
 
 
+    TEST_METHOD (FilesChangedOutside_LeaveTheSelectionOnTheSameFile)
+    {
+        Rig   rig;
+        int   reads       = 0;
+        auto  getSelected = [&rig] ()
+        {
+            const std::vector<int>  & rows = rig.browser.GetSelectedRows();
+
+            return rows.size() == 1 ? rig.browser.GetRows()[(size_t) rows[0]].name : std::wstring();
+        };
+
+
+
+        for (const wchar_t * name : { L"b.txt", L"m.txt", L"z.txt" })
+        {
+            AssertSucceeded (rig.fs.WriteAllText (std::wstring (L"C:\\Disks\\") + name, "x"));
+        }
+
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->listPane.SelectRowNamed (L"m.txt");
+        rig.parts->folderSync.UpdateWatchedFolders();
+        Assert::AreEqual (std::wstring (L"m.txt"), getSelected());
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\a.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\b.txt"));
+        reads = rig.fs.GetFullListingCount();
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Added, L"a.txt" }, { FolderChange::Kind::Removed, L"b.txt" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual (reads, rig.fs.GetFullListingCount(), L"The folder isn't read");
+        Assert::AreEqual ((size_t) 3, rig.browser.GetRows().size());
+        Assert::AreEqual (std::wstring (L"m.txt"), getSelected());
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\renamed.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\m.txt"));
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Renamed, L"renamed.txt", L"m.txt" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual (std::wstring (L"renamed.txt"), getSelected(), L"A renamed file stays selected");
+    }
+
+
+
+    //  Windows drops its record of the changes when there are too many, and the
+    //  folder is read again.
+    TEST_METHOD (LostChanges_ReadTheFolderAgainOnce)
+    {
+        Rig  rig;
+        int  reads = 0;
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\a.txt", "x"));
+
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\b.txt", "x"));
+        reads = rig.fs.GetFullListingCount();
+        rig.watcher.Fire (L"c:\\disks");
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual ((size_t) 2, rig.browser.GetRows().size());
+        Assert::IsTrue   (rig.fs.GetFullListingCount() > reads);
+
+        reads = rig.fs.GetFullListingCount();
+        rig.parts->folderSync.RefreshChangedFolders();
+        Assert::AreEqual (reads, rig.fs.GetFullListingCount(), L"The read doesn't cause another");
+    }
+
+
+
     TEST_METHOD (TreeSelect_MarksAnImageThatDoesNotOpen)
     {
         Rig                   rig;

@@ -195,6 +195,9 @@ public:
                         FileSystem, VolumeName, FileCount, FreeSpace, Crc32, Sha256, FormFactor, FormattedSize, LastUsed };
 
     static CatalogRow  FromFileEntry (const FileEntry & entry, VolumeKind kind, size_t sourceIndex);
+    //  Whether a row goes before another in Sort's order.
+    static bool        IsRowBefore   (const CatalogRow & a, const CatalogRow & b, Column column, bool descending);
+
     static CatalogRow  FromHostEntry (const FileSystemEntry & entry, bool isDiskImage, size_t sourceIndex);
 
     //  Whether Windows hides an extension whatever the user's setting: its

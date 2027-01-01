@@ -946,28 +946,36 @@ bool ExplorerFolderSync::IsSameFolder (const std::wstring & a, const std::wstrin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerFolderSync::IsShownFolderIn
-//
-//  Whether the list shows one of the folders: the folder itself, or, inside a
-//  disk image, the folder that holds the image.
+//  ExplorerFolderSync::FindShownChanges
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerFolderSync::IsShownFolderIn (const std::vector<std::wstring> & folders) const
+const FolderChanges * ExplorerFolderSync::FindShownChanges (const std::vector<FolderChanges> & changes) const
 {
-    Location      showing = m_context.browser.GetLocation();
+    Location      showing  = m_context.browser.GetLocation();
+    bool          isFolder = showing.kind == Location::Kind::HostFolder;
+    bool          isImage  = showing.kind == Location::Kind::DiskImage || showing.kind == Location::Kind::DiskDirectory || showing.kind == Location::Kind::Partition;
+    std::wstring  file     = showing.path.substr (0, showing.path.find (L'|'));
     std::wstring  shown;
 
 
 
     if (showing.path.empty())
     {
-        return false;
+        return nullptr;
     }
 
-    shown = (showing.kind == Location::Kind::HostFolder) ? showing.path : BrowserRowPaths::GetParentFolder (showing.path);
+    shown = isFolder ? showing.path : BrowserRowPaths::GetParentFolder (file);
 
-    return std::any_of (folders.begin(), folders.end(), [&] (const std::wstring & folder) { return IsSameFolder (folder, shown); });
+    for (const FolderChanges & folder : changes)
+    {
+        if (IsSameFolder (folder.GetDirectory(), shown) && (!isImage || folder.IsAffected (TreeModel::GetLeaf (file))))
+        {
+            return &folder;
+        }
+    }
+
+    return nullptr;
 }
 
 
@@ -1111,24 +1119,16 @@ bool ExplorerFolderSync::RefreshOpenTreeFolders (const std::vector<FolderChanges
 //
 //  ExplorerFolderSync::RefreshChangedFolders
 //
-//  Runs once a burst has settled. The same files stay selected, and the view
-//  stays on the same files, by the rules RefreshAnchor sets out: a file added
-//  or removed elsewhere in the folder is no reason to lose the selection or to
-//  move what is on screen.
-//
-//  Re-reads whatever the watcher reported, once the burst has settled.
+//  Runs once a burst has settled, and updates the tree and the list for what the
+//  watcher reported.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerFolderSync::RefreshChangedFolders()
 {
-    HRESULT                     hr      = S_OK;
-    std::vector<FolderChanges>  changes;
-    std::vector<std::wstring>   changed;
-    std::vector<std::wstring>   keys;
-    RefreshAnchor::Before       before;
-    RefreshAnchor::After        after;
-    bool                        isMoved = false;
+    std::vector<FolderChanges>    changes;
+    const FolderChanges         * shown   = nullptr;
+    bool                          isMoved = false;
 
 
 
@@ -1155,11 +1155,6 @@ void ExplorerFolderSync::RefreshChangedFolders()
 
     isMoved = FollowRenames (changes);
 
-    for (const FolderChanges & folder : changes)
-    {
-        changed.push_back (folder.GetDirectory());
-    }
-
     //  A folder written to often -- a disk image Casso has mounted, say --
     //  must not cost the tree or the list anything when neither shows it.
     if (RefreshOpenTreeFolders (changes) || isMoved)
@@ -1175,33 +1170,102 @@ void ExplorerFolderSync::RefreshChangedFolders()
         return;
     }
 
-    if (!m_context.browser.GetBrowserModel().HasTabs() || !IsShownFolderIn (changed))
+    shown = m_context.browser.GetBrowserModel().HasTabs() ? FindShownChanges (changes) : nullptr;
+
+    if (shown != nullptr)
     {
-        m_context.window.Invalidate();
-        return;
+        UpdateList (*shown);
     }
+
+    m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerFolderSync::UpdateList
+//
+//  The same files stay selected, and the view stays on the same files, by the
+//  rules RefreshAnchor sets out: a file added or removed elsewhere in the folder
+//  is no reason to lose the selection or to move what is on screen. A selected
+//  file that was renamed is selected under its new name.
+//
+//  The preview is read again only when a selected file is one that changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerFolderSync::UpdateList (const FolderChanges & changes)
+{
+    HRESULT                          hr        = S_OK;
+    CassoExplorerBrowser::RowUpdate  update    = CassoExplorerBrowser::RowUpdate::Unread;
+    bool                             isStale   = false;
+    std::vector<std::wstring>        keys;
+    RefreshAnchor::Before            before;
+    RefreshAnchor::After             after;
+
+
 
     //  The view as it stands, in keys, before the rows under it change.
     m_context.browser.GetSelection().GetRowKeys (before.keys);
     m_context.listPane.CaptureView (before);
 
-    //  Re-read without the browser's own restore: the anchor decides both the
-    //  selection and where the view lands.
-    hr = m_context.browser.Reload (false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    for (int row : before.selected)
+    {
+        isStale = isStale || (row >= 0 && (size_t) row < m_context.browser.GetRows().size() && changes.IsAffected (m_context.browser.GetRows()[(size_t) row].name));
+    }
+
+    for (const FolderChanges::Entry & entry : changes.GetEntries())
+    {
+        if (!entry.oldName.empty())
+        {
+            std::replace (before.keys.begin(), before.keys.end(), BrowserSelection::MakeKey (entry.oldName, 0), BrowserSelection::MakeKey (entry.name, 0));
+        }
+    }
+
+    update = m_context.browser.UpdateHostRows (changes);
+
+    if (update == CassoExplorerBrowser::RowUpdate::Current && !isStale)
+    {
+        return;
+    }
+
+    if (update == CassoExplorerBrowser::RowUpdate::Unread)
+    {
+        //  Read without restoring the selection, since both it and the view
+        //  come from the anchor.
+        hr = m_context.browser.Reload (false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        isStale = true;
+    }
+
+    m_context.browser.GetSelection().GetRowKeys (keys);
+    after   = RefreshAnchor::Compute (before, keys);
+    isStale = isStale || after.selected.size() != before.selected.size();
 
     //  The selection is set before the list is filled, so the preview pane
     //  doesn't close and reopen in between.
-    m_context.browser.GetSelection().GetRowKeys (keys);
-    after = RefreshAnchor::Compute (before, keys);
+    if (isStale)
+    {
+        m_context.browser.GetSelection().SetSelectedRows (after.selected);
+    }
+    else
+    {
+        m_context.browser.GetSelection().MoveSelection (after.selected);
+    }
 
-    m_context.browser.GetSelection().SetSelectedRows (after.selected);
     m_context.listPane.FillList();
     m_context.listPane.RestoreView (after);
 
-    m_context.preview.FillPreview();
+    if (isStale)
+    {
+        m_context.preview.FillPreview();
+    }
+
     m_context.statusBar.Fill();
-    m_context.window.Invalidate();
 }
 
 

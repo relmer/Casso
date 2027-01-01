@@ -39,6 +39,7 @@ public:
         bool                   IsVolumeLocation             () const override  { return false; }
         const VolumeListing  & GetListing                   () const override  { return m_listing; }
         void                   UpdatePreviewAndStatus       () override        {}
+        void                   UpdateSelectionStatus        () override        {}
 
     private:
         BrowserModel  & m_model;

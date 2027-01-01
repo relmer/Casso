@@ -139,6 +139,45 @@ void BrowserRowOrder::SortRows()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BrowserRowOrder::PlaceRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrowserRowOrder::PlaceRows (size_t first)
+{
+    CatalogModel::Column  column     = CatalogModel::Column::Name;
+    bool                  descending = false;
+    auto                  isBefore   = [&column, &descending] (const CatalogRow & a, const CatalogRow & b) { return CatalogModel::IsRowBefore (a, b, column, descending); };
+
+
+
+    if (!m_model.HasTabs())
+    {
+        return;
+    }
+
+    column     = m_model.GetActiveTab().sortColumn;
+    descending = m_model.GetActiveTab().sortDescending;
+
+    if (m_listing.IsHomeLocation() || m_model.GetActiveTab().groupBy != RowGrouping::Field::None || column == CatalogModel::kRelevance || (size_t) column >= CatalogModel::kColumnCount)
+    {
+        SortRows();
+        return;
+    }
+
+    std::stable_sort   (m_rows.begin() + first, m_rows.end(), isBefore);
+    std::inplace_merge (m_rows.begin(), m_rows.begin() + first, m_rows.end(), isBefore);
+
+    m_columnFilters.FilterRows (m_rows, m_model.GetActiveTab().location);
+    m_rowGroups.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BrowserRowOrder::GroupRows
 //
 //  Grouping orders the groups and keeps the sort within each: a stable sort

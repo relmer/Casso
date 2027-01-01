@@ -113,6 +113,17 @@ public:
     bool  TryGetNodeLocation (const std::wstring & id, Location & outLocation) const;
     bool  TryGetTreeNode     (const std::wstring & id, DxuiTreeNode & outNode) const;
 
+    //  Applies changes in the folder listed to its rows without reading the
+    //  folder. When the rows change, none is selected after it.
+    enum class RowUpdate
+    {
+        Current,        // the rows match the folder
+        Updated,
+        Unread,         // the location has to be read with Reload
+    };
+
+    RowUpdate  UpdateHostRows (const FolderChanges & changes);
+
     //  Follows a file or folder that another program renamed, so an open folder
     //  stays open in the tree. `outMove` has the paths, for the tree's rows, and
     //  `outReadCasso` is true when Casso's node has to be read again. False for
@@ -335,6 +346,7 @@ public:
 private:
     //  IBrowserSelectionSource, for the selection.
     void      UpdatePreviewAndStatus       () override                                         { m_previewer.UpdatePreview(); m_cells.UpdateStatus(); }
+    void      UpdateSelectionStatus        () override                                         { m_cells.UpdateStatus(); }
 
     //  IBrowserListing, for the navigator.
     void      ReloadAfterNavigation () override                                          { m_loader.ReloadAfterNavigation(); }
@@ -351,6 +363,9 @@ private:
     //  IBrowserLoaderHost, for the loader.
     void  QueueVolumeFacts   (const std::wstring & folder) override;
     void  NavigateToLocation (const Location & location) override  { m_navigator.NavigateToLocation (location); }
+
+    void         SetMountedDrives ();
+    static bool  IsSameHostRow    (const CatalogRow & a, const CatalogRow & b);
 
     CassoExplorerShellListings              m_shellListings;
     Location                                m_homeParent;
