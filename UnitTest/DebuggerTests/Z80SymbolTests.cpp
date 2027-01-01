@@ -398,7 +398,7 @@ namespace DebuggerTests
         //  machine without a Z80.
         TEST_METHOD (AProjectHasEachProcessorsSymbols)
         {
-            Rig                       first;
+            std::unique_ptr<Rig>      first    = std::make_unique<Rig>();     // on the heap, for the stack limit of the code analysis (C6262)
             DebugProject              project;
             DebugProject              read;
             std::string               text;
@@ -407,12 +407,12 @@ namespace DebuggerTests
 
 
 
-            first.RunOk ("SYM LOAD prog.sym");
-            first.RunOk ("SYM EXTRA = 1234");
-            first.RunOk ("SYMBASIC OFF");
-            first.RunOk ("M6502:SYM MINE = 0300");
-            project.CaptureItems    (first.session);
-            project.CaptureSettings (first.session);
+            first->RunOk ("SYM LOAD prog.sym");
+            first->RunOk ("SYM EXTRA = 1234");
+            first->RunOk ("SYMBASIC OFF");
+            first->RunOk ("M6502:SYM MINE = 0300");
+            project.CaptureItems    (first->session);
+            project.CaptureSettings (first->session);
             text = project.ToJson (L"C:\\Work");
             Assert::IsTrue   (Has (text, "\"cpu\""), Wide (text).c_str());
             Assert::IsTrue   (DebugProject::TryParse (text, L"C:\\Work", read, error), Wide (error).c_str());
@@ -421,26 +421,26 @@ namespace DebuggerTests
 
             for (const char * current : { "CPU 6502", "CPU Z80" })
             {
-                Rig  second;
+                std::unique_ptr<Rig>  second = std::make_unique<Rig>();
 
 
 
-                second.RunOk (current);
+                second->RunOk (current);
                 failures.clear();
-                read.ApplyItems    (second.session, failures);
-                read.ApplySettings (second.session, failures);
+                read.ApplyItems    (second->session, failures);
+                read.ApplySettings (second->session, failures);
                 Assert::AreEqual ((size_t) 0,    failures.size(), Wide (failures.empty() ? "" : failures[0]).c_str());
-                Assert::AreEqual ((Word) 0x0009, second.Resolve ("NEXT"));
-                Assert::AreEqual ((Word) 0x1234, second.Resolve ("EXTRA"));
-                Assert::AreEqual ((Word) 0xFFFF, second.Resolve ("NEXT",  DebugProcessor::M6502));
-                Assert::AreEqual ((Word) 0x0300, second.Resolve ("MINE",  DebugProcessor::M6502));
-                Assert::IsFalse  (second.session.GetSymbols (DebugProcessor::Z80).IsEnabled   (SymbolTableId::Basic));
-                Assert::IsTrue   (second.session.GetSymbols (DebugProcessor::M6502).IsEnabled (SymbolTableId::Basic));
+                Assert::AreEqual ((Word) 0x0009, second->Resolve ("NEXT"));
+                Assert::AreEqual ((Word) 0x1234, second->Resolve ("EXTRA"));
+                Assert::AreEqual ((Word) 0xFFFF, second->Resolve ("NEXT",  DebugProcessor::M6502));
+                Assert::AreEqual ((Word) 0x0300, second->Resolve ("MINE",  DebugProcessor::M6502));
+                Assert::IsFalse  (second->session.GetSymbols (DebugProcessor::Z80).IsEnabled   (SymbolTableId::Basic));
+                Assert::IsTrue   (second->session.GetSymbols (DebugProcessor::M6502).IsEnabled (SymbolTableId::Basic));
 
-                DebugProject::RemoveItems (second.session, read.GetLevel(), failures);
-                Assert::AreEqual ((Word) 0xFFFF, second.Resolve ("NEXT"));
-                Assert::AreEqual ((Word) 0xFFFF, second.Resolve ("EXTRA"));
-                Assert::AreEqual ((Word) 0xFFFF, second.Resolve ("MINE",  DebugProcessor::M6502));
+                DebugProject::RemoveItems (second->session, read.GetLevel(), failures);
+                Assert::AreEqual ((Word) 0xFFFF, second->Resolve ("NEXT"));
+                Assert::AreEqual ((Word) 0xFFFF, second->Resolve ("EXTRA"));
+                Assert::AreEqual ((Word) 0xFFFF, second->Resolve ("MINE",  DebugProcessor::M6502));
             }
         }
 
