@@ -461,7 +461,7 @@ std::vector<std::wstring> UltimaPreview::GetEquipped (Game game, std::span<const
 //
 //  UltimaPreview::GetItemText
 //
-//  The name, and the count of an item with more than one, as "Dagger ×3".
+//  The name, and the count of an item with more than one, as "Dagger (3)".
 //  The space in it doesn't break. Empty for an item with a count of 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -482,7 +482,7 @@ std::wstring UltimaPreview::GetItemText (const Value & value)
         return text + (Ultima4Save::IsQuestItemUsed (value.field.index, value.number) ? L" (used)" : L"");
     }
 
-    return value.number > 1 ? std::format (L"{}{}{}{}", text, s_kchNoBreakSpace, s_kpszMultiplyX, NumberFormat::FormatInteger (value.number)) : text;
+    return value.number > 1 ? std::format (L"{}{}({})", text, s_kchNoBreakSpace, NumberFormat::FormatInteger (value.number)) : text;
 }
 
 

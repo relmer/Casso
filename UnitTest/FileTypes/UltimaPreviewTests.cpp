@@ -218,7 +218,7 @@ public:
         AssertHas (text, L"Strength 20   Dexterity 15   Intelligence 5   Wisdom 10");
         AssertHas (text, L"Magic 2   Gold 55   Exp 30   Food 35   Torches 5   Gems 0   Keys 0   Powders 0");
         AssertHas (text, L"Equipped\tBow, Leather");
-        AssertHas (text, L"Carried\tDagger \x00D7" L"3");
+        AssertHas (text, L"Carried\tDagger (3)");
         AssertHas (text, L"Marks\tFire");
         AssertHas (text, L"Cards\tLove");
         AssertHas (text, L"Not in the party");
@@ -252,7 +252,7 @@ public:
         AssertHas (text, L"Party");
         AssertHas (text, L"Gold 0   Food 299   Torches 0   Gems 0   Keys 0   Sextants 0");
         AssertHas (text, L"Virtues\tHonesty Avatar   Compassion 51   Valor 52   Justice 53   Sacrifice 54   Honor 55   Spirituality 56   Humility 57");
-        AssertHas (text, std::format (L"Reagents\t{} \x00D7" L"12", Ultima4Save::GetReagentNames()[0]).c_str());
+        AssertHas (text, std::format (L"Reagents\t{} (12)", Ultima4Save::GetReagentNames()[0]).c_str());
         AssertHas (text, std::format (L"Stones\t{}", Ultima4Save::GetStoneNames()[0]).c_str());
         AssertHas (text, std::format (L"Quest items\t{} (used), {}", Ultima4Save::GetQuestItemNames()[Ultima4Save::kSkull], Ultima4Save::GetQuestFlagNames()[0]).c_str());
         Assert::IsTrue (text.find (L"Runes") == std::wstring::npos, L"A list with no items has no line");
