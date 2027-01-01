@@ -272,7 +272,12 @@ function Start-Shard ($shardIndex, $settingsPath, $shardDlls)
     $logPath    = Join-Path $workDir "shard$shardIndex.log"
     $vstestArgs = @($shardDlls | ForEach-Object { "`"$_`"" }) + @("`"/Settings:$settingsPath`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx", '--', "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)")
 
-    return Start-Process -FilePath $VSTestPath -ArgumentList $vstestArgs -NoNewWindow -PassThru `                         -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
+    #  cmd redirects the output. -RedirectStandardOutput opens the file in
+    #  write-through mode, so each write waits for the disk. vstest writes a
+    #  line per test, and on CI that took longer than most of the tests.
+    $command = "`"$VSTestPath`" $($vstestArgs -join ' ') > `"$logPath`" 2> `"$logPath.err`""
+
+    return Start-Process -FilePath $env:ComSpec -ArgumentList "/d /s /c `"$command`"" -NoNewWindow -PassThru
 }
 
 for ($i = 0; $i -lt $shardCount; $i++) {
@@ -306,16 +311,22 @@ for ($i = 0; $i -lt $shardCount; $i++) {
 #
 function Get-ShardCpuSeconds ($process)
 {
-    #  Native tests run inside vstest.console itself; a managed run adds a
-    #  test host under it.
+    #  cmd starts vstest.console. Native tests run inside vstest.console
+    #  itself; a managed run adds a test host under it.
     $process.Refresh()
     $seconds = $process.TotalProcessorTime.TotalSeconds
+    $parents = @($process.Id)
 
-    foreach ($child in @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" -ErrorAction SilentlyContinue)) {
-        $testHost = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+    while ($parents.Count -gt 0) {
+        $condition = ($parents | ForEach-Object { "ParentProcessId = $_" }) -join ' OR '
+        $parents   = @(Get-CimInstance Win32_Process -Filter $condition -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessId })
 
-        if ($testHost) {
-            $seconds += $testHost.TotalProcessorTime.TotalSeconds
+        foreach ($childId in $parents) {
+            $child = Get-Process -Id $childId -ErrorAction SilentlyContinue
+
+            if ($child) {
+                $seconds += $child.TotalProcessorTime.TotalSeconds
+            }
         }
     }
 
