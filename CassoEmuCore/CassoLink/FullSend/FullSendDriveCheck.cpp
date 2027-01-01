@@ -375,7 +375,7 @@ HRESULT FullSendDriveCheck::CheckRawOnly (int drive, FullSendCheckedDisk & ioDis
     if (same)
     {
         ioDisk.fingerprint = record.rawPrint;
-        outKnown           = m_context.folder.FindWithImage ([&] (const FullSendRow & row) { return row.fingerprint == record.rawPrint; }) != nullptr;
+        outKnown           = m_context.folder.FindWithImage (m_context.folder.MakeDiskMatch (record.rawPrint)) != nullptr;
     }
     else
     {
@@ -449,8 +449,7 @@ Error:
 
 HRESULT FullSendDriveCheck::FindRepeat (FullSendCheckedDisk & ioDisk, bool & outKnown)
 {
-    HRESULT                   hr      = S_OK;
-    FullSendFolder::RowMatch  matches = [&] (const FullSendRow & row) { return row.fingerprint == ioDisk.fingerprint; };
+    HRESULT  hr = S_OK;
 
 
 
@@ -461,10 +460,10 @@ HRESULT FullSendDriveCheck::FindRepeat (FullSendCheckedDisk & ioDisk, bool & out
 
     m_context.status.RenameDisks (m_context.folder.GetManifest().GetRows());
 
-    hr = m_context.FindMovedImages (matches);
+    hr = m_context.FindMovedImages (m_context.folder.MakeDiskMatch (ioDisk.fingerprint));
     CHR (hr);
 
-    outKnown     = m_context.folder.FindWithImage (matches) != nullptr;
+    outKnown     = m_context.folder.FindWithImage (m_context.folder.MakeDiskMatch (ioDisk.fingerprint)) != nullptr;
     ioDisk.check = (outKnown || m_changed.contains (ioDisk.fingerprint)) ? FullSendDiskCheck::Repeat : FullSendDiskCheck::New;
 
 Error:
@@ -513,19 +512,19 @@ void FullSendDriveCheck::CountRepeat (int drive, const FullSendCheckedDisk & dis
 
 void FullSendDriveCheck::ReportRepeat (int drive, const FullSendCheckedDisk & disk)
 {
-    const FullSendRow  * match = m_context.folder.FindWithImage ([&] (const FullSendRow & row) { return row.fingerprint == disk.fingerprint; });
+    const FullSendRow  * match = m_context.folder.FindWithImage (m_context.folder.MakeDiskMatch (disk.fingerprint));
 
 
 
     if (match == nullptr)
     {
-        m_context.Report (std::format ("The disk in drive {} changed while it was being read. Press {} on the Apple to read it again.", drive, drive), drive);
+        m_context.Report (std::format ("The disk in drive {} changed while it was being read. Press {} on the computer to read it again.", drive, drive), drive);
     }
     else
     {
         m_context.screen.GetName (drive) = match->file;
 
-        m_context.Report (std::format ("The disk in drive {} matches {}. A match compares only a few tracks, so different disks can match. Press {} on the Apple to send it anyway.", drive, match->file, drive), drive);
+        m_context.Report (std::format ("The disk in drive {} matches {}. A match compares only a few tracks, so different disks can match. Press {} on the computer to send it anyway.", drive, match->file, drive), drive);
     }
 }
 
@@ -618,7 +617,7 @@ void FullSendDriveCheck::MarkBlank (int drive, FullSendCheckedDisk & ioDisk, con
         m_context.status.AddBlank();
     }
 
-    m_context.Report (std::format ("The disk in drive {} is formatted for {} but is blank, so it wasn't sent. Press {} on the Apple to send it anyway.", drive, system, drive), drive);
+    m_context.Report (std::format ("The disk in drive {} is formatted for {} but is blank, so it wasn't sent. Press {} on the computer to send it anyway.", drive, system, drive), drive);
 }
 
 

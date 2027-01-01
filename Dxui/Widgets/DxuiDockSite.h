@@ -65,8 +65,9 @@ public:
     DxuiDockSite  ();
     ~DxuiDockSite () override = default;
 
-    void  AddPane      (const std::wstring & pane, const std::wstring & title, IDxuiControl * content);
-    void  SetTitle     (const std::wstring & pane, const std::wstring & title);
+    void          AddPane  (const std::wstring & pane, const std::wstring & title, IDxuiControl * content);
+    void          SetTitle (const std::wstring & pane, const std::wstring & title);
+    std::wstring  GetTitle (const std::wstring & pane) const { return m_panes.GetTitle (pane); }
 
     void                    SetPaneLayout  (const DxuiPaneLayout & layout);
     const DxuiPaneLayout &  GetPaneLayout  () const { return m_layout; }

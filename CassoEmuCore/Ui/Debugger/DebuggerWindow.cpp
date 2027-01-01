@@ -219,6 +219,7 @@ HRESULT DebuggerWindow::Create (HINSTANCE hInstance, HWND hwndOwner, const Casso
 
     ApplyKeyScheme        (GetSavedKeyScheme());
     ApplySavedPlacement();
+    FitDefaultLayout();
 
     ApplyTheme (m_host != nullptr ? m_host->GetDebuggerTheme() : std::string());
     //  A window opened by the launch, rather than by the user, leaves the
@@ -462,6 +463,12 @@ std::string DebuggerWindow::GetMenuState() const
     //  The View menu has rows for the panes that show while llvm-mos debug
     //  info is loaded, and those for a Pascal program in memory.
     state += std::format ("|c={}|p={}", m_latest.Get()->cInfo != nullptr ? 1 : 0, m_latest.Get()->hasPascal ? 1 : 0);
+
+    //  The Debug menu's switch to the other processor.
+    if (m_latest.Get()->hasZ80)
+    {
+        state += "|cpu=" + m_latest.Get()->GetProcessorName (m_latest.Get()->processor);
+    }
 
     for (const DebuggerViewSnapshot::PanelInfo & panel : m_latest.Get()->panels)
     {
@@ -1049,6 +1056,7 @@ void DebuggerWindow::RenderFrame()
     hasUpdate = TakeHostUpdates (now);
     RefreshFrame (now);
     isAnimating = TickFrame (now) || isAnimating;
+    hasUpdate   = std::exchange (m_isLogPaintDue, false) || hasUpdate;
     PlaceFrameParts();
     PaintFrameIfDue (hasUpdate, isAnimating);
 }
@@ -1156,7 +1164,7 @@ void DebuggerWindow::RefreshFrame (int64_t now)
 
 bool DebuggerWindow::TickFrame (int64_t now)
 {
-    bool  isAnimating = TickMenuStrips (now);
+    bool  isAnimating = false;
 
 
 
@@ -1164,13 +1172,7 @@ bool DebuggerWindow::TickFrame (int64_t now)
     //  it previewed is put back here.
     EndThemePreview();
 
-    if (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        GetPopupHost()->GetContextMenu().Tick (now);
-        isAnimating = true;
-    }
-
-    isAnimating = TickTooltip (now) || isAnimating;
+    isAnimating = TickTooltip (now);
 
     m_operandTips->FollowPointer();
     m_floating->Tick (now);
@@ -1189,51 +1191,6 @@ bool DebuggerWindow::TickFrame (int64_t now)
 
     //  A pane pinned or unpinned morphs between its place and its edge tab.
     isAnimating = (m_dockSite != nullptr && m_dockSite->TickAnimation()) || isAnimating;
-
-    return isAnimating;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::TickMenuStrips
-//
-//  A drop-down slides open on ticks its host supplies. Without them the menu
-//  stayed at the first frame of its reveal, a sliver under the entry, and
-//  Panels, Dialect and Keys looked as if they did nothing. Returns true while
-//  a menu on the command bar, a pane's bar or the menu bar is moving.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DebuggerWindow::TickMenuStrips (int64_t now)
-{
-    std::vector<DxuiToolbar *>  strips      { m_commandBar };
-    bool                        isAnimating = false;
-
-
-
-    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
-    {
-        std::ranges::copy (pane->GetBars(), std::back_inserter (strips));
-    }
-
-    for (DxuiToolbar * strip : strips)
-    {
-        if (strip != nullptr && strip->WantsTick())
-        {
-            strip->TickMenus (now);
-            isAnimating = true;
-        }
-    }
-
-    if (m_menuBar->WantsTick())
-    {
-        m_menuBar->TickMenus (now);
-        isAnimating = true;
-    }
 
     return isAnimating;
 }
@@ -1527,6 +1484,40 @@ bool DebuggerWindow::IsAnyHeatColumnOn() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::ApplyProcessor
+//
+//  The processor in the titles of the panes that are for one processor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ApplyProcessor()
+{
+    bool  hasZ80 = m_latest.Get()->hasZ80;
+
+
+
+    if (!hasZ80 && !m_isProcessorInTitles)
+    {
+        return;
+    }
+
+    m_isProcessorInTitles = hasZ80;
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        if (pane->IsForOneProcessor())
+        {
+            SetPaneTitle (pane->GetId(), GetPaneTitle (pane->GetId()));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::ApplySnapshot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1550,6 +1541,7 @@ void DebuggerWindow::ApplySnapshot()
         pane->Apply (*m_latest.Get());
     }
 
+    ApplyProcessor();
 
     ApplyUndoHistories();
     m_sources->Apply();

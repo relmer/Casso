@@ -280,6 +280,7 @@ Casso commands:
   Registers and flags
     CALLS [MODE [RECORDED|WALK|HYBRID]]
                               Show the call stack, or choose how it is found
+    CPU [6502|Z80]            Show or choose the processor the commands are for, on a machine with a Z80 card
     STACK                     Show the stack
   Memory
     MAP                       Show where each address range reads and writes now
@@ -448,6 +449,7 @@ Casso commands:
     /CLR, /RR                 Clear the reserved flag
     /CLV, /RV                 Clear the overflow flag
     /CLZ, /RZ                 Clear the zero flag
+    /CPU [6502|Z80]           Show or choose the processor the commands are for, on a machine with a Z80 card
     /POP                      Pop a byte off the stack
     /PPOP                     Pop a word off the stack
     /PUSH byte [byte ...]     Push bytes onto the stack
@@ -745,6 +747,7 @@ Casso commands:
     CLR, RR                   Clear the reserved flag
     CLV, RV                   Clear the overflow flag
     CLZ, RZ                   Clear the zero flag
+    CPU [6502|Z80]            Show or choose the processor the commands are for, on a machine with a Z80 card
     POP                       Pop a byte off the stack
     PPOP                      Pop a word off the stack
     PUSH byte [byte ...]      Push bytes onto the stack
@@ -1001,6 +1004,7 @@ Casso commands:
     !CLR, !RR                 Clear the reserved flag
     !CLV, !RV                 Clear the overflow flag
     !CLZ, !RZ                 Clear the zero flag
+    !CPU [6502|Z80]           Show or choose the processor the commands are for, on a machine with a Z80 card
     !POP                      Pop a byte off the stack
     !PPOP                     Pop a word off the stack
     !PUSH byte [byte ...]     Push bytes onto the stack
@@ -1252,6 +1256,7 @@ Casso commands:
     CLR, RR                   Clear the reserved flag
     CLV, RV                   Clear the overflow flag
     CLZ, RZ                   Clear the zero flag
+    CPU [6502|Z80]            Show or choose the processor the commands are for, on a machine with a Z80 card
     POP                       Pop a byte off the stack
     PPOP                      Pop a word off the stack
     PUSH byte [byte ...]      Push bytes onto the stack

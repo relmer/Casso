@@ -19,6 +19,9 @@
 //  Without everyInstruction, the hook promises that no stop is raised during
 //  an instruction, so HasPendingStop is not asked either.
 //
+//  z80Pages marks the pages of Z80 addresses whose instructions the hook is
+//  called before. It is empty unless a Z80 stop condition is set.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DebugHookFilter
@@ -33,6 +36,7 @@ struct DebugHookFilter
     bool   opcodesStop      = false;
     Table  pages            = s_kAllMarked;
     Table  opcodes          = {};
+    Table  z80Pages         = {};
 };
 
 
@@ -55,7 +59,10 @@ struct DebugHookFilter
 //  stop again. ShouldStopAfterInterrupt is asked before the first instruction
 //  of an interrupt handler, with the handler's address.
 //
-//  A hook that sets no filter is asked about every instruction.
+//  The Z80 functions are the same for the Z80 on a card, with its PC.
+//
+//  A hook with the default filter is called before every 6502 instruction and no
+//  Z80 instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,6 +77,9 @@ public:
     virtual void  OnInterrupt              (Word)     {}
     virtual bool  ShouldStopAtRunStart     (Word)     { return false; }
     virtual bool  ShouldStopAfterInterrupt (Word)     { return false; }
+    virtual bool  ShouldStopBeforeZ80      (Word)     { return false; }
+    virtual void  OnZ80Instruction         (Word)     {}
+    virtual bool  ShouldStopAtZ80RunStart  (Word)     { return false; }
 
     const DebugHookFilter &  GetFilter () const { return *m_filter; }
 

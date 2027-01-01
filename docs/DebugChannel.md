@@ -197,10 +197,10 @@ already arrived.
 
 | kind | Fields |
 |---|---|
-| `registers` | `a`, `x`, `y`, `p`, `s`, `pc`, and `flags` with `n`, `v`, `b`, `d`, `i`, `z`, `c` as booleans |
+| `registers` | `a`, `x`, `y`, `p`, `s`, `pc`, and `flags` with `n`, `v`, `b`, `d`, `i`, `z`, `c` as booleans. On an Apple ///, `machine` has the environment, bank, and zero page registers as `E`, `B` and `Z` |
 | `memory` | `rows`: `{address, bytes, region}`, where `region` is `mainRam`, `auxRam`, `lcBank1`, `lcBank2`, `rom`, `slotRom` or `io`, and on an Apple /// also `systemBank` or `bank0` to `bankE`. An I/O byte that cannot be read without side effects is `null` |
-| `disassembly` | `lines`: `{address, bytes, mnemonic, operand, operandAddress, operandSymbol, target, label, documented}`. `operand` is always numeric; `operandSymbol` is the name of `operandAddress` and `label` the name of `address`, each `null` when none is loaded. On an Apple ///, the line at the stop also has `comment` when its access is through an extended address: `-> BANK0:289C` is the bank and address of the byte. |
-| `breakpointSet`, `breakpointList` | `breakpoint` or `breakpoints`: `{id, kind, address, last, opcode, condition, access, mode, disk, resolved, line, variable, enabled, hits}`, with absent fields left out. Kind `disk` has a `disk` object, the breakpoint's definition (see "Disk breakpoints" below), and an RWTS or driver breakpoint has `resolved`, the routine it stops at now, absent while its vector has no target. Kind `basicLine` has `line`, kind `basicVariable` has `variable` as it was typed, and kind `basicError` has neither. Kind `registerChange` has `register`: `{name, bit, value}`, where `name` is `E`, `B` or `Z` and `bit` and `value` are left out when the breakpoint stops on any change. A `breakpointList` with a `BPV` break armed has `videoBreak`: `{first, last}`, its scanlines. One with a `BPBEAM` break armed has `beamBreak`: `{scanline, cycle}` |
+| `disassembly` | `lines`: `{address, bytes, mnemonic, operand, operandAddress, operandSymbol, target, label, documented}`. `operand` is always numeric; `operandSymbol` is the name of `operandAddress` and `label` the name of `address`, each `null` when none is loaded. On an Apple ///, the line at the stop also has `comment` when its access is through an extended address: `-> BANK0:289C` is the bank and address of the byte. A listing of one bank, such as `U BANK2:3000`, also has `space`, the bank's word. |
+| `breakpointSet`, `breakpointList` | `breakpoint` or `breakpoints`: `{id, kind, address, last, at, opcode, condition, access, mode, disk, resolved, line, variable, enabled, hits}`, with absent fields left out. `at` is the address as text when it is in one bank, such as `BANK2:3000`. Kind `disk` has a `disk` object, the breakpoint's definition (see "Disk breakpoints" below), and an RWTS or driver breakpoint has `resolved`, the routine it stops at now, absent while its vector has no target. Kind `basicLine` has `line`, kind `basicVariable` has `variable` as it was typed, and kind `basicError` has neither. Kind `registerChange` has `register`: `{name, bit, value}`, where `name` is `E`, `B` or `Z` and `bit` and `value` are left out when the breakpoint stops on any change. A `breakpointList` with a `BPV` break armed has `videoBreak`: `{first, last}`, its scanlines. One with a `BPBEAM` break armed has `beamBreak`: `{scanline, cycle}` |
 | `watchList`, `zeroPageList`, `bookmarkList` | `entries`: `{id, address, enabled, value}`, and for a BASIC watch `basic`, the variable, and `basicValue`, the text `PRINT` writes, a string in quotes, or null outside a running program |
 | `searchHits` | `addresses`, and `regions`, the region each hit was read from |
 | `stack` | `sp`, and `entries`: `{address, value}` |
@@ -217,6 +217,18 @@ already arrived.
 | `message` | nothing beyond `text`, or `historyDiscarded`, `true` for a reset, an insert or an eject made in the past, which discards the history after that point. Absent otherwise |
 
 More kinds may be added. For a kind you do not recognize, show `text`.
+
+### The Z80
+
+On a machine with a Z80 card, a reply about the Z80 has `"cpu":"z80"`: its
+`registers` and `disassembly`, a breakpoint, a watch, a call stack and its
+frames, a trace entry, and a `stopped` notification. With no `cpu`, it is the
+6502's. The address fields are then the Z80's addresses.
+
+The Z80's `registers` are `af`, `bc`, `de`, `hl`, `af'`, `bc'`, `de'`, `hl'`,
+`ix`, `iy`, `sp`, `pc`, `i`, `r`, `im`, `iff1`, and `iff2`. An opcode breakpoint
+for a Z80 opcode with a prefix has `prefix`. To run a line for the Z80, start it
+with `Z80:`, as in `Z80:R`.
 
 ## Notifications
 

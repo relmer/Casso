@@ -73,6 +73,7 @@ public:
     BrowserModel     & GetBrowserModel ()       { return m_model; }
     DiskOperations   & GetOperations   ()       { return m_operations; }
     ImageClassCache  & GetImageClasses ()       { return m_imageClasses; }
+    IFileSystem      & GetFileSystem   ()       { return m_fs; }
 
     //  The tree's roots, collapsed with children unloaded, and one node's
     //  children for the tree widget's provider.

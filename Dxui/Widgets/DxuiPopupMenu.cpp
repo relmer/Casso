@@ -444,7 +444,9 @@ void DxuiPopupMenu::ShowCore (
 
 
 
-    if (m_parent == nullptr && m_reopenGuard && !m_isDisplayOnly && IsReopenSuppressed (anchor))
+    //  A menu at a point has no button to toggle: a second right-click there
+    //  closes the open menu and opens it again.
+    if (m_parent == nullptr && m_reopenGuard && !m_isDisplayOnly && anchoring != Anchoring::AtPoint && IsReopenSuppressed (anchor))
     {
         return;
     }
@@ -621,6 +623,12 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     params.onWheel          = [this] (int delta)     { m_layout.ScrollByRows (-m_wheel.Take (delta) * s_kWheelRows); };
     params.onClosed         = [this] () { Hide(); };
     params.onClickOutside   = m_onClickOutside;
+
+    //  The root ticks the whole chain of open submenus.
+    if (m_parent == nullptr)
+    {
+        params.onTick = [this] () { Tick ((int64_t) GetTickCount64()); };
+    }
 
     switch (anchoring)
     {
@@ -1429,10 +1437,9 @@ void DxuiPopupMenu::DisarmChild()
 //
 //  DxuiPopupMenu::WantsTick
 //
-//  Asked by a host whose idle loop parks when no input arrives. A submenu
-//  waiting out its delay is precisely the case where no input is coming --
-//  the pointer is resting -- so the host has to keep ticking until this goes
-//  false or the child will never open.
+//  True while the open animation runs or a submenu's open or close delay is
+//  pending. The menu's popup ticks it while it is open, so a window that
+//  shows a menu has nothing to tick.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2353,8 +2360,8 @@ void DxuiPopupMenu::OnPopupMove (POINT localPx)
 {
     int   row        = m_layout.GetRowAtOffset (localPx.y);
     int   button     = GetIconButtonAt (row, localPx.x);
-    bool  firstMove  = !m_popupPointerSeen;
-    bool  holdingRow = false;
+    bool  isRealMove = m_popupPointerSeen && (localPx.x != m_popupPointerAt.x || localPx.y != m_popupPointerAt.y);
+    bool  isOnHover  = row >= 0 && row == m_hover;
 
 
 
@@ -2370,21 +2377,19 @@ void DxuiPopupMenu::OnPopupMove (POINT localPx)
         m_parent->KeepChildOpen();
     }
 
-    if (firstMove)
-    {
-        m_popupPointerAt = localPx;
-    }
-    else if (m_holdAtPointer && (localPx.x != m_popupPointerAt.x || localPx.y != m_popupPointerAt.y))
+    m_popupPointerAt = localPx;
+
+    //  The row may be highlighted before the pointer is on it, as the first
+    //  row of a menu bar's menu is, so a move on it opens its submenu too.
+    if (isRealMove)
     {
         m_holdAtPointer = false;
 
-        if (row >= 0 && row == m_hover && m_rows[(size_t) row].kind == DxuiPopupMenuItem::Kind::Submenu)
+        if (isOnHover && !HasOpenChild() && m_rows[(size_t) row].kind == DxuiPopupMenuItem::Kind::Submenu)
         {
             OpenChild (row, false);
         }
     }
-
-    holdingRow = m_holdAtPointer;
 
     if (button != m_iconHover)
     {
@@ -2400,7 +2405,7 @@ void DxuiPopupMenu::OnPopupMove (POINT localPx)
     {
         SetHover (row);
 
-        if (m_rows[(size_t) row].kind != DxuiPopupMenuItem::Kind::Submenu || holdingRow)
+        if (m_rows[(size_t) row].kind != DxuiPopupMenuItem::Kind::Submenu || m_holdAtPointer)
         {
             LeaveChildRow (row);
         }
@@ -2580,6 +2585,87 @@ bool DxuiPopupMenu::OnKey (const DxuiKeyEvent & ev)
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::ActivateMnemonic
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupMenu::ActivateMnemonic (wchar_t ch)
+{
+    std::wstring  stripped;
+    wchar_t       lower = (wchar_t) towlower (ch);
+    wchar_t       mnCh  = 0;
+    int           mnIdx = -1;
+    int           hit   = -1;
+    bool          isSub = false;
+
+
+
+    if (HasOpenChild())
+    {
+        return m_child->ActivateMnemonic (ch);
+    }
+
+    for (int i = 0; i < (int) m_rows.size() && hit < 0; i++)
+    {
+        const DxuiPopupMenuItem  & row = m_rows[(size_t) i];
+
+        if (!IsSelectable (i))
+        {
+            continue;
+        }
+
+        ParseMnemonic (row.command->GetLabelText(), stripped, mnIdx, mnCh);
+        isSub = row.kind == DxuiPopupMenuItem::Kind::Submenu;
+
+        if (mnCh != 0 && mnCh == lower && (isSub || row.command->dispatch))
+        {
+            hit = i;
+        }
+    }
+
+    if (hit >= 0)
+    {
+        SetHover (hit);
+
+        if (isSub)
+        {
+            OpenChild (hit, true);
+        }
+        else
+        {
+            Commit (hit);
+        }
+    }
+
+    return hit >= 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::IsSubmenuHighlighted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupMenu::IsSubmenuHighlighted() const
+{
+    if (HasOpenChild())
+    {
+        return m_child->IsSubmenuHighlighted();
+    }
+
+    return m_hover >= 0 && m_hover < (int) m_rows.size() && m_rows[(size_t) m_hover].kind == DxuiPopupMenuItem::Kind::Submenu;
 }
 
 

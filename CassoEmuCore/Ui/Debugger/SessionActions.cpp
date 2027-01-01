@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/DebugProcessor.h"
 #include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/DebuggerCommandLines.h"
 
@@ -64,6 +65,29 @@ DebuggerAction SessionActions::GetSetMode (CommandMode target, CommandMode mode)
 
 
     action.command.mode = target;
+    return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SessionActions::GetSetProcessor
+//
+//  The choice is for the session, so the echo has no processor before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction SessionActions::GetSetProcessor (DebugProcessor target, CommandMode mode)
+{
+    std::string     word   = DebugProcessorText::GetWord (target);
+    DebuggerAction  action = DebuggerActions::Make (DebugVerb::SetProcessor, "CPU " + word, mode);
+
+
+
+    action.command.text = word;
     return action;
 }
 
@@ -337,7 +361,7 @@ DebuggerAction SessionActions::GetHistoryMark (HistoryMark mark, uint64_t cycle,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction SessionActions::GetFindWriter (Word address, CommandMode mode)
+DebuggerAction SessionActions::GetFindWriter (Word address, CommandMode mode, DebugProcessor processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::FindHistory, std::format ("HISTORY FIND BACK WRITE ${:04X}", address), mode);
 
@@ -345,6 +369,7 @@ DebuggerAction SessionActions::GetFindWriter (Word address, CommandMode mode)
 
     action.command.isBackward   = true;
     action.command.writeAddress = address;
+    action.processor            = processor;
     action.isResult             = true;
     return action;
 }

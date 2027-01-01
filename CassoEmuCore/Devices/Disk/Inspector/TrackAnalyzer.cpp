@@ -413,9 +413,10 @@ void TrackAnalyzer::MapLogical (int physicalTrack, AnalyzedSector & inOut)
 //  TrackAnalyzer::Classify
 //
 //  The first class that applies: a standard kind when at least one of its
-//  address fields passes its checksum or is not checked; RW18 when at least
-//  one RW18 address field has a good check value; unformatted when
-//  more than half the cells are noise or random bits; otherwise nonstandard.
+//  address fields passes its checksum or is not checked, and isn't noise; RW18
+//  when at least one RW18 address field has a good check value; unformatted
+//  when more than half the cells are noise or random bits; otherwise
+//  nonstandard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -430,7 +431,7 @@ void TrackAnalyzer::Classify (TrackAnalysis & inOut)
 
     for (const AnalyzedSector & s : inOut.sectors)
     {
-        bool  isCounted = s.isAddressGood || !s.isAddressCheck;
+        bool  isCounted = (s.isAddressGood || !s.isAddressCheck) && !inOut.fields[s.addressField].IsNoiseAddress();
 
         inOut.has16   = inOut.has16   || (isCounted && s.kind == DiskFieldKind::Sixteen);
         inOut.has13   = inOut.has13   || (isCounted && s.kind == DiskFieldKind::Thirteen);

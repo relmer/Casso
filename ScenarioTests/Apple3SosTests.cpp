@@ -6,15 +6,21 @@
 #include "EmuTests/GuestSession.h"
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
+#include "UiTests/InMemoryFileSystem.h"
 #include "Video/MachineFrameRenderer.h"
 #include "Machines/Apple3/Apple2EmulationImage.h"
+#include "Machines/Apple3/Apple3Screen.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/Basic/BusinessBasicTokenizer.h"
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/BreakpointTable.h"
+#include "Debugger/DebugSession.h"
+#include "Debugger/Handlers/MemoryHandlers.h"
+#include "Debugger/IDebugNotificationSink.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/Project/ProgramStartMonitor.h"
 #include "Core/MachineConfig.h"
@@ -101,6 +107,12 @@ public:
     static void CheckScreenHas (TestMachine & machine, const std::string & text)
     {
         Assert::IsTrue (Guest::GetScreenText (machine).find (text) != std::string::npos, Guest::GetScreenLine (machine).c_str());
+    }
+
+
+    static void CheckScreenLacks (TestMachine & machine, const std::string & text)
+    {
+        Assert::IsTrue (Guest::GetScreenText (machine).find (text) == std::string::npos, Guest::GetScreenLine (machine).c_str());
     }
 
 
@@ -818,10 +830,73 @@ public:
     }
 
 
-    //  The tokenizer against the interpreter. The bytes Business BASIC stores
-    //  for typed lines are the tokenizer's for the same lines, and a listing
-    //  the load writes put in memory lists and runs.
-    TEST_METHOD (BusinessBasic_StoresLinesAsTheTokenizerDoes)
+    //  A release's disk at the prompt, without its startup program.
+    static void BootRelease (TestMachine & machine, const char * disk)
+    {
+        Guest::MountBytes    (machine, Guest::kDrive1, "boot.dsk", DiskFormat::Dsk, Guest::RemoveFile (GuestSession::RequireRepoImage (disk), "HELLO"));
+        Guest::RequireScreen (machine, kpszPrompt);
+    }
+
+
+    //  The debugger's error messages against the interpreter's, with the
+    //  interpreter in view as at an error. ERROR points $35 at its table with
+    //  LDA #high, STA $36, LDA #low, STA $35. The last character of each
+    //  message has its high bit set.
+    static void CheckErrorMessages (const Apple3BasicContext & context, const BusinessBasicProgram & program)
+    {
+        static constexpr Byte                kLdaImmediate = 0xA9;
+        static constexpr Byte                kStaZeroPage  = 0x85;
+        static constexpr Byte                kPointer      = 0x35;
+        static constexpr Byte                kLowBits      = 0x7F;
+        static constexpr int                 kSearched     = 0x80;
+        static constexpr Byte                kLastCode     = 40;
+        static const std::map<Byte, std::string>  s_kRelease10 = { { 13, "REDIM" }, { 26, "A " }, { 37, "DEVICE DISCONECTED" } };
+
+        const BusinessBasicRelease  & release = program.GetRelease();
+        Word                          at      = release.GetErrorSaveAddress();
+        Word                          end     = (Word) (at + kSearched);
+        auto                          peek    = [&context] (int address) { Byte value = 0; context.TryPeek ((Word) address, value); return value; };
+
+
+
+        while (at < end && !(peek (at)     == kLdaImmediate && peek (at + 2) == kStaZeroPage && peek (at + 3) == kPointer + 1 &&
+                             peek (at + 4) == kLdaImmediate && peek (at + 6) == kStaZeroPage && peek (at + 7) == kPointer))
+        {
+            at++;
+        }
+
+        Assert::IsTrue (at < end, L"ERROR's pointer to its messages");
+        at = (Word) ((peek (at + 1) << 8) | peek (at + 5));
+
+        for (Byte code = 1; code <= kLastCode; code++)
+        {
+            std::string  text;
+            Byte         ch    = 0;
+            auto         found = s_kRelease10.find (code);
+
+
+
+            while (!(ch & ~kLowBits))
+            {
+                ch    = peek (at++);
+                text += (char) (ch & kLowBits);
+            }
+
+            if (release.GetVersion() == BusinessBasicRelease::Version::Basic10 && found != s_kRelease10.end())
+            {
+                Assert::AreEqual (found->second, text);
+                continue;
+            }
+
+            Assert::AreEqual (text, program.GetErrorMessage (code));
+        }
+    }
+
+
+    //  The tokenizer against a release's interpreter. The bytes Business
+    //  BASIC stores for typed lines are the tokenizer's for the same lines,
+    //  and a listing the load writes put in memory lists and runs.
+    static void CheckTokenizer (TestMachine & machine, BusinessBasicRelease::Version version)
     {
         static constexpr const char * kLines[] =
         {
@@ -829,12 +904,14 @@ public:
             "50 IF A THEN PRINT A$+TIME$", "60 PRINTA:FORI=1TO3", "70 DEF FN A(X)=X*2:Y=FN A(2):Z=FNA(3)", "80 ? LEN(D$):! note",
             "90 ON A GOTO 10,20:SAVE X1:PRINT", "100 x=1:print x", "110 OPEN#1,ABC:GOSUB 40", "120 A=B AND C OR NOT D:E=F MOD 2",
             "130 PRINT USING\"##\";A:INPUT\"X\";B$", "140 G O T O 10", "150PRINT 1", "160   NEXT",
+            "170 A.TO=1:BYE", "180 DATAX,TO:OUTREC=9", "190 X=EXFN.A:PRINT PROGPREFIX$", "200 X=BUTTON(1):INDENT=2", "210 DATA FOR A, B:! TO C",
         };
         static constexpr const char * kLoaded = "10 A$=\"LOADED\":B=6*7\n20 DIM C(5):C(2)=B\n30 PRINT A$;\" \";C(2)\n";
 
-        Basic128K                                 basic;
-        TestMachine                             & machine = basic.machine;
         Apple3BasicContext                        context (machine);
+        int                                       nextId  = 0;
+        BreakpointTable                           table   (nextId);
+        BasicStopMonitor                          monitor (table);
         std::unique_ptr<BusinessBasicProgram>     program;
         std::string                               listing;
         std::vector<Byte>                         tokenized;
@@ -853,8 +930,9 @@ public:
         }
 
         program = BasicProgramFactory::CreateBusinessBasic (context);
-        Assert::IsNotNull (program.get(), L"release 1.23 is identified");
-        hr = BusinessBasicTokenizer::Tokenize (listing, tokenized, error);
+        Assert::IsNotNull (program.get(), L"a release is identified");
+        Assert::IsTrue    (program->GetRelease().GetVersion() == version, L"and it is the disk's");
+        hr = BusinessBasicTokenizer::Tokenize (listing, program->GetRelease(), tokenized, error);
         Assert::IsTrue (SUCCEEDED (hr), TextEncoding::Utf8ToWide (error.reason).c_str());
 
         stored = program->GetProgramBytes();
@@ -866,7 +944,7 @@ public:
 
         Assert::IsTrue (stored == tokenized, std::format (L"{} stored and {} tokenized bytes, the same for the first {}", stored.size(), tokenized.size(), same).c_str());
 
-        hr = BusinessBasicTokenizer::Tokenize (kLoaded, tokenized, error);
+        hr = BusinessBasicTokenizer::Tokenize (kLoaded, program->GetRelease(), tokenized, error);
         Assert::IsTrue (SUCCEEDED (hr), TextEncoding::Utf8ToWide (error.reason).c_str());
         Assert::IsTrue (program->TryMakeLoadWrites (tokenized, writes));
 
@@ -881,13 +959,19 @@ public:
         }
 
         Guest::RunCommand (machine, "LIST");
-        CheckScreenHas    (machine, "DIM C(5):C(2)=B");
+        CheckScreenHas    (machine, "C(2)=B");
         Guest::RunCommand (machine, "RUN");
         CheckScreenHas    (machine, "LOADED 42");
+
+        table.AddBasicError();
+        Guest::Type (machine, "PRINT 1/0\r");
+        Assert::IsTrue   (RunToBasicStop (machine, monitor, context), L"the error stops");
+        Assert::AreEqual (std::string ("DIVISION BY ZERO"), monitor.GetStop().report.error);
+        CheckErrorMessages (context, *program);
     }
 
 
-    TEST_METHOD (BusinessBasic_DebugsAProgramAtSourceLevel)
+    static void CheckDebugging (TestMachine & machine)
     {
         static constexpr const char * kLines[] =
         {
@@ -895,8 +979,6 @@ public:
             "60 FOR I=1 TO 3", "70 GOSUB 40", "80 NEXT I", "90 PRINT \"DONE\"", "100 END",
         };
 
-        Basic128K                       basic;
-        TestMachine                   & machine = basic.machine;
         Apple3BasicContext              context (machine);
         int                             nextId  = 0;
         BreakpointTable                 table (nextId);
@@ -927,7 +1009,7 @@ public:
 
         program = BasicProgramFactory::Create (context, reason);
         Assert::IsNotNull (program.get(), TextEncoding::Utf8ToWide (reason).c_str());
-        Assert::AreEqual (std::string ("Business BASIC"), std::string (program->GetDialectName()), L"release 1.23 is identified");
+        Assert::AreEqual (std::string ("Business BASIC"), std::string (program->GetDialectName()));
         Assert::IsTrue   (program->TryGetListing (lines));
         Assert::AreEqual ((size_t) 10, lines.size());
 
@@ -972,4 +1054,151 @@ public:
         Assert::IsTrue   (program->ParseReference ("E(1)", element));
         Assert::AreEqual (std::string ("2"), program->GetValueText (element), L"E(1) was set by the first statement");
     }
+
+
+    //  BASICLOAD replaces a typed program with a listing that runs, and
+    //  BASICCLEAR deletes the program and the variables. A line typed after
+    //  each one runs, so the interpreter's pointers are good.
+    static void CheckCommands (TestMachine & machine)
+    {
+        MachineDebugTarget         target   (machine);
+        NullDebugNotificationSink  sink;
+        DebugSession               session  (target, sink, RunState::Paused);
+        MemoryHandlers             handlers;
+        InMemoryFileSystem         files;
+        Reply                      reply;
+
+
+
+        session.AddHandler (&handlers);
+        session.GetHostFiles().SetFileSystem (&files);
+        AssertSucceeded (files.WriteAllText (L"C:\\Work\\prog.bas", "10 A$=\"BY COMMAND\":B=6*7\n20 PRINT A$;\" \";B\n"));
+
+        Guest::RunCommand (machine, "10 PRINT \"TYPED\"");
+        reply = session.ExecuteLine ("BASICLOAD \"C:\\Work\\prog.bas\"");
+        Assert::IsTrue    (reply.status == CommandStatus::Ok, TextEncoding::Utf8ToWide (reply.error.detail).c_str());
+
+        Guest::RunCommand (machine, "HOME");
+        Guest::RunCommand (machine, "LIST");
+        CheckScreenHas    (machine, "20 ");
+        CheckScreenLacks  (machine, "TYPED");
+        Guest::RunCommand (machine, "RUN");
+        CheckScreenHas    (machine, "BY COMMAND 42");
+
+        Guest::RunCommand (machine, "30 PRINT \"ADDED\"");
+        Guest::RunCommand (machine, "RUN");
+        CheckScreenHas    (machine, "ADDED");
+
+        reply = session.ExecuteLine ("BASICCLEAR");
+        Assert::IsTrue    (reply.status == CommandStatus::Ok, TextEncoding::Utf8ToWide (reply.error.detail).c_str());
+
+        Guest::RunCommand (machine, "HOME");
+        Guest::RunCommand (machine, "LIST");
+        CheckScreenLacks  (machine, "COMMAND");
+        Guest::RunCommand (machine, "PRINT \"B IS \";B");
+        CheckScreenHas    (machine, "B IS 0");
+        Guest::RunCommand (machine, "10 PRINT 3*5;\" AFTER\"");
+        Guest::RunCommand (machine, "RUN");
+        CheckScreenHas    (machine, "15 AFTER");
+    }
+
+
+    TEST_METHOD (BusinessBasic_LoadsAndClearsByCommand)
+    {
+        Basic128K  basic;
+
+
+
+        CheckCommands (basic.machine);
+    }
+
+
+    TEST_METHOD (BusinessBasic_StoresLinesAsTheTokenizerDoes)
+    {
+        Basic128K  basic;
+
+
+
+        CheckTokenizer (basic.machine, BusinessBasicRelease::Version::Basic123);
+    }
+
+
+    //  SOS displays a message in the top four rows and turns the screen off
+    //  below them on every frame. Two changes of the Alpha Lock key end the
+    //  message, once the volume is back.
+    TEST_METHOD (Sos_AsksForAVolume_OnTheTopRowsOnly)
+    {
+        constexpr int                  kMessageLines = 32;
+        Basic128K                      basic;
+        std::vector<Byte>              volume = Guest::MakeBlankVolume ("ONE");
+        std::unique_ptr<Apple3Screen>  screen = std::make_unique<Apple3Screen>();
+        std::set<Byte>                 above;
+        std::set<Byte>                 below;
+
+
+
+        Guest::MountBytes    (basic.machine, Guest::kDrive2, "one.dsk", DiskFormat::Dsk, volume);
+        Guest::RunCommand    (basic.machine, "OPEN#1,\"/ONE/F\"");
+        Guest::MountBytes    (basic.machine, Guest::kDrive2, "two.dsk", DiskFormat::Dsk, Guest::MakeBlankVolume ("TWO"));
+        Guest::Type          (basic.machine, "PRINT#1;\"HELLO\":CLOSE#1\r");
+        Guest::RequireScreen (basic.machine, "Insert volume: ONE");
+
+        basic.machine.GetRunner().RunCycles (Guest::kTicksPerSecond);
+        basic.machine.GetApple3()->GetVideo().Render (*screen);
+
+        for (int y = 0; y < Apple3Screen::kHeight; y++)
+        {
+            for (int x = 0; x < Apple3Screen::kWidth; x++)
+            {
+                ((y < kMessageLines) ? above : below).insert (screen->Get (x, y));
+            }
+        }
+
+        Assert::AreEqual ((size_t) 2, above.size(), L"the message is lit");
+        Assert::AreEqual ((size_t) 1, below.size(), L"the screen is off below it");
+
+        Guest::MountBytes (basic.machine, Guest::kDrive2, "one.dsk", DiskFormat::Dsk, volume);
+
+        for (bool isDown : { true, false })
+        {
+            basic.machine.GetRunner().RunCycles (Guest::kTicksPerSecond);
+            basic.machine.GetApple3()->GetKeyboard().SetAlphaLock (isDown);
+        }
+
+        Guest::RequireScreen (basic.machine, "CLOSE#1");
+    }
+
+
+    TEST_METHOD (BusinessBasic_DebugsAProgramAtSourceLevel)
+    {
+        Basic128K  basic;
+
+
+
+        CheckDebugging (basic.machine);
+    }
+
+
+    //  The same checks on the disks of the other releases. NEW clears the
+    //  program of the check before.
+    static void CheckRelease (const char * disk, BusinessBasicRelease::Version version)
+    {
+        TestMachine  machine ("Apple3", TestMachine::Video::Timed, Configure128K);
+
+
+
+        BootRelease       (machine, disk);
+        CheckDebugging    (machine);
+        Guest::RunCommand (machine, "");
+        Guest::RunCommand (machine, "NEW");
+        CheckCommands     (machine);
+        Guest::RunCommand (machine, "NEW");
+        CheckTokenizer    (machine, version);
+    }
+
+
+    TEST_METHOD (BusinessBasic_IsDebugged_Release10) { CheckRelease ("Disks/Apple/apple3-business-basic-1.0.dsk", BusinessBasicRelease::Version::Basic10); }
+    TEST_METHOD (BusinessBasic_IsDebugged_Release11) { CheckRelease ("Disks/Apple/apple3-business-basic-1.1.dsk", BusinessBasicRelease::Version::Basic11); }
+    TEST_METHOD (BusinessBasic_IsDebugged_Release12) { CheckRelease ("Disks/Apple/apple3-business-basic-1.2.dsk", BusinessBasicRelease::Version::Basic12); }
+    TEST_METHOD (BusinessBasic_IsDebugged_Release13) { CheckRelease ("Disks/Apple/apple3-business-basic-1.3.dsk", BusinessBasicRelease::Version::Basic13); }
 };

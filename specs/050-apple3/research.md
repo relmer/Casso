@@ -71,8 +71,8 @@ Apple /// with a ProFile on top (Trinity College Dublin's collection) are
 the source instead. Scaled by the ProFile's documented size, the rear body
 is about 150 mm tall, so Apple's stated 4.8 inches is not the rear height.
 The back panel's layout and labels are measured from the same photographs.
-A square-on side photograph has not been found yet. Details are in
-`contracts/desk-models.md`.
+The body's profile is from a nearly square-on side photograph. Details are
+in `contracts/desk-models.md`.
 
 **Not yet read**: the Apple /// Owner's Guide (page images), the schematics,
 the Service Reference Manual's chapters 7, 11 to 17, and its assembly
@@ -471,7 +471,7 @@ and write-protected RAM.
 interface the BASIC panes and `BasicStopMonitor` use. If the panes use
 `ApplesoftProgram` directly, that interface is factored out first. The
 release in memory is identified by a signature of the interpreter's code; an
-unknown signature is reported as not supported.
+unknown signature gets the message that Business BASIC is not in memory.
 
 **Sources**: the token table and data types come from the Business BASIC
 Reference Manual. The interpreter's pointers (program start, variable tables,
@@ -541,8 +541,39 @@ addresses, only for structure.
   JSR to the statement dispatcher `$685C` (`20 6B 68`), INTERM, where
   NEWSTT finds the end of the program, `$6886`, and ERROR `$5E3C` (`A9 00
   85 D6 A5 0F 85 0E 86 95`) with the error's code in X. The codes are the
-  Reference Manual's error code table. These bytes are the release's
-  signature; a different release is reported as not supported.
+  Reference Manual's error code table, with the interpreter's text where the
+  manual's differs.
+
+**Every release, 2026-12-30**: five releases are known, each read from a disk
+that boots it. The zero page, the table layouts, the tokens and the error
+codes are the same in all of them. The addresses, some words and some rules
+for a typed line are not.
+
+| Release | Loads at | NEWSTT's TSX | Dispatcher JSR | INTERM | ERROR |
+|---|---|---|---|---|---|
+| 1.0 | `$5F00` | `$7313` | `$7382` | `$73AC` | `$6866` |
+| 1.1 | `$5500` | `$69BF` | `$6A2E` | `$6A58` | `$5E99` |
+| 1.2 | `$5400` | `$68BA` | `$6929` | `$6953` | `$5D9A` |
+| 1.23 | `$5200` | `$67ED` | `$685C` | `$6886` | `$5E3C` |
+| 1.3 | `$5000` | `$67A6` | `$6815` | `$683F` | `$5D55` |
+
+- **Signature**: `BA 86 97 A5 0F 85 0E 20 BB 00 D0` at NEWSTT's TSX and
+  `A5 0F 85 0E 86 95 A5 27 A4 28` at ERROR, which is 4 bytes later in 1.23
+  and 1.3. Each is in an interpreter once. `BusinessBasicRelease` compares
+  them at each release's addresses. It does not search memory for them: a
+  breakpoint's pages are marked before an interpreter is loaded, so the
+  addresses have to be known by then.
+- **Words**: 1.1 adds OUTREC, INDENT and BUTTON(, 1.2 adds BYE, and 1.3 adds
+  PROGPREFIX$ (`$A6`).
+- **Typed lines**: `!` is REM from 1.2 on. In 1.0 a period ends a word, so
+  `A.TO` contains TO, and DATA is a token with a letter right after it.
+- **GOSUB**: in 1.0 the dispatcher's two-byte return address is after the
+  frame, so a frame is eight bytes there.
+- **Error messages**: ERROR prints codes 1 to 40 from one table, the same in
+  every release but for 13, 26 and 37 in 1.0 (REDIM, the letter A, and DEVICE
+  DISCONECTED). The debugger has the later text for those.
+- 1.0 runs on SOS 1.0. The run-time and debugger builds of 1.3 are not
+  recognized.
 
 ## R20. 3D models and the desk scene
 
@@ -560,15 +591,11 @@ existing forward row.
 
 **Dimensions known so far**: Apple's specification sheet lists the whole
 machine as 17.5 in wide, 18.2 in deep and 4.8 in high (444.5 by 462.3 by
-122.0 mm), keyboard included. The upper body's depth, the drive bay, every
-back panel connector position and the Monitor ///'s dimensions are not yet
-sourced; Computer History Museum catalog entries for the monitor disagree
-with each other. See `contracts/desk-models.md`.
-
-**To do**: find the Service Reference Manual's mechanical drawings; where a
-dimension is in no Apple document, measure it from photographs as a fraction
-of a documented dimension, as `cad_monitor2.py` does, and list it in the
-model's README as measured.
+122.0 mm), keyboard included. The Monitor ///'s dimensions are in its manual.
+The dimensions in no Apple document (the upper body, the drive bay, the back
+panel, and the Disk ///) are measured from photographs as a fraction of a
+documented dimension. They are in `contracts/desk-models.md`, and each
+model's README lists its images and scales.
 
 ## R21. Comparing frames with MAME
 
@@ -580,8 +607,8 @@ since MAME is not on CI.
 
 ## R22. Disks for the scenario suite
 
-**Decision**: `scripts/FetchStockDisks.ps1` also fetches the Business BASIC,
-System Utilities, Confidence Test and Apple II Emulation disks into
+**Decision**: `scripts/FetchStockDisks.ps1` also fetches a disk for each
+Business BASIC release, and the System Utilities, Confidence Test and Apple II Emulation disks into
 `Disks/Apple/`, gitignored, by the rules it uses for the DOS 3.3 and ProDOS
 masters.
 
@@ -650,11 +677,12 @@ with "Device-dependent error #34 (For Disk ///, drive is too fast)". The
 formatter's source (Disk /// Formatter Driver 1.30) writes each track with
 NSYNC self-sync nibbles per gap, starting at 27, and lowers NSYNC by 1
 whenever sector 0 is not the first one read back. NSYNC below `MINSYNC` (19)
-is error 4, "too fast". The tracks of an image nibblized from sectors have
-50,624 bits, so 16 sectors of 3,177 bits do not fit. A track of 51,200 bits,
-one turn at 300 rpm, formats. The track length of a new disk is therefore
-what the formatter measures. The sector nibblizer's 50,624-bit track is
-about 1.1 percent short of a real turn, and was not changed.
+is error 4, "too fast". The tracks of an image nibblized from sectors had
+50,624 bits, about 1.1 percent short of a real turn, so 16 sectors of 3,177
+bits did not fit. The track length of a new disk is what the formatter
+measures. The Apple /// Plus dealer diagnostics time the rotation as well, and
+failed the same tracks. Since 2026-12-31 the nibblizer fills the gap at the end
+of each track with sync nibbles, to 51,024 bits, and both programs pass.
 
 **Confidence Program.** Disk Tests has Seek/Read/Write/Align, Disk Switch
 Detection Test and Make Ext. Drive Test Diskette. Making the diskette on the
@@ -662,10 +690,11 @@ Utilities-formatted disk in `.D2` takes about 20 seconds of emulated time.
 Seek, Read, Write and Align then pass on `.D1` to `.D4` with the made
 diskette in each external drive. One run in nine failed, with the first row
 of Test Diskette not marked. The screen was not captured. The Disk Switch
-Detection Test waits for each diskette to be removed. The Disk /// driver
-recognizes a switched disk by a motor that does not start until the head
-steps (SOS 1.3 `DISK3`, `DRVSETUP`, `DSWITCH`), and the emulator has no such
-state, so after a disk is ejected the test stays at its prompt.
+Detection Test polls the write protect sensor until a disk is taken out,
+prompts for its return, and then reads the drive. It passes when the data does not vary,
+which is the disk switch in `contracts/hardware-map.md`. The Disk ///
+driver recognizes a switched disk the same way (SOS 1.3 `DISK3`, `DRVSETUP`,
+`DSWITCH`).
 
 **ProFile.** With a ProFile in slot 4, the Utilities list `.PROFILE`, format
 it, copy files to it and copy files from it (2026-12-21). Before the block

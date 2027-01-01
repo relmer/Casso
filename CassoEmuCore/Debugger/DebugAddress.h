@@ -58,24 +58,24 @@ public:
     static constexpr std::string_view  kRomWord    = "ROM";
 
     constexpr DebugAddress () = default;
-    constexpr DebugAddress (Word address) : m_address (address) {}
+    constexpr DebugAddress (Word address) : m_packed (address) {}
 
     static DebugAddress  MakeBank   (Byte bank, Word address);
     static DebugAddress  MakeSystem (Word address);
     static DebugAddress  MakeRom    (Word address);
 
     //  An address in the same space and bank as space.
-    static DebugAddress  MakeInSpace (const DebugAddress & space, Word address) { DebugAddress result = space; result.m_address = address; return result; }
+    static DebugAddress  MakeInSpace (const DebugAddress & space, Word address) { return DebugAddress (space.GetSpace(), space.GetBank(), address); }
 
-    Word               GetAddress       () const { return m_address; }
-    DebugAddressSpace  GetSpace         () const { return m_space;   }
-    Byte               GetBank          () const { return m_bank;    }
-    bool               IsCurrentView    () const { return m_space == DebugAddressSpace::CurrentView; }
-    bool               IsInBankedRegion () const { return m_address >= kFirstBanked && m_address <= kLastBanked; }
+    Word               GetAddress       () const { return (Word) m_packed; }
+    DebugAddressSpace  GetSpace         () const { return (DebugAddressSpace) (Byte) (m_packed >> kSpaceShift); }
+    Byte               GetBank          () const { return (Byte) (m_packed >> kBankShift); }
+    bool               IsCurrentView    () const { return GetSpace() == DebugAddressSpace::CurrentView; }
+    bool               IsInBankedRegion () const { return GetAddress() >= kFirstBanked && GetAddress() <= kLastBanked; }
 
     bool               operator==       (const DebugAddress & other) const = default;
 
-    bool               IsSameSpace      (const DebugAddress & other) const { return m_space == other.m_space && m_bank == other.m_bank; }
+    bool               IsSameSpace      (const DebugAddress & other) const { return GetSpace() == other.GetSpace() && GetBank() == other.GetBank(); }
     bool               IsInScope        (const DebugAddress & access) const { return IsCurrentView() || IsSameSpace (access); }
 
     bool               Matches          (const DebugAddress & access) const;
@@ -92,10 +92,20 @@ public:
     static std::string FormatBankRule   (size_t bankCount);
 
 private:
+    static constexpr int  kSpaceShift = 16;
+    static constexpr int  kBankShift  = 24;
+
+    constexpr DebugAddress (DebugAddressSpace space, Byte bank, Word address) :
+        m_packed (((uint32_t) bank << kBankShift) | ((uint32_t) space << kSpaceShift) | address)
+    {
+    }
+
     static HRESULT     ParseSpace       (std::string_view word, DebugAddress & out);
     static HRESULT     ParseHex16       (std::string_view text, Word & out);
 
-    Word               m_address = 0;
-    DebugAddressSpace  m_space   = DebugAddressSpace::CurrentView;
-    Byte               m_bank    = 0;
+    //  The address in the low word, then the space, then the bank. It is one
+    //  value because the call recorder copies a DebugAddress for each
+    //  instruction, and a copy of fields just written one at a time waits for
+    //  the writes.
+    uint32_t           m_packed = 0;
 };

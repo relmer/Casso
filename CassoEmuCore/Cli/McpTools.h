@@ -128,6 +128,7 @@ private:
     static std::string  GetString     (const JsonValue & arguments, const char * key, const std::string & fallback = std::string());
     static int          GetInt        (const JsonValue & arguments, const char * key, int fallback);
     static std::string  GetBankPrefix (const JsonValue & arguments);
+    static std::string  GetCpuPrefix  (const JsonValue & arguments);
 
     //  An argument that counts from 0, such as a cycle count too large for an
     //  int. False when it is absent, negative or not whole.

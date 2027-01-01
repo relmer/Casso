@@ -4,6 +4,7 @@
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/DebugMemoryView.h"
 #include "Debugger/IDebugExpressionContext.h"
 
@@ -26,7 +27,7 @@ std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressi
     if (IsBusinessBasicMachine (context))
     {
         program = CreateBusinessBasic (context);
-        reason  = (program == nullptr) ? kUnsupportedRelease : "";
+        reason  = (program == nullptr) ? kNoBusinessBasic : "";
         return program;
     }
 
@@ -104,12 +105,16 @@ std::unique_ptr<BusinessBasicProgram> BasicProgramFactory::CreateBusinessBasic (
 
 std::unique_ptr<BusinessBasicProgram> BasicProgramFactory::CreateIfPresent (BusinessBasicProgram::PeekView view, BusinessBasicProgram::PeekBank bank)
 {
-    if (!BusinessBasicProgram::IsPresent (view) && !BusinessBasicProgram::IsPresentInBank (bank))
+    const BusinessBasicRelease  * release = BusinessBasicProgram::FindRelease (view, bank);
+
+
+
+    if (release == nullptr)
     {
         return nullptr;
     }
 
-    return std::make_unique<BusinessBasicProgram> (std::move (view), std::move (bank));
+    return std::make_unique<BusinessBasicProgram> (*release, std::move (view), std::move (bank));
 }
 
 
@@ -181,7 +186,7 @@ bool BasicProgramFactory::HasApplesoft (const IDebugExpressionContext & context,
 
 const char * BasicProgramFactory::GetMissingLabel (const std::string & reason)
 {
-    return (reason == kUnsupportedRelease) ? "no Business BASIC" : "no Applesoft BASIC";
+    return (reason == kNoBusinessBasic) ? "no Business BASIC" : "no Applesoft BASIC";
 }
 
 

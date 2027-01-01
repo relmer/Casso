@@ -82,6 +82,7 @@ void LiveCallRecord::Start (ReverseController & history)
     m_isWhole      = m_machine.GetCpu()->GetTotalCycles() == 0;
 
     m_recorder.Begin (pc, PeekByte (pc), m_isWhole);
+    m_z80Calls.Begin (m_machine, m_isWhole ? CallBreakKind::PowerOn : CallBreakKind::TrackingBegan);
 
     m_history->GetCapturer().SetKeyframeListener (this, [this] (uint64_t position) { OnKeyframeTaken (position); });
     m_history->GetKeyframes().SetDropListener (this, [this] (KeyframeDrop drop) { OnKeyframeDrop (drop); });
@@ -173,6 +174,7 @@ void LiveCallRecord::OnReset (bool isPowerCycle)
     pc = m_machine.GetCpu()->GetPC();
 
     m_recorder.OnReset (pc, PeekByte (pc), isPowerCycle);
+    m_z80Calls.OnReset (m_machine, isPowerCycle);
 
     if (isPowerCycle)
     {
@@ -203,7 +205,7 @@ bool LiveCallRecord::TryTake (
 
     if (isTaken)
     {
-        outRecord = m_recorder.GetRecord();
+        outRecord = GetRecord();
         outCopies = std::move (m_copies);
     }
 
@@ -227,6 +229,7 @@ void LiveCallRecord::Drop()
     Stop();
 
     m_recorder.End();
+    m_z80Calls.End();
     m_copies.Clear();
     m_isWhole = false;
 }
@@ -342,6 +345,7 @@ void LiveCallRecord::Arm()
     m_machine.GetRunner().SetOpcodeWatch (m_opcodes.data(), this, m_isBuffered ? &m_fetches : nullptr);
     m_machine.GetMemoryBus().SetWatchSink (this);
     m_machine.GetMemoryBus().SetStoreWatchedPage (kStackPage, true);
+    m_z80Calls.Attach (m_machine);
 }
 
 
@@ -376,6 +380,8 @@ void LiveCallRecord::Disarm()
     //  The debugger watches the stack page's reads as well, so this mark is
     //  only ever this record's.
     bus.SetStoreWatchedPage (kStackPage, false);
+
+    m_z80Calls.Detach();
 }
 
 
@@ -396,6 +402,27 @@ void LiveCallRecord::Settle()
 
     ProcessFetches();
     m_recorder.Settle (registers.pc, registers.sp);
+    m_z80Calls.Settle (m_machine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LiveCallRecord::GetRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CallRecord LiveCallRecord::GetRecord() const
+{
+    CallRecord  record = m_recorder.GetRecord();
+
+
+
+    record.z80 = m_z80Calls.GetRecord();
+    return record;
 }
 
 
@@ -419,7 +446,7 @@ void LiveCallRecord::OnKeyframeTaken (uint64_t position)
     }
 
     Settle();
-    CallRecordCopies::Pack (m_recorder.GetRecord(), m_packed);
+    CallRecordCopies::Pack (GetRecord(), m_packed);
 
     m_copies.SetBudget (m_history->GetKeyframes().GetSettings().budgetBytes / kCopyBudgetParts);
     m_copies.Set (position, m_packed);

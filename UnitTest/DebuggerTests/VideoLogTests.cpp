@@ -274,17 +274,17 @@ namespace VideoLogTests
             Assert::IsTrue  (tip.starts_with (L"Hi-res\nScanline 101, cycle 0 to scanline 261, cycle 64: "), tip.c_str());
             Assert::IsTrue  (tip.contains (L"Turned on by STA $C057 at $0800"), tip.c_str());
             Assert::IsTrue  (tip.contains (L"Pointer: scanline 150, cycle 50"), tip.c_str());
-            Assert::IsFalse (tip.contains (L"Beside it"), tip.c_str());
+            Assert::IsFalse (tip.contains (L"Also here"), tip.c_str());
 
             Assert::IsTrue  (view.TryGetTipAt ({ 500, 103 }, tip));
-            Assert::IsTrue  (tip.contains (L"Beside it: Lo-res"), tip.c_str());
+            Assert::IsTrue  (tip.contains (L"Also here, too thin to point to: Lo-res"), tip.c_str());
 
             Assert::IsTrue  (view.TryGetTipAt ({ 100, 150 }, tip));
             Assert::IsTrue  (tip.starts_with (L"Horizontal blanking"), tip.c_str());
             Assert::IsTrue  (view.TryGetTipAt ({ 100, 230 }, tip));
             Assert::IsTrue  (tip.starts_with (L"Vertical blanking"), tip.c_str());
             Assert::IsTrue  (view.TryGetTipAt ({ 500, 20 }, tip));
-            Assert::IsTrue  (tip.starts_with (L"The beam at the selected row\nScanline 20, cycle 40"), tip.c_str());
+            Assert::IsTrue  (tip.starts_with (L"The beam at the selected row\nScanline 20, cycle 40: in the picture"), tip.c_str());
         }
 
 
@@ -515,7 +515,7 @@ namespace VideoLogTests
         //  turning the graph off lets the list fill the pane.
         TEST_METHOD (TheGraphAndThePictureFollowTheSelectedRow)
         {
-            constexpr RECT           kWindow = { 0, 0, 1400, 1000 };
+            constexpr RECT           kWindow = { 0, 0, 2800, 1400 };
             CassoTheme               theme   = CassoTheme::MakeSkeuomorphic();
             NullDebuggerWindowHost   host;
             TipWindow                window (theme, host);

@@ -131,6 +131,11 @@ DWORD CassoLinkHost::GetQuietMs (Byte command)
 
 
 
+    if (IsDriveTest (command))
+    {
+        return kDriveTestMs - kReplyMs;
+    }
+
     switch (command)
     {
         case CassoLinkCodec::kFormatTrack:
@@ -172,6 +177,11 @@ DWORD CassoLinkHost::GetLongestMs (Byte command)
     DWORD                   longest   = kOtherMs;
 
 
+
+    if (IsDriveTest (command))
+    {
+        return kDriveTestMs;
+    }
 
     switch (command)
     {
@@ -654,7 +664,7 @@ HRESULT CassoLinkHost::TakeTurn()
 
     if (isLost)
     {
-        ReportActivity ("Resent a request: the Apple did not take it");
+        ReportActivity ("Resent a request: the computer did not take it");
 
         hr = SendPacket (pending->command, pending->payload);
         CHR (hr);

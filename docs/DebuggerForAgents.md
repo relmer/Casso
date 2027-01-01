@@ -80,6 +80,27 @@ CassoCli debug --attach 20044 --mode monitor --command "300.30F" --command "/map
 A `MODE name` line switches the lines after it within the same script. Replies
 are written in the mode's own format.
 
+### Addresses on an Apple ///
+
+An Apple ///'s memory at `$2000-$9FFF` is in banks, so `3000` is whatever bank is
+switched in when the line runs. Write the bank to read the same memory every
+time:
+
+```text
+CassoCli debug --attach 20044 --command "D BANK2:3000,10" --command "BP SYSTEM:A000" --command "U ROM:F000,10"
+```
+
+The words are `BANK0` to `BANKE`, `SYSTEM` and `ROM`. Use `/` in place of `:` in
+the Monitor and GSSquared modes. The MCP `read_memory` and `write_memory` tools
+take the word as the `bank` argument. `disassemble` takes `BANK2:3000` as its
+`address`, and `set_breakpoint` as its `location`.
+
+With `--json`, a breakpoint in a bank has `at`, such as `BANK2:3000`, and a
+memory row's `region` is `systemBank`, `bank2` or `rom`. The registers reply has
+the environment, bank, and zero page registers in `machine`, as `E`, `B` and
+`Z`. The commands are in
+[Debugger-Reference.md](Debugger-Reference.md#the-apple-).
+
 ## 4. Read the replies
 
 By default the output echoes each line after a prompt (`>` in AppleWin, Casso
@@ -159,12 +180,16 @@ takes the usual `mcpServers` setting:
 {
   "mcpServers": {
     "casso": {
-      "command": "C:\\Program Files\\Casso\\CassoCli.exe",
+      "command": "cassocli",
       "args": ["mcp"]
     }
   }
 }
 ```
+
+The installer puts `cassocli` on the PATH. For a copy from the zip file, or one you
+built, use the full path to `CassoCli.exe`, with each backslash doubled, such as
+`"C:\\Casso\\CassoCli.exe"`.
 
 The server connects to Casso through the debug channel only. The tools are
 for one Casso at a time: the one `launch` started or `attach` selected, else
@@ -185,6 +210,11 @@ the only one running.
 | `read_screen`, `screenshot` | the text screen, and the picture as a PNG image |
 | `read_panel` | a device panel's rows as they are now, such as the Mockingboard's or the Disk II's, by id or title, whether or not the panel is open in the debugger window; with no panel, the list of the machine's panels. The structured result has the rows by group as `data.groups` |
 | `wait` | a number of seconds while the machine runs |
+
+On a machine with a Z80 card, `registers`, `set_registers`, `disassemble`,
+`step`, and `set_breakpoint` take `cpu`, `"6502"` or `"z80"`. Without it, they
+use the debugger's [current processor](Debugger-Reference.md#the-current-processor).
+`read_memory` and `write_memory` take `Z80` as the `bank`.
 
 Each result has the reply's text, and its typed data as structured content;
 a command that fails makes the result an error with the reply's label and
@@ -293,7 +323,7 @@ To let the client work in a project folder:
 {
   "mcpServers": {
     "casso": {
-      "command": "C:\\Program Files\\Casso\\CassoCli.exe",
+      "command": "cassocli",
       "args": ["mcp", "--allow-path", "C:\\Work\\Game"]
     }
   }

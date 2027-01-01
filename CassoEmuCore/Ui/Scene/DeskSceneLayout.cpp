@@ -496,20 +496,20 @@ void DeskSceneLayout::PlaceSlidingDevices (const DeskSceneMetrics & metrics,
 //
 //  DeskSceneLayout::SlideDevices
 //
-//  Scales the placed devices so their fronts look the monitor's size, shrinks
-//  the row further if it is wider than the frame, then finds how far they
-//  have to be lowered to sit wholly under the frame, and how far they have
-//  to be raised off the desk for their fronts, and `slideClearPx` of labels
-//  under them, to be wholly inside it (zero when they already are). The
-//  slide runs between the two. At 0 they are left out, so nothing is drawn
-//  or hit-tested below the frame. Returns the drive count left in the
-//  composition.
+//  Scales the placed devices so their fronts look the monitor's size, then by
+//  `trueSizeShare`, shrinks the row further if it is wider than the frame,
+//  then finds how far they have to be lowered to sit wholly under the frame,
+//  and the offset that puts the bottom of their fronts `slideClearPx` above
+//  the frame's bottom edge: up from the desk or down below it, so they rise no
+//  farther into the picture than that. The slide runs between the two. At 0
+//  they are left out, so nothing is drawn or hit-tested below the frame.
+//  Returns the drive count left in the composition.
 //
 //  Their fronts are nearer the eye than the monitor's, so they are scaled by
 //  (D - gap) / (D + depth), D the eye's distance to the monitor's front:
 //  then a front face projects at the monitor's scale. The pivot is the row's
-//  back edge, so the backs stay just in front of the monitor. `extraScale`
-//  then shrinks the row further, about the same pivot; `centerXMm` is the x
+//  back edge, so the backs stay just in front of the monitor. `fittedShare`
+//  shrinks the fitted row further, about the same pivot; `centerXMm` is the x
 //  the row is centered on.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -524,7 +524,8 @@ int DeskSceneLayout::SlideDevices (DeskSceneComposition   & out,
                                    float                    slideProgress,
                                    int                      slideClearPx,
                                    float                    centerXMm,
-                                   float                    extraScale)
+                                   float                    trueSizeShare,
+                                   float                    fittedShare)
 {
     float  backZ    = -metrics.monitorMin[1] + kSlideMonitorGapMm;
     float  depthMm  = metrics.driveMax[1] - metrics.driveMin[1];
@@ -557,17 +558,14 @@ int DeskSceneLayout::SlideDevices (DeskSceneComposition   & out,
         ScaleSlideDevices (out, driveCount, out.dockFullScale, centerXMm, backZ);
     }
 
-    FitSlideDevices (out, metrics, driveCount, tanHalfX * kSlideFitMargin, centerXMm, backZ);
-
-    if (extraScale > 0.0f && extraScale < 1.0f)
-    {
-        ScaleSlideDevices (out, driveCount, extraScale, centerXMm, backZ);
-    }
+    ScaleSlideDevices (out, driveCount, trueSizeShare, centerXMm, backZ);
+    FitSlideDevices   (out, metrics, driveCount, tanHalfX * kSlideFitMargin, centerXMm, backZ);
+    ScaleSlideDevices (out, driveCount, fittedShare,   centerXMm, backZ);
 
     hideMm   = SolveSlideOffset (out, metrics, driveCount, -1.0f, -tanHalfY);
     out.dockFloorTan = -tanHalfY + clearTan;
 
-    liftMm   = SolveSlideOffset (out, metrics, driveCount, 1.0f, out.dockFloorTan);
+    liftMm   = SolveFloorOffset (out, metrics, driveCount, out.dockFloorTan);
     offsetMm = -hideMm + slideProgress * (hideMm + liftMm);
 
     for (int i = 0; i < driveCount; i++)
@@ -1136,6 +1134,88 @@ bool DeskSceneLayout::GetSlideFrontTopPx (const DeskSceneComposition & comp,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneLayout::GetSlideBoundsPx
+//
+//  The union of the projected bounds of the devices that slide. A hard disk in
+//  its desk spot doesn't slide, so it is left out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskSceneLayout::GetSlideBoundsPx (const DeskSceneComposition & comp, RECT & outBoundsPx)
+{
+    RECT  bounds = { LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN };
+
+
+
+    // Below -1 are the extra drives, -1 the recorder, and from 0 the drives.
+    for (int i = -1 - comp.extraCount; i < comp.driveCount; i++)
+    {
+        const RECT &  rect = (i < -1) ? comp.extraRectPx[-2 - i] : (i < 0) ? comp.recorderRectPx : comp.driveRectPx[i];
+
+
+
+        if ((i == -1 && comp.hasRecorder == 0) || (i < -1 && (comp.extraDocked[-2 - i] == 0 || comp.extraHidden[-2 - i] != 0)) ||
+            rect.right <= rect.left)
+        {
+            continue;
+        }
+
+        bounds.left   = std::min (bounds.left,   rect.left);
+        bounds.top    = std::min (bounds.top,    rect.top);
+        bounds.right  = std::max (bounds.right,  rect.right);
+        bounds.bottom = std::max (bounds.bottom, rect.bottom);
+    }
+
+    if (bounds.left >= bounds.right)
+    {
+        return false;
+    }
+
+    outBoundsPx = bounds;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::GetBarShareUnderDevices
+//
+//  The devices travel much farther than the bar's height as they rise, so a
+//  bar that rose with the slide's progress would be drawn over them. Following
+//  their bottom edge instead, it comes up under them and ends fully up as they
+//  stop.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DeskSceneLayout::GetBarShareUnderDevices (const DeskSceneComposition & comp,
+                                                LONG                         boxBottomPx,
+                                                int                          gapPx,
+                                                int                          barHeightPx,
+                                                float                        progress)
+{
+    RECT   bounds = {};
+    float  share  = progress;
+
+
+
+    if (barHeightPx > 0 && progress < 1.0f && GetSlideBoundsPx (comp, bounds))
+    {
+        share = std::clamp ((float) (boxBottomPx - bounds.bottom - gapPx) / (float) barHeightPx, 0.0f, 1.0f);
+    }
+
+    return share;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneLayout::SolveSlideOffset
 //
 //  The smallest distance, in millimeters, the sliding devices are moved along
@@ -1180,6 +1260,50 @@ float DeskSceneLayout::SolveSlideOffset (const DeskSceneComposition  & comp,
         }
 
         if (reached)
+        {
+            hi = dist;
+        }
+        else
+        {
+            lo = dist;
+        }
+    }
+
+    return hi;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::SolveFloorOffset
+//
+//  The distance along world Y, up or down, that puts the sliding devices'
+//  lowest point on `floorTan`. A bisection, as in SolveSlideOffset.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DeskSceneLayout::SolveFloorOffset (const DeskSceneComposition  & comp,
+                                         const DeskSceneMetrics      & metrics,
+                                         int                           driveCount,
+                                         float                         floorTan)
+{
+    constexpr int  kSearchSteps = 24;
+    float          lo           = -kMaxSlideDropMm;
+    float          hi           = kMaxSlideDropMm;
+
+
+
+    for (int step = 0; step < kSearchSteps; step++)
+    {
+        float  dist  = (lo + hi) * 0.5f;
+        float  tanLo = 0.0f;
+        float  tanHi = 0.0f;
+        bool   ok    = GetSlideTanRange (comp, metrics, driveCount, dist, 1, tanLo, tanHi);
+
+        if (ok && tanLo >= floorTan)
         {
             hi = dist;
         }
@@ -1536,6 +1660,11 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         monitorLiftMm += metrics.extras[index].max[2] - metrics.extras[index].min[2];
     }
 
+    if (!under.empty())
+    {
+        monitorLiftMm -= GetSeatDropMm (metrics.extras[under.front()].model) + metrics.monitorMin[2];
+    }
+
     MakeDeviceWorld (-monitorCx, monitorLiftMm, 0.0f, 1.0f, out.monitorWorld);
 
     // Drives: a forward row on the ground plane -- toward the viewer, so
@@ -1625,15 +1754,15 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
 
     // The devices under the monitor, centered on it. The bottom one's front is
     // in the drives' front plane, and one on top of it has its front at the
-    // top of the bottom one's face. The bottom one is on the desk like every
-    // drive there, its feet below its model's z 0.
+    // top of the bottom one's face. The bottom one's feet are on the desk.
     for (int index : under)
     {
         const DeskExtraMetrics  & extra = metrics.extras[index];
         float                     back  = (index == under.front()) ? 0.0f : GetSetBackMm (metrics.extras[under.front()].model);
         float                     tx    = -(extra.min[0] + extra.max[0]) * 0.5f;
         float                     tz    = forwardMm - metrics.driveFrontY - back;
-        float                     ty    = (index == under.front()) ? 0.0f : underTopMm - extra.min[2];
+        float                     drop  = (under.size() > 1 && index == under[1]) ? GetSeatDropMm (metrics.extras[under.front()].model) : 0.0f;
+        float                     ty    = underTopMm - drop - extra.min[2];
         float                     lo[3] = { extra.min[0] + tx, extra.min[2] + ty, tz - extra.max[1] };
         float                     hi[3] = { extra.max[0] + tx, extra.max[2] + ty, tz - extra.min[1] };
 
@@ -1770,7 +1899,7 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         {
             driveCount = SlideDevices (out, metrics, driveCount, eyeZ - (-metrics.monitorMin[1]),
                                        tanHalfX, tanHalfY, viewportH, slideProgress, slideClearPx, 0.0f,
-                                       kWindowedSlideScale);
+                                       kWindowedSlideScale, 1.0f);
 
             MagnifyDock (out, metrics, driveCount, dock, tanHalfX, viewportPx);
         }
@@ -2015,6 +2144,24 @@ bool DeskSceneLayout::HasLabelsUnderDesk (const DeskSceneMetrics & metrics, int 
 float DeskSceneLayout::GetSetBackMm (DeskDriveModel bottom)
 {
     return (bottom == DeskDriveModel::Apple3Body) ? kApple3FaceTopYMm : 0.0f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::GetSeatDropMm
+//
+//  How far below a device's highest point the feet of what is on top of it
+//  are. Only the Apple /// has a lip at the front of its top.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DeskSceneLayout::GetSeatDropMm (DeskDriveModel bottom)
+{
+    return (bottom == DeskDriveModel::Apple3Body) ? kApple3LipMm : 0.0f;
 }
 
 
@@ -2441,7 +2588,7 @@ HRESULT DeskSceneLayout::ComputeGlassFill (const RECT             & viewportPx,
 
         driveCount = SlideDevices (out, dockMetrics, driveCount, eyeDistMm, tanY * aspect, tanY, viewportH,
                                    std::clamp (slideProgress, 0.0f, 1.0f), std::max (slideClearPx, 0),
-                                   glassCx, kFullscreenSlideScale);
+                                   glassCx, 1.0f, kFullscreenSlideScale);
 
         // The glass fills the screen, so a device's true size beside it is
         // far too big to grow to. The dock grows from its resting size by

@@ -20,47 +20,23 @@ static constexpr uint32_t  kBankBytes   = 0x8000;
 static constexpr size_t    kEndBytes    = 3;          // the zero length and number after the last line
 static constexpr int     kDigits        = 6;
 
-//  The statement words from $80 and the words after $FF from $80, as the
-//  Reference Manual lists them, in the order of the reserved word lists in
-//  Apple's listing (research R19); a null is an unused token.
-static constexpr const char * s_kStatementWords[] =
-{
-    "END", "FOR", "NEXT", "INPUT", "OUTPUT", "DIM", "READ", "WRITE", "OPEN", "CLOSE", nullptr, "TEXT", nullptr, "BYE", nullptr, nullptr,
-    nullptr, nullptr, nullptr, "WINDOW", "INVOKE", "PERFORM", nullptr, nullptr, "FRE", "HPOS", "VPOS", "ERRLIN", "ERR", "KBD", "EOF", "TIME$",
-    "DATE$", "PREFIX$", "EXFN.", "EXFN%.", "OUTREC", "INDENT", "PROGPREFIX$", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "POP", "HOME", nullptr,
-    "SUB$(", "OFF", "TRACE", "NOTRACE", "NORMAL", "INVERSE", "SCALE(", "RESUME", nullptr, "LET", "GOTO", "IF", "RESTORE", "SWAP", "GOSUB", "RETURN",
-    "REM", "STOP", "ON", nullptr, "LOAD", "SAVE", "DELETE", "RUN", "RENAME", "LOCK", "UNLOCK", "CREATE", "EXEC", "CHAIN", nullptr, nullptr,
-    nullptr, "CATALOG", nullptr, nullptr, "DATA", "IMAGE", "CAT", "DEF", nullptr, "PRINT", "DEL", "ELSE", "CONT", "LIST", "CLEAR", "GET",
-    "NEW",
-};
-
-static constexpr const char * s_kEscapeWords[] =
-{
-    "TAB(", "TO", "SPC(", "USING", "THEN", nullptr, "MOD", "STEP", "AND", "OR", "EXTENSION", "DIV", nullptr, "FN", "NOT", nullptr,
-    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "AS", "SGN(", "INT(", "ABS(",
-    nullptr, "TYP(", "REC(", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "PDL(", "BUTTON(", "SQR(",
-    "RND(", "LOG(", "EXP(", "COS(", "SIN(", "TAN(", "ATN(", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-    nullptr, nullptr, nullptr, "STR$(", "HEX$(", "CHR$(", "LEN(", "VAL(", "ASC(", "TEN(", nullptr, nullptr, "CONV(", "CONV&(", "CONV$(", "CONV%(",
-    "LEFT$(", "RIGHT$(", "MID$(", "INSTR(",
-};
-
-//  Release 1.23's NEWSTT and ERROR, the bytes the release is identified by.
-static constexpr Byte  s_kNewSttBytes[] = { 0xA9, 0x00, 0x85, 0xD6, 0xBA, 0x86, 0x97, 0xA5, 0x0F, 0x85, 0x0E };
-static constexpr Byte  s_kErrorBytes[]  = { 0xA9, 0x00, 0x85, 0xD6, 0xA5, 0x0F, 0x85, 0x0E, 0x86, 0x95 };
-
-//  The Reference Manual's error code table.
+//  The interpreter's text for codes 1 to 40. Release 1.0 has REDIM for 13,
+//  the letter A for 26, and DISCONECTED in 37; the text here is the later
+//  releases'. The last three codes are in the Reference Manual, and the
+//  interpreter's table doesn't contain them.
 static const std::map<Byte, const char *>  s_kErrors =
 {
-    {   1, "NEXT WITHOUT FOR"      }, {   2, "SYNTAX"              }, {   3, "RETURN WITHOUT GOSUB" }, {   4, "OUT OF DATA"      },
-    {   5, "ILLEGAL QUANTITY"      }, {   6, "OVERFLOW"            }, {   7, "OUT OF MEMORY"        }, {   8, "UNDEFINED STATEMENT" },
-    {   9, "BAD SUBSCRIPT"         }, {  10, "RANGE"               }, {  11, "INVOKE"               }, {  12, "STACK OVERFLOW"   },
-    {  13, "REDIM'D ARRAY"         }, {  14, "DIVISION BY ZERO"    }, {  15, "ILLEGAL DIRECT"       }, {  16, "TYPE MISMATCH"    },
-    {  17, "STRING TOO LONG"       }, {  18, "FORMULA TOO COMPLEX" }, {  19, "CAN'T CONTINUE"       }, {  20, "UNDEF'D FUNCTION" },
-    {  22, "SOS CALL"              }, {  23, "FILES BUSY"          }, {  24, "NOT SOS"              }, {  25, "I/O"              },
-    {  26, "FILE TOO LARGE"        }, {  27, "WRITE PROTECT"       }, {  29, "BAD PATH"             }, {  30, "FILE NOT FOUND"   },
-    {  31, "PATH NOT FOUND"        }, {  32, "VOLUME NOT FOUND"    }, {  33, "DUPLICATE FILE"       }, {  34, "DISK FULL"        },
-    {  35, "FILE LOCKED"           }, {  36, "FILE NOT OPEN"       }, {  37, "DEVICE NOT FOUND"     }, { 253, "EXTRA IGNORED"    },
-    { 254, "REENTER"               }, { 255, "BREAK"               },
+    {   1, "NEXT WITHOUT FOR"    }, {   2, "SYNTAX"               }, {   3, "RETURN WITHOUT GOSUB" }, {   4, "OUT OF DATA"       },
+    {   5, "ILLEGAL QUANTITY"    }, {   6, "OVERFLOW"             }, {   7, "OUT OF MEMORY"        }, {   8, "UNDEF'D STATEMENT" },
+    {   9, "BAD SUBSCRIPT"       }, {  10, "RANGE"                }, {  11, "INVOKE"               }, {  12, "STACK OVERFLOW"    },
+    {  13, "REDIM'D ARRAY"       }, {  14, "DIVISION BY ZERO"     }, {  15, "ILLEGAL DIRECT"       }, {  16, "TYPE MISMATCH"     },
+    {  17, "STRING TOO LONG"     }, {  18, "FORMULA TOO COMPLEX"  }, {  19, "CAN'T CONTINUE"       }, {  20, "UNDEF'D FUNCTION"  },
+    {  21, "VARIABLE"            }, {  22, "SOS CALL"             }, {  23, "FILES BUSY"           }, {  24, "NOT SOS"           },
+    {  25, "I/O"                 }, {  26, "FILE TOO LARGE"       }, {  27, "WRITE PROTECT"        }, {  28, "DISK SWITCHED"     },
+    {  29, "BAD PATH"            }, {  30, "FILE NOT FOUND"       }, {  31, "PATH NOT FOUND"       }, {  32, "VOLUME NOT FOUND"  },
+    {  33, "DUPLICATE FILE"      }, {  34, "DISK FULL"            }, {  35, "FILE LOCKED"          }, {  36, "FILE NOT OPEN"     },
+    {  37, "DEVICE DISCONNECTED" }, {  38, "RESOURCE UNAVAILABLE" }, {  39, "DIRECTORY FULL"       }, {  40, "DUPLICATE VOLUME"  },
+    { 253, "EXTRA IGNORED"       }, { 254, "REENTER"              }, { 255, "BREAK"                },
 };
 
 
@@ -69,66 +45,7 @@ static const std::map<Byte, const char *>  s_kErrors =
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BusinessBasicProgram::GetStatementSignature
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::span<const Byte> BusinessBasicProgram::GetStatementSignature()
-{
-    return s_kNewSttBytes;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BusinessBasicProgram::GetErrorSignature
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::span<const Byte> BusinessBasicProgram::GetErrorSignature()
-{
-    return s_kErrorBytes;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BusinessBasicProgram::IsPresent
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BusinessBasicProgram::IsPresent (const PeekView & view)
-{
-    bool  isSame = true;
-
-
-
-    for (size_t i = 0; i < std::size (s_kNewSttBytes) && isSame; i++)
-    {
-        isSame = view ((Word) (kNewStt + i)) == s_kNewSttBytes[i];
-    }
-
-    for (size_t i = 0; i < std::size (s_kErrorBytes) && isSame; i++)
-    {
-        isSame = view ((Word) (kError + i)) == s_kErrorBytes[i];
-    }
-
-    return isSame;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BusinessBasicProgram::IsPresentInBank
+//  BusinessBasicProgram::FindRelease
 //
 //  SOS loads the interpreter into the highest switched bank, which is out
 //  of the view while SOS runs with another bank switched in, as at the
@@ -136,59 +53,40 @@ bool BusinessBasicProgram::IsPresent (const PeekView & view)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BusinessBasicProgram::IsPresentInBank (const PeekBank & bank)
+const BusinessBasicRelease * BusinessBasicProgram::FindRelease (const PeekView & view, const PeekBank & bank)
 {
-    static constexpr Byte  kMaxBank = 14;
-    Byte                   value    = 0;
+    static constexpr Byte         kMaxBank     = 14;
+    static constexpr Word         kFirstBanked = 0x2000;
+    const BusinessBasicRelease  * release      = BusinessBasicRelease::Find (view);
+    int                           highest      = kMaxBank;
+    Byte                          value        = 0;
 
 
 
-    for (int highest = kMaxBank; highest >= 0; highest--)
+    if (release != nullptr)
     {
-        if (bank ((Byte) highest, 0, value))
-        {
-            return IsPresent ([&bank, highest] (Word address)
-            {
-                Byte  peeked = 0;
-
-
-
-                bank ((Byte) highest, (Word) (address - 0x2000), peeked);
-                return peeked;
-            });
-        }
+        return release;
     }
 
-    return false;
-}
+    while (highest >= 0 && !bank ((Byte) highest, 0, value))
+    {
+        highest--;
+    }
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BusinessBasicProgram::GetKeyword
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const char * BusinessBasicProgram::GetKeyword (Byte token, bool isEscape)
-{
-    size_t  index = (size_t) (token - kSignBit);
-
-
-
-    if (token < kSignBit)
+    if (highest < 0)
     {
         return nullptr;
     }
 
-    if (isEscape)
+    return BusinessBasicRelease::Find ([&bank, highest] (Word address)
     {
-        return (index < std::size (s_kEscapeWords)) ? s_kEscapeWords[index] : nullptr;
-    }
+        Byte  peeked = 0;
 
-    return (index < std::size (s_kStatementWords)) ? s_kStatementWords[index] : nullptr;
+
+
+        bank ((Byte) highest, (Word) (address - kFirstBanked), peeked);
+        return peeked;
+    });
 }
 
 
@@ -475,7 +373,7 @@ bool BusinessBasicProgram::TryGetListing (std::vector<BasicLine> & lines) const
                 ch = PeekFar (body);
             }
 
-            keyword = (ch >= kSignBit) ? GetKeyword (ch, isEscape) : nullptr;
+            keyword = (ch >= kSignBit) ? m_release.GetKeyword (ch, isEscape) : nullptr;
 
             if (keyword == nullptr)
             {
@@ -748,7 +646,7 @@ void BusinessBasicProgram::GetArrays (std::vector<BasicArray> & arrays) const
 //  BusinessBasicProgram::GetFrames
 //
 //  From the newest frame down. A GOSUB is its token, its line, and the text
-//  offset. A FOR is its token, a type byte, the loop variable as its
+//  offset (BusinessBasicRelease::GetGosubBytes). A FOR is its token, a type byte, the loop variable as its
 //  distance below VARTAB, the step unpacked with its sign byte after, the
 //  limit packed, its line and the text offset.
 //
@@ -774,11 +672,11 @@ void BusinessBasicProgram::GetFrames (std::vector<BasicFrame> & frames) const
 
         frame.address = at;
 
-        if (token == kGosubToken && at + kGosubBytes <= kStackTop)
+        if (token == kGosubToken && at + m_release.GetGosubBytes() <= kStackTop)
         {
             frame.kind = BasicFrameKind::Gosub;
             frame.line = (Word) (peek (1) | (peek (2) << 8));
-            at         = (Word) (at + kGosubBytes);
+            at         = (Word) (at + m_release.GetGosubBytes());
         }
         else if (token == kForToken && at + kForBytes <= kStackTop)
         {

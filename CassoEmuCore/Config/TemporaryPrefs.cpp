@@ -75,15 +75,7 @@ GlobalUserPrefs TemporaryPrefs::Remove (const GlobalUserPrefs & prefs)
 
     MergeRecentDisks (prefs, merged);
 
-    merged.lastSelectedMachine    = prefs.lastSelectedMachine;
-    merged.window.touched         = prefs.window.touched;
-    merged.window.touchedDebugger = prefs.window.touchedDebugger;
-
-    RemoveTouched (prefs.window.placements,         merged.window.placements,         merged.window.touched);
-    RemoveTouched (prefs.window.debuggerPlacements, merged.window.debuggerPlacements, merged.window.touchedDebugger);
-
-    merged.debuggerAsRead    = prefs.debuggerAsRead;
-    merged.isDebuggerChanged = prefs.isDebuggerChanged;
+    merged.lastSelectedMachine = prefs.lastSelectedMachine;
 
     m_before = std::make_unique<GlobalUserPrefs> (merged);
     m_atStop = std::make_unique<GlobalUserPrefs> (prefs);
@@ -451,34 +443,6 @@ void TemporaryPrefs::MergeRecentDisks (const GlobalUserPrefs & prefs, GlobalUser
         ioMerged.recentDisks.push_back        (path);
         ioMerged.recentDiskLoadedAt.push_back (loadedAt);
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TemporaryPrefs::RemoveTouched
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void TemporaryPrefs::RemoveTouched (
-    const std::map<std::string, GlobalUserPrefs::WindowBounds>  & current,
-    const std::map<std::string, GlobalUserPrefs::WindowBounds>  & merged,
-    std::vector<std::string>                                    & ioTouched)
-{
-    std::erase_if (ioTouched, [&current, &merged] (const std::string & key)
-    {
-        auto  now  = current.find (key);
-        auto  kept = merged.find  (key);
-        bool  isIn = now != current.end() && kept != merged.end();
-
-
-
-        return !isIn || now->second.x != kept->second.x || now->second.y != kept->second.y || now->second.w != kept->second.w ||
-               now->second.h != kept->second.h || now->second.maximized != kept->second.maximized;
-    });
 }
 
 

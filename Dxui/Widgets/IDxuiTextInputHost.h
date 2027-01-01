@@ -35,6 +35,6 @@ public:
     virtual void               CopyInputSelection () const                                         = 0;
     virtual void               FocusRowOnPress    (int row)                                        = 0;
     virtual bool               TryMoveInputRow    (WPARAM vk, bool ctrl)                           = 0;
-    virtual void               ShowInputMenu      (POINT point)                                    = 0;
+    virtual bool               HasInputMenu       () const                                         = 0;
     virtual void               ClickInputLink     (int row, int span)                              = 0;
 };

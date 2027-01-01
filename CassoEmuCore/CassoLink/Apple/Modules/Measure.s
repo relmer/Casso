@@ -12,7 +12,7 @@
 ; CMDMEASURE and the other commands are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands.
         .org $5000
-        .byte 'C', 'M', 6, 1    ; measure, version 1
+        .byte 'C', 'M', 9, 1    ; measure, version 1
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in

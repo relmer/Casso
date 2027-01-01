@@ -25,7 +25,7 @@ std::string AppleWinFormatter::DescribeBeamStop (const StopEvent & stop)
     switch (beam.kind)
     {
     case BeamStopKind::Frame:
-        return std::format ("Frame complete, at ${:04X}", stop.pc);
+        return std::format ("Frame complete, at {}${:04X}", DebugProcessorText::GetPrefix (stop.processor), stop.pc);
 
     case BeamStopKind::Scanline:
         text = (beam.last > beam.scanline) ? std::format ("Scanlines ${:02X}-${:02X}", beam.scanline, beam.last)
@@ -37,7 +37,7 @@ std::string AppleWinFormatter::DescribeBeamStop (const StopEvent & stop)
         break;
     }
 
-    return text + std::format (", at ${:04X}. Breakpoint removed.", stop.pc);
+    return text + std::format (", at {}${:04X}. Breakpoint removed.", DebugProcessorText::GetPrefix (stop.processor), stop.pc);
 }
 
 
@@ -103,7 +103,7 @@ std::string AppleWinFormatter::DescribeBreakpointStop (const StopEvent & stop)
     }
     else if (!isBasic && breakpoint.kind != BreakpointKind::Address)
     {
-        text += std::format (", at ${:04X}", stop.pc);
+        text += std::format (", at {}${:04X}", DebugProcessorText::GetPrefix (stop.processor), stop.pc);
     }
 
     if (!isWatch && !isDisk && !isBasic && stop.sourceLine > 0)
@@ -158,8 +158,8 @@ std::string AppleWinFormatter::DescribeStopPlace (const StopEvent & stop)
 
     if (breakpoint.kind == BreakpointKind::Address)
     {
-        text  = std::format ("at ${:04X}", stop.pc) + symbol;
-        text += (breakpoint.last > breakpoint.address) ? std::format (" in ${:04X}-${:04X}", breakpoint.address, breakpoint.last) : std::string();
+        text  = std::format ("at {}${:04X}", DebugProcessorText::GetPrefix (breakpoint.processor), stop.pc) + symbol;
+        text += (breakpoint.last > breakpoint.address) ? std::format (" in {}${:04X}-${:04X}", DebugProcessorText::GetPrefix (breakpoint.processor), breakpoint.address, breakpoint.last) : std::string();
         text += breakpoint.condition.empty() ? std::string() : " if " + breakpoint.condition;
 
         return text;
@@ -208,16 +208,16 @@ std::string AppleWinFormatter::DescribeWatchHit (const StopEvent & stop)
     if (hit.mode == WatchMode::Before)
     {
         text = isRead ? "read" : "write";
-        text += isRange ? std::format (" of ${:04X}", hit.address) : std::string();
+        text += isRange ? std::format (" of {}${:04X}", DebugProcessorText::GetPrefix (hit.space), hit.address) : std::string();
     }
     else
     {
         text  = std::format ("{} ${:02X}", isRead ? "read" : "wrote", hit.value);
-        text += isRange ? std::format (" {} ${:04X}", isRead ? "from" : "to", hit.address) : std::string();
+        text += isRange ? std::format (" {} {}${:04X}", isRead ? "from" : "to", DebugProcessorText::GetPrefix (hit.space), hit.address) : std::string();
         text += hit.previous.has_value() ? std::format (" (was ${:02X})", *hit.previous) : std::string();
     }
 
-    return text + std::format (", by ${:04X}", hit.accessPc);
+    return text + std::format (", by {}${:04X}", DebugProcessorText::GetPrefix (hit.processor), hit.accessPc);
 }
 
 

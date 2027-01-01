@@ -26,7 +26,8 @@ class VolumeFlyout : public IDxuiControl
 public:
     using VolumeFn = std::function<void (float volume01, bool muted)>;
 
-    static constexpr SIZE  kPanelDp = { 56, 154 };
+    static constexpr SIZE   kPanelDp           = { 56, 154 };
+    static constexpr float  kWheelNotchPercent = 5.0f;
 
     VolumeFlyout ();
 

@@ -230,6 +230,32 @@ public:
     }
 
 
+    //  A language picked on the status bar replaces the open sheet's value,
+    //  unless the sheet has an unsaved choice.
+    TEST_METHOD (Apple2Emulation_FollowsTheStatusBar)
+    {
+        SettingsPanelState  state;
+        SettingsPanelState  bar;
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+        LoadMachine (bar,   "Apple3", IDR_MACHINE_APPLE3);
+        bar.SetApple2Emulation (Apple2EmulationLanguage::Applesoft);
+
+        state.RefreshMergedJson (bar.BuildCurrentJson());
+
+        Assert::IsTrue  (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::Applesoft);
+        Assert::IsFalse (state.IsDirty());
+        Assert::IsFalse (state.FollowApple2Emulation (Apple2EmulationLanguage::Applesoft), L"no change to display");
+
+        state.SetApple2Emulation (Apple2EmulationLanguage::IntegerBasic);
+
+        Assert::IsFalse (state.FollowApple2Emulation (Apple2EmulationLanguage::None));
+        Assert::IsTrue  (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::IntegerBasic);
+    }
+
+
     TEST_METHOD (Memory_TheMachineDoesNotTake_IsRefused)
     {
         SettingsPanelState  state;

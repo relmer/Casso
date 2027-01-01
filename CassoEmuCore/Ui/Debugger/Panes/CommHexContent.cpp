@@ -135,7 +135,8 @@ ITransferFrame::Part CommHexContent::GetPart (uint64_t offset) const
 //  CommHexContent::GetPartLook
 //
 //  Colors of the graph's lanes that aren't those of sent and received bytes: one
-//  for the fields before the data, one for the data, and one for its check.
+//  for the fields before the data, one for the data, and one for its check. A
+//  label that is a whole word has no name, since the tip would repeat it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -157,18 +158,18 @@ CommHexContent::PartLook CommHexContent::GetPartLook (ITransferFrame::Part part)
     case Part::Start:       return { L"Start",  L"Start of the header",            kHead };
     case Part::Length:      return { L"Len",    L"Length",                         kHead };
     case Part::Number:      return { L"Blk",    L"Block number",                   kHead };
-    case Part::Complement:  return { L"Inv",    L"Block number with its bits inverted", kHead };
+    case Part::Complement:  return { L"Inv",    L"Inverted block number",          kHead };
     case Part::Sequence:    return { L"Seq",    L"Packet number",                  kHead };
-    case Part::Type:        return { L"Typ",    L"Type",                           kHead };
+    case Part::Type:        return { L"Type",   L"",                               kHead };
     case Part::HeaderCheck: return { L"Sum",    L"Checksum of the length",         kHead };
     case Part::Position:    return { L"Offset", L"Offset in the file",             kHead };
-    case Part::Flags:       return { L"Flags",  L"Flags",                          kHead };
-    case Part::Data:        return { L"Data",   L"Data",                           kData };
+    case Part::Flags:       return { L"Flags",  L"",                               kHead };
+    case Part::Data:        return { L"Data",   L"",                               kData };
     case Part::End:         return { L"End",    L"End of the data",                kCheck };
     case Part::Checksum:    return { L"Sum",    L"Checksum",                       kCheck };
-    case Part::Crc:         return { L"CRC",    L"CRC",                            kCheck };
-    case Part::LineEnd:     return { L"EOL",    L"End of the line",                kHead };
-    case Part::Xon:         return { L"XON",    L"Resume sending", kHead };
+    case Part::Crc:         return { L"CRC",    L"Cyclic redundancy check",        kCheck };
+    case Part::LineEnd:     return { L"EOL",    L"End of line",                    kHead };
+    case Part::Xon:         return { L"XON",    L"Resume sending",                 kHead };
     default:                return {};
     }
 }

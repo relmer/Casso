@@ -46,6 +46,20 @@ write clears `modok`, and the PC loads the module again before its next
 request. A module's buffers follow its code in the area. Measure track is a
 module, so the program has room for the link's waits.
 
+The modules and their ids: 1 capture, 2 block, 3 13-sector, 4 raw write,
+5 Sider, 6 drive test, 7 step test, 8 disk scan, 9 measure.
+
+The diagnostics modules, drive test, step test and disk scan, each have a
+results area, `dtarea`, the five pages after the module's code, starting on
+a page boundary. It is part of the module's image, so it is zeros when the
+module is loaded, and Send results sends it a page at a time. Its first 8
+bytes are the header every diagnostics module uses: the test, its status,
+the slot, the drive, the pass, the pattern, and the tracks or positions
+done. The test's data follows. `DiagCommon.s`, which each of the three
+includes, lists the fields. The step test module's read table, `QRTAB`, is
+the page after its image. The program's own disk reads and writes use the
+same area for their buffers, so they clear `modok` and the results with it.
+
 ## The overlay area, `$4400-$46FF`
 
 768 bytes, for code loaded by the PC that must stay loaded alongside a module:

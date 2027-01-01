@@ -73,34 +73,114 @@ public:
     }
 
 
-    //  Whether `captured` is `track` started at some bit.
-    static bool  IsRotationOf (const std::vector<uint8_t> & captured, const std::vector<uint8_t> & track)
+    //  `bits` started at sector 0's address field, or empty with no such field.
+    static std::vector<uint8_t>  StartAtSectorZero (const std::vector<uint8_t> & bits)
     {
-        size_t  n = track.size();
+        static constexpr Byte  kProlog[]   = { 0xD5, 0xAA, 0x96 };
+        static constexpr Byte  kSector[]   = { 0xAA, 0xAA };   // 0 in 4 and 4
+        static constexpr int   kSectorAt   = 7;                // after the prolog, the volume and the track
+
+        size_t                 n           = bits.size();
+        std::vector<uint8_t>   turned;
 
 
 
-        if (captured.size() != n)
+        auto  readByte = [&bits, n] (size_t start)
         {
-            return false;
-        }
+            int  value = 0;
 
-        for (size_t start = 0; start < n; start++)
-        {
-            size_t  at = 0;
-
-            while (at < n && track[(start + at) % n] == captured[at])
+            for (size_t bit = 0; bit < 8; bit++)
             {
-                at++;
+                value = (value << 1) | bits[(start + bit) % n];
             }
 
-            if (at == n)
+            return (Byte) value;
+        };
+
+        for (size_t start = 0; start < n && turned.empty(); start++)
+        {
+            bool  isFound = true;
+
+            for (size_t at = 0; at < std::size (kProlog) && isFound; at++)
             {
-                return true;
+                isFound = readByte (start + at * 8) == kProlog[at];
+            }
+
+            for (size_t at = 0; at < std::size (kSector) && isFound; at++)
+            {
+                isFound = readByte (start + (kSectorAt + at) * 8) == kSector[at];
+            }
+
+            if (isFound)
+            {
+                turned.assign (bits.begin() + (ptrdiff_t) start, bits.end());
+                turned.insert (turned.end(), bits.begin(), bits.begin() + (ptrdiff_t) start);
             }
         }
 
-        return false;
+        return turned;
+    }
+
+
+    //  Removes the sync bytes at the end of `ioBits`, and returns their count.
+    static int  RemoveSyncBytes (std::vector<uint8_t> & ioBits)
+    {
+        static constexpr size_t  kOnes      = 8;
+        static constexpr size_t  kMostZeros = 3;
+
+        int                      count      = 0;
+        bool                     isSync     = true;
+
+
+
+        while (isSync)
+        {
+            size_t  zeros = 0;
+            size_t  ones  = 0;
+
+            while (zeros < ioBits.size() && ioBits[ioBits.size() - 1 - zeros] == 0)
+            {
+                zeros++;
+            }
+
+            while (ones < kOnes && zeros + ones < ioBits.size() && ioBits[ioBits.size() - 1 - zeros - ones] == 1)
+            {
+                ones++;
+            }
+
+            isSync = zeros <= kMostZeros && ones == kOnes;
+
+            if (isSync)
+            {
+                ioBits.resize (ioBits.size() - zeros - ones);
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+
+    //  Whether `captured` is `track` started at some bit, but for the length of
+    //  the gap before sector 0. The capture fits that gap to the time it
+    //  measures for a turn, which is within a disk byte, 10 cells at most. The
+    //  emulated drive also reads about 0.2% slow, up to 13 cells over the
+    //  capture's timed delay.
+    static bool  IsRotationButForGap (const std::vector<uint8_t> & captured, const std::vector<uint8_t> & track)
+    {
+        static constexpr ptrdiff_t  kMostCells   = 10 + 13;
+
+        std::vector<uint8_t>        mine         = StartAtSectorZero (captured);
+        std::vector<uint8_t>        disk         = StartAtSectorZero (track);
+        int                         mySyncs      = RemoveSyncBytes (mine);
+        int                         diskSyncs    = RemoveSyncBytes (disk);
+        ptrdiff_t                   longer       = (ptrdiff_t) captured.size() - (ptrdiff_t) track.size();
+
+
+
+        Logger::WriteMessage (std::format ("{} bits captured of {}, {} sync bytes in the gap of {}\n", captured.size(), track.size(), mySyncs, diskSyncs).c_str());
+
+        return !mine.empty() && mine == disk && mySyncs == diskSyncs && std::abs (longer) <= kMostCells;
     }
 
 
@@ -587,7 +667,7 @@ public:
 
             //  A WOZ has a quarter track as its nearer whole track; Casso's image
             //  has quarter tracks 0 to 3 as track 0.
-            Assert::IsTrue (IsRotationOf (captured, GetTrackBits (rig, (quarter + 1) / 4 * 4)), std::format (L"Quarter track {}", quarter).c_str());
+            Assert::IsTrue (IsRotationButForGap (captured, GetTrackBits (rig, (quarter + 1) / 4 * 4)), std::format (L"Quarter track {}", quarter).c_str());
         }
     }
 
@@ -634,7 +714,7 @@ public:
                 captured.push_back (woz.ReadBit (slot, at));
             }
 
-            Assert::IsTrue (IsRotationOf (captured, GetTrackBits (rig, quarter)), std::format (L"Quarter track {}", quarter).c_str());
+            Assert::IsTrue (IsRotationButForGap (captured, GetTrackBits (rig, quarter)), std::format (L"Quarter track {}", quarter).c_str());
         }
     }
 

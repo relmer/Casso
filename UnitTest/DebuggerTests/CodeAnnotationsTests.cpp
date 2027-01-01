@@ -239,14 +239,14 @@ namespace DebuggerViewStateTests
             MachineRig            rig;
             IDebugTarget        & target  = rig.controller.GetSession().GetTarget();
             Cpu6502Registers      r       = target.GetRegisters();
-            uint64_t              trigger = 0;
+            PaddleTimers          timers;
             std::string           effect;
 
 
 
             Assert::IsNotNull (rig.machine.GetRefs().iieSoftSwitches);
 
-            trigger = rig.machine.GetRefs().iieSoftSwitches->GetPaddleTriggerCycle();
+            timers = rig.machine.GetRefs().iieSoftSwitches->GetPaddleTimers();
 
             //  LDA PTRIG.
             (void) target.TryPoke (0x0300, 0xAD);
@@ -263,7 +263,7 @@ namespace DebuggerViewStateTests
             effect = LineAt (rig.view.Build (rig.controller.GetSession()), 0x0300).effect;
 
             Assert::AreEqual (std::string ("A=00 Z=1; 4 cycles"), effect);
-            Assert::AreEqual (trigger, rig.machine.GetRefs().iieSoftSwitches->GetPaddleTriggerCycle(), L"the trial run arms no timer");
+            Assert::IsTrue   (timers == rig.machine.GetRefs().iieSoftSwitches->GetPaddleTimers(), L"the trial run arms no timer");
         }
 
 

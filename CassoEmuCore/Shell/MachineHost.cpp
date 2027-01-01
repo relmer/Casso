@@ -1,6 +1,10 @@
 #include "Pch.h"
 
 #include "Shell/MachineHost.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
+#include "Core/ICoprocessor.h"
+#include "Core/IParallelProcessor.h"
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Debugger/Reverse/DiskFileChange.h"
@@ -281,6 +285,56 @@ void MachineHost::SetAccelerator (std::unique_ptr<ICpuClockScaler> accelerator)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::SetZRam
+//
+//  The board watches $C073 through the memory bus. The //c Plus accelerator
+//  uses the same observer, and no machine has both, so removing a board that
+//  isn't there doesn't change the observer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SetZRam (std::unique_ptr<ZRam> zram)
+{
+    if (zram != nullptr || m_parts.zram != nullptr)
+    {
+        m_parts.memoryBus->SetIoObserver (zram.get());
+    }
+
+    m_parts.zram = std::move (zram);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::SetPremiumSoftCard
+//
+//  The card watches $C07E through the memory bus. No other device of a //e
+//  uses the observer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SetPremiumSoftCard (std::unique_ptr<PremiumSoftCard> card)
+{
+    if (card != nullptr || m_parts.premiumSoftCard != nullptr)
+    {
+        m_parts.memoryBus->SetIoObserver (card.get());
+    }
+
+    m_parts.refs.parallelProcessor = card.get();
+    m_parts.premiumSoftCard        = std::move (card);
+
+    m_runner.UpdateInstrumented();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::SetJoyport
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -361,6 +415,51 @@ void MachineHost::ResetMemoryBus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::RemoveDevices
+//
+//  Removes the whole machine before another is built in this host. Each
+//  builder creates only the parts its machine has, so a part missed here
+//  would be in the new machine, with pointers to deleted devices, and in the
+//  new machine's saved state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::RemoveDevices()
+{
+    // The devices have IRQ source tokens, so the tokens are reclaimed first.
+    // The next machine registers from a fresh pool.
+    m_parts.interruptController.ResetSources();
+
+    // The recorder outlives the machine, and it stops while the old CPU's
+    // cycle count is valid. The tape stays inserted.
+    m_tape.Stop();
+
+    SetCpu     (nullptr);
+    SetMouse   (nullptr);
+    SetJoyport (nullptr);
+
+    // The //c ROM bank has references to the language card and the MMU, so it
+    // is deleted before them.
+    SetApple2cRomBank  (nullptr);
+    SetAccelerator     (nullptr);
+    SetZRam            (nullptr);
+    SetPremiumSoftCard (nullptr);
+    DetachSerialPorts();
+
+    m_parts.ownedDevices.clear();
+    m_parts.videoModes.clear();
+    ResetMemoryBus();
+    m_parts.refs = {};
+    SetMmu    (nullptr);
+    SetApple3 (nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::GetPendingPrintDir
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -389,6 +488,7 @@ void MachineHost::AttachDevices()
 {
     m_hostInput.AttachJournal();
     m_observerWiring.AttachAgain();
+    m_runner.UpdateInstrumented();
 }
 
 
@@ -499,6 +599,11 @@ void MachineHost::ResetDevices()
     }
 
     m_parts.memoryBus->SoftResetAll();
+
+    if (m_parts.refs.coprocessor != nullptr)
+    {
+        m_parts.refs.coprocessor->Reset();
+    }
 
     if (m_parts.accelerator != nullptr)
     {
@@ -665,6 +770,21 @@ void MachineHost::PowerCycle()
     // mounts persist: the drives go back to the disks in the bays, which a
     // replayed power cycle must do the same way.
     m_storage.BindDiskDrives();
+
+    if (m_parts.refs.coprocessor != nullptr)
+    {
+        m_parts.refs.coprocessor->Reset();
+    }
+
+    if (m_parts.zram != nullptr)
+    {
+        m_parts.zram->PowerCycle();
+    }
+
+    if (m_parts.premiumSoftCard != nullptr)
+    {
+        m_parts.premiumSoftCard->PowerCycle (*m_parts.prng);
+    }
 
     if (m_parts.accelerator != nullptr)
     {
@@ -882,6 +1002,8 @@ void MachineHost::GetStateParts (std::vector<IMachineState *> & outParts)
         m_parts.mouse.get(),
         m_parts.joyport.get(),
         m_parts.accelerator.get(),
+        m_parts.zram.get(),
+        m_parts.premiumSoftCard.get(),
     };
     IMachineState  * device     = nullptr;
     DiskImage      * image      = nullptr;

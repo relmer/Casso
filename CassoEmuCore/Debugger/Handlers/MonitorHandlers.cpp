@@ -161,7 +161,7 @@ void MonitorHandlers::Deposit (DebugSession & session, const DebugCommand & comm
 //
 //  Twenty instructions, which is what the Monitor's L shows, whatever the
 //  end of a range says: the ROM's L ignores A2. Without an address it
-//  continues from where the last listing stopped.
+//  continues from where the last listing stopped, in the same bank.
 //
 //  An undocumented opcode is listed as ??? over its first byte, and the
 //  listing goes on from the next byte, as the ROM's LIST does: its opcode
@@ -173,16 +173,28 @@ void MonitorHandlers::List (DebugSession & session, const DebugCommand & command
 {
     DisassemblyData  data;
     DisassemblyData  one;
-    Word             address = command.hasA1 ? command.a1 : m_nextList;
+    Word             address = 0;
+    Word             last    = 0;
     Word             next    = 0;
+    bool             isEnded = false;
     int              i       = 0;
 
 
 
-    for (i = 0; i < kListLines; i++)
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        m_nextZ80List = DataDirectiveHandlers::DisassembleZ80 (session.GetTarget(), &session.GetSymbols (DebugProcessor::Z80), command.hasA1 ? command.a1 : m_nextZ80List, std::nullopt, kListLines, data);
+        reply.data    = std::move (data);
+        return;
+    }
+
+    address = m_list.Begin (session, command, data.space);
+    last    = m_list.GetLast();
+
+    for (i = 0; i < kListLines && !isEnded; i++)
     {
         one.lines.clear();
-        next = DataDirectiveHandlers::Disassemble (session, address, std::nullopt, 1, one);
+        next = DataDirectiveHandlers::Disassemble (session, address, last, 1, one);
 
         if (one.lines.empty())
         {
@@ -202,10 +214,14 @@ void MonitorHandlers::List (DebugSession & session, const DebugCommand & command
         }
 
         data.lines.push_back (std::move (one.lines[0]));
+
+        //  A line that ends at $FFFF wraps in the current view, and a bank's
+        //  listing stops at the end of the bank.
+        isEnded = !data.space.empty() && (next > last || next < address);
         address = next;
     }
 
-    m_nextList = address;
+    m_list.End (session, address);
     reply.data = data;
 }
 

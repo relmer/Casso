@@ -20,7 +20,7 @@ class MemoryActions
 {
 public:
     static DebuggerAction  GetPoke             (Word address, Byte value, CommandMode mode);
-    static DebuggerAction  GetSetRegister      (const std::string & name, Word value, CommandMode mode);
+    static DebuggerAction  GetSetRegister      (const std::string & name, Word value, CommandMode mode, DebugProcessor processor = DebugProcessor::M6502);
     static DebuggerAction  GetPatch            (Word address, std::span<const Byte> bytes, CommandMode mode, std::span<const Byte> required = {});
 
     //  BLOAD and BSAVE: a file loaded in a format (BinaryImageReader's word,
@@ -49,7 +49,13 @@ public:
 
     //  `space` is the bank an address is in, empty for the one the CPU has mapped.
     static DebuggerAction  GetEnterByte     (Word address, Byte value, CommandMode mode, const std::string & space = {});
-    static DebuggerAction  GetSetRegister   (const std::string & name, const std::string & value, CommandMode mode);
+
+    //  MEB at a Z80 address. The bytes in `required` must be there, or nothing
+    //  is written.
+    static DebuggerAction  GetEnterZ80Word  (Word address, Word value, CommandMode mode);
+    static DebuggerAction  GetEnterZ80Bytes (Word address, std::span<const Byte> bytes, CommandMode mode, std::span<const Byte> required = {});
+
+    static DebuggerAction  GetSetRegister   (const std::string & name, const std::string & value, CommandMode mode, DebugProcessor processor = DebugProcessor::M6502);
 
 private:
     static void  SetRangeFrom (DebugCommand & command, Word other, Word first, Word last);

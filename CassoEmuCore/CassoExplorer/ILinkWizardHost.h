@@ -43,7 +43,7 @@ public:
     //  with empty text once the program runs, or with the reason it didn't.
     virtual HRESULT  StartBootstrap (const std::string & link, const LinkBootstrapChoices & choices, BootstrapDone done) = 0;
 
-    //  The steps Bootstrap the Apple lists for the choices on the connection.
+    //  The steps Bootstrap the computer lists for the choices on the connection.
     virtual std::vector<LinkBootstrapSteps::Step>  GetBootstrapSteps (const std::string & link, const LinkBootstrapChoices & choices) = 0;
 
     //  A disk image offered to ADTPro's client on the connection, from memory.

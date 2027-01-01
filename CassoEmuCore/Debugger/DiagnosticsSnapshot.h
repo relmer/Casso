@@ -41,6 +41,7 @@ struct DiagnosticsGroup
 {
     std::string                  title;
     std::vector<DiagnosticsRow>  rows;
+    int                          level = 0;     // 0 for a device, 1 for a part of the device before it
 };
 
 

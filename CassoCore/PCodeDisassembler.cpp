@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "PCodeDisassembler.h"
+#include "Disassembler.h"
 #include "Debugger/Pascal/PCodeDialect.h"
 
 
@@ -499,7 +500,8 @@ std::string PCodeDisassembler::FormatLine (const PCodeLine & line)
 
     for (size_t i = 0; i < count; i++)
     {
-        hex += std::format ("{:02X} ", line.bytes[i]);
+        hex += Disassembler::FormatHexByte (line.bytes[i]);
+        hex += ' ';
     }
 
     hex += (line.bytes.size() > kListBytes) ? ".." : "";

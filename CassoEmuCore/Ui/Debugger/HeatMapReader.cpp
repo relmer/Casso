@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/HeatMapReader.h"
 #include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/Panes/HeatMapCellText.h"
 #include "Ui/Debugger/MemoryRegionKeys.h"
 
 #include "Debugger/AccessHeatMap.h"
@@ -40,7 +41,8 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
     DebuggerViewSnapshot::HeatMapState                   & state  = snapshot.heatMap;
     uint64_t                                               now    = m_clock();
     std::shared_ptr<DebuggerViewSnapshot::HeatMapState>    read;
-    HeatLocation                                           hover;
+    HeatLocation                                           hovered;
+    bool                                                   isZ80  = session.GetProcessor() == DebugProcessor::Z80;
     bool                                                   isDue  = isPaused || m_isHeatReadDue || now - m_heatReadAt >= kHeatIntervalMs;
 
 
@@ -58,7 +60,16 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
 
     if (m_isHeatColumnsShown && (m_heatColumnsRead == nullptr || isDue))
     {
-        m_heatColumnsRead = ReadHeatColumns (*map);
+        m_heatColumnsRead = ReadHeatColumns (*map, HeatMapOptions::Bank::Cpu, false);
+    }
+
+    if (!isZ80)
+    {
+        m_heatColumnsReadZ80 = nullptr;
+    }
+    else if (m_isHeatColumnsShown && (m_heatColumnsReadZ80 == nullptr || isDue))
+    {
+        m_heatColumnsReadZ80 = ReadHeatColumns (*map, HeatMapOptions::Bank::Z80, target.HasPremiumZ80());
     }
 
     if (m_isHeatMapShown && (m_heatRead == nullptr || isDue))
@@ -76,7 +87,8 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
         m_isHeatReadDue = false;
     }
 
-    snapshot.heatColumns = m_isHeatColumnsShown ? m_heatColumnsRead : nullptr;
+    snapshot.heatColumns    = m_isHeatColumnsShown ? m_heatColumnsRead    : nullptr;
+    snapshot.heatColumnsZ80 = m_isHeatColumnsShown ? m_heatColumnsReadZ80 : nullptr;
 
     if (!m_isHeatMapShown)
     {
@@ -92,11 +104,11 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
 
     if (m_heatMapHover.has_value() && HeatMapOptions::IsShown (state.bank, *m_heatMapHover))
     {
-        hover = HeatMapOptions::GetLocation (state.bank, *m_heatMapHover);
+        hovered     = HeatMapOptions::GetLocation (state.bank, *m_heatMapHover, state.isPremiumZ80);
         state.hover = std::make_shared<const HeatAccessHover> (HeatAccessHover { *m_heatMapHover,
                                                                                  state.bank,
-                                                                                 GetHeatAccess (session, hover.space, true,  hover.index),
-                                                                                 GetHeatAccess (session, hover.space, false, hover.index) });
+                                                                                 GetHeatAccess (session, hovered, true),
+                                                                                 GetHeatAccess (session, hovered, false) });
     }
 }
 
@@ -108,33 +120,24 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
 //
 //  HeatMapReader::ReadHeatColumns
 //
-//  The CPU's address space's levels, as fading heat or as totals as the
+//  The levels for a bank's addresses, as fading heat or as totals as the
 //  heat map's options choose, with same-value writes left out under Skip
 //  unchanged writes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> HeatMapReader::ReadHeatColumns (const AccessHeatMap & map) const
+std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> HeatMapReader::ReadHeatColumns (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80) const
 {
-    auto        levels = std::make_shared<DebuggerViewSnapshot::HeatColumnLevels>();
-    HeatKind    write  = m_heatMapOptions.ignoreSameWrites ? HeatKind::ChangedWrite : HeatKind::Write;
+    auto          levels   = std::make_shared<DebuggerViewSnapshot::HeatColumnLevels>();
+    HeatKind      write    = m_heatMapOptions.ignoreSameWrites ? HeatKind::ChangedWrite : HeatKind::Write;
+    HeatLocation  location;
 
 
 
-    if (m_heatMapOptions.cumulative)
-    {
-        map.GetTotalLevels (HeatSpace::Cpu, HeatKind::Execute,   levels->execute);
-        map.GetTotalLevels (HeatSpace::Cpu, HeatKind::Read,      levels->read);
-        map.GetTotalLevels (HeatSpace::Cpu, write,               levels->write);
-        map.GetTotalLevels (HeatSpace::Cpu, HeatKind::Statement, levels->statement);
-    }
-    else
-    {
-        map.GetLevels (HeatSpace::Cpu, HeatKind::Execute,   levels->execute);
-        map.GetLevels (HeatSpace::Cpu, HeatKind::Read,      levels->read);
-        map.GetLevels (HeatSpace::Cpu, write,               levels->write);
-        map.GetLevels (HeatSpace::Cpu, HeatKind::Statement, levels->statement);
-    }
+    ReadLevels (map, bank, isPremiumZ80, HeatKind::Execute,   levels->execute);
+    ReadLevels (map, bank, isPremiumZ80, HeatKind::Read,      levels->read);
+    ReadLevels (map, bank, isPremiumZ80, write,               levels->write);
+    ReadLevels (map, bank, isPremiumZ80, HeatKind::Statement, levels->statement);
 
     levels->executeCount.resize   (0x10000);
     levels->readCount.resize      (0x10000);
@@ -145,13 +148,101 @@ std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> HeatMapReader::Rea
     {
         auto  clamp = [] (uint64_t count) { return (uint32_t) std::min<uint64_t> (count, UINT32_MAX); };
 
-        levels->executeCount[address]   = clamp (map.GetTotal (HeatSpace::Cpu, HeatKind::Execute,   (Word) address));
-        levels->readCount[address]      = clamp (map.GetTotal (HeatSpace::Cpu, HeatKind::Read,      (Word) address));
-        levels->writeCount[address]     = clamp (map.GetTotal (HeatSpace::Cpu, write,               (Word) address));
-        levels->statementCount[address] = clamp (map.GetTotal (HeatSpace::Cpu, HeatKind::Statement, (Word) address));
+
+
+        location = HeatMapOptions::GetLocation (bank, (Word) address, isPremiumZ80);
+
+        levels->executeCount[address]   = clamp (map.GetTotal (location.space, HeatKind::Execute,   location.index));
+        levels->readCount[address]      = clamp (map.GetTotal (location.space, HeatKind::Read,      location.index));
+        levels->writeCount[address]     = clamp (map.GetTotal (location.space, write,               location.index));
+        levels->statementCount[address] = clamp (map.GetTotal (location.space, HeatKind::Statement, location.index));
     }
 
     return levels;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::GetMostTotal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t HeatMapReader::GetMostTotal (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80)
+{
+    return map.GetMostTotal (HeatMapOptions::GetLocation (bank, 0, isPremiumZ80).space);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::ReadLevels
+//
+//  The levels of a kind of access for each address of a bank. The Z80 bank has
+//  the levels of the memory that each of its pages is at. A page in
+//  another space than the rest is on the same scale.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapReader::ReadLevels (
+    const AccessHeatMap   & map,
+    HeatMapOptions::Bank    bank,
+    bool                    isPremiumZ80,
+    HeatKind                kind,
+    std::vector<Byte>     & levels) const
+{
+    constexpr size_t    kPageSize = 0x100;
+    HeatSpace           space     = HeatMapOptions::GetLocation (bank, 0, isPremiumZ80).space;
+    double              top       = (double) GetMostTotal (map, bank, isPremiumZ80);
+    std::vector<Byte>   stored;
+    HeatLocation        location;
+
+
+
+    if (m_heatMapOptions.cumulative)
+    {
+        map.GetTotalLevels (space, kind, stored);
+    }
+    else
+    {
+        map.GetLevels (space, kind, stored);
+    }
+
+    if (bank != HeatMapOptions::Bank::Z80 || stored.size() != AccessHeatMap::kAddressCount)
+    {
+        levels.swap (stored);
+        return;
+    }
+
+    levels.resize (stored.size());
+
+    for (size_t page = 0; page < stored.size(); page += kPageSize)
+    {
+        location = HeatMapOptions::GetLocation (bank, (Word) page, isPremiumZ80);
+
+        for (size_t at = 0; at < kPageSize; at++)
+        {
+            Word    index = (Word) (location.index + at);
+            double  value = 0.0;
+
+
+
+            if (location.space == space)
+            {
+                levels[page + at] = stored[index];
+                continue;
+            }
+
+            value             = m_heatMapOptions.cumulative ? (double) map.GetTotal (location.space, kind, index) : map.GetRate (location.space, kind, index);
+            levels[page + at] = AccessHeatMap::ToLevel (value, m_heatMapOptions.cumulative ? top : AccessHeatMap::kHottestPerSecond);
+        }
+    }
 }
 
 
@@ -177,7 +268,7 @@ void HeatMapReader::ReadHeatMap (
     DebuggerViewSnapshot::HeatMapState    & state) const
 {
     IDebugTarget  & target = session.GetTarget();
-    HeatSpace       space  = HeatSpace::Cpu;
+    HeatLocation    location;
 
 
 
@@ -191,37 +282,29 @@ void HeatMapReader::ReadHeatMap (
 
     state.hasAux = map.GetBankMap().HasSpace (HeatSpace::Aux);
     state.bank   = (std::ranges::find (state.banks, m_heatMapOptions.bank) != state.banks.end()) ? m_heatMapOptions.bank : HeatMapOptions::Bank::Cpu;
-    space        = HeatMapOptions::GetSpace (state.bank);
 
-    if (m_heatMapOptions.cumulative)
-    {
-        state.top = (double) map.GetMostTotal (space);
+    state.isPremiumZ80 = target.HasPremiumZ80();
+    state.top          = m_heatMapOptions.cumulative ? (double) GetMostTotal (map, state.bank, state.isPremiumZ80) : AccessHeatMap::kHottestPerSecond;
 
-        map.GetTotalLevels (space, HeatKind::Execute,       state.execute);
-        map.GetTotalLevels (space, HeatKind::Read,          state.read);
-        map.GetTotalLevels (space, HeatKind::Write,         state.write);
-        map.GetTotalLevels (space, HeatKind::UnwrittenRead, state.unwritten);
-        map.GetTotalLevels (space, HeatKind::ChangedWrite,  state.changed);
-    }
-    else
-    {
-        state.top = AccessHeatMap::kHottestPerSecond;
-
-        map.GetLevels (space, HeatKind::Execute,       state.execute);
-        map.GetLevels (space, HeatKind::Read,          state.read);
-        map.GetLevels (space, HeatKind::Write,         state.write);
-        map.GetLevels (space, HeatKind::UnwrittenRead, state.unwritten);
-        map.GetLevels (space, HeatKind::ChangedWrite,  state.changed);
-    }
+    ReadLevels (map, state.bank, state.isPremiumZ80, HeatKind::Execute,       state.execute);
+    ReadLevels (map, state.bank, state.isPremiumZ80, HeatKind::Read,          state.read);
+    ReadLevels (map, state.bank, state.isPremiumZ80, HeatKind::Write,         state.write);
+    ReadLevels (map, state.bank, state.isPremiumZ80, HeatKind::UnwrittenRead, state.unwritten);
+    ReadLevels (map, state.bank, state.isPremiumZ80, HeatKind::ChangedWrite,  state.changed);
 
     if (m_heatMapOptions.ignoreSameWrites)
     {
         state.write = state.changed;
     }
 
-    map.GetOpcodeMarks (space, state.opcodes);
-    state.instructions = GetInstructionMarks (map, space, state.opcodes);
-    map.GetEditedMarks (space, state.edited);
+    if (state.bank == HeatMapOptions::Bank::Z80)
+    {
+        ReadZ80Marks (map, state);
+    }
+    else
+    {
+        ReadMarks (map, state);
+    }
 
     for (std::vector<Byte> * levels : { &state.execute, &state.read, &state.write, &state.unwritten, &state.changed, &state.opcodes, &state.edited })
     {
@@ -240,7 +323,11 @@ void HeatMapReader::ReadHeatMap (
             state.edited[address]    = 0;
         }
 
-        if (map.IsUnwrittenIgnored (HeatMapOptions::GetCpuAddress (state.bank, (Word) address)))
+        location = HeatMapOptions::GetLocation (state.bank, (Word) address, state.isPremiumZ80);
+
+        //  A Premium SoftCard IIe's Z80 addresses are not the CPU's.
+        if ((state.bank != HeatMapOptions::Bank::Z80 && map.IsUnwrittenIgnored (HeatMapOptions::GetCpuAddress (state.bank, (Word) address))) ||
+            (state.bank == HeatMapOptions::Bank::Z80 && location.space == HeatSpace::Cpu && map.IsUnwrittenIgnored (location.index)))
         {
             state.unwritten[address] = 0;
         }
@@ -250,6 +337,94 @@ void HeatMapReader::ReadHeatMap (
     FindHeatMarks  (target, map, state);
 
     state.opcodeForms = GetOpcodeForms (target);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::ReadMarks
+//
+//  The marks of a bank other than the Z80's. An opcode the Z80 fetched is not
+//  an operand, and is not one of the 6502's instructions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapReader::ReadMarks (const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state)
+{
+    HeatSpace          space    = HeatMapOptions::GetSpace (state.bank);
+    std::vector<Byte>  z80;
+    HeatLocation       location;
+    bool               isFound  = false;
+
+
+
+    map.GetOpcodeMarks (space, state.opcodes);
+    state.instructions = GetInstructionMarks (map, space, state.opcodes);
+    map.GetEditedMarks (space, state.edited);
+
+    if (!map.GetBankMap().HasZ80())
+    {
+        return;
+    }
+
+    map.GetZ80OpcodeMarks (z80);
+
+    for (size_t address = 0; address < z80.size(); address++)
+    {
+        if (z80[address] == 0)
+        {
+            continue;
+        }
+
+        location = HeatBankMap::GetZ80Location ((Word) address, state.isPremiumZ80);
+        isFound  = location.space == space || (location.space == HeatSpace::Cpu && map.GetBankMap().TryResolve (location.index, false, location) && location.space == space);
+
+        if (isFound)
+        {
+            state.opcodes[location.index] = 1;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::ReadZ80Marks
+//
+//  The instructions are the Z80's. An opcode the 6502 fetched is not an operand.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapReader::ReadZ80Marks (const AccessHeatMap & map, DebuggerViewSnapshot::HeatMapState & state)
+{
+    std::map<HeatSpace, std::vector<Byte>>  marks;
+    HeatLocation                            location;
+
+
+
+    map.GetZ80OpcodeMarks (state.instructions);
+
+    state.opcodes = state.instructions;
+    state.edited.assign (state.instructions.size(), 0);
+
+    for (size_t address = 0; address < state.instructions.size(); address++)
+    {
+        location = HeatBankMap::GetZ80Location ((Word) address, state.isPremiumZ80);
+
+        if (!marks.contains (location.space))
+        {
+            map.GetOpcodeMarks (location.space, marks[location.space]);
+        }
+
+        state.edited[address]   = map.IsEdited (location.space, location.index) ? 1 : 0;
+        state.opcodes[address] |= marks[location.space][location.index];
+    }
 }
 
 
@@ -339,7 +514,7 @@ void HeatMapReader::ReadHeatValues (
     values.assign (AccessHeatMap::kAddressCount, kUnknown);
     regions.clear();
 
-    if (space == HeatSpace::Cpu)
+    if (bank == HeatMapOptions::Bank::Cpu)
     {
         regions.assign (AccessHeatMap::kAddressCount, 0);
     }
@@ -350,13 +525,19 @@ void HeatMapReader::ReadHeatValues (
 
 
 
-        if (space == HeatSpace::Cpu && index % kPageSize == 0)
+        if (bank == HeatMapOptions::Bank::Cpu && index % kPageSize == 0)
         {
             region = target.GetRegion (address);
         }
 
         if (!HeatMapOptions::IsShown (bank, address))
         {
+            continue;
+        }
+
+        if (bank == HeatMapOptions::Bank::Z80)
+        {
+            values[index] = target.TryPeekZ80 (address, value) ? (int16_t) value : kUnknown;
             continue;
         }
 
@@ -412,6 +593,13 @@ void HeatMapReader::FindHeatMarks (
     Word               shown      = 0;
 
 
+
+    if (state.bank == HeatMapOptions::Bank::Z80)
+    {
+        state.pc    = target.GetZ80Registers().pc;
+        state.stack = target.GetZ80Registers().sp;
+        return;
+    }
 
     if (space == HeatSpace::Cpu)
     {
@@ -491,7 +679,6 @@ std::string HeatMapReader::GetOpcodeForm (const Microcode * instructionSet, Byte
     std::array<Byte, Disassembler::kMaxInstructionBytes>   bytes   = { opcode };
     DisassembledInstruction                                instruction;
     std::string                                            form;
-    bool                                                   isDigit = false;
 
 
 
@@ -502,24 +689,7 @@ std::string HeatMapReader::GetOpcodeForm (const Microcode * instructionSet, Byte
 
     BAIL_OUT_IF (!instruction.isDefined, S_OK);
 
-    form = instruction.mnemonic;
-
-    if (!instruction.operand.empty())
-    {
-        form += ' ';
-    }
-
-    for (char ch : instruction.operand)
-    {
-        if (ch == '$')
-        {
-            isDigit = true;
-            continue;
-        }
-
-        isDigit = isDigit && std::isxdigit ((unsigned char) ch) != 0;
-        form   += isDigit ? '.' : ch;
-    }
+    form = HeatMapCellText::MakeForm (instruction);
 
 Error:
     return form;
@@ -576,19 +746,19 @@ std::shared_ptr<const DebuggerViewSnapshot::OpcodeForms> HeatMapReader::GetOpcod
 ////////////////////////////////////////////////////////////////////////////////
 
 HeatAccessInfo HeatMapReader::GetHeatAccess (
-    DebugSession  & session,
-    HeatSpace       space,
-    bool            isWrite,
-    Word            address)
+    DebugSession         & session,
+    const HeatLocation   & location,
+    bool                   isWrite)
 {
     HeatAccessInfo                   info;
     HeatLastAccess                   access;
     HeatAccessState                  state = HeatAccessState::None;
     std::optional<DisassemblyLine>   line;
+    std::optional<DebugProcessor>    outer;
 
 
 
-    state         = session.GetTarget().LookUpHeatMapAccess (space, isWrite, address, access);
+    state         = session.GetTarget().LookUpHeatMapAccess (location.space, isWrite, location.index, access);
     info.has      = state == HeatAccessState::Found;
     info.isTooOld = state == HeatAccessState::Unknown;
 
@@ -597,9 +767,13 @@ HeatAccessInfo HeatMapReader::GetHeatAccess (
         return info;
     }
 
+    info.isZ80 = access.IsZ80();
     info.pc    = access.GetPc();
     info.cycle = access.cycle;
-    line       = InstructionLookup::GetInstructionAt (session, info.pc);
+
+    outer = session.SetLineProcessor (info.isZ80 ? DebugProcessor::Z80 : DebugProcessor::M6502);
+    line  = InstructionLookup::GetInstructionAt (session, info.pc);
+    session.SetLineProcessor (outer);
 
     if (line.has_value())
     {
@@ -628,13 +802,18 @@ HeatAccessInfo HeatMapReader::GetHeatAccess (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::shared_ptr<const HeatMapSymbols> HeatMapReader::GetHeatMapSymbols (const SymbolTable & symbols) const
+std::shared_ptr<const HeatMapSymbols> HeatMapReader::GetHeatMapSymbols (const DebugSession & session, DebugProcessor processor) const
 {
-    if (m_heatMapSymbols == nullptr || m_heatMapSymbolsRevision != symbols.GetRevision())
+    const SymbolTable  & symbols = session.GetSymbols (processor);
+    ReadSymbols        & read    = processor == DebugProcessor::Z80 ? m_heatMapSymbolsZ80 : m_heatMapSymbols;
+
+
+
+    if (read.symbols == nullptr || read.revision != symbols.GetRevision())
     {
-        m_heatMapSymbols         = HeatMapSymbols::Build (symbols);
-        m_heatMapSymbolsRevision = symbols.GetRevision();
+        read.symbols  = HeatMapSymbols::Build (symbols);
+        read.revision = symbols.GetRevision();
     }
 
-    return m_heatMapSymbols;
+    return read.symbols;
 }

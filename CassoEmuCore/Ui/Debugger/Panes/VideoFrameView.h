@@ -71,12 +71,13 @@ private:
     std::wstring  GetNearText (POINT point, const VideoFrameModes::Span & span) const;
     std::wstring  GetAreaText (POINT point, uint32_t cycle) const;
 
-    void   PaintSpan  (IDxuiPainter & painter, const VideoFrameModes::Span & span) const;
-    void   PaintLabel (IDxuiTextRenderer & text, const IDxuiTheme & theme, const VideoFrameModes::Span & span) const;
+    void   PaintSpan    (IDxuiPainter & painter, const VideoFrameModes::Span & span) const;
+    void   PaintLabel   (IDxuiTextRenderer & text, const IDxuiTheme & theme, const VideoFrameModes::Span & span) const;
 
-    //  The first of two texts if it fits in an area, or else the second; none
-    //  in an area lower than a line of text.
-    void   PaintFit   (IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float width, float height, const std::wstring & longer, const std::wstring & shorter, uint32_t color) const;
+    //  The first of two texts if it fits in an area, or else the second. None
+    //  is on a band lower than a line of text.
+    void   PaintFit     (IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float width, float height, const std::wstring & longer, const std::wstring & shorter, uint32_t color) const;
+    void   PaintFitBand (IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float width, float height, const std::wstring & longer, const std::wstring & shorter, uint32_t color) const;
 
     Frame          m_frame;
     DxuiDpiScaler  m_scaler;

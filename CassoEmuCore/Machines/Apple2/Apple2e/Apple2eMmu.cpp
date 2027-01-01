@@ -28,6 +28,9 @@
 static constexpr int  kAuxRamSize         = 0x10000;
 static constexpr int  kPageSize           = 0x100;
 
+//  What an auxiliary bank with no memory reads as.
+static constexpr Byte s_kNoRamByte        = 0xFF;
+
 static constexpr int  kZeroPageFirst      = 0x00;
 static constexpr int  kZeroPageLast       = 0x01;
 
@@ -39,6 +42,27 @@ static constexpr int  kHires20_3FLast     = 0x3F;
 
 static constexpr int  kMain02_BFFirst     = 0x02;
 static constexpr int  kMain02_BFLast      = 0xBF;
+
+//  Where the language card's auxiliary RAM is in the buffer when a card's
+//  processor uses it, and the page bit that the card can invert.
+static constexpr int  kProcessorLcOffset  = 0xC000;
+static constexpr int  kInvertedPageBit    = 0x80;
+static constexpr int  kUnderTextSize      = 0x400;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsTextPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsTextPage (int page)
+{
+    return page >= kText04_07First && page <= kText04_07Last;
+}
 
 
 
@@ -54,6 +78,8 @@ Apple2eMmu::Apple2eMmu()
     : m_auxRam     (kAuxRamSize, 0),
       m_cxxxRouter (*this)
 {
+    m_auxRead  = m_auxRam.data();
+    m_auxWrite = m_auxRam.data();
 }
 
 
@@ -108,6 +134,10 @@ HRESULT Apple2eMmu::Initialize (
     m_ssBank     = ssBank;
 
     m_auxPages.Attach (m_bus, m_auxRam.data(), m_auxRam.size());
+    if (!m_bankRam.empty())
+    {
+        m_bankPages.Attach (m_bus, m_bankRam.data(), m_bankRam.size(), kBankChunkPages);
+    }
 
     m_bus->AddDevice (&m_cxxxRouter);
 
@@ -376,17 +406,34 @@ void Apple2eMmu::OnSoftReset()
 //  OnPowerCycle
 //
 //  Power-on defaults match soft reset for the flags, then aux RAM gets the
-//  same DRAM power-on pattern as the rest of the //e's memory.
+//  same DRAM power-on pattern as the rest of the //e's memory. The board's
+//  other banks are filled from a copy of the Prng, so the parts after this one
+//  start the same with and without the board.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Apple2eMmu::OnPowerCycle (Prng & prng)
 {
+    Prng  bankPrng (0);
+
+
+
     OnSoftReset();
 
     DramPowerOnPattern::Fill (m_auxRam.data(), m_auxRam.size(), prng);
 
     m_auxPages.MarkAllWritten();
+
+    if (!m_bankRam.empty())
+    {
+        bankPrng = prng;
+
+        DramPowerOnPattern::Fill (m_bankRam.data(), m_bankRam.size(), bankPrng);
+
+        m_bankPages.MarkAllWritten();
+
+        SelectAuxBank (0);
+    }
 
     if (m_clock != nullptr)
     {
@@ -481,16 +528,15 @@ void Apple2eMmu::EnableNoSlotClock()
 
 void Apple2eMmu::ResolveZeroPage()
 {
-    Byte *  base = m_altZp ? m_auxRam.data() : m_mainRamPtr;
-
-
-
-    if (m_bus == nullptr || base == nullptr)
+    if (m_bus == nullptr || m_mainRamPtr == nullptr)
     {
         return;
     }
 
-    MapPages (kZeroPageFirst, kZeroPageLast, base, base);
+    MapPages (kZeroPageFirst,
+              kZeroPageLast,
+              m_altZp ? m_auxRead  : m_mainRamPtr,
+              m_altZp ? m_auxWrite : m_mainRamPtr);
 }
 
 
@@ -517,6 +563,12 @@ void Apple2eMmu::MapPages (
 
 
 
+    if (m_underText != nullptr)
+    {
+        MapProcessorPages (firstPage, lastPage, readBank, writeBank);
+        return;
+    }
+
     if (readBank != nullptr)
     {
         m_bus->SetReadPages (firstPage, count, readBank + offset);
@@ -525,6 +577,40 @@ void Apple2eMmu::MapPages (
     if (writeBank != nullptr)
     {
         m_bus->SetWritePages (firstPage, count, writeBank + offset);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MapProcessorPages
+//
+//  MapPages with a card in the auxiliary slot whose processor uses the
+//  auxiliary memory. Its pages at consecutive addresses aren't consecutive in
+//  the buffer while address bit 15 is inverted, so each is mapped by itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::MapProcessorPages (
+    int     firstPage,
+    int     lastPage,
+    Byte  * readBank,
+    Byte  * writeBank)
+{
+    for (int page = firstPage; page <= lastPage; page++)
+    {
+        if (readBank != nullptr)
+        {
+            m_bus->SetReadPage (page, readBank == m_auxRead ? GetProcessorReadPage (page) : readBank + (page * kPageSize));
+        }
+
+        if (writeBank != nullptr)
+        {
+            m_bus->SetWritePage (page, writeBank == m_auxWrite ? GetProcessorWritePage (page) : writeBank + (page * kPageSize));
+        }
     }
 }
 
@@ -579,7 +665,7 @@ void Apple2eMmu::ResolveMain02_BF (Byte * readBank, Byte * writeBank)
 
 Byte * Apple2eMmu::SelectMainRead()
 {
-    return m_ramRd ? m_auxRam.data() : m_mainRamPtr;
+    return m_ramRd ? m_auxRead : m_mainRamPtr;
 }
 
 
@@ -594,7 +680,245 @@ Byte * Apple2eMmu::SelectMainRead()
 
 Byte * Apple2eMmu::SelectMainWrite()
 {
-    return m_ramWrt ? m_auxRam.data() : m_mainRamPtr;
+    return m_ramWrt ? m_auxWrite : m_mainRamPtr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetProcessorReadPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * Apple2eMmu::GetProcessorReadPage (int page)
+{
+    return m_isProcessorRunning && !IsTextPage (page) ? m_processorValue.data() : GetProcessorPage (page);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetProcessorWritePage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * Apple2eMmu::GetProcessorWritePage (int page)
+{
+    return m_isProcessorRunning && !IsTextPage (page) ? m_droppedRam.data() : GetProcessorPage (page);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetProcessorPage
+//
+//  The page of the auxiliary slot's card at a 6502 address. The text page is
+//  the display's whether or not the address is inverted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * Apple2eMmu::GetProcessorPage (int page)
+{
+    int     inverted = m_isAuxInverted && !IsTextPage (page) ? page ^ kInvertedPageBit : page;
+    Byte  * memory   = m_auxRam.data() + (inverted * kPageSize);
+
+
+
+    if (inverted != page && IsTextPage (inverted))
+    {
+        memory = m_underText + ((inverted - kText04_07First) * kPageSize);
+    }
+
+    return memory;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::ConnectAuxProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::ConnectAuxProcessor (Byte * underText)
+{
+    m_underText          = underText;
+    m_isAuxInverted      = false;
+    m_isProcessorRunning = false;
+
+    m_processorValue.assign (LanguageCard::kAuxRamSize, 0);
+    m_droppedRam.assign     (kPageSize, 0);
+
+    if (m_lc != nullptr)
+    {
+        m_lc->SetAuxHome (m_auxRam.data() + kProcessorLcOffset);
+    }
+
+    BindProcessorMemory();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::SetAuxProcessorState
+//
+//  The value changes twice for each character that a CP/M program displays, and
+//  it is stored in place, so the pages are pointed again only for the others.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SetAuxProcessorState (bool isInverted, bool isRunning, Byte value)
+{
+    if (m_processorValue[0] != value)
+    {
+        std::fill (m_processorValue.begin(), m_processorValue.end(), value);
+    }
+
+    if (m_isAuxInverted != isInverted || m_isProcessorRunning != isRunning)
+    {
+        m_isAuxInverted      = isInverted;
+        m_isProcessorRunning = isRunning;
+
+        BindProcessorMemory();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::BindProcessorMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::BindProcessorMemory()
+{
+    int     lcOffset = m_isAuxInverted ? kProcessorLcOffset ^ (kInvertedPageBit * kPageSize) : kProcessorLcOffset;
+    Byte  * lcWindow = m_isProcessorRunning ? m_processorValue.data() : m_auxRam.data() + lcOffset;
+
+
+
+    RebindPageTable();
+
+    if (m_lc != nullptr)
+    {
+        m_lc->SelectAuxRam (lcWindow, !m_isProcessorRunning);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::SetAuxBanks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SetAuxBanks (std::span<const Byte> banks)
+{
+    m_bankNumbers.assign (banks.begin(), banks.end());
+    m_bankRam.assign     (banks.size() * kAuxRamSize, 0);
+    m_noRam.assign       (kAuxRamSize, s_kNoRamByte);
+    m_droppedRam.assign  (kAuxRamSize, 0);
+
+    if (m_bus != nullptr)
+    {
+        m_bankPages.Attach (m_bus, m_bankRam.data(), m_bankRam.size(), kBankChunkPages);
+    }
+
+    SelectAuxBank (0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::FindAuxBank
+//
+//  The 64 KB of a bank; null for a bank that the board doesn't have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * Apple2eMmu::FindAuxBank (Byte bank)
+{
+    auto    found = std::ranges::find (m_bankNumbers, bank);
+    Byte  * ram   = nullptr;
+
+
+
+    if (bank == 0)
+    {
+        ram = m_auxRam.data();
+    }
+    else if (found != m_bankNumbers.end())
+    {
+        ram = m_bankRam.data() + (found - m_bankNumbers.begin()) * kAuxRamSize;
+    }
+
+    return ram;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::SelectAuxBank
+//
+//  The language card's window of a bank is the bank's last 16 KB. Bank 0's is
+//  in the card. A null page in the bus's table would send the access to the
+//  device list, where main RAM is, so a bank that isn't there has pages too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SelectAuxBank (Byte bank)
+{
+    Byte  * ram      = FindAuxBank (bank);
+    Byte  * lcWindow = nullptr;
+
+
+
+    if (ram == nullptr && m_noRam.empty())
+    {
+        return;
+    }
+
+    m_auxBank  = bank;
+    m_auxRead  = (ram != nullptr) ? ram : m_noRam.data();
+    m_auxWrite = (ram != nullptr) ? ram : m_droppedRam.data();
+
+    if (bank != 0)
+    {
+        lcWindow = m_auxRead + (kAuxRamSize - LanguageCard::kAuxRamSize);
+    }
+
+    RebindPageTable();
+
+    if (m_lc != nullptr)
+    {
+        m_lc->SelectAuxRam (lcWindow, ram != nullptr);
+    }
 }
 
 
@@ -615,7 +939,8 @@ Byte * Apple2eMmu::SelectMainWrite()
 void Apple2eMmu::ResolveText04_07()
 {
     bool     page2 = false;
-    Byte *   base  = nullptr;
+    Byte *   read  = nullptr;
+    Byte *   write = nullptr;
 
 
 
@@ -633,9 +958,10 @@ void Apple2eMmu::ResolveText04_07()
             // 80STORE on: PAGE2 alone picks the bank, for reads AND writes,
             // so one bank serves both.
             page2 = (m_ssBank != nullptr) && m_ssBank->IsPage2();
-            base  = page2 ? m_auxRam.data() : m_mainRamPtr;
+            read  = page2 ? m_auxRead  : m_mainRamPtr;
+            write = page2 ? m_auxWrite : m_mainRamPtr;
 
-            MapPages (kText04_07First, kText04_07Last, base, base);
+            MapPages (kText04_07First, kText04_07Last, read, write);
         }
     }
 }
@@ -659,7 +985,8 @@ void Apple2eMmu::ResolveHires20_3F()
     bool     page2  = false;
     bool     hires  = false;
     bool     banked = false;
-    Byte *   base   = nullptr;
+    Byte *   read   = nullptr;
+    Byte *   write  = nullptr;
 
 
 
@@ -681,9 +1008,10 @@ void Apple2eMmu::ResolveHires20_3F()
         }
         else
         {
-            base = page2 ? m_auxRam.data() : m_mainRamPtr;
+            read  = page2 ? m_auxRead  : m_mainRamPtr;
+            write = page2 ? m_auxWrite : m_mainRamPtr;
 
-            MapPages (kHires20_3FFirst, kHires20_3FLast, base, base);
+            MapPages (kHires20_3FFirst, kHires20_3FLast, read, write);
         }
     }
 }
@@ -722,6 +1050,12 @@ void Apple2eMmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     {
         switches.rows.push_back (MakeFlagRow ("PAGE2", m_ssBank->IsPage2(),     "With 80STORE on, aux memory for the text page, and with HIRES for hi-res page 1; otherwise, display page 2. $C055 sets it, $C054 clears it."));
         switches.rows.push_back (MakeFlagRow ("HIRES", m_ssBank->IsHiresMode(), "Hi-res graphics, and with 80STORE and PAGE2 on, hi-res page 1 in aux memory. $C057 sets it, $C056 clears it."));
+    }
+
+    if (m_hasBankRegister)
+    {
+        switches.rows.push_back (MakeTextRow ("Aux bank (RamWorks)", std::format ("${:02X}{}", m_auxBank, IsAuxBankInstalled() ? "" : " (not installed)")));
+        switches.rows.back().tip = "The RamWorks has many 64K banks, and one at a time is used as auxiliary memory. This is the bank in use now. A program picks it by writing the bank number to $C073. 80-column text and double hi-res graphics always come from bank $00.";
     }
 
     snapshot.groups.push_back (std::move (switches));
@@ -857,21 +1191,47 @@ DiagnosticsMemoryMap Apple2eMmu::GetMemoryMap() const
 
 MemorySource Apple2eMmu::GetRamSource (const Byte * page) const
 {
-    const Byte  * aux = m_auxRam.data();
-
-
-
-    if (page == nullptr)
+    if (page == nullptr || IsNoCell (page))
     {
         return MemorySource::None;
     }
 
-    if (!m_auxRam.empty() && page >= aux && page < aux + m_auxRam.size())
-    {
-        return MemorySource::Aux;
-    }
+    return IsAuxCell (page) ? MemorySource::Aux : MemorySource::Main;
+}
 
-    return MemorySource::Main;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::IsUnderText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eMmu::IsUnderText (const Byte * cell) const
+{
+    return m_underText != nullptr && cell >= m_underText && cell < m_underText + kUnderTextSize;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::IsInside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eMmu::IsInside (const vector<Byte> & ram, const Byte * cell)
+{
+    uintptr_t  first = (uintptr_t) ram.data();
+    uintptr_t  where = (uintptr_t) cell;
+
+
+
+    return where >= first && where - first < ram.size();
 }
 
 
@@ -1042,6 +1402,56 @@ HRESULT Apple2eMmu::LoadState (StateReader & reader)
     {
         m_lc->RebindWindow();
     }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveAuxBanks
+//
+//  The banks are in the order of m_bankNumbers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SaveAuxBanks (StateWriter & writer) const
+{
+    writer.WriteByte (m_auxBank);
+
+    m_bankPages.Save (writer, m_bankRam.data(), m_bankRam.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadAuxBanks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eMmu::LoadAuxBanks (StateReader & reader)
+{
+    HRESULT  hr       = S_OK;
+    Byte     selected = 0;
+
+
+
+    reader.ReadByte  (selected);
+    reader.ReadBytes (m_bankRam.data(), m_bankRam.size());
+
+    m_bankPages.MarkAllWritten();
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    SelectAuxBank (selected);
 
 Error:
     return hr;

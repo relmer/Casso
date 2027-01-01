@@ -64,6 +64,46 @@ public:
     }
 
 
+    //  A drop-down with no icon has its label as its face on a vertical strip,
+    //  and the label ahead of it is on a horizontal one only.
+    TEST_METHOD (AVerticalStripHasAShortLabelAsAFace)
+    {
+        DxuiToolbar                      bar;
+        DxuiDpiScaler                    scaler;
+        std::vector<DxuiToolbar::Entry>  entries = MakeEntries();
+        std::shared_ptr<DxuiCommand>     list    = std::make_shared<DxuiCommand>();
+        RECT                             rc      = {};
+
+
+        list->id                  = 9;
+        list->label               = L"Z80";
+        entries[2].horizontalOnly = true;
+        entries.push_back ({});
+        entries[3].command        = list;
+        entries[3].kind           = DxuiToolbar::Kind::DropDown;
+        entries[3].isLabelFace    = true;
+
+        scaler.SetDpi (96);
+        bar.SetEntries (entries);
+        bar.Layout     (RECT { 0, 0, 900, 42 }, scaler);
+        Assert::IsTrue  (bar.IsLabeled (9));
+        Assert::IsTrue  (bar.IsEntryShown (2));
+
+        bar.SetVertical (true);
+        bar.Layout      (RECT { 0, 0, 42, 900 }, scaler);
+        Assert::IsFalse (bar.IsLabeled (9), L"the label is the button's face");
+        Assert::IsTrue  (bar.TryGetEntryRect (9, rc));
+        Assert::IsTrue  (rc.right <= 42);
+        Assert::IsFalse (bar.IsEntryShown (2));
+        Assert::IsFalse (bar.IsEntryShown (4), L"the entry left off is not in See more");
+
+        bar.SetVertical (false);
+        bar.Layout      (RECT { 0, 0, 900, 42 }, scaler);
+        Assert::IsTrue  (bar.IsLabeled (9));
+        Assert::IsTrue  (bar.IsEntryShown (2));
+    }
+
+
     TEST_METHOD (TheGrabHandleLeadsAHorizontalStrip)
     {
         DxuiToolbar    bar;

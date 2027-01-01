@@ -179,7 +179,6 @@ private:
 
     //  The text a watch is added back by: its expression, its address in hex,
     //  or BASIC and its variable.
-    static std::string               GetRestoreText (const DebuggerViewSnapshot::WatchLine & watch);
 
     //  The grid's commit of a watch's cell, column 0 the expression and 1
     //  the value, and of the add row.

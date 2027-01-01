@@ -30,7 +30,7 @@ static constexpr Byte  s_kSegment[] =
     0x01, 0x00, 0x7A, 0x00, 0xE8, 0x00, 0x1C, 0x01, 0x08, 0x00, 0x01, 0x04,
 };
 
-static constexpr const char  * s_kpszListing =
+static constexpr const char  * s_kpszSampleListing =
     "     1   1    1:D     1 (*$S+,L+*)\n"
     "     2   1    1:D     1 PROGRAM TOUR;\n"
     "     3   1    1:D     3 TYPE PLAYER = RECORD\n"
@@ -100,5 +100,5 @@ std::span<const Byte> PascalSampleCode::GetSegment()
 
 std::string PascalSampleCode::GetListing()
 {
-    return s_kpszListing;
+    return s_kpszSampleListing;
 }

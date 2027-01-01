@@ -11,6 +11,8 @@ struct DebugHookFilter;
 class HistoryRecorder;
 class HeldInputWatch;
 class IOpcodeWatcher;
+class IZ80DebugInfo;
+class IZ80InstructionWatcher;
 class MachineConnectors;
 struct MachineParts;
 
@@ -83,6 +85,10 @@ public:
     IOpcodeWatcher  * GetOpcodeWatcher () const { return m_watcher; }
     void              ApplyOpcodeWatch ();
 
+    //  Gets each instruction a card's Z80 is about to run, or null.
+    void                      SetZ80Watcher (IZ80InstructionWatcher * watcher) noexcept { m_z80Watcher = watcher; }
+    IZ80InstructionWatcher  * GetZ80Watcher () const noexcept                           { return m_z80Watcher; }
+
     //  The watch on the input behind live, or null. Set, RunCycles ends after
     //  an instruction that read a line that input would change.
     void  SetHeldInputWatch (const HeldInputWatch * watch) noexcept { m_heldInputWatch = watch; UpdateInstrumented(); }
@@ -95,6 +101,9 @@ public:
     //  Ends the slice after the instruction in progress.
     void  EndSlice    () noexcept { m_isSliceEnding = true; UpdateInstrumented(); }
 
+    //  Called after the machine's cards change, as well as by the setters.
+    void  UpdateInstrumented ();
+
 private:
     //  The cards with separate processors catch up every 16,384 cycles.
     static constexpr int  kCatchUpShift = 14;
@@ -104,15 +113,21 @@ private:
     Byte  StepOneWithHook     ();
     Byte  StepOneAsked        (const DebugHookFilter & filter, Word pc);
     Byte  StepOneMoved        ();
-    Byte  FinishStep          ();
+    Byte  StepOneCoprocessor  ();
+    Byte  StepOneParallel     ();
+    bool  IsStopBeforeZ80     (Word pc);
+    void  NoteZ80Instruction  (IZ80DebugInfo & z80);
+    bool  IsCoprocessorActive () const;
+    bool  IsParallelDue       () const;
+    Byte  RunInstruction      (EmuCpu & cpu);
+    Byte  FinishStep          (Byte cpuCycles);
     Byte  FinishApple3Step    (Byte cycles);
     void  AdvanceClock        (Byte cycles);
-    Byte  FinishRecordedStep  ();
-    bool  IsSliceOver         (Byte cycles);
+    Byte  FinishRecordedStep  (Byte cpuCycles);
+    bool  IsSliceOver         ();
     void  CatchUpCards        ();
     void  CountResetHold      ();
     void  StartBootSlot       (EmuCpu & cpu);
-    void  UpdateInstrumented  ();
 
     MachineParts               & m_parts;
     MachineConnectors          & m_connectors;
@@ -123,15 +138,18 @@ private:
     const bool                 * m_watchOpcodes    = nullptr;
     IOpcodeWatcher             * m_watcher         = nullptr;
     FetchBuffer                * m_fetchBuffer     = nullptr;
+    IZ80InstructionWatcher     * m_z80Watcher      = nullptr;
     const HeldInputWatch       * m_heldInputWatch  = nullptr;
     uint64_t                     m_position        = 0;
     JamLog                       m_jams;
     int                          m_bootSlot        = 0;
 
-    //  Any of the hook, the recorder, the watch, the boot slot and the end of
-    //  the slice is set: the one test each instruction makes for all. With the recorder alone,
+    //  Any of the hook, the recorder, the watch, the boot slot, the end of the
+    //  slice and a card with a processor is set: the one test each instruction makes for all. With the recorder alone,
     //  set whenever history is on, one more test skips the others.
     bool                         m_isInstrumented  = false;
     bool                         m_isControlled    = false;    // any but the recorder
+    bool                         m_hasZ80          = false;    // a card with a processor
     bool                         m_isSliceEnding   = false;
+    bool                         m_isHookStop      = false;    // the hook stopped before the last step's instruction
 };

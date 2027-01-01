@@ -8,6 +8,8 @@
 
 class DxuiTextInput;
 class IDxuiControl;
+struct DxuiContextMenuRequest;
+struct DxuiPopupMenuItem;
 
 
 
@@ -32,12 +34,12 @@ public:
     virtual HWND            GetMouseHwnd          () const                        = 0;
     virtual bool            RouteOverlayMouse     (const DxuiMouseEvent & ev)     = 0;   // false when no overlay is up
     virtual void            FocusPressedControl   (POINT clientPx)                = 0;
-    virtual bool            OpenTextBoxMenu       (POINT clientPx)                = 0;
     virtual bool            RouteFilteredMouse    (const DxuiMouseEvent & ev)     = 0;
-    virtual void            TickDialogMenu        ()                              = 0;
+    virtual void            HideFocusCue          ()                              = 0;   // a mouse button was pressed
     virtual void            BeginMouseBatch       ()                              = 0;
     virtual void            EndMouseBatch         ()                              = 0;
     virtual void            InvalidateForMouse    ()                              = 0;
+    virtual void            ShowContextMenu       (std::vector<DxuiPopupMenuItem> items, POINT atPx) = 0;
 };
 
 
@@ -83,6 +85,13 @@ public:
     //  The front-most visible text box under a point among the controls under
     //  `node`, or null.
     static DxuiTextInput *  FindTextBoxAt (const IDxuiControl & node, POINT clientPx);
+
+    //  The menu of the deepest visible control under the request's point
+    //  that has one: its rows and where it opens. False when none has one.
+    static bool  TryGetContextMenuIn (IDxuiControl                   & control,
+                                      const DxuiContextMenuRequest   & request,
+                                      std::vector<DxuiPopupMenuItem> & outItems,
+                                      POINT                          & outAt);
 
 private:
     DxuiMessageResult  Dispatch          (DxuiMouseEventKind kind, DxuiMouseButton button, int x, int y, float wheelDelta, bool wheelHorizontal = false);

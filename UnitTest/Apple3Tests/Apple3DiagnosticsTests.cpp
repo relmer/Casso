@@ -625,31 +625,28 @@ public:
     }
 
 
-    //  The card's lines and drive are in the Hard disks panel, and the state of
-    //  the drive's protocol is in the Drive controllers panel.
-    TEST_METHOD (Machine_HasTheProFileCardInTheStoragePanels)
+    //  The Hard disks panel has the card's lines, then the drive with its image
+    //  and the state of its protocol.
+    TEST_METHOD (Machine_HasTheProFileCardInTheHardDisksPanel)
     {
         TestMachine          machine ("Apple3");
         Apple3ProFileCard  & card    = *machine.GetRefs().apple3ProFileCards.at (0);
-        std::string          title   = std::format ("ProFile, slot {}", card.GetSlot());
+        std::string          title   = std::format ("Slot {}: ProFile interface card", card.GetSlot());
         DiagnosticsSnapshot  disks;
-        DiagnosticsSnapshot  controllers;
 
 
 
         (void) card.Read ((Word) (0xC000 + card.GetSlot() * 0x100 + Apple3ProFileCard::kCmdHigh));
 
-        disks       = Snapshot (FindProvider (machine, "hard-disks"));
-        controllers = Snapshot (FindProvider (machine, "drive-controllers"));
+        disks = Snapshot (FindProvider (machine, "hard-disks"));
 
-        Assert::AreEqual (title, disks.groups.at (0).title);
-        ExpectValue (disks, "Drive", "Empty");
-        ExpectValue (disks, "Lines", "$01");
-        ExpectValue (disks, "Busy",  "on");
-
-        Assert::AreEqual (title, controllers.groups.at (0).title);
-        ExpectValue (controllers, "Handshake", "on");
-        ExpectValue (controllers, "State",     "$01");
+        Assert::AreEqual (title,                 disks.groups.at (0).title);
+        Assert::AreEqual (std::string ("Drive"), disks.groups.at (1).title);
+        ExpectValue (disks, "Lines",     "$01");
+        ExpectValue (disks, "Image",     "Empty");
+        ExpectValue (disks, "Handshake", "on");
+        ExpectValue (disks, "State",     "$01");
+        ExpectValue (disks, "BSY",       "on");
     }
 
 

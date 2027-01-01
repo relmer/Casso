@@ -148,6 +148,11 @@ void DriveBarFan::SetClasses (std::vector<std::vector<DeskDrive>> classes)
     {
         m_openClass = -1;
     }
+
+    if (m_keyboardClass >= (int) m_classes.size())
+    {
+        m_keyboardClass = -1;
+    }
 }
 
 
@@ -496,6 +501,12 @@ bool DriveBarFan::UpdateHover (POINT pt)
         }
     }
 
+    // Off every box, the fan the keyboard opened remains open.
+    if (open < 0)
+    {
+        open = m_keyboardClass;
+    }
+
     m_openClass = open;
 
     return m_openClass != was;
@@ -513,7 +524,82 @@ bool DriveBarFan::UpdateHover (POINT pt)
 
 void DriveBarFan::Close()
 {
-    m_openClass = -1;
+    m_openClass     = -1;
+    m_keyboardClass = -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveBarFan::SetKeyboardClass
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveBarFan::SetKeyboardClass (int classIndex)
+{
+    int  was      = m_openClass;
+    int  previous = m_keyboardClass;
+
+
+
+    m_keyboardClass = (!m_expandAll && GetEntryCount (classIndex) > 1) ? classIndex : -1;
+
+    // Closing the keyboard's fan does not close one the pointer opened.
+    if (m_keyboardClass >= 0 || (previous >= 0 && m_openClass == previous))
+    {
+        m_openClass = m_keyboardClass;
+    }
+
+    return m_openClass != was;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveBarFan::IsStopShown
+//
+//  The arrow is drawn only while its class is closed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveBarFan::IsStopShown (const Stop & stop) const
+{
+    if (stop.isArrow)
+    {
+        return GetEntryCount (stop.driveClass) > 1 && !IsClassOpen (stop.driveClass);
+    }
+
+    return IsSlotShown (stop.driveClass, stop.entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveBarFan::GetEntryCounts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> DriveBarFan::GetEntryCounts() const
+{
+    std::vector<int>  counts;
+
+
+
+    for (const std::vector<DeskDrive> & drives : m_classes)
+    {
+        counts.push_back ((int) drives.size());
+    }
+
+    return counts;
 }
 
 

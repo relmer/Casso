@@ -18,7 +18,13 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AddSymbolDialog::Run (IPaneDialogs & dialogs, IPaneCommands & commands, CommandMode mode, Word address, const std::string & space)
+void AddSymbolDialog::Run (
+    IPaneDialogs       & dialogs,
+    IPaneCommands      & commands,
+    CommandMode          mode,
+    Word                 address,
+    const std::string  & space,
+    DebugProcessor       processor)
 {
     std::optional<std::wstring>  typed;
 
@@ -37,6 +43,6 @@ void AddSymbolDialog::Run (IPaneDialogs & dialogs, IPaneCommands & commands, Com
 
     if (typed.has_value())
     {
-        commands.RunAction (DebuggerActions::InSpace (SymbolActions::GetAddSymbol (TextEncoding::WideToNarrow (*typed), address, mode), space, mode));
+        commands.RunAction (DebuggerActions::InSpace (SymbolActions::GetAddSymbol (TextEncoding::WideToNarrow (*typed), address, mode, processor), space, mode));
     }
 }

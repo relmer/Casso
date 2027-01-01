@@ -476,9 +476,10 @@ std::set<std::pair<int, int>> DebugProgramFiles::GetUnmatchedSourceLines() const
 void DebugProgramFiles::CheckProgram()
 {
     ProgramChecks         checks;
-    ProgramCheck::PeekFn  peek  = [this] (Word address, Byte & value) { return m_target.TryPeek (address, value); };
     const Microcode     * set   = m_target.GetInstructionSet();
-    Word                  pc    = m_target.GetRegisters().pc;
+    bool                  isZ80 = m_processor == DebugProcessor::Z80;
+    Word                  pc    = isZ80 ? m_target.GetZ80Registers().pc : m_target.GetRegisters().pc;
+    ProgramCheck::PeekFn  peek  = [this, isZ80] (Word address, Byte & value) { return isZ80 ? m_target.TryPeekZ80 (address, value) : m_target.TryPeek (address, value); };
 
 
 
@@ -995,7 +996,7 @@ void DebugProgramFiles::ForgetSymbolLoads (SymbolTableId table)
 void DebugProgramFiles::NoteAddedSymbol (SymbolTableId table, const std::string & name, const DebugAddress & address, ProjectLevel level)
 {
     ForgetAddedSymbol (table, name);
-    m_addedSymbols.push_back ({ table, name, address.GetAddress(), address, level });
+    m_addedSymbols.push_back ({ table, name, address.GetAddress(), DebugAddress::MakeInSpace (address, 0), level });
 }
 
 
@@ -1047,6 +1048,12 @@ void DebugProgramFiles::ForgetAddedSymbols (SymbolTableId table)
 
 void DebugProgramFiles::TakeView (DebugSessionView & out) const
 {
+    if (m_processor == DebugProcessor::Z80)
+    {
+        out.programChecksZ80 = m_programChecks;
+        return;
+    }
+
     out.stepUnit      = m_stepUnit;
     out.programChecks = m_programChecks;
 
@@ -1073,6 +1080,12 @@ void DebugProgramFiles::TakeView (DebugSessionView & out) const
 
 void DebugProgramFiles::InstallView (const DebugSessionView & view)
 {
+    if (m_processor == DebugProcessor::Z80)
+    {
+        m_programChecks = view.programChecksZ80;
+        return;
+    }
+
     m_stepUnit      = view.stepUnit;
     m_programChecks = view.programChecks;
 

@@ -62,6 +62,22 @@ public:
     }
 
 
+    TEST_METHOD (Flow_EachRunHasTheIndexOfItsLine)
+    {
+        NotesLayoutMetrics           metrics;
+        std::vector<PlacedNotesRun>  runs;
+
+
+
+        ReleaseNotesLayout::Flow ({ MakeParagraph ({ { "one two three" } }), MakeParagraph ({ { "four" } }) }, 80.0f, metrics, Measure, runs);
+
+        Assert::AreEqual ((size_t) 4, runs.size());
+        Assert::AreEqual ((size_t) 0, runs[0].line);
+        Assert::AreEqual ((size_t) 0, runs[2].line, L"a wrapped word is in the same line");
+        Assert::AreEqual ((size_t) 1, runs[3].line);
+    }
+
+
 
     TEST_METHOD (Flow_StyledRunsShareALine)
     {

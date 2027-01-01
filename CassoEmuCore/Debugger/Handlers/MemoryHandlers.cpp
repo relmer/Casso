@@ -114,19 +114,36 @@ MemoryData MemoryHandlers::MakeRows (IDebugTarget & target, Word first, Word las
 //  MemoryHandlers::Dump
 //
 //  D range shows the range; D addr shows 64 bytes from it; D alone continues
-//  from the last dump's end.
+//  from the last dump's end, in the same bank. A dump of a bank stops at the
+//  end of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryHandlers::Dump (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    Word  first = command.hasA1 ? command.a1 : m_nextDump;
-    Word  last  = command.hasA2 ? command.a2 : (Word) std::min<uint32_t> ((uint32_t) first + kDefaultDump - 1, kAddressSpace);
+    MemoryData   data;
+    std::string  space;
+    Word         first = 0;
+    Word         last  = 0;
 
 
 
-    reply.data = MakeRows (session.GetTarget(), first, last);
-    m_nextDump = (Word) (last + 1);
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        first         = command.hasA1 ? command.a1 : m_nextZ80Dump;
+        last          = command.hasA2 ? command.a2 : (Word) std::min<uint32_t> ((uint32_t) first + kDefaultDump - 1, kAddressSpace);
+        reply.data    = MakeRows (session.GetTarget(), first, last);
+        m_nextZ80Dump = (Word) (last + 1);
+        return;
+    }
+
+    first      = m_dump.Begin (session, command, space);
+    last       = command.hasA2 ? command.a2 : (Word) std::min<uint32_t> ((uint32_t) first + kDefaultDump - 1, m_dump.GetLast());
+    data       = MakeRows (session.GetTarget(), first, last);
+    data.space = space;
+
+    m_dump.End (session, (Word) (last + 1));
+    reply.data = std::move (data);
 }
 
 
@@ -350,7 +367,8 @@ void MemoryHandlers::Fill (DebugSession & session, const DebugCommand & command,
 
     if (TryPokeRange (session.GetTarget(), command.a1, bytes, reply))
     {
-        reply.data = MessageData { { std::format ("Filled {} byte{} at ${:04X}-${:04X}.", bytes.size(), bytes.size() == 1 ? "" : "s", command.a1, last) } };
+        reply.data = MessageData { { std::format ("Filled {} byte{} at {}${:04X}-${:04X}.", bytes.size(), bytes.size() == 1 ? "" : "s",
+                                                   DebugProcessorText::GetPrefix (session.GetProcessor()), command.a1, last) } };
     }
 }
 
@@ -415,7 +433,7 @@ void MemoryHandlers::Search (DebugSession & session, const DebugCommand & comman
 
 void MemoryHandlers::ShowResults (DebugSession & session, Reply & reply)
 {
-    reply.data = SearchHitsData { session.GetSearchResults(), session.GetSearchRegions() };
+    reply.data = SearchHitsData { session.GetSearchResults(), session.GetSearchRegions(), session.GetSearchProcessor() };
 }
 
 
@@ -775,7 +793,7 @@ void MemoryHandlers::AddRegionSpan (std::vector<RegionSpan> & spans, Word addres
 //  MemoryHandlers::DescribeListingError
 //
 //  The tokenizer's reason as a sentence: most reasons are about a line,
-//  "is numbered above ...", so the line's number or `subject` goes first;
+//  "is too long for ...", so the line's number or `subject` goes first;
 //  one about the whole listing or program starts with "the".
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -912,17 +930,18 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
 
 void MemoryHandlers::LoadBusinessBasic (DebugSession & session, const std::string & name, Reply & reply)
 {
-    IFileSystem            * files   = nullptr;
-    std::string              content;
-    std::vector<Byte>        bytes;
-    ApplesoftListingError    error;
-    HRESULT                  hr      = S_OK;
+    IFileSystem                           * files   = nullptr;
+    std::unique_ptr<BusinessBasicProgram>   basic   = BasicProgramFactory::CreateBusinessBasic (session);
+    std::string                             content;
+    std::vector<Byte>                       bytes;
+    ApplesoftListingError                   error;
+    HRESULT                                 hr      = S_OK;
 
 
 
-    if (BasicProgramFactory::CreateBusinessBasic (session) == nullptr)
+    if (basic == nullptr)
     {
-        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoBusinessBasic), BasicProgramFactory::kNoBusinessBasic);
         return;
     }
 
@@ -939,7 +958,7 @@ void MemoryHandlers::LoadBusinessBasic (DebugSession & session, const std::strin
         return;
     }
 
-    hr = BusinessBasicTokenizer::Tokenize (content, bytes, error);
+    hr = BusinessBasicTokenizer::Tokenize (content, basic->GetRelease(), bytes, error);
 
     if (FAILED (hr))
     {
@@ -978,7 +997,7 @@ bool MemoryHandlers::TryPutBusinessBasic (DebugSession & session, std::span<cons
 
     if (basic == nullptr)
     {
-        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoBusinessBasic), BasicProgramFactory::kNoBusinessBasic);
         return false;
     }
 
@@ -1245,8 +1264,8 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, error.reason == kNoLinesReason ? "no program" : "program not listable",
-                        error.reason == kNoLinesReason ? std::string ("There is no BASIC program in memory.") : DescribeListingError (error, "A line in memory"));
+        reply.SetError (CommandStatus::Error, error.reason == ApplesoftTokenizer::kEmptyProgramReason ? "no program" : "program not listable",
+                        error.reason == ApplesoftTokenizer::kEmptyProgramReason ? std::string ("There is no BASIC program in memory.") : DescribeListingError (error, "A line in memory"));
         return;
     }
 
@@ -1283,7 +1302,7 @@ void MemoryHandlers::SaveBusinessBasic (DebugSession & session, const std::strin
 
     if (program == nullptr)
     {
-        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoBusinessBasic), BasicProgramFactory::kNoBusinessBasic);
         return;
     }
 

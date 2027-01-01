@@ -37,7 +37,9 @@ public:
     bool                      RouteToolbarKey    (bool preview, const DxuiKeyEvent & ev);
     void                      StepToolbarFocus   (bool preview, bool forward);
     IDxuiControl            * GetFocusedControl  () const;
+    IDxuiControl            * GetKeyboardControl () const;
     bool                      RouteCommandBarKey (const DxuiKeyEvent & ev);
+    static bool               IsToolbarPane      (ExplorerPane pane);
 
     bool     HandleMouse       (const DxuiMouseEvent & ev);
 
@@ -62,12 +64,14 @@ public:
     bool  HasHadInput () const { return m_hasInput; }
 
 private:
-    void  NoteInput     ();
-    bool  TryListBarKey (const DxuiKeyEvent & ev);
+    void  NoteInput         ();
+    bool  TryListBarKey     (const DxuiKeyEvent & ev);
+    bool  TryToolbarMenuKey (const DxuiKeyEvent & ev);
 
     ExplorerContext  & m_context;
     bool               m_hasInput         = false;
     ExplorerPane       m_focus            = ExplorerPane::Tree;
+    ExplorerPane       m_focusBeforeBar   = ExplorerPane::List;   // where Esc on a toolbar returns the keyboard
     IDxuiControl     * m_pressed          = nullptr;   // the control with the press from RouteToControls, until the release
     bool               m_overControl      = false;     // the pointer was over one of those controls at the last move
     IDxuiControl     * m_overChild        = nullptr;   // the topmost of those controls the pointer was over at the last move
@@ -75,6 +79,7 @@ private:
     int                m_commandBarFocus  = 0;
     int                m_pickerButton     = 0;         // the picker bar's focused button, left to right
     int                m_listBar          = 0;         // the focused infobar above the list, top to bottom
+    bool               m_dropsMenuSpace   = false;     // the next character is from a Space pressed in a toolbar's menu
     float              m_iconWheelNotches = 0.0f;   // a touchpad's part notches of Ctrl with the wheel, until they make one
     float              m_zoomWheelNotches = 0.0f;   // the same over the preview, which zooms it
 };

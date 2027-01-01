@@ -23,6 +23,7 @@ static constexpr int      s_kMonthsPerYear      = 12;
 static constexpr int64_t  s_kCalendarCycleDays  = 365 * s_kDaysPerWeek;
 static constexpr Byte     s_kDontCareNibble     = 0x0C;
 static constexpr uint16_t s_kFirstWithTimes     = 2;
+static constexpr uint16_t s_kFirstWithMachine   = 3;
 static constexpr int      s_kMonthDays[s_kMonthsPerYear] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 
 
@@ -54,8 +55,25 @@ Mm58167::Mm58167()
 
 void Mm58167::SetTimeSource (TimeSource source)
 {
-    m_source = std::move (source);
-    m_lastMs = GetNow();
+    m_source     = std::move (source);
+    m_lastMs     = GetNow();
+    m_lastHostMs = m_lastMs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetMachineTime
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Mm58167::SetMachineTime (MachineTime machineTime)
+{
+    m_machineTime  = std::move (machineTime);
+    m_hasMachineMs = false;
 }
 
 
@@ -96,6 +114,9 @@ void Mm58167::PowerOn()
     m_standby          = 0;
     m_status           = false;
     m_lastMs           = now;
+    m_lastHostMs       = now;
+    m_hasMachineMs     = m_machineTime != nullptr;
+    m_machineMs        = m_hasMachineMs ? m_machineTime() : 0;
 }
 
 
@@ -188,10 +209,11 @@ Byte Mm58167::Peek (Byte reg) const
 //
 //  Write
 //
-//  A counter write takes effect from now; the thousandths counter has only
-//  its upper nibble. The counter and RAM resets clear the counters or
-//  latches whose bits are set, a reset day, weekday or month counter to 1.
-//  GO clears the counters from the thousandths to the seconds.
+//  A counter write and an enabled interrupt take effect from now; the
+//  thousandths counter has only its upper nibble. The counter and RAM resets
+//  clear the counters or latches whose bits are set, a reset day, weekday or
+//  month counter to 1. GO clears the counters from the thousandths to the
+//  seconds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -199,7 +221,7 @@ void Mm58167::Write (Byte reg, Byte value)
 {
     reg &= (Byte) (kRegisterCount - 1);
 
-    if (reg < kCounterCount || reg == kCounterReset || reg == kGo)
+    if (reg < kCounterCount || reg == kCounterReset || reg == kGo || reg == kInterruptControl)
     {
         Advance();
     }
@@ -316,16 +338,13 @@ void Mm58167::EncodeSosYear (Byte bcdYear, Byte & outDayLatch, Byte & outMonthLa
 
 void Mm58167::Advance()
 {
-    int64_t                           now     = GetNow();
-    int64_t                           elapsed = now - m_lastMs;
+    int64_t                           elapsed = TakeElapsed();
     std::array<Byte, kCounterCount>   before  = m_counters;
     int64_t                           inDay   = 0;
     int64_t                           total   = 0;
     Byte                              rolled  = 0;
 
 
-
-    m_lastMs = now;
 
     if (elapsed <= 0)
     {
@@ -362,6 +381,28 @@ void Mm58167::Advance()
     }
 
     m_interruptStatus |= (Byte) (rolled & m_interruptControl);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sync
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Mm58167::Sync()
+{
+    bool  isDue = m_interruptControl != 0 && m_machineTime != nullptr && (!m_hasMachineMs || m_machineTime() != m_machineMs);
+
+
+
+    if (isDue)
+    {
+        Advance();
+    }
 }
 
 
@@ -474,12 +515,73 @@ int Mm58167::GetMonthDays (int month)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TakeElapsed
+//
+//  The milliseconds the counters advance by. The machine's time since the last
+//  call comes first, within the limit of the last host time, and then the new
+//  host time, so the result does not depend on how often this is called
+//  between two host times. A host clock that was set back moves the time the
+//  counters last ran to, and not the counters.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t Mm58167::TakeElapsed()
+{
+    int64_t   before    = m_lastMs;
+    int64_t   time      = m_lastMs;
+    int64_t   lastHost  = m_lastHostMs;
+    int64_t   host      = 0;
+    int64_t   elapsed   = 0;
+    uint64_t  machineMs = 0;
+
+
+
+    if (!m_machineTime)
+    {
+        m_lastMs = GetNow();
+        return m_lastMs - before;
+    }
+
+    machineMs = m_machineTime();
+
+    if (m_hasMachineMs && machineMs > m_machineMs)
+    {
+        time = std::max (time, std::min (time + (int64_t) (machineMs - m_machineMs), lastHost + kMostApartMs));
+    }
+
+    m_machineMs    = machineMs;
+    m_hasMachineMs = true;
+
+    host    = GetNow();
+    elapsed = time - before;
+
+    if (host < lastHost)
+    {
+        time -= lastHost - host;
+    }
+    else if (time < host - kMostApartMs)
+    {
+        elapsed += host - time;
+        time     = host;
+    }
+
+    m_lastMs     = time;
+    m_lastHostMs = host;
+
+    return elapsed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetNow
 //
-//  The time the counters run on. While the host input gate is closed, during
-//  a replay or behind live, it is the time from the journal. Otherwise it is
-//  the host's, and with a journal attached, a ClockTime entry is added when
-//  the time changes.
+//  The host's time. While the host input gate is closed, during a replay or
+//  behind live, it is the time from the journal. With a journal attached, a
+//  ClockTime entry is added when the time changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -607,6 +709,9 @@ HRESULT Mm58167::SaveState (StateWriter & writer) const
     writer.WriteBool  (m_status);
     writer.WriteUInt64 ((uint64_t) m_lastMs);
     writer.WriteUInt64 ((uint64_t) m_sampledMs);
+    writer.WriteUInt64 ((uint64_t) m_lastHostMs);
+    writer.WriteUInt64 (m_machineMs);
+    writer.WriteBool   (m_hasMachineMs);
 
     return writer.EndSection();
 }
@@ -627,6 +732,7 @@ HRESULT Mm58167::LoadState (StateReader & reader)
     uint16_t  version   = 0;
     uint64_t  lastMs    = 0;
     uint64_t  sampledMs = 0;
+    uint64_t  hostMs    = 0;
 
 
 
@@ -653,6 +759,19 @@ HRESULT Mm58167::LoadState (StateReader & reader)
     else
     {
         m_lastMs = GetNow();
+    }
+
+    // From version 3, the host's and the machine's times the counters were
+    // last advanced to.
+    m_hasMachineMs = false;
+    m_lastHostMs   = m_sampledMs;
+
+    if (version >= s_kFirstWithMachine)
+    {
+        reader.ReadUInt64 (hostMs);
+        m_lastHostMs = (int64_t) hostMs;
+        reader.ReadUInt64 (m_machineMs);
+        reader.ReadBool   (m_hasMachineMs);
     }
 
     hr = reader.EndSection();

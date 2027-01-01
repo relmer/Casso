@@ -606,6 +606,49 @@ void DiskManager::MountCommandLineDisks (const DrivePaths & paths)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveDrivePaths
+//
+//  Saves the disk in each 5.25-inch drive as the machine's disk for its next
+//  launch. A resumed state replaces the disks that were mounted ahead of it,
+//  and those can be the ones from the machine switched away from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::SaveDrivePaths()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (m_currentMachineName.empty())
+    {
+        return;
+    }
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        bool  hasCard = m_machine.GetStorage().FindDiskController (slot) != nullptr;
+
+
+
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            if (hasCard && m_diskStore.IsDriveAttached (slot, drive))
+            {
+                hr = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem, slot, drive, m_currentMachineName,
+                                                       fs::path (m_diskStore.GetSourcePath (slot, drive)).wstring());
+                IGNORE_RETURN_VALUE (hr, S_OK);
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadSavedDrivePath
 //
 //  The image last mounted in a drive of this machine, or empty. A saved

@@ -34,15 +34,21 @@ void SettingsSheetFit::FitToContent()
 //  with room to grow. The window grows to fit, within the work area, unless
 //  the user has resized it this visit. It does not shrink when the content
 //  does, so it stays put while the content comes and goes. A page's minimum
-//  width applies even after a resize, so nothing on it is cut short.
+//  width applies even after a resize, so nothing on it is cut short. Whether
+//  the user resized the window is read first, because growing to that minimum
+//  changes the size too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheetFit::GrowToContent()
 {
+    bool  isUserResized = IsUserResized();
+
+
+
     m_window.GetSizer().GrowToMinSize();
 
-    if (IsUserResized())
+    if (isUserResized)
     {
         return;
     }

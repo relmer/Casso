@@ -88,8 +88,8 @@ void LogBlockFields::ReadFields (const LogBlock & block, std::span<const Byte> b
 //  LogBlockFields::MakeBox
 //
 //  A field's label begins with what it is a field of, "Entry 2 NET: file
-//  type". A pointer to the next block has two bytes, so its box has a word
-//  that fits over them.
+//  type", and the box's is "Entry 2: NET". A pointer to the next block has two
+//  bytes, so its box has a word that fits over them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -97,8 +97,10 @@ LogBlockFields::Box LogBlockFields::MakeBox (const LogBlock & block, const Block
 {
     static constexpr uint32_t           kFirstPair = 0x0C;
     static constexpr std::wstring_view  kFinder    = L"Finder information";
+    static constexpr std::wstring_view  kEntryWord = L"Entry ";
     size_t                              colon      = field.label.find (L": ");
-    bool                                isEntry    = field.label.starts_with (L"Entry");
+    size_t                              name       = std::wstring::npos;
+    bool                                isEntry    = field.label.starts_with (kEntryWord);
     Box                                 box        = { field.offset, field.offset + field.length, field.label.substr (0, colon), isEntry ? kEntry : kHead };
 
 
@@ -130,6 +132,15 @@ LogBlockFields::Box LogBlockFields::MakeBox (const LogBlock & block, const Block
     else if (block.structure == BlockStructure::Dos33TsList)
     {
         box.label = L"Offset";
+    }
+    else if (isEntry && !block.IsDos33())
+    {
+        name = box.label.find (L' ', kEntryWord.size());
+
+        if (name != std::wstring::npos)
+        {
+            box.label.insert (name, L":");
+        }
     }
 
     return box;
@@ -223,7 +234,7 @@ void LogBlockFields::AddFileNames()
         text = field.value.substr (1, field.value.size() - 2);
         text.erase (text.find_last_not_of (L' ') + 1);
 
-        box->label += L" " + text;
+        box->label += L": " + text;
     }
 }
 

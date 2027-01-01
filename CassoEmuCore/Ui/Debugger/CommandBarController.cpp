@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/DebugProcessor.h"
 #include "Ui/Debugger/CommandBarController.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerCommands.h"
@@ -132,6 +133,16 @@ void CommandBarController::Run (int id)
         return;
     }
 
+    if (id == DebuggerCommands::kProcessor)
+    {
+        if (IsEnabled (id))
+        {
+            m_host.RunAction (SessionActions::GetSetProcessor (DebugProcessorText::GetOther (m_host.GetCommandBarSnapshot()->processor), m_host.GetMode()));
+        }
+
+        return;
+    }
+
     (void) m_host.RunMappedCommand (id);
 }
 
@@ -182,6 +193,11 @@ bool CommandBarController::IsEnabled (int id, const DebuggerViewSnapshot * snaps
     if (id == DebuggerCommands::kTrace)
     {
         return snapshot == nullptr || !snapshot->history.isRecording;
+    }
+
+    if (id == DebuggerCommands::kProcessor)
+    {
+        return snapshot != nullptr && snapshot->hasZ80;
     }
 
     if (id == DebuggerCommands::kRun)

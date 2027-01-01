@@ -19,6 +19,7 @@
 #include "Ui/Debugger/BreakpointColumns.h"
 #include "Ui/Debugger/ConsoleHistory.h"
 #include "Ui/Debugger/DebuggerKeySchemes.h"
+#include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerThemes.h"
 #include "Ui/Debugger/DebuggerWindowText.h"
 #include "Ui/Debugger/DensePaneList.h"
@@ -183,9 +184,10 @@ protected:
     bool     OnFilesDropped           (const std::vector<std::wstring> & paths) override;
     LPCWSTR  GetCursorForPoint        (POINT clientPx) const override;
 
-    //  OnMouse opens a box's menu, for this window and the floating ones whose
-    //  presses it is given.
-    bool  TryShowTextBoxMenu   (POINT clientPx) override { (void) clientPx; return false; }
+    //  RouteDockKey opens the menu for the Menu key and Shift+F10, for this
+    //  window and the floating ones whose keys it is given.
+    bool  ShowKeyboardContextMenu() override { return false; }
+
     void  PaintTopLayer        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  HasTopLayer          () const override;
     void  PaintDragLayer       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -317,7 +319,7 @@ protected:
     virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog   (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
     std::vector<std::string>                         RunPascalLabelDialog  (const PascalLabelChoices & choices) override;
     std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog    (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
-    std::optional<TraceColumns>                      RunTraceColumnsDialog (const TraceColumns & initial) override;
+    std::optional<TraceColumns>                      RunTraceColumnsDialog (const TraceColumns & initial, bool hasZ80) override;
 
     //  Whether a frame repaints the window: when it took an update, or while
     //  something moves, a caret's blink among them.
@@ -388,14 +390,15 @@ protected:
 
     //  Protected so a test can read the status bar as a frame leaves it, and
     //  work its zoom popup as a click does.
-    static constexpr size_t  kStatusReplay  = 0;
-    static constexpr size_t  kStatusProject = 1;     // the debug project's levels in effect
-    static constexpr size_t  kStatusCursor  = 2;     // the source cursor's line and column
-    static constexpr size_t  kStatusBeam    = 3;
-    static constexpr size_t  kStatusHistory = 4;
-    static constexpr size_t  kStatusStep    = 5;     // what a step goes by
-    static constexpr size_t  kStatusSpeed   = 6;
-    static constexpr size_t  kStatusZoom    = 7;
+    static constexpr size_t  kStatusReplay    = 0;
+    static constexpr size_t  kStatusProject   = 1;   // the debug project's levels in effect
+    static constexpr size_t  kStatusSpeed     = 2;
+    static constexpr size_t  kStatusBeam      = 3;
+    static constexpr size_t  kStatusProcessor = 4;   // the current processor, on a machine with a Z80
+    static constexpr size_t  kStatusHistory   = 5;
+    static constexpr size_t  kStatusStep      = 6;   // what a step goes by
+    static constexpr size_t  kStatusCursor    = 7;   // the source cursor's line and column
+    static constexpr size_t  kStatusZoom      = 8;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
     HeatMapZoomWidget  & GetWindowZoom    ()       { return m_windowZoom; }
@@ -404,6 +407,10 @@ protected:
     RECT                 GetZoomResetRect () const { return m_windowZoom.GetResetRect(); }
 
     void             UpdateStatusBar     ();
+
+    //  The status bar's processors, the current one checked. Empty on a
+    //  machine with no Z80.
+    std::vector<DxuiPopupMenuItem>  MakeProcessorMenu ();
 
     //  The line and column of the cursor in the last source document used,
     //  none while it is closed or has no row focused.
@@ -507,6 +514,7 @@ private:
     void                                               CloseZoomPopup          ();
     void                                               PaintZoomPopup          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void                                               ApplySnapshot           ();
+    void                                               ApplyProcessor          ();
     void                                               UpdateLiveTrace         ();
     void                                               RunToCursor             (Word address);
     void                                               RunAction               (const DebuggerAction & action) override;
@@ -558,6 +566,7 @@ private:
     std::shared_ptr<DxuiCommand>  MakeKeyedMenuCommand (int id, const std::wstring & label);
     std::shared_ptr<DxuiCommand>  MakeEditMenuCommand  (DxuiStandardCommand command, const std::wstring & label, const std::wstring & accelerator);
     void                          ResetPaneLayout      ();
+    void                          ResetOpenPanes       ();
     void                          OpenSourceFile       ();
     void                          OpenOptions          ();
     void                          LoadFileIntoMemory   () override;
@@ -577,6 +586,7 @@ private:
     void         PaintAnimationLayer  (IDxuiPainter & painter, IDxuiTextRenderer &, const IDxuiTheme &) override { PaintTimelineShimmer (painter); }
     std::string  GetUndoHistoriesText () const;
     void         OpenSpeedMenu        (const RECT & field);
+    void         OpenProcessorMenu    (const RECT & field);
     void         SaveMemoryToFile     ();
 
     //  A listing replaces the program in memory, after a question when there
@@ -665,6 +675,8 @@ private:
     void                         SaveFocusedPane   ();
     void                         SaveLayout        () override;
     std::wstring                 ReadSavedLayout   ();
+    void                         FitDefaultLayout  ();
+    DebuggerLayout::Orientation  GetOrientation    () const;
     SIZE                         GetPaneMinimum    (const std::wstring & pane) const;
     void                         ShowFocusAccent   ();
 
@@ -757,6 +769,7 @@ private:
     SymbolComments                          m_symbolComments;
     int                                     m_widthDip           = 0;
     int                                     m_heightDip          = 0;
+    bool                                    m_isLayoutDefault    = false;   // no saved layout, so the default follows where the window opens
     DxuiFocusManager                        m_focusMgr;
     DebuggerKeyScheme                       m_keyScheme          = DebuggerKeySchemes::kDefault;
     std::string                             m_themeName;
@@ -803,6 +816,7 @@ private:
     std::wstring                          m_projectLabel;
     ProjectData                           m_projects;
     bool                                  m_isProjectMenuStale  = false;
+    bool                                  m_isProcessorInTitles = false;
     OpenViewsKeeper                       m_openViews;
     TextZoomLevels                        m_textZooms;
     DxuiTooltip                           m_tooltip;
@@ -861,9 +875,11 @@ private:
     static constexpr int                  kStatusStepDip        = 150;
     static constexpr int                  kStatusHistoryDip     = 480;
     static constexpr int                  kStatusBeamDip        = 220;
+    static constexpr int                  kStatusProcessorDip   = 64;
     DxuiStatusBar                       * m_statusBar           = nullptr;
     HeatMapZoomWidget                     m_windowZoom;
     bool                                  m_isSpeedPressed      = false;
+    bool                                  m_isProcessorPressed  = false;
     bool                                  m_isProjectPressed    = false;
     bool                                  m_isHistoryPressed    = false;
     std::optional<bool>                   m_liveTraceRequest;           // the live trace state requested of the session, until a snapshot has it
@@ -947,7 +963,8 @@ private:
 
     //  The window's calls the panes make (PaneHostInterfaces.h).
     void                  GoToCode                (std::optional<Word> address) override { ShowCode (address); }
-    void                  GoToCodeInBank          (const DebugAddress & at) override;
+    void                  GoToCode                (Word address, DebugProcessor processor) override;
+    void                  GoToCodeInBank          (const DebugAddress & at, DebugProcessor processor) override;
     bool                  IsPaneOpen              (const std::wstring & pane) const override { return IsPaneShown (pane); }
     IDxuiControl        * GetFocusedControl       () const override { return GetFocused(); }
     void                  FocusDefault            () override { m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox()); }
@@ -975,10 +992,10 @@ private:
     HWND                  GetOwnerHwnd            () const override { return GetRoutingHwnd(); }
     DxuiWindow          * GetPaneWindow           (const std::wstring & pane) override { return GetPaneHost (pane); }
     bool                  IsBarRouted             (const std::wstring & pane) const override { return m_floating->GetRoutingPane() == GetBarRoutingPane (pane); }
-    void                  Repaint                 () override { Invalidate(); }
+    void                  Repaint                 () override;
     void                  OpenSource              (int fileId, int line) override;
     void                  ShowPCode               (const PascalPosition & position) override;
-    void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override { m_dockSite->SetTitle (pane, title); }
+    void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override;
     void                  SetPaneTabMark          (const std::wstring & pane, const DxuiTabGroup::LeadingMark & mark, const std::wstring & tip) override;
     void                  UpdateWindowMenus       () override { SetWindowMenus(); }
     void                  ShowListAbove           (const PaneMenuItems & items, const RECT & anchorPx, const DxuiContextMenu::ListLook & look) override;
@@ -992,7 +1009,7 @@ private:
     void                  ToggleSourceLineNumbers () override;
     bool                  RunKeyAction            (DebuggerKeySchemes::Action action) override { return OnMappedCommand ((int) action); }
 
-    Word                         GetCursorAddress       () const;
+    Word                         GetCursorAddress       (DebugProcessor * outProcessor = nullptr) const;
     void                         ToggleBookmarkAtCursor ();
     std::optional<DebugAddress>  GetPascalCursor        ();
     void                         GoToBookmark           (bool isBackward);
@@ -1156,6 +1173,8 @@ private:
     //  profiler, to close again; and the profiler's view before the flame
     //  graph demonstration.
     DebuggerArea                           m_walkthroughArea      = DebuggerArea::None;
+    bool                                   m_isApplyingLogs       = false;   // each pane's Repaint waits for the frame's one paint
+    bool                                   m_isLogPaintDue        = false;
     bool                                   m_isDemoMenuOpen       = false;
     bool                                   m_isDemoProfilerOpen   = false;
     std::optional<ProfileRows::View>       m_demoProfilerViewWas;

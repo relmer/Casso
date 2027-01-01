@@ -28,6 +28,11 @@ public:
     //  `capacityBlocks` is a ProFile's or Sider's fixed size.
     static std::wstring  GetTitle   (const DeskDrive & drive, bool numbered);
 
+    //  A drive's menu title with its slot and drive added, for a machine with
+    //  two drives of the same title. A hard disk whose title has its SCSI ID
+    //  or drive number gets only the slot.
+    static std::wstring  AddAddress (const std::wstring & title, const DeskDrive & drive);
+
     //  The slot the guest sees the drive in: slot 5 for a //c's own drives.
     static int           GetSlot    (const DeskDrive & drive);
     static std::wstring  GetDetail  (DeskDriveModel model, uint32_t diskBlocks, uint32_t capacityBlocks);

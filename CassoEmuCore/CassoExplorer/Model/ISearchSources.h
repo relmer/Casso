@@ -62,3 +62,31 @@ public:
     std::vector<std::wstring>  GetKinds     () override                                     { return {}; }
     std::wstring               GetTypeText  () override                                     { return {}; }
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeferringSearchSources
+//
+//  For matching a file without reading it. IsNeeded is true when the query
+//  needed something from the file, and then the file has to be matched again
+//  with sources that read it. Otherwise the result of the match is final.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DeferringSearchSources : public ISearchSources
+{
+public:
+    bool                       ContainsText (const std::wstring &) override                 { m_isNeeded = true; return false; }
+    Lookup                     GetProperty  (const std::wstring &, std::wstring &) override { m_isNeeded = true; return Lookup::NoValue; }
+    std::vector<std::wstring>  GetKinds     () override                                     { m_isNeeded = true; return {}; }
+    std::wstring               GetTypeText  () override                                     { m_isNeeded = true; return {}; }
+
+    bool  IsNeeded() const { return m_isNeeded; }
+
+private:
+    bool  m_isNeeded = false;
+};

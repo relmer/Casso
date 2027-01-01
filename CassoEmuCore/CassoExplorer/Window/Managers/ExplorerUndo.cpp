@@ -4,6 +4,7 @@
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
 #include "CassoExplorer/Window/Managers/ExplorerTransferPrompts.h"
@@ -229,9 +230,14 @@ HRESULT ExplorerUndo::UndoRecycle (const ExplorerUndoStep & step)
 
 HRESULT ExplorerUndo::UndoHostRename (const ExplorerUndoStep & step)
 {
-    HRESULT  hr = m_context.shellVerbs.RenameItem (m_context.window.GetHwnd(), step.paths[0], step.oldName);
+    HRESULT           hr    = S_OK;
+    FolderWatchPause  pause;
 
 
+
+    pause.Start ({ step.paths[0] });
+
+    hr = m_context.shellVerbs.RenameItem (m_context.window.GetHwnd(), step.paths[0], step.oldName);
 
     if (SUCCEEDED (hr))
     {
@@ -257,9 +263,14 @@ HRESULT ExplorerUndo::UndoHostRename (const ExplorerUndoStep & step)
 
 HRESULT ExplorerUndo::UndoHostCreate (const ExplorerUndoStep & step)
 {
-    HRESULT  hr = m_context.shellVerbs.RecycleCopies (m_context.window.GetHwnd(), step.paths);
+    HRESULT           hr    = S_OK;
+    FolderWatchPause  pause;
 
 
+
+    pause.Start (step.paths);
+
+    hr = m_context.shellVerbs.RecycleCopies (m_context.window.GetHwnd(), step.paths);
 
     m_context.manifestSync.NoteDeletes  (step.paths, true);
     m_context.manifestSync.RecycleEmpty (step.manifests);
@@ -280,9 +291,14 @@ HRESULT ExplorerUndo::UndoHostCreate (const ExplorerUndoStep & step)
 HRESULT ExplorerUndo::UndoHostMove (const ExplorerUndoStep & step)
 {
     IShellItemVerbs::PasteResult  moved;
-    HRESULT                       hr    = m_context.shellVerbs.MoveItemsTo (m_context.window.GetHwnd(), step.paths, step.sources, moved);
+    HRESULT                       hr    = S_OK;
+    FolderWatchPause              pause;
 
 
+
+    pause.Start (step.paths);
+
+    hr = m_context.shellVerbs.MoveItemsTo (m_context.window.GetHwnd(), step.paths, step.sources, moved);
 
     for (size_t i = 0; SUCCEEDED (hr) && i < step.paths.size() && i < step.sources.size(); i++)
     {

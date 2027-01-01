@@ -6,6 +6,7 @@
 #include "Debugger/Pascal/PascalExpressionParser.h"
 
 #include "Debugger/IDebugExpressionContext.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -502,9 +503,18 @@ bool DebugExpressionEvaluator::TryReadOperand (
         return isNumber;
     }
 
+    //  AF' is the Z80's alternate AF.
+    if (pos < text.size() && text[pos] == '\'' && Z80RegisterNames::IsName (upper + "'"))
+    {
+        word  += '\'';
+        upper += '\'';
+        ++pos;
+    }
+
     token.kind           = ExpressionToken::Kind::Name;
     token.name           = word;
     token.isRegisterName = IsRegisterName (upper);
+    token.isZ80Name      = Z80RegisterNames::IsName (upper);
     token.isHexNumber    = TryParseNumber (word, 16, token.value);
 
     //  WinDbg reads a bare word as a number before a register, so a is $0A.
@@ -562,6 +572,12 @@ size_t DebugExpressionEvaluator::FindWidthSuffix (const std::string & text, size
 
     //  P.B is the Break flag, not the byte at P.
     if (last == 'b' && end - start == kSuffixLength + 1 && tolower ((unsigned char) text[start]) == 'p')
+    {
+        return std::string::npos;
+    }
+
+    //  F.S is the Z80's Sign flag, not the text at $0F. $F.S is the text.
+    if (last == 's' && end - pos == kSuffixLength + 1 && tolower ((unsigned char) text[start]) == 'f')
     {
         return std::string::npos;
     }
@@ -778,6 +794,14 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
         ++pos;
     }
 
+    if (pos < text.size() && text[pos] == '\'' && Z80RegisterNames::IsName (upper + "'"))
+    {
+        upper += '\'';
+        ++pos;
+    }
+
+    token.nameZ80 = Z80RegisterNames::IsName (upper) ? upper : std::string();
+
     for (const auto & [windbg, register6502] : kNames)
     {
         if (upper == windbg)
@@ -788,6 +812,12 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
         }
     }
 
+    if (!token.nameZ80.empty())
+    {
+        token.kind = ExpressionToken::Kind::Register;
+        return true;
+    }
+
     if (IsSoftRegisterName (upper))
     {
         token.kind = ExpressionToken::Kind::Register;
@@ -795,9 +825,27 @@ bool DebugExpressionEvaluator::TryReadAtRegister (
         return true;
     }
 
-    error = std::format ("{} is not a register. The registers are {}.", text.substr (start, pos - start),
-                         syntax == NumberSyntax::WinDbg ? "@a, @x, @y, @sp, @pc and @fl" : "@A, @X, @Y, @P, @S and @PC");
+    error = GetNotRegisterText (text.substr (start, pos - start), syntax, false);
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugExpressionEvaluator::GetNotRegisterText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugExpressionEvaluator::GetNotRegisterText (const std::string & name, NumberSyntax syntax, bool isZ80)
+{
+    const char  * registers = syntax == NumberSyntax::WinDbg ? "@a, @x, @y, @sp, @pc and @fl" : "@A, @X, @Y, @P, @S and @PC";
+
+
+
+    return std::format ("{} is not a register. The registers are {}.", name, isZ80 ? Z80RegisterNames::kpszList : registers);
 }
 
 
@@ -966,8 +1014,20 @@ bool DebugExpressionEvaluator::TryResolveOperand (
     switch (token.kind)
     {
     case ExpressionToken::Kind::Register:
-        isFound = context.TryGetRegister (token.name, resolved);
+    {
+        const std::string  & name = context.IsZ80() ? token.nameZ80 : token.name;
+
+
+
+        if (name.empty())
+        {
+            error = GetNotRegisterText ("@" + (context.IsZ80() ? token.name : token.nameZ80), context.GetNumberSyntax(), context.IsZ80());
+            return false;
+        }
+
+        isFound = context.TryGetRegister (name, resolved);
         break;
+    }
 
     case ExpressionToken::Kind::Symbol:
         isFound = context.TryResolveSymbol (token.name, resolved);
@@ -1042,7 +1102,7 @@ bool DebugExpressionEvaluator::TryResolveName (
 
     std::ranges::transform (upper, upper.begin(), [] (char ch) { return (char) toupper ((unsigned char) ch); });
 
-    if (token.isRegisterName && context.TryGetRegister (upper, resolved))
+    if ((context.IsZ80() ? token.isZ80Name : token.isRegisterName) && context.TryGetRegister (upper, resolved))
     {
         value = resolved;
         return true;

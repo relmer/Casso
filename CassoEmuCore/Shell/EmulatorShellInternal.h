@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/AppMessages.h"
+#include "Shell/Input/ChromeFocusOrder.h"
 
 #include "Ui/Chrome/ChromeMetrics.h"
 
@@ -190,6 +191,10 @@ static constexpr LPARAM  s_kPreviousKeyDownLParamBit = 0x40000000;
 // WM_SYSKEYDOWN lParam bit 29 (context code): set when Alt is held.
 static constexpr LPARAM  s_kAltContextLParamBit      = 0x20000000;
 
+// WM_KEYDOWN lParam bit 24: an extended key. Return and the keypad's Enter
+// have the same virtual key, and this bit is set for Enter alone.
+static constexpr LPARAM  s_kExtendedKeyLParamBit     = 0x01000000;
+
 // Emulated joystick axis extremes. The PREAD model reads 0..255; an axis
 // deflected to a key maps to a rail, neutral sits at s_knPaddleCenter.
 static constexpr Byte    s_kPaddleAxisMin            = 0;
@@ -224,21 +229,9 @@ static constexpr const char  * s_kpszDisksNotSaved  = "The Wayback Machine could
 static constexpr const char  * s_kpszLiveNotReached = "The Wayback Machine couldn't replay part of its history, so the machine couldn't return to live to save its disks. The state wasn't loaded. In the debugger, choose Debug > Go live, then load the state again.";
 
 // Chrome keyboard-focus ring indices (see EmulatorShell::m_chromeFocusIndex).
-// -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help; 7..16 =
-// the ten toolbar entries in strip order; 17..19 = the infobars of the disks,
-// the serial card and the network card, top to bottom; 20/21 = drive widgets
-// 1/2; 22..31 = the status bar's entries. The ring wraps modulo
-// s_kChromeFocusCount when traversed with Tab.
-static constexpr int     s_kChromeFocusNone          = -1;
+// -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help. The
+// stops after the menus depend on the bars, so ChromeFocusOrder has those.
+static constexpr int     s_kChromeFocusNone          = ChromeFocusOrder::kNone;
 static constexpr int     s_kChromeFocusMenuFirst     = 0;
-static constexpr int     s_kChromeFocusMenuLast      = 6;
-static constexpr int     s_kChromeFocusToolbarFirst  = 7;
-static constexpr int     s_kChromeFocusToolbarLast   = 16;
-static constexpr int     s_kChromeFocusInfobarFirst  = 17;
-static constexpr int     s_kChromeFocusInfobarLast   = 19;
-static constexpr int     s_kChromeFocusDrive0        = 20;
-static constexpr int     s_kChromeFocusDrive1        = 21;
-static constexpr int     s_kChromeFocusStatusFirst   = 22;
-static constexpr int     s_kChromeFocusStatusLast    = 31;
-static constexpr int     s_kChromeFocusCount         = 32;
+static constexpr int     s_kChromeFocusMenuLast      = ChromeFocusOrder::kMenuCount - 1;
 

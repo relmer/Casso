@@ -8,6 +8,7 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/ProjectLevelText.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -21,7 +22,7 @@
 
 std::wstring BreakpointColumns::GetHeading (Column column)
 {
-    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", ProjectLevelText::s_kpszKeepFor, L"Bank" };
+    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", ProjectLevelText::s_kpszKeepFor, L"Bank", L"CPU" };
 
 
 
@@ -72,6 +73,7 @@ BreakpointColumns::Cells BreakpointColumns::GetCells (const DebuggerViewSnapshot
     cells[(size_t) Column::Data]      = (info.kind == BreakpointKind::Disk) ? GetDiskData (snapshot, info) : GetData (info);
     cells[(size_t) Column::KeptFor]   = TextEncoding::WideToNarrow (ProjectLevelText::GetColumnText (info.level));
     cells[(size_t) Column::Bank]      = HasAddress (info) ? BankColumnText::Format (info.space, info.address, std::max (info.address, info.last)) : std::string();
+    cells[(size_t) Column::Cpu]       = HasProcessor (info) ? snapshot.GetProcessorName (info.processor) : std::string();
 
     return cells;
 }
@@ -292,6 +294,7 @@ BreakpointColumns::Shown BreakpointColumns::GetDefaultShown()
     shown[(size_t) Column::Kind]      = true;
     shown[(size_t) Column::Trigger]   = true;
     shown[(size_t) Column::KeptFor]   = true;
+    shown[(size_t) Column::Cpu]       = true;
     return shown;
 }
 
@@ -346,7 +349,7 @@ BreakpointColumns::Shown BreakpointColumns::ParseShown (const std::string & text
     std::istringstream  in (text);
     std::string         token;
     unsigned            mask       = 0;
-    int                 found      = 0;   // 0 none, 1 "bpcols", 2 "bpcols2", 3 "bpcols3", 4 "bpcols4"
+    int                 found      = 0;   // 0 none, 1 "bpcols", 2 "bpcols2", 3 "bpcols3", 4 "bpcols4", 5 "bpcols5"
 
 
 
@@ -355,12 +358,19 @@ BreakpointColumns::Shown BreakpointColumns::ParseShown (const std::string & text
         if (TryReadMask (token, kpszToken, mask))
         {
             shown = MakeShown (mask);
-            found = 4;
+            found = 5;
+        }
+        else if (found < 5 && TryReadMask (token, kpszKeptForToken, mask))
+        {
+            shown                       = MakeShown (mask);
+            shown[(size_t) Column::Cpu] = true;
+            found                       = 4;
         }
         else if (found < 4 && TryReadMask (token, kpszTriggerToken, mask))
         {
             shown                           = MakeShown (mask);
             shown[(size_t) Column::KeptFor] = true;
+            shown[(size_t) Column::Cpu]     = true;
             found                           = 3;
         }
         else if (found < 3 && TryReadMask (token, kpszKindToken, mask))
@@ -483,6 +493,7 @@ BreakpointColumns::Shown BreakpointColumns::MigrateShown (unsigned mask)
     shown[(size_t) Column::Kind]    = true;
     shown[(size_t) Column::Trigger] = true;
     shown[(size_t) Column::KeptFor] = true;
+    shown[(size_t) Column::Cpu]     = true;
     shown[(size_t) Column::Name]    = true;
     return shown;
 }
@@ -518,6 +529,7 @@ BreakpointColumns::Shown BreakpointColumns::MigrateKindShown (unsigned mask)
 
     shown[(size_t) Column::Trigger] = shown[(size_t) Column::Kind];
     shown[(size_t) Column::KeptFor] = true;
+    shown[(size_t) Column::Cpu]     = true;
     shown[(size_t) Column::Name]    = true;
     return shown;
 }
@@ -625,7 +637,7 @@ std::string BreakpointColumns::GetName (const DebuggerViewSnapshot::BreakpointLi
     switch (info.kind)
     {
     case BreakpointKind::Address:        return sourceLine.empty() ? named : sourceLine;
-    case BreakpointKind::Opcode:         return std::format ("Opcode ${:02X}", info.opcode);
+    case BreakpointKind::Opcode:         return "Opcode " + Z80Opcode { info.opcodePrefix, info.opcode }.Format ("$");
     case BreakpointKind::Register:       return info.condition;
     case BreakpointKind::Brk:            return "BRK";
     case BreakpointKind::Interrupt:      return "Interrupt";
@@ -794,14 +806,15 @@ std::string BreakpointColumns::GetDiskAddress (const BreakpointInfo & info)
 
 std::string BreakpointColumns::GetRange (const BreakpointInfo & info)
 {
-    std::string  text = (info.last > info.address) ? std::format ("${:04X}-${:04X}", info.address, info.last)
-                                                   : std::format ("${:04X}", info.address);
+    std::string  prefix = DebugProcessorText::GetPrefix (info.processor);
+    std::string  text   = (info.last > info.address) ? std::format ("{}${:04X}-${:04X}", prefix, info.address, info.last)
+                                                     : std::format ("{}${:04X}", prefix, info.address);
 
 
 
     for (Word address : info.moreAddresses)
     {
-        text += std::format (", ${:04X}", address);
+        text += std::format (", {}${:04X}", prefix, address);
     }
 
     return text;
@@ -910,3 +923,27 @@ bool BreakpointColumns::TryGetSourceLine (const DebuggerViewSnapshot & snapshot,
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointColumns::HasProcessor
+//
+//  A disk, a place on the screen, and a BASIC line are the same for either
+//  processor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointColumns::HasProcessor (const BreakpointInfo & info)
+{
+    switch (info.kind)
+    {
+    case BreakpointKind::Disk:
+    case BreakpointKind::BasicLine:
+    case BreakpointKind::BasicVariable:
+    case BreakpointKind::BasicError:
+    case BreakpointKind::VideoLine:
+    case BreakpointKind::Beam:
+        return false;
+    default:
+        return true;
+    }
+}

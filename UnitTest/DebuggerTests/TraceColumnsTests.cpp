@@ -140,7 +140,7 @@ namespace DebuggerTests
 
 
             Assert::AreEqual (std::string ("CYCLES,PC,BYTES,LABEL,INSTR,REGS,ACCESS"), columns.FormatShown());
-            Assert::AreEqual (std::string ("CYCLES,PC,BYTES,LABEL,INSTR,REGS,ACCESS,-A,-X,-Y,-SP,-FLAGS"), columns.FormatAll());
+            Assert::AreEqual (std::string ("CYCLES,-CPU,PC,BYTES,LABEL,INSTR,REGS,ACCESS,-A,-X,-Y,-SP,-FLAGS,-AF,-BC,-DE,-HL,-IX,-IY"), columns.FormatAll());
             Assert::AreEqual (std::wstring (L"Cycles, PC, Bytes, Label, Instruction, Registers, Access"), columns.GetTitles());
         }
 
@@ -181,12 +181,12 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue   (columns.SetOrder ({ 4, 1, 0, 2, 3, 5, 6, 7, 8, 9, 10, 11 }));
+            Assert::IsTrue   (columns.SetOrder ({ 4, 1, 0, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }));
             Assert::AreEqual (std::string ("INSTR,PC,CYCLES,BYTES,LABEL,REGS,ACCESS"), columns.FormatShown());
 
             Assert::IsFalse  (columns.SetOrder ({}));
             Assert::IsFalse  (columns.SetOrder ({ 4, 1, 0 }));
-            Assert::IsFalse  (columns.SetOrder ({ 1, 1, 0, 2, 3, 5, 6, 7, 8, 9, 10, 11 }));
+            Assert::IsFalse  (columns.SetOrder ({ 1, 1, 0, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }));
             Assert::AreEqual (std::string ("INSTR,PC,CYCLES,BYTES,LABEL,REGS,ACCESS"), columns.FormatShown());
         }
 
@@ -219,6 +219,57 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (TheProcessorsColumnIsVisibleOnlyWithAZ80)
+        {
+            TraceColumns  columns = TraceColumns::GetDefault (true);
+
+
+
+            Assert::AreEqual (std::string ("CYCLES,CPU,PC,BYTES,LABEL,INSTR,REGS,ACCESS"), columns.FormatShown());
+            Assert::IsTrue   (TraceColumns::GetDefault (false) == TraceColumns());
+            Assert::IsTrue   (columns.GetForMachine (true)  == columns);
+            Assert::IsTrue   (columns.GetForMachine (false) == TraceColumns());
+
+            Assert::IsTrue   (TraceColumns::TryParseShown ("CPU,HL", columns));
+            Assert::IsTrue   (columns.GetForMachine (false) == TraceColumns(), L"with none left, the default ones");
+        }
+
+
+
+        //  A project saved before there was a Z80 has no choice for the
+        //  processor's column.
+        TEST_METHOD (SavedColumns_GetTheProcessorsAheadOfThePc)
+        {
+            TraceColumns  columns;
+
+
+
+            Assert::IsTrue   (TraceColumns::TryParseSaved ("INSTR,PC,-CYCLES", columns));
+            Assert::AreEqual (std::string ("INSTR,CPU,PC"), columns.FormatShown());
+
+            Assert::IsTrue   (TraceColumns::TryParseSaved ("INSTR,PC,-CPU", columns));
+            Assert::AreEqual (std::string ("INSTR,PC"), columns.FormatShown(), L"hidden by the user");
+            Assert::IsFalse  (TraceColumns::TryParseSaved ("", columns));
+        }
+
+
+
+        TEST_METHOD (TakeZ80Places_PutsThemWhereTheOtherHasThem)
+        {
+            TraceColumns  columns;
+            TraceColumns  other;
+
+
+
+            Assert::IsTrue   (TraceColumns::TryParseShown ("INSTR,PC", columns));
+            Assert::IsTrue   (TraceColumns::TryParseShown ("HL,PC,CPU,AF,INSTR", other));
+            columns.TakeZ80Places (other);
+
+            Assert::AreEqual (std::string ("HL,INSTR,PC,CPU,AF"), columns.FormatShown());
+        }
+
+
+
         TEST_METHOD (TheDialogsListIsTheColumns)
         {
             TraceColumns        columns;
@@ -227,9 +278,9 @@ namespace DebuggerTests
 
 
             Assert::IsTrue   (TraceColumns::TryParseShown ("INSTR,PC,A", columns));
-            model = TraceColumnsDialog::MakeModel (columns);
+            model = TraceColumnsDialog::MakeModel (columns, false);
 
-            Assert::AreEqual (TraceColumns::kCount, model.GetEntries().size());
+            Assert::AreEqual ((size_t) TraceColumn::Cpu, model.GetEntries().size(), L"the ones for a Z80 are left out");
             Assert::AreEqual (std::wstring (L"Instruction"), model.GetEntries()[0].title);
             Assert::IsTrue   (model.GetEntries()[2].checked);
             Assert::IsFalse  (model.GetEntries()[3].checked);
@@ -239,13 +290,17 @@ namespace DebuggerTests
             model.Toggle (1);
             model.Toggle (2);
             Assert::AreEqual (std::string ("A"), TraceColumnsDialog::GetColumns (model).FormatShown(), L"the only one checked can't be cleared");
+
+            model = TraceColumnsDialog::MakeModel (TraceColumns::GetDefault (true), true);
+            Assert::AreEqual (TraceColumns::kCount, model.GetEntries().size(), L"all of them with a Z80");
+            Assert::IsTrue   (TraceColumnsDialog::GetColumns (model) == TraceColumns::GetDefault (true));
         }
 
 
 
         TEST_METHOD (TheDialogWorksFromTheKeyboard)
         {
-            ChooseDetailsModel  model  = TraceColumnsDialog::MakeModel (TraceColumns());
+            ChooseDetailsModel  model  = TraceColumnsDialog::MakeModel (TraceColumns(), false);
             TraceColumnsWindow  dialog (model);
 
 

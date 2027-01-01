@@ -147,7 +147,7 @@ public:
         const MachineDefinition  * plus    = MachineDefinitions::Find ("Apple3Plus");
         const MachineDefinition  * apple3  = MachineDefinitions::Find ("Apple3");
         TestMachine                machine ("Apple3Plus");
-        Apple3Keyboard::Stroke     stroke  = Apple3Keyboard::GetStrokeForKeypadVk (VK_NUMPAD7);
+        Apple3Keyboard::Stroke     stroke  = Apple3Keyboard::GetStrokeForKeypadVk (VK_NUMPAD7, false);
 
 
 
@@ -171,6 +171,7 @@ public:
 
 
             Assert::AreEqual (isPlus,         machine->hasTextInterlaceSwitch,     name.c_str());
+            Assert::AreEqual (isPlus,         machine->hasApple3DeleteKey,         name.c_str());
             Assert::AreEqual (isPlus,         TextInterlaceSwitch::IsPresent (id), name.c_str());
             Assert::AreEqual (is2c,           machine->hasCaseSwitches,            name.c_str());
         }

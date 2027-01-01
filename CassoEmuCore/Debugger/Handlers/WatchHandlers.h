@@ -56,6 +56,7 @@ private:
     static constexpr int  kListLines = 20;
 
     static void  Add             (DebugSession & session, const DebugCommand & command, WatchListKind kind, Reply & reply);
+    static bool  TryResolveWatch (DebugSession & session, const std::string & text, WatchItem & item, std::string & error);
     static bool  TryResolveTyped (DebugSession & session, const std::string & text, WatchItem & item, std::string & error);
     static void  ReadTyped       (DebugSession & session, const WatchItem & item, WatchEntry & entry);
 

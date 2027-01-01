@@ -527,6 +527,36 @@ namespace Via6522TestNs
         }
 
 
+        TEST_METHOD (Timer2InPulseMode_CountsPulsesAndNotTheClock)
+        {
+            Via6522  via;
+
+
+
+            via.WriteRegister (Via6522::kRegAcr,  Via6522::kAcrT2PulseCount);
+            via.WriteRegister (Via6522::kRegIer,  Via6522::kIerSetClear | Via6522::kIrqTimer2);
+            via.WriteRegister (Via6522::kRegT2CL, 3);
+            via.WriteRegister (Via6522::kRegT2CH, 0);
+
+            via.Tick (1000);
+            Assert::AreEqual ((int) 3, (int) via.GetTimer2());
+            Assert::AreEqual (Via6522::kNoInterrupt, via.GetCyclesToInterrupt());
+            Assert::AreEqual (4u, via.GetPulsesToInterrupt());
+
+            via.CountPulses (3);
+            Assert::AreEqual ((int) 0, (int) via.GetTimer2());
+            Assert::IsFalse (via.IsIrqAsserted());
+
+            via.CountPulses (1);
+            Assert::AreEqual ((int) 0xFFFF, (int) via.GetTimer2());
+            Assert::IsTrue (via.IsIrqAsserted());
+
+            via.WriteRegister (Via6522::kRegAcr, 0);
+            via.CountPulses (5);
+            Assert::AreEqual ((int) 0xFFFF, (int) via.GetTimer2(), L"the timed mode doesn't count pulses");
+        }
+
+
         TEST_METHOD (Timer2OneShotFiresOnce)
         {
             Via6522    via;

@@ -45,6 +45,13 @@
 #define IDR_DEMO_DHGR_MONO_AUX   4010
 #define IDR_DEMO_DHGR_MONO_MAIN  4011
 
+//
+//  The reduced set of per-instruction Z80 vectors, from
+//  scripts/GenerateZ80Vectors.py.
+//
+
+#define IDR_Z80_VECTORS          4012
+
 #ifndef RC_INVOKED
 
 

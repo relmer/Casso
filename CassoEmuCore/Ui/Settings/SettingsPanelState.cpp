@@ -1,6 +1,8 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 
@@ -9,6 +11,7 @@
 #include "Controllers/ControllerTokens.h"
 
 #include "Core/JsonParser.h"
+#include "Core/TextEncoding.h"
 #include "Core/JsonWriter.h"
 #include "Config/UserConfigStore.h"
 #include "Machines/MachineDefinitions.h"
@@ -145,6 +148,24 @@ HRESULT SettingsPanelState::LoadFromMachine (
     else
     {
         m_original.prefs.textInterlace.reset();
+    }
+
+    //  Only a //c has the sockets for a Z-RAM, and one with a Z-RAM has no
+    //  room for the memory expansion.
+    if (!IsZRamAvailable())
+    {
+        m_original.prefs.zramModel = 0;
+        m_original.prefs.zramKB    = 0;
+    }
+    else if (m_original.prefs.zramModel != 0)
+    {
+        m_original.prefs.memoryExpansionKB = 0;
+    }
+
+    if (!IsAuxSlotAvailable())
+    {
+        m_original.prefs.auxCard.clear();
+        m_original.prefs.auxMemoryKB = 0;
     }
 
     hr = SettingsJson::ExtractMachineInfo (machineName, m_mergedJson, m_machineInfo);
@@ -462,6 +483,106 @@ bool SettingsPanelState::IsNoSlotClockAvailable() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetAuxCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetAuxCard (const std::string & device)
+{
+    m_current.prefs.auxCard     = device;
+    m_current.prefs.auxMemoryKB = (device == kpszRamWorksDevice) ? RamWorksCard::kDefaultMemoryKB : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAuxMemoryKB
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetAuxMemoryKB (int memoryKB)
+{
+    if (m_current.prefs.auxCard == kpszRamWorksDevice)
+    {
+        m_current.prefs.auxMemoryKB = RamWorksCard::GetNearestSizeKB (memoryKB);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRamSummary
+//
+//  The RAM total of the machine. With a RamWorks card, the auxiliary memory
+//  is part of the card, so the size of the card follows the main memory.
+//  A Z-RAM's memory is added to the machine's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SettingsPanelState::GetRamSummary() const
+{
+    std::wstring  summary = TextEncoding::NarrowToWide (m_machineInfo.ramSummary);
+    std::wstring  total   = std::to_wstring (m_machineInfo.mainRamKB + m_current.prefs.auxMemoryKB);
+    int           zramKB  = IsZRamAvailable() ? m_current.prefs.zramKB : 0;
+
+
+
+    if (!summary.empty() && m_current.prefs.auxCard == kpszRamWorksDevice)
+    {
+        // The comma is inserted here: the "L" format flag requires a locale.
+        if (total.size() > 3)
+        {
+            total.insert (total.size() - 3, L",");
+        }
+
+        summary = std::format (L"{} + {} RamWorks card in the auxiliary slot ({}K total)", TextEncoding::NarrowToWide (m_machineInfo.mainRamSummary), RamWorksCard::GetSizeText (m_current.prefs.auxMemoryKB), total);
+    }
+    else if (!summary.empty() && zramKB != 0)
+    {
+        summary = std::format (L"{}K RAM", m_machineInfo.ramKB + zramKB);
+    }
+
+    return summary;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetZRam
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetZRam (int model, int memoryKB)
+{
+    ZRam::Model  board = ZRam::GetModelFromNumber (model);
+
+
+
+    m_current.prefs.zramModel = (int) board;
+    m_current.prefs.zramKB    = 0;
+
+    if (board != ZRam::Model::kNone)
+    {
+        m_current.prefs.zramKB            = ZRam::GetNearestSizeKB (board, memoryKB);
+        m_current.prefs.memoryExpansionKB = 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card
@@ -501,6 +622,10 @@ bool SettingsPanelState::RequiresReset() const
     changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
     changed = changed || m_original.prefs.accelerator   != m_current.prefs.accelerator;
     changed = changed || m_original.prefs.memoryExpansionKB != m_current.prefs.memoryExpansionKB;
+    changed = changed || m_original.prefs.zramModel         != m_current.prefs.zramModel;
+    changed = changed || m_original.prefs.zramKB            != m_current.prefs.zramKB;
+    changed = changed || m_original.prefs.auxCard           != m_current.prefs.auxCard;
+    changed = changed || m_original.prefs.auxMemoryKB       != m_current.prefs.auxMemoryKB;
 
     // The Apple ///'s memory size and external drives.
     changed = changed || m_original.prefs.memory         != m_current.prefs.memory;
@@ -1753,6 +1878,9 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
 
             // The desk's interlace switch is saved as it is clicked.
             FollowTextInterlace (fresh.textInterlace.value_or (false));
+
+            // The status bar saves this one as it is picked.
+            FollowApple2Emulation (fresh.apple2Emulation);
         }
     }
 
@@ -1785,6 +1913,32 @@ bool SettingsPanelState::FollowTextInterlace (bool isOn)
     {
         m_current.prefs.textInterlace  = isOn;
         m_original.prefs.textInterlace = isOn;
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::FollowApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::FollowApple2Emulation (Apple2EmulationLanguage language)
+{
+    bool  isChanged = m_current.prefs.apple2Emulation == m_original.prefs.apple2Emulation
+                   && m_current.prefs.apple2Emulation != language;
+
+
+
+    if (isChanged)
+    {
+        m_current.prefs.apple2Emulation  = language;
+        m_original.prefs.apple2Emulation = language;
     }
 
     return isChanged;

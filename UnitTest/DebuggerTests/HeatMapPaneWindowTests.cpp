@@ -1016,6 +1016,7 @@ namespace HeatMapPaneWindowTests
             view = window.GetHeatMapPane().GetView();
             window.FocusControl (view);
 
+            window.SetFocusCueVisible (true);   // as the key router does for a key that moves the focus
             (void) window.OnKey (right);
             Assert::IsTrue   (view->GetHover().has_value(), L"the key frames a cell");
 

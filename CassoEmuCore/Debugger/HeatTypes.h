@@ -57,24 +57,26 @@ struct HeatLocation
 //
 //  HeatLastAccess
 //
-//  The instruction that last wrote or last read an address: its PC, where
-//  it stood in the machine's run of instructions and the cycle it began on.
-//  A stamp of zero is none.
+//  The instruction that last wrote or last read an address: its PC, whether it
+//  is a Z80 instruction, its position in the machine's run of instructions, and
+//  the cycle it began on. A stamp of zero has no instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct HeatLastAccess
 {
-    static constexpr int       kPositionShift = 16;
+    static constexpr int       kPositionShift = 17;
+    static constexpr uint64_t  kZ80           = 0x10000;
     static constexpr uint64_t  kForgotten     = UINT64_MAX;     // dropped with the future it was in
 
-    uint64_t  stamp = 0;                  // (position + 1) << kPositionShift | PC
+    uint64_t  stamp = 0;                  // (position + 1) << kPositionShift | kZ80 for a Z80 instruction | PC
     uint64_t  cycle = 0;
 
-    static HeatLastAccess  Make (Word pc, uint64_t position, uint64_t cycle) { return { ((position + 1) << kPositionShift) | pc, cycle }; }
+    static HeatLastAccess  Make (Word pc, uint64_t position, uint64_t cycle, bool isZ80 = false) { return { ((position + 1) << kPositionShift) | (isZ80 ? kZ80 : 0) | pc, cycle }; }
 
     bool      IsNone      () const { return stamp == 0; }
     bool      IsForgotten () const { return stamp == kForgotten; }
+    bool      IsZ80       () const { return (stamp & kZ80) != 0; }
     Word      GetPc       () const { return (Word) (stamp & 0xFFFF); }
     uint64_t  GetPosition () const { return (stamp >> kPositionShift) - 1; }
 

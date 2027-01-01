@@ -495,6 +495,34 @@ public:
     }
 
 
+    //  A machine switch builds the new machine in the same host. The Apple ///
+    //  has no ROM device, so nothing but the build makes the host hash again.
+    TEST_METHOD (TheRomIdentityAfterASwitchIsTheNewMachines)
+    {
+        TestMachine  machine ("Apple2e");
+        TestMachine  fresh   ("Apple3");
+        uint64_t     old     = machine.GetRomIdentity();
+        HRESULT      hr      = S_OK;
+
+
+
+        hr = SwitchTo (machine, fresh);
+        AssertSucceeded (hr, L"the Apple /// builds in the //e's host");
+
+        Assert::AreNotEqual<uint64_t> (old, fresh.GetRomIdentity(), L"the two machines have different ROMs");
+        Assert::AreEqual<uint64_t>    (fresh.GetRomIdentity(), machine.GetRomIdentity(), L"after the switch the identity is the Apple ///'s");
+        Assert::IsTrue                (fresh.HasRomIdentity (machine.GetRomIdentity()), L"a state saved after the switch loads in a new Casso");
+    }
+
+
+    //  After a switch the machine has the same parts as one a new Casso
+    //  builds, so each loads the other's state.
+    TEST_METHOD (AStateSavedAfterASwitchLoadsInAFreshMachine)        { CheckSwitches ("Apple3"); }
+    TEST_METHOD (AStateSavedAfterASwitchToA2eLoadsInAFreshMachine)   { CheckSwitches ("Apple2e"); }
+    TEST_METHOD (AStateSavedAfterASwitchToA2cLoadsInAFreshMachine)   { CheckSwitches ("Apple2c"); }
+    TEST_METHOD (AStateSavedAfterASwitchToAPlusLoadsInAFreshMachine) { CheckSwitches ("Apple2Plus"); }
+
+
     //  A 13-sector disk in drive 1 swaps the boot ROM. The identity doesn't
     //  change, so a state saved with either ROM loads with the other.
     TEST_METHOD (TheRomIdentityIsTheSameWithThe13SectorBootRom)
@@ -722,6 +750,65 @@ private:
         Assert::AreEqual<Word>     (firstPc,     machine.GetCpu()->GetPC(),          (label + L": PC").c_str());
         Assert::AreEqual<uint64_t> (firstCycles, machine.GetCpu()->GetTotalCycles(), (label + L": cycle count").c_str());
         Assert::IsTrue (firstRun == secondRun, (label + L": the replayed run must leave the same state").c_str());
+    }
+
+
+    //  The machine switch's teardown and build, for the machine `to` is.
+    static HRESULT SwitchTo (TestMachine & machine, const TestMachine & to)
+    {
+        machine.RemoveDevices();
+        machine.SetCurrentMachineName (to.GetCurrentMachineName());
+        machine.GetConfig() = to.GetConfig();
+
+        return machine.GetBuilder().Build (to.GetConfig());
+    }
+
+
+    //  Switches to `id` from each other machine, and loads the state of the
+    //  result and of a fresh `id` into each other.
+    static void CheckSwitches (const std::string & id)
+    {
+        std::vector<std::string>  sources  (std::begin (s_kMachineIds), std::end (s_kMachineIds));
+        HRESULT                   hr      = S_OK;
+
+
+
+        sources.push_back ("Apple3");
+
+        for (const std::string & source : sources)
+        {
+            std::wstring  label = TextEncoding::NarrowToWide (source + " to " + id);
+
+
+
+            if (source == id)
+            {
+                continue;
+            }
+
+            {
+                TestMachine  machine (source);
+                TestMachine  fresh   (id);
+
+
+
+                machine.PowerCycle();
+
+                hr = SwitchTo (machine, fresh);
+                AssertSucceeded (hr, label.c_str());
+
+                machine.PowerCycle();
+                fresh.PowerCycle();
+
+                Assert::AreEqual<uint64_t> (fresh.GetRomIdentity(), machine.GetRomIdentity(), label.c_str());
+
+                hr = Load (fresh, Save (machine));
+                AssertSucceeded (hr, (label + L": its state in a fresh machine").c_str());
+
+                hr = Load (machine, Save (fresh));
+                AssertSucceeded (hr, (label + L": a fresh machine's state").c_str());
+            }
+        }
     }
 
 

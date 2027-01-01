@@ -22,12 +22,15 @@
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Core/TextEncoding.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDeviceTypes.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
 #include "Machines/Apple2/Common/AppleDoubleLoResMode.h"
@@ -47,6 +50,7 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple2/Common/Z80Card.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -66,6 +70,7 @@
 #include "Machines/Apple2/Apple2eGs/Apple2eGs.h"
 #include "Machines/Apple2/Apple2eGs/GsIoPage.h"
 #include "Machines/Apple2/Apple2gs/FpiClock.h"
+#include "Devices/RomGeneration.h"
 #include "Devices/Scc8530.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Devices/Floppy35/LironCard.h"
@@ -124,6 +129,10 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     ComponentRegistry::RegisterBuiltinDevices (m_host.GetRegistry());
     m_host.GetStorage().GetBlockMediaProblems().clear();
 
+    //  The Apple /// has no ROM device to change the count, and the host can
+    //  have the ROM identity of the machine it had before.
+    RomGeneration::Bump();
+
     //  The serial attachments report again as they are made.
     m_host.GetSerialLinkReports().Clear();
     m_host.GetConnectors().SetHostServices (MachineConnectors::HostServices { m_services.hostNetwork,
@@ -141,6 +150,9 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     CHR (hr);
 
     WireLanguageCard();
+    WireAuxCard (config);
+
+    WirePremiumSoftCard (config);
 
     // //c banked ROM: layer the $C028 bank-switch coordinator + no-slots
     // $Cxxx routing on top of the flat bank-0 split WireLanguageCard just
@@ -495,6 +507,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             continue;
         }
 
+        // The machine steps one coprocessor, so a second SoftCard isn't
+        // installed.
+        if (slot.device == kpszSoftCardDevice && m_host.GetRefs().coprocessor != nullptr)
+        {
+            continue;
+        }
+
         // Slot device (e.g., disk-ii)
         if (!slot.device.empty())
         {
@@ -534,6 +553,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 {
                     m_host.GetRefs().thunderClocks.push_back (static_cast<ThunderClockCard *> (raw));
                 }
+                else if (slot.device == kpszSoftCardDevice)
+                {
+                    WireSoftCard (config, *static_cast<Z80Card *> (raw));
+                }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireAppleScsiCard (slot, *static_cast<AppleScsiCard *> (raw));
@@ -557,13 +580,9 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             }
         }
 
-        // These cards' firmware is Casso's, so their slot ROM is installed from
+        // This card's firmware is Casso's, so its slot ROM is installed from
         // bytes in the program rather than from a ROM file.
-        if (slot.device == kpszParallelPrinterDevice)
-        {
-            InstallSlotFirmware (slot.slot, std::vector<Byte> (std::begin (s_kParallelFirmwareBytes), std::end (s_kParallelFirmwareBytes)));
-        }
-        else if (slot.device == kpszThunderClockDevice)
+        if (slot.device == kpszThunderClockDevice)
         {
             InstallSlotFirmware (slot.slot, ThunderClockCard::GetFirmware());
         }
@@ -742,9 +761,12 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
         AttachSerialDevices (config);
 
+        WireZRam (config);
+
         // The //c's memory expansion, at slot 4's $C0C0. The internal ROM has
-        // its firmware, so only the registers are added.
-        if (config.memoryExpansionKB > 0)
+        // its firmware, so only the registers are added. A //c with a Z-RAM has
+        // no room for it.
+        if (config.memoryExpansionKB > 0 && m_host.GetZRam() == nullptr)
         {
             HRESULT                               hrMemory = S_OK;
             std::string                           errors;
@@ -763,6 +785,14 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
     WireGsSerialPorts (config);
 
     WireDiskControllers (config);
+
+    for (Disk2Controller * dc : m_host.GetRefs().diskControllers)
+    {
+        for (int drive = 0; drive < Disk2Controller::kDriveCount; drive++)
+        {
+            dc->SetDriveAttached (drive, config.IsDiskDriveAttached (dc->GetSlot(), drive));
+        }
+    }
 
     WireDriveAudio (Disk2Controller::kDriveCount);
 
@@ -931,6 +961,99 @@ HRESULT MachineBuilder::WireMockingboards()
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireSoftCard
+//
+//  On a //e the MMU's router is the device for $C100-$CFFF, and it sends a
+//  slot's page to the card only when INTCXROM and SLOTC3ROM select the slot. A
+//  card on the bus as well would take slot 1's page ahead of the router.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireSoftCard (const MachineConfig & config, Z80Card & card)
+{
+    Apple2eMmu  * mmu = m_host.GetMmu();
+
+
+
+    if (mmu != nullptr)
+    {
+        m_host.GetMemoryBus().RemoveDevice (&card);
+        mmu->GetCxxxRouter()->SetSlotIoDevice (card.GetSlot(), &card);
+    }
+
+    card.Set6502Name (config.cpu);
+    m_host.GetRefs().coprocessor = &card;
+    m_host.GetRefs().softCard    = &card;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireZRam
+//
+//  A //c only. The //c Plus has no socket for the board.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireZRam (const MachineConfig & config)
+{
+    ZRam::Model            model = ZRam::GetModelFromNumber (config.zramModel);
+    Apple2eMmu           * mmu   = m_host.GetMmu();
+    std::unique_ptr<ZRam>  zram;
+
+
+
+    if (model != ZRam::Model::kNone && mmu != nullptr && m_host.GetCurrentMachineName() == L"Apple2c")
+    {
+        zram = std::make_unique<ZRam> (model, config.zramKB, m_host.GetMemoryBus(), *mmu);
+
+        if (zram->GetZ80Card() != nullptr)
+        {
+            zram->GetZ80Card()->Set6502Name (config.cpu);
+        }
+
+        m_host.GetRefs().coprocessor = zram->GetZ80Card();
+        m_host.SetZRam (std::move (zram));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WirePremiumSoftCard
+//
+//  The //e is the only machine with an auxiliary slot. The card changes where
+//  the language card's auxiliary RAM is, so the language card is wired first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WirePremiumSoftCard (const MachineConfig & config)
+{
+    const std::wstring  & machine = m_host.GetCurrentMachineName();
+    Apple2eMmu          * mmu     = m_host.GetMmu();
+    bool                  isIIe   = machine == L"Apple2e" || machine == L"Apple2eEnhanced";
+
+
+
+    if (config.auxCard == kpszPremiumSoftCard && mmu != nullptr && isIIe)
+    {
+        m_host.SetPremiumSoftCard (std::make_unique<PremiumSoftCard> (config.clockSpeed, m_host.GetMemoryBus(), *mmu));
+        m_host.GetPremiumSoftCard()->Set6502Name (config.cpu);
+    }
 }
 
 
@@ -1310,6 +1433,46 @@ void MachineBuilder::WireDriveAudio (int driveCount)
     WireSecondDiskAudio();
 
     StorageCardWiring (*this, m_host, m_services).WireDeviceAudio();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireAuxCard
+//
+//  The //e is the only machine with an auxiliary slot, and it already has the
+//  extended 80-column card's memory. The board goes in the owned devices for
+//  its section of a saved state, and not on the bus, where the soft switch
+//  bank decodes its register.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireAuxCard (const MachineConfig & config)
+{
+    const std::wstring             & machine = m_host.GetCurrentMachineName();
+    Apple2eMmu                     * mmu     = m_host.GetMmu();
+    bool                             isIIe   = machine == L"Apple2e" || machine == L"Apple2eEnhanced";
+    DeviceConfig                     device;
+    std::unique_ptr<MemoryDevice>    board;
+
+
+
+    if (config.auxCard != kpszRamWorksDevice || mmu == nullptr || !isIIe)
+    {
+        return;
+    }
+
+    device.type = config.auxCard;
+    board       = m_host.GetRegistry().Create (device.type, device, m_host.GetMemoryBus());
+
+    if (board != nullptr)
+    {
+        static_cast<RamWorksCard *> (board.get())->Connect (*mmu, config.auxMemoryKB);
+        m_host.GetOwnedDevices().push_back (std::move (board));
+    }
 }
 
 
@@ -2602,6 +2765,21 @@ void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard &
 
     m_host.GetConnectors().SetParallelCard (slot.slot, &card);
     m_host.GetRefs().printerCards.push_back (&card);
+
+    // The page has a status register, so reads of it go to the card. The
+    // firmware is installed too, because a saved state's ROM check uses the
+    // ROMs that are installed. On the bus, the device added last is the one
+    // that is read.
+    InstallSlotFirmware (slot.slot, std::vector<Byte> (std::begin (s_kParallelFirmwareBytes), std::end (s_kParallelFirmwareBytes)));
+
+    if (m_host.GetMmu() != nullptr)
+    {
+        m_host.GetMmu()->GetCxxxRouter()->SetSlotIoDevice (slot.slot, &card.GetRom());
+    }
+    else
+    {
+        m_host.GetMemoryBus().AddDevice (&card.GetRom());
+    }
 
     if (wanted)
     {

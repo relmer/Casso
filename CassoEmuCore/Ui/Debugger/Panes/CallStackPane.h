@@ -44,7 +44,7 @@ class CallStackPane
 public:
     using RunFn         = std::function<void (const DebuggerActionBuilder & build)>;
     using ShowFn        = std::function<void (Word address)>;
-    using ShowCodeFn    = std::function<void (const DebugAddress & at)>;
+    using ShowCodeFn    = std::function<void (const DebugAddress & at, DebugProcessor processor)>;
     using SelectFrameFn = std::function<void (size_t frame)>;
     using ShowSourceFn  = std::function<void (int file, int line)>;
 
@@ -63,9 +63,10 @@ public:
         bool                 isReturn  = false;
         Word                 address   = 0;
         DebugAddress         space;                // the bank address is in; the current view on a machine without banks
+        DebugProcessor       processor = DebugProcessor::M6502;   // the one whose code address is in
         std::optional<Word>  basicLine;
         std::optional<Word>  routineAddress;
-        std::optional<Byte>  stackLevel;   // the stack pointer before the call pushed its return address
+        std::optional<Word>  returnMemory;   // where the return address is, as the 6502 addresses it
         std::string          routineSymbol;
 
         //  An unverified frame's: why the call may already be over.
@@ -109,6 +110,7 @@ public:
     static std::vector<DxuiListView::Cell>  GetCells (const Row & row, const DebuggerTextColors::Set & colors);
 
     static std::vector<Row>  GetRows             (const CallStackData & data);
+    static Row               GetFrameRow         (const CallStackFrame & frame, DebugProcessor processor);
     static std::vector<Row>  GetBasicRows        (const std::vector<BasicFrame> & frames);
     static std::vector<Row>  GetCRows            (const std::vector<CFrame> & frames);
     static std::vector<Row>  GetPascalRows       (const std::vector<PascalFrameView> & frames);

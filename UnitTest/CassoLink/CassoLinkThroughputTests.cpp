@@ -185,7 +185,7 @@ public:
         Assert::IsFalse  (figures.GetLineBusy().has_value());
         Assert::AreEqual (2.0, figures.GetSentRate(),     kTolerance);
         Assert::AreEqual (4.0, figures.GetReceivedRate(), kTolerance);
-        Assert::AreEqual (std::string ("2048 bytes to the Apple (2.00 KB/s), 4096 bytes from it (4.00 KB/s), 1.000 s"), figures.Describe());
+        Assert::AreEqual (std::string ("2048 bytes to the computer (2.00 KB/s), 4096 bytes from it (4.00 KB/s), 1.000 s"), figures.Describe());
     }
 
 
@@ -209,7 +209,7 @@ public:
 
 
 
-        Assert::AreEqual (std::string ("1520 bytes to the Apple (0.37 KB/s), 10000 bytes from it (2.44 KB/s), 4.000 s, line busy 25.0% at 115200 baud"), figures.Describe());
+        Assert::AreEqual (std::string ("1520 bytes to the computer (0.37 KB/s), 10000 bytes from it (2.44 KB/s), 4.000 s, line busy 25.0% at 115200 baud"), figures.Describe());
     }
 
 

@@ -22,9 +22,10 @@
 //  The banks: Cpu is the 64 KB the CPU addresses. Main and Aux are where
 //  accesses land, as the //e's DRAM holds them, the language card's banks in
 //  the top 16 KB (HeatSpace); LanguageCard and AuxLanguageCard show that top
-//  16 KB alone. Rom is the ROM reads reach. Past those, on a machine with
-//  numbered 32K banks, the Apple ///, each bank is a bank of its own
-//  (MakeNumberedBank), shown at the $2000-$9FFF it covers.
+//  16 KB alone. Rom is the ROM that reads return. Z80 is the 64 KB that a Z80 card's
+//  processor addresses, with the counts of that memory. Past those, on a
+//  machine with numbered 32K banks, the Apple ///, each bank is a bank of its
+//  own (MakeNumberedBank), shown at the $2000-$9FFF it covers.
 //
 //  Blend mixes the colors of an address touched more than one way, and gives
 //  one both run as code and written its own color, rather than showing the
@@ -51,9 +52,10 @@ public:
         LanguageCard,
         AuxLanguageCard,
         Rom,
+        Z80,
     };
 
-    static constexpr size_t  kBankCount         = 6;     // the banks above
+    static constexpr size_t  kBankCount         = 7;     // the banks above
     static constexpr size_t  kNumberedBankCount = 16;    // the numbered banks a machine can have after them
 
     //  The bank of a numbered 32K bank, and the number of a bank that is
@@ -90,16 +92,19 @@ public:
     //  The space a bank's counts are in, and whether it shows an address of
     //  that space.
     static HeatSpace       GetSpace            (Bank bank);
+
     static bool            IsShown             (Bank bank, Word address);
 
     //  Where the map counts an address the bank shows, and the address the
-    //  bank shows a location at; false where the bank doesn't show it.
-    static HeatLocation    GetLocation         (Bank bank, Word address);
+    //  bank shows a location at; false where the bank doesn't show it. The
+    //  Z80's locations depend on whether it is a Premium SoftCard IIe's.
+    static HeatLocation    GetLocation         (Bank bank, Word address, bool isPremiumZ80 = false);
     static bool            TryGetShownAddress  (Bank bank, const HeatLocation & location, Word & outAddress);
 
     //  The address the CPU reaches an address of the bank at, as the
     //  language card maps it in: bank 1 of a RAM space, held at $C000, is
-    //  reached at $D000. A breakpoint or a symbol is on that address.
+    //  reached at $D000. A breakpoint or a symbol is on that address. The Z80
+    //  bank's addresses are the Z80's.
     static Word            GetCpuAddress       (Bank bank, Word address);
 
     //  Whether the bank has memory at the address: ROM starts at $C100, so a

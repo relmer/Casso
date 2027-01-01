@@ -51,8 +51,9 @@ HeatAccessPlan HeatAccessJump::Plan (
 
     if (!request.isRewind)
     {
-        plan.kind = HeatAccessPlan::Kind::ShowCode;
-        plan.pc   = access.GetPc();
+        plan.kind  = HeatAccessPlan::Kind::ShowCode;
+        plan.isZ80 = access.IsZ80();
+        plan.pc    = access.GetPc();
         return plan;
     }
 
@@ -71,6 +72,7 @@ HeatAccessPlan HeatAccessJump::Plan (
     }
 
     plan.kind     = HeatAccessPlan::Kind::Seek;
+    plan.isZ80    = access.IsZ80();
     plan.pc       = access.GetPc();
     plan.position = access.GetPosition() + 1;
     return plan;
@@ -207,7 +209,7 @@ std::wstring HeatAccessJump::Describe (
         return isWrite ? L"Not written since counting started" : L"Not read since counting started";
     }
 
-    text = std::format ("Last {} by ${:04X} ", isWrite ? "written" : "read", info.pc);
+    text = std::format ("Last {} by {}${:04X} ", isWrite ? "written" : "read", info.isZ80 ? "Z80:" : "", info.pc);
 
     if (!info.label.empty())
     {

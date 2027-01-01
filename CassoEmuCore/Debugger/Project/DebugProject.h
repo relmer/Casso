@@ -48,7 +48,8 @@ struct DebugProject
 
         //  It could not be loaded, so it stays in the list until its table
         //  has another.
-        bool           isMissing = false;
+        bool            isMissing = false;
+        DebugProcessor  processor = DebugProcessor::M6502;
 
         bool operator== (const SymbolFile &) const = default;
     };
@@ -65,10 +66,11 @@ struct DebugProject
 
     struct Symbol
     {
-        SymbolTableId  table   = SymbolTableId::User;
-        std::string    name;
-        Word           address = 0;
-        DebugAddress   space;                 // the space the address is in
+        SymbolTableId   table     = SymbolTableId::User;
+        std::string     name;
+        Word            address   = 0;
+        DebugAddress    space;                    // the space the address is in
+        DebugProcessor  processor = DebugProcessor::M6502;
 
         bool operator== (const Symbol &) const = default;
     };
@@ -200,13 +202,15 @@ private:
     static void               ApplyWatch         (DebugSession & session, WatchTable & table, const Item & item, bool isKeepingId, std::vector<std::string> & failures);
     static void               ApplyPointer       (DebugSession & session, const Item & item, bool isKeepingSlot, std::vector<std::string> & failures);
     static void               RemoveListings     (DebugSession & session, ProjectLevel level);
-    static void               RemoveSymbols      (DebugSession & session, ProjectLevel level, std::vector<std::string> & failures);
+    static void               RemoveSymbols      (DebugSession & session, DebugProcessor processor, ProjectLevel level, std::vector<std::string> & failures);
     static void               CaptureWatches     (const WatchTable & table, int kind, ProjectLevel level, std::vector<Item> & items);
     static int                GetHighestId       (const std::vector<Item> & items);
 
     static JsonValue          ItemsToJson        (const std::vector<Item> & items);
     static void               ItemsFromJson      (const JsonValue & object, const char * name, std::vector<Item> & items);
     static JsonValue          LinesToJson        (const std::vector<std::string> & lines);
+    static void               AddProcessor       (std::vector<std::pair<std::string, JsonValue>> & entry, DebugProcessor processor);
+    static DebugProcessor     ReadProcessor      (const JsonValue & entry);
     static void               LinesFromJson      (const JsonValue & object, const char * name, std::vector<std::string> & lines);
     static bool               TryCheckMembers    (const JsonValue & object, std::string & error);
     void                      ReadItems          (const JsonValue & object, const std::wstring & directory);

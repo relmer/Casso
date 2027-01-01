@@ -384,63 +384,66 @@ public:
     }
 
 
-    //  The two drop-downs of each player's row reach the right edge of the
-    //  Profile row's Delete... at the design width, and stretch with a page
-    //  wider than that by as much, the entry keeping the larger share,
-    //  without raising the content width the sheet may grow to. Each
-    //  shortens a label too long for it in the middle, so its end stays
-    //  visible.
-    TEST_METHOD (PlayerRows_StretchToTheProfileRowAndWithTheSheet)
+    //  A player's entry is as wide as the Profile drop-down and its mode
+    //  spans the profile buttons, from New... to Delete.... A wider page
+    //  widens the entries only, without raising the content width the
+    //  sheet needs. Each shortens a label too long for it in the middle, so its
+    //  end stays visible.
+    TEST_METHOD (PlayerRows_MatchTheProfileRowAndWidenWithTheSheet)
     {
-        constexpr int          kDesignRightPx = kRightPx;
-        constexpr int          kWideRightPx   = kRightPx + 240;
+        constexpr int          kWideRightPx = kRightPx + 240;
         ControllersPage        narrow;
         ControllersPage        wide;
         ControllersPageState   narrowState;
         ControllersPageState   wideState;
-        const DxuiComboBox   * mode           = nullptr;
-        const DxuiComboBox   * entry          = nullptr;
-        const DxuiButton     * deleteButton   = nullptr;
-        int                    narrowEntry    = 0;
+        const DxuiComboBox   * mode         = nullptr;
+        const DxuiComboBox   * entry        = nullptr;
+        const DxuiComboBox   * profile      = nullptr;
+        const DxuiButton     * newButton    = nullptr;
+        const DxuiButton     * deleteButton = nullptr;
+        int                    narrowEntry  = 0;
+        int                    narrowMode   = 0;
 
 
 
-        narrow.SetDesignWidthPx (kDesignRightPx - kLeftPx);
-        wide.SetDesignWidthPx   (kDesignRightPx - kLeftPx);
-
-        LayOutPage (narrow, narrowState, PlayerEntries(), PlayerSlots(), 0, kDesignRightPx);
+        LayOutPage (narrow, narrowState, PlayerEntries(), PlayerSlots(), 0, kRightPx);
         LayOutPage (wide,   wideState,   PlayerEntries(), PlayerSlots(), 0, kWideRightPx);
 
         mode         = FindCombos (narrow, L"Joystick")[0];
         entry        = FindCombos (narrow, L"Automatic")[0];
+        profile      = FindShownBeside<DxuiComboBox> (narrow, L"Profile:");
+        newButton    = FindButton (narrow, L"New...");
         deleteButton = FindButton (narrow, L"Delete...");
         narrowEntry  = entry->GetBounds().right - entry->GetBounds().left;
+        narrowMode   = mode->GetBounds().right - mode->GetBounds().left;
 
+        Assert::IsNotNull (profile);
+        Assert::IsNotNull (newButton);
         Assert::IsNotNull (deleteButton);
-        Assert::AreEqual ((int) deleteButton->GetBounds().right, (int) mode->GetBounds().right, L"the mode reaches Delete...'s right edge");
-        Assert::IsTrue    (entry->GetBounds().right < mode->GetBounds().left, L"beside the entry");
-        Assert::IsTrue    (narrowEntry > mode->GetBounds().right - mode->GetBounds().left, L"the entry takes the larger share");
+        Assert::AreEqual  ((int) profile->GetBounds().right,      (int) entry->GetBounds().right, L"the entry ends where the Profile drop-down does");
+        Assert::AreEqual  ((int) newButton->GetBounds().left,     (int) mode->GetBounds().left,   L"the mode starts at New...'s left edge");
+        Assert::AreEqual  ((int) deleteButton->GetBounds().right, (int) mode->GetBounds().right,  L"and ends at Delete...'s right edge");
+        Assert::AreEqual  (kRightPx - kPagePadPx,                 (int) mode->GetBounds().right,  L"which is the page's padding");
         Assert::IsTrue    (entry->GetElide() == DxuiElide::Middle && mode->GetElide() == DxuiElide::Middle, L"both shorten in the middle");
 
-        mode  = FindCombos (wide, L"Joystick")[0];
-        entry = FindCombos (wide, L"Automatic")[0];
+        mode         = FindCombos (wide, L"Joystick")[0];
+        entry        = FindCombos (wide, L"Automatic")[0];
+        deleteButton = FindButton (wide, L"Delete...");
 
-        Assert::AreEqual ((int) deleteButton->GetBounds().right + (kWideRightPx - kDesignRightPx), (int) mode->GetBounds().right,
-                          L"a wider page stretches the row by as much");
-        Assert::IsTrue   (entry->GetBounds().right - entry->GetBounds().left > narrowEntry, L"and the entry with it");
-        Assert::AreEqual (narrow.GetContentWidthPx(), wide.GetContentWidthPx(), L"and the content width stays the design one");
+        Assert::AreEqual (kWideRightPx - kPagePadPx, (int) mode->GetBounds().right,         L"a wider page widens the row to its padding");
+        Assert::AreEqual ((int) deleteButton->GetBounds().right, (int) mode->GetBounds().right, L"and the profile buttons with it");
+        Assert::IsTrue   (entry->GetBounds().right - entry->GetBounds().left > narrowEntry, L"the entry is wider");
+        Assert::AreEqual (narrowMode, (int) (mode->GetBounds().right - mode->GetBounds().left), L"and the mode is the same width on both pages");
+        Assert::AreEqual (narrow.GetContentWidthPx(), wide.GetContentWidthPx(),             L"and the content width is the same");
     }
 
 
-    //  With a renderer, each mode drop-down is as wide as the widest mode it
-    //  can show plus its arrow, ending at Delete...'s right edge; each entry
-    //  fills from the label column to a gap left of it; and Editing is exactly
-    //  as wide as the entries.
+    //  With a renderer, each mode drop-down is wider than its widest mode
+    //  and spans the profile buttons; each entry ends a gap left of it; and Editing is exactly as wide as the entries.
     TEST_METHOD (DropDowns_FitTheWidestModeAndEditingMatchesTheEntries)
     {
         constexpr int           kWidestPx     = 260;
         constexpr int           kLineHeightPx = 16;
-        constexpr int           kChromeMaxPx  = 60;
         constexpr int           kGapPx        = 6;
         ControllersPage         page;
         ControllersPageState    state;
@@ -456,12 +459,12 @@ public:
 
         text.SetCannedMetrics (L"Automatic (Joyport right)", SIZE { kWidestPx, kLineHeightPx });
         page.SetTextRenderer  (&text);
-        page.SetDesignWidthPx (kRightPx - kLeftPx);
 
         LayOutPage (page, state, PlayerEntries(), MakeTwoPlaying(), 0);
 
         mode         = FindCombos (page, L"Joystick")[0];
         deleteButton = FindButton (page, L"Delete...");
+        editing      = FindShownBeside<DxuiComboBox> (page, L"Controller:");
 
         for (i = 0; i < page.GetChildCount() && entry == nullptr; ++i)
         {
@@ -473,26 +476,47 @@ public:
             }
         }
 
-        Assert::IsNotNull (entry, L"Player 1's entry");
-
-        for (i = 0; i < page.GetChildCount(); ++i)
-        {
-            combo = dynamic_cast<const DxuiComboBox *> (page.GetChild (i));
-
-            if (combo != nullptr && combo->IsVisible() && combo != entry && combo->GetBounds().left == entry->GetBounds().left &&
-                combo->GetBounds().top > entry->GetBounds().bottom && (editing == nullptr || combo->GetBounds().top < editing->GetBounds().top))
-            {
-                editing = combo;
-            }
-        }
-
+        Assert::IsNotNull (entry,   L"Player 1's entry");
         Assert::IsNotNull (editing, L"the Editing drop-down");
         Assert::AreEqual  ((int) deleteButton->GetBounds().right, (int) mode->GetBounds().right, L"the mode ends at Delete...'s right edge");
-        Assert::IsTrue    (mode->GetBounds().right - mode->GetBounds().left > kWidestPx,                L"wider than the widest mode");
-        Assert::IsTrue    (mode->GetBounds().right - mode->GetBounds().left < kWidestPx + kChromeMaxPx, L"by no more than its arrow and padding");
-        Assert::AreEqual  ((int) mode->GetBounds().left - kGapPx, (int) entry->GetBounds().right,       L"the entry ends a gap left of the mode");
-        Assert::AreEqual  ((int) (entry->GetBounds().right - entry->GetBounds().left), (int) (editing->GetBounds().right - editing->GetBounds().left), L"Editing as wide as the entry");
+        Assert::IsTrue    (mode->GetBounds().right - mode->GetBounds().left > kWidestPx,          L"wider than the widest mode");
+        Assert::AreEqual  ((int) mode->GetBounds().left - kGapPx, (int) entry->GetBounds().right, L"the entry ends a gap left of the mode");
+        Assert::AreEqual  ((int) entry->GetBounds().left,  (int) editing->GetBounds().left,       L"Editing starts where the entry does");
+        Assert::AreEqual  ((int) entry->GetBounds().right, (int) editing->GetBounds().right,      L"and is as wide");
         Assert::IsTrue    (editing->GetElide() == DxuiElide::Middle, L"a device description shortens in the middle");
+    }
+
+
+    //  On a page too narrow for the widest mode beside a full entry, the mode
+    //  drop-down is as wide as that mode and the entry is narrower.
+    TEST_METHOD (ModeDropDown_FitsTheWidestModeOnANarrowPage)
+    {
+        constexpr int           kWidestPx     = 420;
+        constexpr int           kLineHeightPx = 16;
+        constexpr int           kNarrowPx     = kLeftPx + kMinPageWidth;
+        ControllersPage         page;
+        ControllersPageState    state;
+        MockDxuiTextRenderer    text;
+        const DxuiComboBox    * mode          = nullptr;
+        const DxuiComboBox    * profile       = nullptr;
+        const DxuiComboBox    * editing       = nullptr;
+
+
+
+        text.SetCannedMetrics (L"Automatic (Joyport right)", SIZE { kWidestPx, kLineHeightPx });
+        page.SetTextRenderer  (&text);
+
+        LayOutPage (page, state, PlayerEntries(), MakeTwoPlaying(), 0, kNarrowPx);
+
+        mode    = FindCombos (page, L"Joystick")[0];
+        profile = FindShownBeside<DxuiComboBox> (page, L"Profile:");
+        editing = FindShownBeside<DxuiComboBox> (page, L"Controller:");
+
+        Assert::IsNotNull (profile);
+        Assert::IsNotNull (editing);
+        Assert::IsTrue    (mode->GetBounds().right - mode->GetBounds().left > kWidestPx, L"the mode is as wide as its widest label");
+        Assert::AreEqual  (kNarrowPx - kPagePadPx, (int) mode->GetBounds().right,        L"and ends at the page's padding");
+        Assert::IsTrue    (editing->GetBounds().right < profile->GetBounds().right,      L"the entries are narrower");
     }
 
 
@@ -1178,23 +1202,27 @@ public:
         Assert::IsTrue   (waiting[0]->GetBounds().top    >= tables[2]->GetBounds().top);
     }
 
-    //  The page's width reaches its rightmost control and its padding, which
-    //  is what Machine configuration sizes its largest window to.
-    TEST_METHOD (ContentWidth_ReachesTheRightmostControl)
+    //  The page's content width is its narrowest layout: a page given exactly
+    //  that width ends at its rightmost control plus its padding, and a wider
+    //  page has the same content width.
+    TEST_METHOD (ContentWidth_IsThePagesNarrowestLayout)
     {
-        ControllersPage        page;
-        ControllersPageState   state;
+        ControllersPage        wide;
+        ControllersPage        narrow;
+        ControllersPageState   wideState;
+        ControllersPageState   narrowState;
         const IDxuiControl   * child = nullptr;
         int                    right = 0;
         size_t                 i     = 0;
 
 
 
-        LayOutPage (page, state);
+        LayOutPage (wide,   wideState);
+        LayOutPage (narrow, narrowState, PlayerEntries(), PlayerSlots(), 0, kLeftPx + wide.GetContentWidthPx());
 
-        for (i = 0; i < page.GetChildCount(); ++i)
+        for (i = 0; i < narrow.GetChildCount(); ++i)
         {
-            child = page.GetChild (i);
+            child = narrow.GetChild (i);
 
             if (child != nullptr && child->IsVisible())
             {
@@ -1203,7 +1231,8 @@ public:
         }
 
         Assert::IsTrue   (right > kLeftPx, L"the page shows controls");
-        Assert::AreEqual (right + kPagePadPx - kLeftPx, page.GetContentWidthPx());
+        Assert::AreEqual (right + kPagePadPx - kLeftPx, narrow.GetContentWidthPx());
+        Assert::AreEqual (narrow.GetContentWidthPx(),   wide.GetContentWidthPx());
     }
 
     //  Whether a banner sits below one row label and above the next.
@@ -1431,16 +1460,24 @@ public:
     }
 
 
-    //  The pictures and their readings end at the right edge of the Delete
-    //  button and of the players' mode drop-downs, in every mode: the stick,
-    //  the Joyport's switches, and each paddle's bar.
-    TEST_METHOD (LiveViews_EndAtTheDeleteButtonsRightEdge_InEveryMode)
+    //  The second column has one left edge in every mode: the players' mode
+    //  drop-downs, the New... button, and the picture, which is the stick,
+    //  the Joyport's switches, or each paddle's bar. A bar and a mode
+    //  drop-down also end at Delete...'s right edge. Each "+" ends where the
+    //  Profile drop-down does, a gap left of that column.
+    TEST_METHOD (SecondColumn_SharesItsEdges_InEveryMode)
     {
+        constexpr int  kGapPx = 6;
+
+
+
         for (const ModeCase & mode : MakeModeCases())
         {
             ControllersPage                       page;
             ControllersPageState                  state;
+            const DxuiButton                    * newButton    = nullptr;
             const DxuiButton                    * deleteButton = nullptr;
+            const DxuiComboBox                  * profile      = nullptr;
             std::vector<const IDxuiControl *>     pictures;
             std::wstring                          name         = mode.pszName;
 
@@ -1448,8 +1485,14 @@ public:
 
             LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
 
+            newButton    = FindButton (page, L"New...");
             deleteButton = FindButton (page, L"Delete...");
+            profile      = FindShownBeside<DxuiComboBox> (page, L"Profile:");
+
+            Assert::IsNotNull (newButton,    mode.pszName);
             Assert::IsNotNull (deleteButton, mode.pszName);
+            Assert::IsNotNull (profile,      mode.pszName);
+            Assert::AreEqual  ((int) profile->GetBounds().right + kGapPx, (int) newButton->GetBounds().left, (name + L": New... is a gap right of the Profile drop-down").c_str());
 
             for (const StickPositionView * stick : FindAllShown<StickPositionView> (page))
             {
@@ -1464,18 +1507,25 @@ public:
             for (const PaddleBarView * bar : FindAllShown<PaddleBarView> (page))
             {
                 pictures.push_back (bar);
+                Assert::AreEqual (deleteButton->GetBounds().right, bar->GetBounds().right, (name + L": a paddle's bar ends at Delete...'s right edge").c_str());
             }
 
             Assert::IsFalse (pictures.empty(), mode.pszName);
 
             for (const IDxuiControl * picture : pictures)
             {
-                Assert::AreEqual (deleteButton->GetBounds().right, picture->GetBounds().right, (name + L": a live view ends at Delete's right edge").c_str());
+                Assert::AreEqual (newButton->GetBounds().left, picture->GetBounds().left, (name + L": a live view starts at New...'s left edge").c_str());
             }
 
             for (const DxuiComboBox * modeCombo : FindCombos (page, L"Joystick"))
             {
-                Assert::AreEqual (deleteButton->GetBounds().right, modeCombo->GetBounds().right, (name + L": as a player's mode drop-down does").c_str());
+                Assert::AreEqual (newButton->GetBounds().left,     modeCombo->GetBounds().left,  (name + L": as a player's mode drop-down does").c_str());
+                Assert::AreEqual (deleteButton->GetBounds().right, modeCombo->GetBounds().right, (name + L": which ends at Delete...'s right edge").c_str());
+            }
+
+            for (const DxuiButton * add : FindAddButtons (page))
+            {
+                Assert::AreEqual (profile->GetBounds().right, add->GetBounds().right, (name + L": + ends where the Profile drop-down does").c_str());
             }
         }
     }

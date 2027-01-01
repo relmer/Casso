@@ -28,3 +28,5 @@ IDR_DEMO_DHGR_MONO_MAIN  RCDATA "..\\..\\Apple2\\Demos\\CassoRocks\\dhgr-cassowa
 
 IDR_BASIC_CORPUS_SRC  RCDATA "..\\Fixtures\\Basic\\construct-corpus.bas"
 IDR_BASIC_CORPUS_TOK  RCDATA "..\\Fixtures\\Basic\\construct-corpus.tok"
+
+IDR_Z80_VECTORS       RCDATA "..\\HarteVectors\\z80\\z80.bin"

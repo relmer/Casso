@@ -963,7 +963,7 @@ Error:
 
     if (waited >= s_kSlowMs)
     {
-        run.host.ReportActivity (std::format ("After analyzing the reads of track {}, the PC waited {:.1f} s for the rest of a packet from the Apple", CassoLinkDiskTransfer::FormatPosition (run.position), (double) waited / 1000.0));
+        run.host.ReportActivity (std::format ("After analyzing the reads of track {}, the PC waited {:.1f} s for the rest of a packet from the computer", CassoLinkDiskTransfer::FormatPosition (run.position), (double) waited / 1000.0));
     }
 
     return hr;

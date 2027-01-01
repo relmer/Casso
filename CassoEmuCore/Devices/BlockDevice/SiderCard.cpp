@@ -626,7 +626,7 @@ void SiderCard::AddDiagnostics (DiagnosticsGroup & group) const
 
 
 
-    group.rows.push_back (Row::MakeByteRow ("Status",     GetStatus(), { "REQ", "C/D", "I/O off", "MSG", "BSY", "", "", "" }));
+    group.rows.push_back (Row::MakeByteRow ("Status",     GetStatus(), { "REQ", "C/D", "I/O#", "MSG", "BSY", "", "", "" }));
     group.rows.push_back (Row::MakeByteRow ("Control",    m_control,   { "SEL", "BSY", "RST", "", "", "", "", "" }));
     group.rows.push_back (Row::MakeHexRow  ("Data latch", m_dataOut,   IDiagnosticsProvider::kByteDigits));
 }

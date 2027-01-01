@@ -222,6 +222,41 @@ public:
     }
 
 
+    //  The Disk Switch test on two drives. The program finds that a disk was
+    //  taken out by its write protect sensor, and that another was put in by
+    //  the disk switch.
+    TEST_METHOD (ConfidenceProgram_DiskSwitchTestPasses)
+    {
+        constexpr int      kSecondsOut = 1;
+        std::vector<Byte>  confidence  = GuestSession::RequireRepoImage (Guest::kpszConfidence);
+        std::vector<Byte>  formatted   = Guest::MakeBlankVolume ("FORMATTED");
+        TestMachine        machine ("Apple3");
+
+
+
+        BootToMenu           (machine);
+        Guest::MountBytes    (machine, Guest::kDrive2, "formatted.dsk", DiskFormat::Dsk, formatted);
+        ChooseItem           (machine, 2);
+        Guest::RequireScreen (machine, "Disk Switch", kSecondsPerStep);
+        Guest::RequireScreen (machine, "ESCAPE to exit", kSecondsPerStep);
+        ChooseItem           (machine, 1);
+        Guest::RequireScreen (machine, "slowly remove diskette", kSecondsPerStep);
+
+        machine.GetDiskStore().Eject    (Guest::kDiskSlot, Guest::kDrive1);
+        Guest::RequireScreen            (machine, "Now re-insert diskette", kSecondsPerStep);
+        machine.GetRunner().RunCycles   (Guest::kTicksPerSecond * kSecondsOut);
+        Guest::MountBytes               (machine, Guest::kDrive1, "confidence.dsk", DiskFormat::Dsk, confidence);
+        Guest::RequireScreen            (machine, "Disk Switch     [*]", kSecondsPerStep);
+        Guest::RequireScreen            (machine, "slowly remove diskette", kSecondsPerStep);
+
+        machine.GetDiskStore().Eject    (Guest::kDiskSlot, Guest::kDrive2);
+        Guest::RequireScreen            (machine, "Now re-insert diskette", kSecondsPerStep);
+        machine.GetRunner().RunCycles   (Guest::kTicksPerSecond * kSecondsOut);
+        Guest::MountBytes               (machine, Guest::kDrive2, "formatted.dsk", DiskFormat::Dsk, formatted);
+        Guest::RequireScreen            (machine, "Disk Switch     [*]          [*]", kSecondsPerStep);
+    }
+
+
     //  The ten video screens. The first eight are a picture on page 1 and on
     //  page 2 of each graphics mode: the same dots on both, in other colors in
     //  the second mode. The ninth is a color bar. The tenth has the 16 colors in

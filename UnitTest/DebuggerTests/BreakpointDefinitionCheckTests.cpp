@@ -216,6 +216,29 @@ namespace BreakpointDefinitionCheckTests
         }
 
 
+        //  A name in a location or a condition is looked up in the symbols of the
+        //  breakpoint's processor.
+        TEST_METHOD (NamesAreTheBreakpointsProcessors)
+        {
+            DebuggerViewSnapshot                                 snapshot = MakeSnapshot();
+            std::shared_ptr<DebuggerViewSnapshot::SymbolsState>  z80      = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            BreakpointDefinition                                 ours     = { Type::Execute, false, false, "COUT", "", "A == COUT" };
+            BreakpointDefinition                                 theirs   = { Type::Execute, false, false, "CONOUT", "", "HL == CONOUT" };
+
+
+
+            z80->symbols.push_back ({ "CONOUT", 0xDA0C });
+            snapshot.hasZ80     = true;
+            snapshot.symbolsZ80 = z80;
+            Assert::AreEqual    (std::string(), BreakpointDefinitionCheck::GetError (ours,   snapshot, std::nullopt));
+            Assert::AreNotEqual (std::string(), BreakpointDefinitionCheck::GetError (theirs, snapshot, std::nullopt));
+
+            snapshot.processor  = DebugProcessor::Z80;
+            Assert::AreNotEqual (std::string(), BreakpointDefinitionCheck::GetError (ours,   snapshot, std::nullopt));
+            Assert::AreEqual    (std::string(), BreakpointDefinitionCheck::GetError (theirs, snapshot, std::nullopt));
+        }
+
+
         //  A C name is no symbol without C debug info, and a condition the C
         //  parser can't read has a reason.
         TEST_METHOD (ACConditionIsRejectedWithoutDebugInfoOrWhenMalformed)

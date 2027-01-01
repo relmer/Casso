@@ -132,6 +132,7 @@ function Get-DownloadFile {
         'Casso Full Send/Data disk (CP-AM).dsk'                                             # RealPascalCpmDiskTests
         'Casso Full Send/0006 APPLE0.dsk'
         'Casso Full Send/CP-AM 5.1 System Master release 1.0.dsk'
+        'Casso Full Send/CP-AM 4.0B 44K System.dsk'                                         # RamWorksDiskTests
         'Casso Full Send/DOS 3.2.1 Master (13-sector).reads'                                # CassoLinkCaptureTests
         'Apple II Disks/References/Prince of Persia/Prince of Persia side A.woz'            # Rw18RealDiskTests
         'Apple II Disks/References/Prince of Persia/Prince of Persia side B.woz'

@@ -1,11 +1,14 @@
 #pragma once
 
+#include "Core/IWatchSink.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugMemoryImage.h"
+#include "Debugger/DebugProcessor.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/HeatTypes.h"
 #include "Debugger/ITraceHistory.h"
 #include "Debugger/Reply.h"
+#include "Z80/Z80Registers.h"
 
 class AccessHeatMap;
 class Disk2NibbleRecord;
@@ -19,7 +22,7 @@ class IHistoryObserver;
 class IOpcodeWatcher;
 class IRegisterChangeSink;
 class IRunObserver;
-class IWatchSink;
+class IZ80InstructionWatcher;
 class KeyframeStore;
 class Microcode;
 class TapeDeck;
@@ -38,6 +41,7 @@ enum class DebugCpuKind
 {
     M6502,
     M65C02,
+    Z80,
 };
 
 //  One range a bank prefix's word selects. A machine lists a row for each
@@ -45,6 +49,13 @@ enum class DebugCpuKind
 //  bank does, has two rows with the same word.
 struct DebugMemorySpace
 {
+    //  The words for each processor's addresses, on a machine with a Z80.
+    static constexpr const char  * kpszZ80   = "Z80";
+    static constexpr const char  * kpszM6502 = "M6502";
+
+    //  The 6502's addresses as the soft switches map them.
+    static constexpr const char  * kpszMain  = "MAIN";
+
     std::string  word;
     Word         first = 0;
     Word         last  = 0;
@@ -155,6 +166,33 @@ public:
     virtual void                GetMachineRegisters   (std::vector<DebugMachineRegister> & registers) const { registers.clear(); }
     virtual bool                TrySetMachineRegister (const std::string & name, Byte value)                { (void) name; (void) value; return false; }
 
+    //  The Z80 of a SoftCard or an Applied Engineering board. Nothing else
+    //  here applies on a machine without one. It is exclusive when it runs
+    //  only while the 6502 is stopped. The next processor is the one whose
+    //  instruction the machine's next step runs. The active one runs the
+    //  program: the Z80 while it has control, or on a Premium SoftCard IIe
+    //  while it isn't stopped or waiting for the 6502.
+    virtual bool                HasZ80            () const { return false; }
+    virtual bool                IsZ80Exclusive    () const { return false; }
+    bool                        HasPremiumZ80     () const { return HasZ80() && !IsZ80Exclusive(); }
+    virtual DebugProcessor      GetNextProcessor  () const { return DebugProcessor::M6502; }
+    virtual DebugProcessor      GetActiveProcessor() const { return GetNextProcessor(); }
+    virtual Z80Registers        GetZ80Registers   () const { return {}; }
+    virtual void                SetZ80Registers   (const Z80Registers & registers) { (void) registers; }
+
+    //  The byte the Z80 reads at one of its addresses, whatever space is
+    //  selected; false where that is I/O or nothing.
+    virtual bool                TryPeekZ80        (Word address, Byte & value) const { (void) address; value = 0; return false; }
+
+    //  The Z80's address of the memory that the 6502 accesses at an address, and
+    //  the 6502's of the memory at a Z80 address. False without such an address.
+    virtual bool                TryGetZ80Address  (Word address, BusAccess access, Word & z80Address) const { (void) address; (void) access; z80Address = 0; return false; }
+    virtual bool                TryGet6502Address (Word z80Address, Word & address) const { (void) z80Address; address = 0; return false; }
+
+    //  The pages of Z80 addresses whose accesses the watch sink receives, and the
+    //  pages the 6502 can access that memory at, marked in pages.
+    virtual void                SetWatchedZ80Pages (const WatchedPages & z80Pages, WatchedPages & pages) { (void) z80Pages; (void) pages; }
+
     virtual bool                TryPeek           (Word address, Byte & value) const = 0;
 
     //  A $C000-$C0FF switch's byte from its device's side-effect-free peek
@@ -253,6 +291,9 @@ public:
     // tells the watcher of (see IOpcodeWatcher); null for none. A target with
     // no CPU of its own tells nobody.
     virtual void                SetOpcodeWatch    (const bool *, IOpcodeWatcher *) {}
+
+    // Gets each instruction the Z80 is about to run; null for none.
+    virtual void                SetZ80Watcher     (IZ80InstructionWatcher *) {}
 
     // Where an access to a watched page is reported.
     virtual void                SetWatchSink      (IWatchSink * sink) = 0;

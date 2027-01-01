@@ -52,9 +52,10 @@ struct AddOnCard
 
 static constexpr AddOnCard  s_kAddOnCards[] =
 {
-    { kpszMemoryExpansionDevice, "Memory expansion card"  },
-    { kpszThunderClockDevice,    "ThunderClock card"      },
-    { "mockingboard",            "Mockingboard A (sound)" },
+    { kpszMemoryExpansionDevice, "Memory expansion card"     },
+    { kpszSoftCardDevice,        "Microsoft Z-80 SoftCard"   },
+    { kpszThunderClockDevice,    "ThunderClock card"         },
+    { "mockingboard",            "Mockingboard A (sound)"    },
 };
 
 

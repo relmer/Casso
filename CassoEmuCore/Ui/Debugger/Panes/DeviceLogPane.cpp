@@ -318,7 +318,7 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Address", DxuiTextHAlign::Left,  kFit, true,       L"The address the CPU accessed or called" },
              { L"Slot",    DxuiTextHAlign::Right, kFit, hasSlot,    L"The slot of the card" },
              { L"Source",  DxuiTextHAlign::Left,  kFit, hasSource,  L"The device or program the entry is from" },
-             { L"PC",      DxuiTextHAlign::Left,  kFit, hasInstruction, L"The address of the instruction, and the symbol there" },
+             { L"PC",      DxuiTextHAlign::Left,  kFit, hasInstruction, L"The instruction's address and symbol" },
              { L"Instruction", DxuiTextHAlign::Left,  kFit, hasInstruction, L"The instruction at the PC" },
              { L"Vector",  DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address the CPU's interrupt vector points to" },
              { L"Handler", DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },

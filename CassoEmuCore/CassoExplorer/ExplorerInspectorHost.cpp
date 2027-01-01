@@ -443,6 +443,9 @@ void ExplorerInspectorHost::Load()
     hr = GetFileIo().ReadAllBytes (m_utf8Path, bytes);
     CHRF (hr, m_openError = std::format (L"{} could not be read.", name));
 
+    hr = DiskSourceFormat::GetSourceFormat (imageName, bytes, format);
+    CHR (hr);
+
     statHr                 = GetFileIo().Stat (m_utf8Path, m_opened.stamp);
     m_opened.stampRecorded = SUCCEEDED (statHr);
     m_opened.fileBytes     = bytes;

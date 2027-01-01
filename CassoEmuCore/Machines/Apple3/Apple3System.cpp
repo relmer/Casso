@@ -17,6 +17,9 @@ static constexpr Word  s_kFirstIo = 0xC000;
 static constexpr Word  s_kLastIo  = 0xCFFF;
 static constexpr Word  s_kGraphicsBase = 0x2000;
 
+//  The first state version with the count of blanking pulses.
+static constexpr uint16_t  s_kFirstWithBlankingEnds = 2;
+
 //  The Apple II monitor's reset entry, the address its reset jumps through,
 //  and that address's check byte. The check byte the Apple II Emulation disk
 //  writes does not match, so the monitor's reset starts the language cold.
@@ -74,6 +77,7 @@ Apple3System::Apple3System (MemoryBus & bus)
       m_io        (bus, m_mmu, m_keyboard, m_video, m_slots, m_disk, m_analog, m_acia, m_clock, m_sound)
 {
     m_acia.SetDiagnosticsName ("apple3.serial", "Serial port");
+    m_clock.SetMachineTime ([this] () { return m_timeBase.GetMilliseconds(); });
 }
 
 
@@ -182,6 +186,7 @@ HRESULT Apple3System::Initialize (InterruptController & interrupts, size_t ramBy
     m_video.AttachVias    (&m_vias);
     m_video.SetSystemReader   ([this] (Word address) { return m_mmu.PeekSystem (address); });
     m_video.SetGraphicsReader ([this] (Word address) { return m_mmu.PeekPhysical (0, (Word) (address - s_kGraphicsBase)); });
+    m_video.SetBeamSource     ([this] () { return m_timeBase.GetFirstUndrawnLine(); });
     m_video.SetScrollSource   ([this] () { return (int) m_disk.GetDiskII().GetLines().GetPhases(); });
 
 Error:
@@ -380,10 +385,13 @@ void Apple3System::CatchUp()
 void Apple3System::SyncDevices (bool isAciaActive)
 {
     m_video.SetScreenOn ((m_mmu.GetEnvironment() & Apple3Mmu::kEnvScreen) != 0);
+    m_disk.SetApple2Mode (m_mmu.IsLockedOut());
 
     SyncTime (isAciaActive);
 
     m_keyboard.UpdateInterruptLine();
+
+    m_clock.Sync();
 
     // The clock chip's interrupt is E VIA CA1, active on a falling edge.
     m_vias.GetE().SetCa1 (!m_clock.IsInterruptAsserted());
@@ -414,6 +422,7 @@ void Apple3System::SyncTime (bool isAciaActive)
 {
     uint64_t  master    = m_timeBase.GetMasterClocks();
     uint32_t  viaCycles = (uint32_t) ((master - m_viaMasterClocks) / kMasterPerViaCycle);
+    uint64_t  blankings = m_timeBase.GetBlankingEnds();
 
 
 
@@ -433,6 +442,10 @@ void Apple3System::SyncTime (bool isAciaActive)
         }
     }
 
+    m_vias.GetE().CountPulses ((uint32_t) (blankings - m_blankingEnds));
+    m_blankingEnds = blankings;
+
+    m_vias.SetBlanking (m_timeBase.IsBlanked());
     m_disk.SyncToTicks (m_timeBase.GetTicks());
     m_video.OnBeamLine (m_timeBase.GetLine());
 }
@@ -446,13 +459,15 @@ void Apple3System::SyncTime (bool isAciaActive)
 //  GetNextDueTicks
 //
 //  The tick count of the first event that is not an access: vertical blank, the
-//  floppy controller's timers, or a VIA timer's interrupt.
+//  floppy controller's timers, a VIA timer's interrupt, or the clock chip's
+//  next millisecond while one of its interrupts is enabled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint64_t Apple3System::GetNextDueTicks() const
 {
     uint32_t  viaCycles = m_vias.GetCyclesToInterrupt();
+    uint32_t  pulses    = m_vias.GetE().GetPulsesToInterrupt();
     uint64_t  due       = std::min (m_timeBase.GetTicksAtBlankChange(), m_disk.GetNextEventTicks());
 
 
@@ -460,6 +475,16 @@ uint64_t Apple3System::GetNextDueTicks() const
     if (viaCycles != Via6522::kNoInterrupt)
     {
         due = std::min (due, m_timeBase.GetTicksAtMaster (m_viaMasterClocks + (uint64_t) viaCycles * kMasterPerViaCycle));
+    }
+
+    if (pulses != Via6522::kNoInterrupt)
+    {
+        due = std::min (due, m_timeBase.GetTicksAtBlankingEnd (pulses));
+    }
+
+    if (m_clock.IsInterruptEnabled())
+    {
+        due = std::min (due, m_timeBase.GetTicksAtNextMillisecond());
     }
 
     return std::max<uint64_t> (due, 1);
@@ -643,6 +668,7 @@ HRESULT Apple3System::SaveState (StateWriter & writer) const
 {
     writer.BeginSection (kStateTag, kStateVersion);
     writer.WriteUInt64  (m_viaMasterClocks);
+    writer.WriteUInt64  (m_blankingEnds);
 
     return writer.EndSection();
 }
@@ -668,6 +694,11 @@ HRESULT Apple3System::LoadState (StateReader & reader)
     CHR (hr);
 
     reader.ReadUInt64 (m_viaMasterClocks);
+
+    if (version >= s_kFirstWithBlankingEnds)
+    {
+        reader.ReadUInt64 (m_blankingEnds);
+    }
 
     m_isSyncPending = false;
     m_isAccessed    = false;

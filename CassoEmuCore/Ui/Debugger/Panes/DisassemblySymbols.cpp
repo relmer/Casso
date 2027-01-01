@@ -76,11 +76,16 @@ bool DisassemblySymbols::TryGetSymbolTip (POINT clientPx, RECT & anchor, std::ws
     if (name.empty())
     {
         OffsetRect (&anchor, bounds.left, bounds.top);
-        return column == (int) DisassemblyCells::kInstructionColumn && TryGetIoRegisterTip (m_latest.Get()->ioRegisters, address, text);
+        return !m_group.GetCodeLines (view)[(size_t) index].isZ80 && column == (int) DisassemblyCells::kInstructionColumn && TryGetIoRegisterTip (m_latest.Get()->ioRegisters, address, text);
     }
 
     text = std::format (L"{} = ${:04X}", TextEncoding::NarrowToWide (name), address);
-    SourceLineText::AppendSymbolDetails (text, name, address, false, *m_latest.Get(), m_symbolComments.GetComment (m_latest.Get(), m_windowHost, address, name));
+
+    //  The bytes, descriptions, and source comments are the 6502's.
+    if (!m_group.GetCodeLines (view)[(size_t) index].isZ80)
+    {
+        SourceLineText::AppendSymbolDetails (text, name, address, false, *m_latest.Get(), m_symbolComments.GetComment (m_latest.Get(), m_windowHost, address, name));
+    }
 
     OffsetRect (&anchor, bounds.left, bounds.top);
     return true;
@@ -385,6 +390,13 @@ void DisassemblySymbols::GetLineSymbol (const DebuggerViewSnapshot::CodeLine & l
 
     if (column != (int) DisassemblyCells::kInstructionColumn)
     {
+        return;
+    }
+
+    if (line.isZ80)
+    {
+        name    = line.z80OperandSymbol;
+        address = line.z80Operand.value_or (0);
         return;
     }
 

@@ -127,6 +127,116 @@ public:
         Assert::IsFalse (BootCheck::IsFinal (BootVerdict::Unclear));
     }
 
+    //  A CP/M disk's machines each have a Z80 card, and a disk that doesn't
+    //  find its card on one of them is booted on the next.
+    TEST_METHOD (TheCpmMachines_HaveAZ80Card)
+    {
+        std::vector<std::string>  fromC     = { "Apple2c/z80", "Apple2eEnhanced/z80" };
+        std::vector<std::string>  fromPlus  = { "Apple2Plus/z80", "Apple2eEnhanced/z80", "Apple2c/z80" };
+        std::vector<std::string>  fromNone  = { "Apple2eEnhanced/z80", "Apple2c/z80" };
+        MachineConfig             twoE;
+        MachineConfig             twoC;
+        MachineConfig             premium;
+        MachineConfig             none;
+
+
+
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c (ROM 3)") == fromC);
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple ][+") == fromPlus);
+        Assert::IsTrue (BootCheck::GetCpmMachines ("") == fromNone);
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c Plus") == fromNone, L"A //c Plus has no Z80 card");
+
+        Assert::IsTrue (BootCheck::GetCpmMachines ("",                  true) == std::vector<std::string> { "Apple2eEnhanced/premium" });
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c (ROM 3)", true) == std::vector<std::string> { "Apple2eEnhanced/premium" });
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //e",         true) == std::vector<std::string> { "Apple2e/premium" });
+
+        Assert::AreEqual (std::string ("enhanced Apple //e with a SoftCard"),         BootCheck::GetMachineName ("Apple2eEnhanced/z80"));
+        Assert::AreEqual (std::string ("Apple //c with a Z-RAM II"),                  BootCheck::GetMachineName ("Apple2c/z80"));
+        Assert::AreEqual (std::string ("enhanced Apple //e with a Premium SoftCard"), BootCheck::GetMachineName ("Apple2eEnhanced/premium"));
+
+        BootMachine::AddZ80Card ("Apple2eEnhanced", none);
+        Assert::IsTrue (none.slots.empty() && none.auxCard.empty() && none.zramModel == 0);
+
+        BootMachine::AddZ80Card ("Apple2eEnhanced/premium", premium);
+        Assert::IsTrue   (premium.slots.empty());
+        Assert::AreEqual (std::string (kpszPremiumSoftCard), premium.auxCard);
+
+        BootMachine::AddZ80Card ("Apple2eEnhanced/z80", twoE);
+        Assert::AreEqual ((size_t) 1, twoE.slots.size());
+        Assert::AreEqual (4, twoE.slots[0].slot);
+        Assert::AreEqual (std::string (kpszSoftCardDevice), twoE.slots[0].device);
+
+        BootMachine::AddZ80Card ("Apple2c/z80", twoC);
+        Assert::IsTrue (twoC.slots.empty());
+        Assert::AreEqual (4, twoC.zramModel, L"The Z-RAM II");
+
+        Assert::IsTrue  (BootCheck::IsFinalFor (BootVerdict::NotTested, "Apple2e"));
+        Assert::IsFalse (BootCheck::IsFinalFor (BootVerdict::NotTested, "Apple2e/z80"));
+        Assert::IsTrue  (BootCheck::IsFinalFor (BootVerdict::Booted,    "Apple2e/z80"));
+        Assert::IsFalse (BootCheck::IsFinalFor (BootVerdict::Unclear,   "Apple2e"));
+    }
+
+    //  A disk whose directory isn't CP/M's, so it is booted on the machines
+    //  with no Z80 card. Its loader prints that and stops at the monitor. The
+    //  disk is booted again on machines that have a card, where its Z80
+    //  program prints CP/M's prompt.
+    TEST_METHOD (ALoaderThatFindsNoZ80Card_IsBootedAgainWithOne)
+    {
+        std::vector<Byte>         disk    = MakeZ80BootDisk();
+        std::vector<std::string>  built;
+        std::string               machine;
+        BootReport                report;
+        BootProbe::Limits         limits;
+        std::vector<std::string>  missing;
+        BootCheck::MachineFn      build   = [&built] (const std::string & id, BootCheck::Built & outBuilt, std::string & outError)
+        {
+            std::shared_ptr<TestMachine>  host;
+            size_t                        slash = id.find ('/');
+
+
+
+            built.push_back (id);
+            outError.clear();
+
+            host = std::make_shared<TestMachine> (id.substr (0, slash), [&id] (MachineConfig & config)
+            {
+                //  As BootMachine builds one, with no other card.
+                std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.device != kpszDiskIiDevice; });
+
+                BootMachine::AddZ80Card (id, config);
+            });
+
+            outBuilt.builder = &host->GetBuilder();
+            outBuilt.host    = host;
+
+            return S_OK;
+        };
+        BootCheck::MachineFn      noCards = [&build] (const std::string & id, BootCheck::Built & outBuilt, std::string & outError)
+        {
+            return id.ends_with (BootCheck::kZ80Card) ? E_FAIL : build (id, outBuilt, outError);
+        };
+
+
+
+        limits.sliceCycles   = 100'000;
+        limits.settledSlices = 2;
+        limits.bootedSlices  = 1;
+
+        AssertSucceeded (BootCheck::Run (disk, DiskFormat::Dsk, "", limits, build, report, machine, missing));
+
+        Assert::IsTrue   (built == std::vector<std::string> { "Apple2eEnhanced", "Apple2Plus", "Apple2eEnhanced/z80", "Apple2c/z80" });
+        Assert::AreEqual (std::string ("Apple2eEnhanced/z80"), machine, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::IsTrue   (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::AreEqual (std::string ("A>"), report.rows[0]);
+
+        //  With no machine that has a card, the first report is the result.
+        AssertSucceeded (BootCheck::Run (disk, DiskFormat::Dsk, "", limits, noCards, report, machine, missing));
+
+        Assert::IsTrue   (report.verdict == BootVerdict::NotTested);
+        Assert::AreEqual (std::string (BootProbe::kpszNoZ80), report.reason);
+        Assert::AreEqual ((size_t) 2, missing.size());
+    }
+
     //  A boot's machine has only its Disk II cards: a card this build can't
     //  make, as a newer build's, doesn't fail the machine.
     TEST_METHOD (KeepDiskSlots_DropsEveryCardButTheDiskII)
@@ -400,6 +510,48 @@ public:
         Assert::IsTrue   (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
         Assert::IsTrue   (report.rows[0].starts_with ("BOOT OK"), TextEncoding::NarrowToWide (report.rows[0]).c_str());
         Assert::IsTrue   (report.isTextMode);
+    }
+
+    //  A disk whose boot sector starts a Z80 program through a SoftCard in
+    //  slot 4. With no card the 6502 continues, prints a message, and jumps to
+    //  the monitor.
+    static std::vector<Byte>  MakeZ80BootDisk()
+    {
+        const Byte  kProgram[] =
+        {
+            0x01,                    //  one sector to load
+            0x20, 0x58, 0xFC,        //  $801  JSR HOME
+            0xAD, 0xE8, 0xC0,        //  $804  LDA MOTOROFF
+            0xA2, 0x0F,              //  $807  LDX #15
+            0xBD, 0x26, 0x08,        //  $809  LDA z80,X
+            0x9D, 0x00, 0x10,        //  $80C  STA $1000,X
+            0xCA,                    //  $80F  DEX
+            0x10, 0xF7,              //  $810  BPL $809
+            0x8D, 0x00, 0xC4,        //  $812  STA $C400
+            0xA2, 0x07,              //  $815  LDX #7
+            0xBD, 0x36, 0x08,        //  $817  LDA message,X
+            0x9D, 0x00, 0x04,        //  $81A  STA $0400,X
+            0xCA,                    //  $81D  DEX
+            0x10, 0xF7,              //  $81E  BPL $817
+            0x4C, 0x69, 0xFF,        //  $820  JMP MONZ
+            0x00, 0x00, 0x00,        //  $823
+            0x3E, 0xC1,              //  $826  z80: LD A,'A'
+            0x32, 0x00, 0xF4,        //         LD (F400H),A, the screen at $0400
+            0x3E, 0xBE,              //         LD A,'>'
+            0x32, 0x01, 0xF4,        //         LD (F401H),A
+            0x3A, 0x00, 0xE0,        //         LD A,(E000H), the keyboard
+            0x18, 0xFB,              //         JR to the read of the keyboard
+            0x00,
+            0xCE, 0xCF, 0xA0, 0xDA, 0xAD, 0xB8, 0xB0, 0xA0,    //  $836  "NO Z-80 "
+        };
+
+        std::vector<Byte>  disk (NibbleFormat::kImageByteSize, 0);
+
+
+
+        std::copy (std::begin (kProgram), std::end (kProgram), disk.begin());
+
+        return disk;
     }
 
     //  A .d13 as the 13-sector boot ROM reads it. The ROM decodes the first

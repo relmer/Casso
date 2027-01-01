@@ -119,8 +119,12 @@ public:
         //  The user's label for something in decompiled Pascal.
         LabelPascal,
 
+        //  The panes and commands switched to the other processor, on a
+        //  machine with a Z80.
+        SwitchProcessor,
+
         First = Run,
-        Last  = LabelPascal,
+        Last  = SwitchProcessor,
     };
 
     static constexpr DebuggerKeyScheme  kDefault = DebuggerKeyScheme::VisualStudio;

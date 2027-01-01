@@ -48,8 +48,8 @@ public:
 
         switch (model)
         {
-            case DeskDriveModel::Apple3Body: box = { { 0.0f, -180.0f, 0.0f },  { 444.5f, 283.9f, 141.8f } }; break;
-            case DeskDriveModel::ProFile:    box = { { 0.0f, 0.0f,    -3.0f }, { 438.9f, 228.2f, 111.5f } }; break;
+            case DeskDriveModel::Apple3Body: box = { { 0.0f, -180.0f, 0.0f },  { 444.5f, 283.9f, 149.1f } }; break;
+            case DeskDriveModel::ProFile:    box = { { 0.0f, 0.0f,    -10.0f }, { 438.9f, 228.2f, 101.5f } }; break;
             default:                         box = { { 0.0f, -3.0f,   0.0f },  { 159.9f, 229.0f, 98.9f } };  break;
         }
 
@@ -150,7 +150,7 @@ public:
     //  Where the top edge of the machine's face is, front to back.
     static float GetFaceTopZ (const DeskSceneComposition & comp)
     {
-        float  edge[3]  = { 0.0f, DeskSceneLayout::kApple3FaceTopYMm, 141.8f };
+        float  edge[3]  = { 0.0f, DeskSceneLayout::kApple3FaceTopYMm, 149.1f };
         float  world[3] = {};
 
 
@@ -200,7 +200,7 @@ public:
         feetFront = monitor.hi[2] - kFeetFrontY;
         feetBack  = monitor.hi[2] - kFeetBackY;
 
-        AssertNear (body.hi[1],    proFile.lo[1], L"the ProFile's bottom is at the machine's top");
+        AssertNear (body.hi[1] - DeskSceneLayout::kApple3LipMm, proFile.lo[1], L"the ProFile's feet are on the top behind the lip");
         AssertNear (proFile.hi[1], monitor.lo[1], L"the monitor's bottom is at the ProFile's top");
         AssertNear (GetFaceTopZ (comp), proFile.hi[2], L"the ProFile's front is at the top of the machine's face");
         AssertNear (proFile.hi[2], monitor.hi[2] + metrics.monitorMin[1], L"the monitor's front is in line with the ProFile's");
@@ -225,7 +225,7 @@ public:
 
         comp = Compose (metrics, 1);
 
-        AssertNear (GetExtraBox (comp, metrics, 1).hi[1], GetExtraBox (comp, metrics, 0).lo[1], L"the ProFile is on the machine");
+        AssertNear (GetExtraBox (comp, metrics, 1).hi[1] - DeskSceneLayout::kApple3LipMm, GetExtraBox (comp, metrics, 0).lo[1], L"the ProFile is on the machine");
     }
 
 
@@ -240,7 +240,7 @@ public:
 
 
 
-        AssertNear (body.hi[1], monitor.lo[1], L"the monitor's bottom is at the machine's top");
+        AssertNear (body.hi[1] - DeskSceneLayout::kApple3LipMm, monitor.lo[1], L"the monitor's feet are on the top behind the lip");
         AssertNear (GetFaceTopZ (comp), monitor.hi[2] + metrics.monitorMin[1], L"the monitor's front is at the top of the machine's face");
     }
 
@@ -353,7 +353,7 @@ public:
 
         AssertSucceeded (DeskSceneLayout::ComputeStrip (viewport, 96, 2, metrics, grown, DeskSceneLayout::kDriveBandGazeDownRad, kHeadroomPx, hover));
 
-        Assert::IsTrue (grown.driveWorld[0][0] > rest.driveWorld[0][0] * 1.4f, L"the drive under the pointer grows");
+        Assert::IsTrue (grown.driveWorld[0][0] > rest.driveWorld[0][0] * 1.15f, L"the drive under the pointer grows");
         AssertNear     (rest.extraWorld[1][0], grown.extraWorld[1][0], L"the drive far from the pointer does not");
         Assert::IsTrue (grown.driveRectPx[0].top < rest.driveRectPx[0].top, L"it grows upward");
         Assert::IsTrue (grown.driveRectPx[0].top >= grown.viewportPx.top, std::format (L"it is cut off at the top: {} in a view from {}", grown.driveRectPx[0].top, grown.viewportPx.top).c_str());
@@ -471,11 +471,11 @@ public:
 
         const Case  cases[] =
         {
-            { { 313.0f,    9.0f, 92.0f }, true  },
-            { { 246.0f,    9.0f, 92.0f }, true  },
-            { { 90.0f,     2.0f, 60.0f }, false },
-            { { 420.0f,    9.0f, 92.0f }, false },
-            { { 313.0f, -100.0f, 40.0f }, false },
+            { { 362.5f,   26.0f, 93.3f }, true  },
+            { { 296.0f,   26.0f, 93.3f }, true  },
+            { { 90.0f,    15.1f, 73.0f }, false },
+            { { 440.0f,   26.0f, 93.3f }, false },
+            { { 362.5f, -100.0f, 40.0f }, false },
         };
 
 

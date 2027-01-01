@@ -8,8 +8,9 @@
     runs separate DLLs side by side. CI's 4-core runners spent most of the
     test step with three cores idle. This lists the tests, splits the test
     classes into -Shards groups, and runs one vstest.console per group with
-    a /TestCaseFilter that selects those classes. Classes from several DLLs
-    are dealt out together, and a shard runs only the DLLs its classes are in.
+    a filter that lists the full name of every test in those classes. Classes
+    from several DLLs are dealt out together, and a shard runs only the DLLs
+    its classes are in.
 
     Classes are dealt out longest first to the shard with the least predicted
     time so far. A test's predicted time is its seconds in the last passing run
@@ -21,7 +22,7 @@
     Predicted and actual seconds per shard are printed after the run.
 
     The total of the shards' test counts must equal the count from the
-    listing. A shard whose filter matched nothing, or a class left out of
+    listing. A shard whose filter matched nothing, or a test left out of
     every filter, fails the run.
 
 .PARAMETER TestDll
@@ -45,9 +46,8 @@
 
 .PARAMETER Filter
     A /TestCaseFilter expression. Only the tests it matches are listed,
-    counted and run: each shard's filter is its classes AND this expression.
-    OnDemand_ tests run when the expression matches them, so the caller adds
-    their exclusion. Without a filter, OnDemand_ tests are left out.
+    counted and run. OnDemand_ tests run when the expression matches them, so
+    the caller adds their exclusion. Without a filter, OnDemand_ tests are left out.
 
 .PARAMETER StallSeconds
     A shard whose output has not grown for this long is stopped and run once
@@ -173,39 +173,9 @@ if (-not $Filter -and $emptyDlls.Count -gt 0) {
     exit 1
 }
 
-#
-#  Deal the classes out largest first, each to the shard with the fewest
-#  tests so far.
-#
-#  The filter matches by substring, and the C++ adapter does not support
-#  ClassName, so "BootDiskTests::" also matches CassoLinkBootDiskTests, and a
-#  namespace or outer class matches the classes inside it. The match also
-#  ignores case. Classes whose filters overlap go in one shard, so no test
-#  runs in two shards.
-#
 #  Wrapped in @() so one class is still an array: a lone group's Count is its
 #  test count.
 $byClass = @($allTests | Group-Object { $_.Substring(0, $_.LastIndexOf('::')) })
-$groupOf = @{}
-
-foreach ($c in $byClass) {
-    $groupOf[$c.Name] = $c.Name
-}
-
-foreach ($a in $byClass) {
-    foreach ($b in $byClass) {
-        if ($a.Name -ne $b.Name -and "$($b.Name)::".ToLowerInvariant().Contains("$($a.Name)::".ToLowerInvariant())) {
-            $from = $groupOf[$a.Name]
-            $to   = $groupOf[$b.Name]
-
-            foreach ($k in @($groupOf.Keys)) {
-                if ($groupOf[$k] -eq $from) {
-                    $groupOf[$k] = $to
-                }
-            }
-        }
-    }
-}
 
 #  Recorded seconds per test. A test with no record costs the median, and a
 #  floor keeps a run of zero-second tests ordered by count.
@@ -231,18 +201,17 @@ foreach ($t in $allTests) {
     $costOf[$t] = $recorded.ContainsKey($t) ? [Math]::Max($costFloor, $recorded[$t]) : $median
 }
 
+#  Deal the classes out longest first, each to the shard with the least
+#  predicted time so far.
 $classes = @($byClass |
-    Group-Object { $groupOf[$_.Name] } |
     ForEach-Object {
-        $tests = @($_.Group | ForEach-Object { $_.Group })
-
         [pscustomobject]@{
-            Names = @($_.Group | ForEach-Object Name)
-            Count = $tests.Count
-            Cost  = ($tests | ForEach-Object { $costOf[$_] } | Measure-Object -Sum).Sum
+            Name  = $_.Name
+            Count = $_.Count
+            Cost  = ($_.Group | ForEach-Object { $costOf[$_] } | Measure-Object -Sum).Sum
         }
     } |
-    Sort-Object @{ Expression = 'Cost'; Descending = $true }, @{ Expression = { $_.Names[0] } })
+    Sort-Object @{ Expression = 'Cost'; Descending = $true }, Name)
 
 $shardCount = [Math]::Max(1, [Math]::Min($Shards * $Parts, $classes.Count))
 $shardTests = New-Object int[] $shardCount
@@ -255,7 +224,7 @@ for ($i = 0; $i -lt $shardCount; $i++) {
 
 foreach ($class in $classes) {
     $target = [Array]::IndexOf($shardCost, [double] ($shardCost | Measure-Object -Minimum).Minimum)
-    $shardNames[$target].AddRange([string[]] $class.Names)
+    $shardNames[$target].Add($class.Name)
     $shardTests[$target] += $class.Count
     $shardCost[$target]  += $class.Cost
 }
@@ -284,36 +253,43 @@ if ($Parts -gt 1) {
 Write-Host ("{0} tests in {1} classes in {2}, {3} shards ({4})" -f $allTests.Count, $byClass.Count, $dllNames, $shardCount, ($recorded.Count -gt 0 ? "balanced by times in $timesPath" : 'no recorded times, balanced by count'))
 
 #
-#  One vstest.console per shard. The filter selects each class by the
-#  "Class::" prefix of its tests' fully qualified names, AND the caller's
-#  filter, or else excluding the tests whose names start with OnDemand_.
+#  One vstest.console per shard. The filter is the full name of each test,
+#  joined with "|". vstest looks those up in a hash table. It compares any
+#  other kind of filter with one test at a time, which took minutes with
+#  hundreds of class names. The list is too long for a command line, so it is
+#  in a settings file.
 #
+$testsOf = @{}
+
+foreach ($c in $byClass) {
+    $testsOf[$c.Name] = $c.Group
+}
+
 $processes = @()
 
-function Start-Shard ($shardIndex, $shardFilter, $shardDlls)
+function Start-Shard ($shardIndex, $settingsPath, $shardDlls)
 {
     $logPath    = Join-Path $workDir "shard$shardIndex.log"
-    $vstestArgs = @($shardDlls | ForEach-Object { "`"$_`"" }) + @("`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx", '--', "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)")
+    $vstestArgs = @($shardDlls | ForEach-Object { "`"$_`"" }) + @("`"/Settings:$settingsPath`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx", '--', "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)")
 
     return Start-Process -FilePath $VSTestPath -ArgumentList $vstestArgs -NoNewWindow -PassThru `                         -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
 }
 
 for ($i = 0; $i -lt $shardCount; $i++) {
-    #  Not $filter: PowerShell variables are case-insensitive, so that is the
-    #  -Filter parameter, and setting it here changes the filter for later
-    #  shards.
-    $byName = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
-    $shard  = $Filter ? "($byName)&($Filter)" : "($byName)&FullyQualifiedName!~OnDemand_"
+    $testFilter = @($shardNames[$i] | ForEach-Object { $testsOf[$_] } | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
+    $settings   = Join-Path $workDir "shard$i.runsettings"
 
-    $dlls   = @($shardNames[$i] | ForEach-Object { $dllsOf[$_] } | Sort-Object -Unique)
+    "<RunSettings><RunConfiguration><TestCaseFilter>$([Security.SecurityElement]::Escape($testFilter))</TestCaseFilter></RunConfiguration></RunSettings>" | Set-Content $settings
+
+    $dlls = @($shardNames[$i] | ForEach-Object { $dllsOf[$_] } | Sort-Object -Unique)
 
     $processes += [pscustomobject]@{
         Index      = $i
         Dlls       = $dlls
         Expected   = $shardTests[$i]
         Log        = Join-Path $workDir "shard$i.log"
-        Filter     = $shard
-        Process    = Start-Shard $i $shard $dlls
+        Settings   = $settings
+        Process    = Start-Shard $i $settings $dlls
         Attempts   = 1
         Stalled    = $false
         LastLength = -1
@@ -381,7 +357,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         }
 
         $p.Attempts++
-        $p.Process    = Start-Shard $p.Index $p.Filter $p.Dlls
+        $p.Process    = Start-Shard $p.Index $p.Settings $p.Dlls
         $p.LastLength = -1
         $p.LastCpu    = 0.0
         $p.LastChange = Get-Date

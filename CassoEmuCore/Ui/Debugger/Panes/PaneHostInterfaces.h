@@ -74,12 +74,14 @@ class IPaneNavigator
 public:
     virtual ~IPaneNavigator() = default;
 
-    //  The disassembly to an address, or to the PC with none.
+    //  The disassembly to an address of the processor it is for, or to the PC
+    //  with none; and to a processor's address, which makes it current.
     virtual void  GoToCode (std::optional<Word> address) = 0;
+    virtual void  GoToCode (Word address, DebugProcessor processor) = 0;
 
     //  The disassembly to an address in a bank: the current view when the bank
     //  is mapped there, or the bank's bytes when it isn't.
-    virtual void  GoToCodeInBank (const DebugAddress & at) = 0;
+    virtual void  GoToCodeInBank (const DebugAddress & at, DebugProcessor processor) = 0;
 
     //  The memory window in front, or the first one in view, to an address,
     //  bringing that window forward.
@@ -394,7 +396,7 @@ public:
     virtual std::optional<TraceSaveDialog::Fields>  RunTraceSaveDialog (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) = 0;
 
     //  The trace pane's columns, none when canceled.
-    virtual std::optional<TraceColumns>             RunTraceColumnsDialog (const TraceColumns & initial) = 0;
+    virtual std::optional<TraceColumns>             RunTraceColumnsDialog (const TraceColumns & initial, bool hasZ80) = 0;
 
     //  A label for something in decompiled Pascal: the PASCAL commands to run,
     //  none when canceled.

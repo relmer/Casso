@@ -1334,7 +1334,7 @@ Error:
     // bound in place of the caller's target.
     if (begun)
     {
-        hrEnd = m_renderer.EndOcclusionPass (proj, invProj);
+        hrEnd = m_renderer.EndOcclusionPass (viewport, proj, invProj);
 
         if (SUCCEEDED (hr))
         {

@@ -88,6 +88,8 @@ some:   DEX
         STA $C0F0
         LDA $FFE8
         STA $32
+        LDA $FFE0
+        STA $35
         LDX #$00
 long:   INC $33
         DEX
@@ -137,7 +139,25 @@ done:   INX
         Byte             enableD     = 0;
         Byte             environment = 0;
         bool             hasLoopback = false;
+        bool             hasClock    = false;
     };
+
+
+    //  The comparison ignores a latch nibble of $C or more, so each
+    //  millisecond matches. The read ends the interrupt before it.
+    static void MatchAnyTime (TestMachine & machine)
+    {
+        Mm58167  & clock = machine.GetApple3()->GetClock();
+
+
+
+        for (int i = 0; i < Mm58167::kCounterCount; i++)
+        {
+            clock.Write ((Byte) (Mm58167::kFirstLatch + i), 0xFF);
+        }
+
+        (void) clock.Read (Mm58167::kInterruptStatus);
+    }
 
 
     static void LoadProgram (TestMachine & machine, const Setup & setup)
@@ -171,6 +191,12 @@ done:   INX
         guest.WriteByte (kInterrupts,      0);
         guest.SetPC     (result.startAddress);
 
+        if (setup.hasClock)
+        {
+            machine.GetApple3()->GetClock().Write (Mm58167::kInterruptControl, Mm58167::kIrqCompare);
+            MatchAnyTime (machine);
+        }
+
         if (setup.hasLoopback)
         {
             hr = machine.GetConnectors().ConnectSerialPort (1, kpszSerialLoopback);
@@ -203,6 +229,11 @@ done:   INX
                 pair.ForEach ([&] (TestMachine & machine) { machine.GetApple3()->GetKeyboard().PressKey ((Byte) ('A' + slice % 26)); });
             }
 
+            if (setup.hasClock)
+            {
+                pair.ForEach ([] (TestMachine & machine) { MatchAnyTime (machine); });
+            }
+
             pair.CheckStates (std::format (L"{}, slice {}", setup.name, slice));
         }
 
@@ -231,6 +262,13 @@ done:   INX
                  .enableD     = 0xA0,
                  .environment = kEnvBase | Apple3Mmu::kEnvScreen | Apple3Mmu::kEnvSlowClock,
                  .hasLoopback = true });
+    }
+
+
+    //  The clock chip's interrupt is on the E VIA's CA1.
+    TEST_METHOD (ClockInterrupts_ComeAtTheSameInstruction)
+    {
+        Check ({ .name = L"clock", .timer1 = 0x0003, .timer2 = 0x0100, .enableE = 0x82, .environment = kEnvBase | Apple3Mmu::kEnvScreen, .hasClock = true });
     }
 
 

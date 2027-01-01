@@ -161,6 +161,9 @@ public:
     //  one of the immediate combined operations and LAS.
     static bool  IsUndocumented (const Microcode * instructionSet, Byte opcode);
 
+    //  Whether the table is a 65C02's.
+    static bool  IsCmos (const Microcode * instructionSet);
+
     static constexpr size_t  kShortBytesWidth = 9;    // "AA BB CC "
     static constexpr size_t  kLongBytesWidth  = 12;   // "AA BB CC DD "
 

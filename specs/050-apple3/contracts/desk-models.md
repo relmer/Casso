@@ -29,18 +29,20 @@ photographs, and never for a dimension that is in a photograph or a manual.
 - **MPAT**: the Monitor ///'s design patent, Des. 273,191 (front, top, right
   side, rear and bottom views)
 
+- **SIDE**: `side\a3-side-right-rr3483512.jpg`, a studio photograph of the
+  right side from an auction listing. It is nearly square-on, with the camera
+  slightly above the top. It is the source of the body's profile.
+
 **Scale of the photographs**: `fig06` has the ProFile resting on the
 Apple ///. Apple's figures for the ProFile are 438.9 mm wide and 111.5 mm
 high (PFS). Its width and the Apple ///'s 444.5 mm width (POG) produce the
 same scale to within 0.5 percent, and the ProFile's height in the photograph
 matches that scale, so one scale applies to the whole rear view.
 
-Values below marked **estimate** were read from the photographs by eye at
-that scale and are good to about 3 mm. Before a generator uses one, it is
-replaced by a value measured in pixels by a script, with the script and the
-image listed in the model's README. SC-010's 1 mm tolerance applies to
-documented dimensions; a measured dimension is listed with the tolerance
-its source supports.
+Values marked **measured** are from a photograph, scaled by a documented
+dimension. The scale and the image are in the model's README. SC-010's 1 mm
+tolerance applies to documented dimensions; a measured dimension has the
+tolerance its source supports, about 1 to 3 mm.
 
 ## Apple /// body (`Apple3`, `cad_apple3.py`)
 
@@ -48,28 +50,32 @@ its source supports.
 |---|---|---|
 | Width | 444.5 mm (17.5 in) | POG appendix D |
 | Depth of the whole machine, keyboard included | 462.3 mm (18.2 in) | POG appendix D |
-| Height at the rear, desk to the top of the fins | about 148 mm (5.8 in), estimate: 147 mm on WMC, 151 mm on TCD `fig06` | WMC "Apple III+ back.jpg"; TCD `fig06` |
+| Height, desk to the top | 141.8 mm, measured | SIDE, 0.265 mm per pixel |
 | Apple's stated height | 121.9 mm (4.8 in) | POG appendix D |
-| Finned upper section, height | about 114 mm, estimate | WMC; TCD `fig06` |
-| Connector strip below the fins, height | about 34 mm, estimate | WMC; TCD `fig06` |
-| Feet | about 3 mm, estimate | TCD `fig06`, `fig13a` |
+| Finned section, height | 32 to 141.8 mm above the desk, measured | WMC "Apple III+ back.jpg", 0.276 mm per pixel |
+| Feet | 3 mm, by eye | TCD `fig06`, `fig13a` |
 | Construction | cast aluminum base, molded plastic cover | POG appendix D |
-| Depth of the modeled body (front of the upper body to the back) | about 0.56 of the whole depth, about 257 mm, estimate | PAT Fig. 4 (no side photograph yet) |
-| Top surface | flat for about 220 mm back from the front slope, then the top of the fins | PAT Fig. 2, Fig. 4 |
-| Front face | sloped back; badge at the lower left, about 42 to 133 mm from the left edge and about 25 mm high; drive at the right, the slot spanning about 293 to 437 mm from the left and the door about 341 to 386 mm, estimates | TCD `fig03` (taken from above, so heights are foreshortened) |
+| Depth of the upper body, front face to the back of the fins | 282.2 mm, measured; the fins start at 238.5 mm | SIDE |
+| Front face | from 44.8 mm above the desk to the top, leaning back 28 degrees, its top edge 56 mm back, measured | SIDE; PAT Fig. 4 |
+| Top, front edge | 7.3 mm higher than the rest of the top, sloping down to it over 28.5 mm, measured | SIDE; PAT Fig. 4 |
+| Cover's lower edge | slopes from the face down to 27.8 mm at 79.5 mm back, then level, measured | SIDE |
+| Keyboard section | 180 mm in front of the face, the rest of the documented depth; slope by eye | SIDE; TCD `fig02` |
+| Logo plates | 44.1 to 105.3 mm and 108.6 to 132.1 mm from the left, measured | photograph of the body beside a Disk ///, squared up by the face's corners |
+| Built-in drive | slot 137.8 mm wide, centered 362.5 mm from the left, measured; latch, recess and lamp as on the Disk /// | the same photograph |
 | Text interlace switch (Plus) | left side, about halfway back, just above the bottom of the cover | POG p. 16 |
 
-**The stated height and the photograph differ.** Apple's 4.8 inches is not
-the height of the rear body: the photographs, scaled by the ProFile and by the body's width, put
-the top of the fins about 148 mm above the desk, and the patent's front view
-has the same proportion (0.35 of the width). The 4.8 inches may be measured
-at another point of the case. The model uses the photograph. A square-on
-side photograph has not been found yet. It is the source for the body's
-depth, the slope of the front face and the height of the top's front edge.
+**The stated height and the photographs differ.** Apple's 4.8 inches is not
+the height of the body. The side and rear photographs, each scaled by a
+documented dimension, put the top 142 to 151 mm above the desk. The 4.8
+inches may be measured at another point of the case. The model uses the side
+photograph.
 
-The model ends at the front of the upper body. The sloped keyboard section
-is not modeled; the cut face is closed with a plain surface in the case
-color.
+On top of the machine, the front of a ProFile or a monitor is at the face's top
+edge, as in photographs of real stacks. Their feet are on the level part of the
+top, behind the lip, and are tall enough that the case clears it. The ProFile's
+feet are 10 mm high, measured, and its documented 111.5 mm height includes them.
+
+The keyboard section is modeled, with every key and its legend.
 
 ## Back panel
 
@@ -80,33 +86,26 @@ separate plate at the right, the power inlet and a POWER rocker switch
 marked O and I (TCD `fig07`, `fig08`; POG Figure 2-1).
 
 Horizontal positions are of each item's center, from the left edge of the
-case as seen from the rear. Every position is an estimate: the first figure
-is from WMC "Apple III+ back.jpg" and the second from TCD `fig06`. The two
-differ by up to 9 mm, which is the uncertainty until a script measures them.
+case as seen from the rear. They are measured from WMC "Apple III+
+back.jpg": the plates and openings at 0.276 mm per pixel, and the connectors
+from close-ups at 0.083 mm per pixel.
 
-| Item | Form | Center from left (WMC / TCD) | Source of the form |
+| Item | Form | Center from left | Source of the form |
 |---|---|---|---|
-| Floppy disks | 26-pin shrouded header (a D connector on the Plus) | 68 / 63 mm | TCD `fig07`; POG chapter 2 |
-| Port A | 9-pin D, female | 110 / 104 mm | TCD `fig07`; SPEC |
-| Port B | 9-pin D, female | 142 / 136 mm | TCD `fig07`; SPEC |
-| Color video | 15-pin D, female | 180 / 171 mm | TCD `fig07`; SPEC |
-| B/W video | RCA jack | 210 / 202 mm | TCD `fig07`; SPEC |
-| Audio | miniature phone jack | 222 / 214 mm | TCD `fig07`; SPEC |
-| Port C, RS-232-C | 25-pin D, female | 253 / 245 mm | TCD `fig08`; SPEC |
-| Power inlet | 3-pin IEC, two screws | 344 / 337 mm | TCD `fig08` |
-| Power switch | rocker, OFF and ON | 388 / 386 mm | TCD `fig08` |
-| Slot openings 1 to 4 | four tall openings in the finned section, between ribs | 174 to 270 / 171 to 265 mm, from about 42 mm to 125 mm above the desk | TCD `fig06`, `fig07` |
-| Connector plate | light, with printed labels | 34 to 283 mm | TCD `fig06` |
-| Power plate | light, separate | 309 to 404 mm | TCD `fig06` |
+| Floppy disks | 26-pin shrouded header (a D connector on the Plus) | 66.8 mm | TCD `fig07`; POG chapter 2 |
+| Port A | 9-pin D, female | 107.9 mm | TCD `fig07`; SPEC |
+| Port B | 9-pin D, female | 141.0 mm | TCD `fig07`; SPEC |
+| Color video | 15-pin D, female | 178.0 mm | TCD `fig07`; SPEC |
+| B/W video | RCA jack | 207.0 mm | TCD `fig07`; SPEC |
+| Audio | miniature phone jack | 220.3 mm | TCD `fig07`; SPEC |
+| Port C, RS-232-C | 25-pin D, female | 251.6 mm | TCD `fig08`; SPEC |
+| Power inlet | 3-pin IEC, two screws | 341.6 mm | TCD `fig08` |
+| Slot openings 1 to 4 | four tall openings in the finned section, between ribs | 172.5 to 269 mm, from 42.8 to 125.6 mm above the desk | TCD `fig06`, `fig07` |
+| Connector plate | light, with printed labels | 34.5 to 285.7 mm | TCD `fig06` |
+| Power plate, with the rocker switch at its right | light, separate | 316 to 407 mm | TCD `fig06` |
 
-The connectors' centers are about 19 mm above the bottom of the base.
-Neighboring 9-pin connectors are about 32 mm apart, which matches the
-same pair measured on a photograph of the main board
-(`AppleIIIPlusBoardRear.jpg`) scaled by D connector mounting hole spacing.
-
-The fins are vertical ribs of even pitch across the whole rear; a few have
-light tabs at the top. Their count and pitch are measured by script from
-`fig06`.
+The fins are vertical ribs across the whole rear at a pitch of 12.7 mm,
+measured. A few have light tabs at the top.
 
 The ProFile interface card's connector is a separate model,
 `Apple3ProFileCard` (`cad_apple3_profile_card.py`), drawn in the opening of
@@ -127,6 +126,8 @@ flange, from a photograph of an Apple /// sold with a ProFile. Its center is
 | Glare filter | a microporous filter in front of the tube | MON p. 4 |
 | Front | power switch and contrast knob, right of the tube | MON p. 3 |
 | Back | hand grip, brightness, vertical hold, vertical size, RCA video input, power cord | MON p. 3 |
+| Front face | leans back 4 degrees, measured | photographs listed in the README |
+| Feet | four, each 20 mm square and 7.5 mm high, 30 mm in from each side and 54 and 170 mm behind the front | measured, the photographs of the bottom and of the whole stack |
 | Case form | a front face tilted back, the tube and a control panel to its right behind one bezel, four feet, and a tapered tube housing at the rear | MPAT Fig. 2 to Fig. 6; WMC photographs |
 
 Phosphor: green (A3M0039). The catalog entry is `AppleMonitorIII`, default
@@ -145,8 +146,13 @@ body model, not this one.
 
 | Dimension | Value | Source |
 |---|---|---|
-| Width, height, depth | about 6 by 4 by 9 in (152 by 102 by 229 mm) | a Computer History Museum catalog entry for an external Apple /// drive; not an Apple document, and to be confirmed |
-| Door, latch, lamp positions | | not yet sourced |
+| Width | 159.9 mm, measured: 1.163 times the slot's 137.8 mm | square-on front photograph |
+| Height, feet included | 98.9 mm, measured | the same photograph |
+| Depth | 229 mm, measured | square-on photograph of the bottom |
+| Slot, latch, lamp and label positions | measured, in the model's README | the front photograph, 0.148 mm per pixel |
+
+No Apple document with the Disk ///'s dimensions has been found. The Computer
+History Museum's catalog entry, 6 1/4 by 4 by 8 1/2 in, is a cross-check.
 
 ## ProFile
 
@@ -164,8 +170,7 @@ its 25-pin connector, power inlet and switch, is in TCD `fig06`.
   the body's face with no ProFile.
 - The monitor's feet are inside the top of whatever it rests on. The
   monitor is deeper than the ProFile and the modeled body, so its case may
-  overhang the item below; the feet's positions are measured from MPAT's
-  bottom view and the WMC photographs.
+  overhang the item below.
 - Each item's bottom is at the top surface height of the item below. No gap
   and no intersection.
 - Side-row devices do not overlap the stack's bounding box.

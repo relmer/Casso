@@ -172,7 +172,7 @@ void WizardrySpellGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
                                      active ? theme.ContentHover() : theme.BackgroundElevated());
             painter.OutlineRoundedRect ((float) rect.left, (float) rect.top, (float) (rect.right - rect.left), (float) (rect.bottom - rect.top), radius, 1.0f, edge);
 
-            if (m_focused && m_focusCueVisible && cell == m_focus)
+            if (m_focused && IsFocusCueVisible() && cell == m_focus)
             {
                 painter.OutlineRoundedRect ((float) rect.left, (float) rect.top, (float) (rect.right - rect.left), (float) (rect.bottom - rect.top), radius,
                                             m_scaler.ToPxf (theme.FocusRingWidthDip()), theme.FocusRing());

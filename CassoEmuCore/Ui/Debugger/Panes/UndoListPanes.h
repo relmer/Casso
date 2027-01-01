@@ -165,7 +165,8 @@ public:
     explicit RegistersPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory);
     ~RegistersPane() override;
 
-    RegisterHistory              & GetHistory      () { return m_history; }
+    RegisterHistory  & GetHistory        () { return m_history; }
+    bool               IsForOneProcessor () const override { return true; }
 
     //  PC shows the code at the PC; P's flags open their dialog, a check box
     //  each; every other byte register's value edits in place.
@@ -194,6 +195,8 @@ protected:
 
 private:
     std::optional<Byte>  GetRegisterByte      (const std::string & name) const;
+    const char         * GetFlagsRegister     () const;
+    std::optional<Byte>  GetFlagsByte         (int row) const;
     void                 CommitRegister       (const std::string & name, Byte typed);
     void                 AddChangedFlagRanges (uint32_t changedBits, DxuiListView::Cell & flags) const;
 
@@ -207,6 +210,7 @@ private:
     const DebuggerPaneLook                          & m_look;
     RegisterHistory                                   m_history;
     HistoryBand                                     * m_band           = nullptr;
+    DebugProcessor                                    m_processor      = DebugProcessor::M6502;
     std::vector<DebuggerViewSnapshot::RegisterRow>    m_registers;
     std::optional<Word>                               m_lastBranchFrom;
     std::optional<Word>                               m_lastBranchTo;
@@ -232,9 +236,10 @@ public:
     explicit StackPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory);
     ~StackPane() override;
 
-    StackHistory                 & GetHistory   () { return m_history; }
-    IDxuiFindTarget              * GetFindView  () const override { return m_list; }
-    DebuggerPaneFrame            * GetFindFrame () const override { return m_frame.get(); }
+    StackHistory       & GetHistory        () { return m_history; }
+    bool                 IsForOneProcessor () const override { return true; }
+    IDxuiFindTarget    * GetFindView       () const override { return m_list; }
+    DebuggerPaneFrame  * GetFindFrame      () const override { return m_frame.get(); }
 
     void                           Configure    () override;
     void                           Apply        (const DebuggerViewSnapshot & snapshot) override;
@@ -247,10 +252,14 @@ protected:
     std::optional<Byte>            GetEditValue (int row) const override;
     const char                   * GetPauseNote () const override { return "Pause the machine to edit the stack."; }
     void                           CommitEdit   (int row, Byte typed) override;
+    std::optional<Word>            GetEditWord  (int row) const override;
+    void                           CommitWord   (int row, Word typed) override;
     bool                           RouteListKey (const DxuiKeyEvent & ev) override;
 
 private:
     void                           PushByte     ();
+
+    const DebuggerViewSnapshot::StackLine  * GetEntry (int row) const;
 
     IPaneDialogs                                  & m_paneDialogs;
     IPaneRouting                                  & m_paneRouting;
@@ -260,5 +269,6 @@ private:
     const DebuggerPaneLook                        & m_look;
     StackHistory                                    m_history;
     std::vector<DebuggerViewSnapshot::StackLine>    m_stack;
+    DebugProcessor                                  m_processor = DebugProcessor::M6502;
     std::wstring                                    m_fittedText;
 };

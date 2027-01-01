@@ -294,7 +294,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Found 1: AUX:$5E1A"), rig.RunOk ("S aux:0800:BFFF 41 01 55").text.at (0), L"the word is case-insensitive");
             Assert::AreEqual (std::string ("Found 1: $5AF2"),     rig.RunOk ("S MAIN:0800:BFFF 41 01 55").text.at (0));
             Assert::AreEqual (std::string ("Found 1: $5AF2"),     rig.RunOk ("S 0800:BFFF 41 01 55").text.at (0), L"with no prefix, the current view");
-            Assert::IsTrue   (rig.RunOk ("D AUX:5E1A").text.at (0).starts_with ("5E1A: 41 01 55"));
+            Assert::IsTrue   (rig.RunOk ("D AUX:5E1A").text.at (0).starts_with ("AUX:5E1A: 41 01 55"));
             Assert::IsTrue   (rig.target.spaceSelections.back().empty(), L"the target is back in the current view");
         }
 
@@ -437,10 +437,10 @@ namespace DebuggerTests
 
         //  A listing loads at $0801 as the program, with Applesoft's pointers
         //  set as its LOAD sets them, and saves back as the same listing.
-        //  10 A=6 and 20 PRINT A, as Business BASIC release 1.23 stores them at
-        //  the start of bank 0, on an Apple /// with the interpreter's two
-        //  routines in view, in bank 0 too.
-        static void PutBusinessBasicProgram (MachineHandlerRig<MemoryHandlers> & rig)
+        //  10 A=6 and 20 PRINT A, as Business BASIC stores them at the start
+        //  of bank 0, on an Apple /// with a release's two routines in view, in
+        //  bank 0 too.
+        static void PutBusinessBasicProgram (MachineHandlerRig<MemoryHandlers> & rig, BusinessBasicRelease::Version version = BusinessBasicRelease::Version::Basic123)
         {
             constexpr Word          kProgram  = 0x0201;
             constexpr Word          kTop      = 0x7000;
@@ -455,16 +455,16 @@ namespace DebuggerTests
 
             rig.machine.GetApple3()->GetMmu().SetBank (0);
 
-            at = BusinessBasicProgram::kNewStt;
+            at = BusinessBasicRelease::Get (version).GetLoopAddress();
 
-            for (Byte b : BusinessBasicProgram::GetStatementSignature())
+            for (Byte b : BusinessBasicRelease::GetLoopSignature())
             {
                 Assert::IsTrue (rig.target.TryPoke (at++, b));
             }
 
-            at = BusinessBasicProgram::kError;
+            at = BusinessBasicRelease::Get (version).GetErrorSaveAddress();
 
-            for (Byte b : BusinessBasicProgram::GetErrorSignature())
+            for (Byte b : BusinessBasicRelease::GetErrorSignature())
             {
                 Assert::IsTrue (rig.target.TryPoke (at++, b));
             }
@@ -556,6 +556,29 @@ namespace DebuggerTests
         }
 
 
+        //  The listing is stored by the rules of the release in memory: `!` is
+        //  REM from 1.2 on, and lists as itself before that.
+        TEST_METHOD (BASICLOAD_OnAnApple3_FollowsTheReleaseInMemory)
+        {
+            MachineHandlerRig<MemoryHandlers>  rig ("Apple3");
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\prog.bas", "10 ! A B\n");
+
+            PutBusinessBasicProgram (rig, BusinessBasicRelease::Version::Basic11);
+            rig.RunOk ("BASICLOAD prog.bas");
+            rig.RunOk ("BASICSAVE out.bas");
+            Assert::AreEqual (std::string (" 10   !AB\n"), rig.files.PeekContent (L"C:\\Work\\out.bas"));
+
+            rig.target.TryPoke (BusinessBasicRelease::Get (BusinessBasicRelease::Version::Basic11).GetLoopAddress(), 0);
+            PutBusinessBasicProgram (rig, BusinessBasicRelease::Version::Basic12);
+            rig.RunOk ("BASICLOAD prog.bas");
+            rig.RunOk ("BASICSAVE out.bas");
+            Assert::AreEqual (std::string (" 10   REM A B\n"), rig.files.PeekContent (L"C:\\Work\\out.bas"));
+        }
+
+
         //  The emulator window loads a dropped listing through a memory view,
         //  with no debug session.
         TEST_METHOD (ABusinessBasicProgram_LoadsThroughAMemoryView)
@@ -566,6 +589,7 @@ namespace DebuggerTests
             std::vector<BusinessBasicProgram::Write>  writes;
             std::string                               error;
             std::string                               listing = "30 PRINT A\n";
+            const BusinessBasicRelease              & release = BusinessBasicRelease::Get (BusinessBasicRelease::Version::Basic123);
 
 
 
@@ -573,8 +597,8 @@ namespace DebuggerTests
 
             PutBusinessBasicProgram (rig);
 
-            Assert::IsFalse (DroppedFiles::TryGetBusinessBasicProgram ({ 'A', '=', '6' }, tokenized, error));
-            Assert::IsTrue  (DroppedFiles::TryGetBusinessBasicProgram (std::vector<Byte> (listing.begin(), listing.end()), tokenized, error));
+            Assert::IsFalse (DroppedFiles::TryGetBusinessBasicProgram ({ 'A', '=', '6' }, release, tokenized, error));
+            Assert::IsTrue  (DroppedFiles::TryGetBusinessBasicProgram (std::vector<Byte> (listing.begin(), listing.end()), release, tokenized, error));
             Assert::IsTrue  (BasicProgramFactory::CreateBusinessBasic (view)->TryMakeLoadWrites (tokenized, writes));
 
             for (const BusinessBasicProgram::Write & write : writes)

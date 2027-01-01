@@ -1,10 +1,10 @@
 # Feature Specification: Apple /// Machine
 
-**Feature Branch**: `050-Apple-III` (cut from `035-debugger`; merges to master after 033 and 035)
+**Feature Branch**: `050-Apple-III` (merged to master 2026-12-31)
 
 **Created**: 2026-11-17
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Owner request, 2026-11-17: emulate the Apple /// as a machine type in
 Casso. The CPU's extended addressing, banked memory, the two 6522 VIAs, the
@@ -37,7 +37,7 @@ Related work on other branches, none of it an Apple /// emulator:
 - 047 (on 035) attaches a 6551 port to a COM port, to TCP and to a modem. The
   Apple ///'s port gets those attachments when 047 merges.
 
-The branch is cut from `035-debugger` because the debugger work is a large
+The branch was cut from `035-debugger` because the debugger work is a large
 part of the feature: every debugger pane written for a 64K Apple II address
 space has to work with banks, a moved zero page and a moved stack.
 
@@ -523,9 +523,9 @@ and check that the mark moves.
    loops.
 6. **Given** an error or an `ON ERR` handler, **When** an error occurs,
    **Then** the debugger can stop there with the error and the line.
-7. **Given** a Business BASIC release the debugger does not recognize,
-   **Then** the BASIC view reports that the release is not supported and
-   lists nothing, never wrong data.
+7. **Given** no Business BASIC in memory, or an interpreter the debugger
+   does not recognize, **Then** the BASIC view reports that Business BASIC is
+   not in memory and lists nothing, never wrong data.
 
 ### Edge Cases
 
@@ -705,7 +705,7 @@ and check that the mark moves.
   the Apple II's BASIC in it. `BASICLOAD`, `BASICCLEAR`, `BASICSAVE` and a
   listing dropped on the emulator window MUST work on a Business BASIC
   program as they do on an Applesoft program: a listing is stored as
-  Business BASIC stores the same lines when typed, and the arrays, variables
+  the release in memory stores the same lines when typed, and the arrays, variables
   and strings are emptied as `NEW` empties them. `BASICLOAD` and
   `BASICCLEAR` MUST fail on a machine whose BASIC is Integer BASIC.
 - **FR-031e**: The Machine page MUST offer an Apple II emulation setting for
@@ -717,7 +717,9 @@ and check that the mark moves.
   Emulation disk image (FR-031c), and the memory and registers MUST match
   those after a boot of that disk. Picking a language while the disk is not
   downloaded MUST offer the download; a machine whose disk is missing starts
-  as an Apple ///.
+  as an Apple ///. On an Apple /// the status bar MUST have a cell after the
+  speed cell with the current mode as its text and a menu of the same
+  options; a pick there MUST save the setting and restart the machine.
 
 **Apple /// Plus**
 
@@ -736,8 +738,9 @@ and check that the mark moves.
   breakpoints on a line and on a variable changing, the variables of every
   Business BASIC type with their values, the GOSUB and FOR stack, and a stop
   on an error.
-- **FR-075**: The BASIC view MUST identify the Business BASIC release in
-  memory and MUST report an unrecognized release as not supported.
+- **FR-075**: The debugger MUST support Business BASIC 1.0, 1.1, 1.2, 1.23
+  and 1.3, and MUST identify the one in memory. For any other interpreter it
+  MUST report that Business BASIC is not in memory.
 - **FR-076**: The BASIC commands of every command mode and the debug channel
   MUST work for Business BASIC as for Applesoft.
 
@@ -845,8 +848,8 @@ and check that the mark moves.
 - **FR-058**: The skeuomorphic theme MUST have a 3D model of the Apple ///'s
   main body with the built-in drive in its bay, built to the dimensions in
   Apple's documents and, where they state none, to dimensions measured from
-  photographs scaled by a documented dimension. The model MUST end at the
-  front of the upper body; the sloped keyboard section MUST NOT be modeled.
+  photographs scaled by a documented dimension. The keyboard section MUST be
+  modeled, with every key and its legend (owner decision, 2026-11-22).
 - **FR-059**: The back panel MUST be modeled with every connector and opening
   of the real one, each at its measured position and with its real form: the
   power switch and power inlet, the black and white video jack, the color

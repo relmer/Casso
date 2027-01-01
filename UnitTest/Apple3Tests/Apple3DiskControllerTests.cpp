@@ -231,6 +231,185 @@ public:
         Assert::AreEqual (3, loaded->GetSelectedExternal());
     }
 
+    //  A drive with a disk changed while the machine runs, and the motor on.
+    struct ChangedDisk
+    {
+        static constexpr Word  kInternal  = 0xC0D4;
+        static constexpr Word  kMotorOff  = 0xC0E8;
+        static constexpr Word  kMotorOn   = 0xC0E9;
+        static constexpr Word  kPhase1Off = 0xC0E2;
+        static constexpr Word  kPhase1On  = 0xC0E3;
+        static constexpr Word  kData      = 0xC0EC;
+        static constexpr int   kSamples   = 200;
+
+        std::unique_ptr<Apple3DiskController>  controller = std::make_unique<Apple3DiskController>();
+        std::unique_ptr<DiskImage>             disk       = std::make_unique<DiskImage>();
+        uint64_t                               ticks      = 0;
+
+        void Run (uint64_t count)
+        {
+            ticks += count;
+            controller->SyncToTicks (ticks);
+        }
+
+        void Step()
+        {
+            controller->Read (kPhase1On);
+            controller->Read (kPhase1Off);
+        }
+
+        //  The data of a disk with no track is noise, so it varies.
+        bool IsDataConstant()
+        {
+            std::set<Byte>  values;
+
+
+
+            for (int i = 0; i < kSamples; i++)
+            {
+                Run (64);
+                values.insert (controller->Read (kData));
+            }
+
+            return values.size() == 1;
+        }
+    };
+
+
+    TEST_METHOD (DiskSwitch_BlocksTheDataUntilPhase1TurnsOn)
+    {
+        ChangedDisk  rig;
+
+
+
+        rig.controller->Read (ChangedDisk::kInternal);
+        rig.controller->SetDisk (0, rig.disk.get());
+        Assert::IsFalse (rig.controller->IsDiskSwitched (0), L"in the drive at power on");
+
+        rig.Run (100);
+        rig.controller->SetDisk (0, rig.disk.get());
+        Assert::IsTrue  (rig.controller->IsDiskSwitched (0));
+        Assert::IsFalse (rig.controller->IsDiskSwitched (1));
+
+        rig.Step();
+        Assert::IsTrue (rig.controller->IsDiskSwitched (0), L"a step with the motor off");
+
+        rig.controller->Read (ChangedDisk::kMotorOn);
+        rig.Run (100000);
+        Assert::IsTrue (rig.IsDataConstant());
+
+        rig.Step();
+        Assert::IsFalse (rig.controller->IsDiskSwitched (0));
+        Assert::IsFalse (rig.IsDataConstant());
+    }
+
+
+    //  The Confidence Program polls the sensor while a disk is taken out.
+    TEST_METHOD (DiskSwitch_AMovingDiskCoversTheWriteProtectSensor)
+    {
+        static constexpr Word  kSenseOn   = 0xC0ED;
+        static constexpr Word  kSenseRead = 0xC0EE;
+        static constexpr Byte  kProtected = 0x80;
+
+        ChangedDisk            rig;
+
+
+
+        rig.controller->Read (ChangedDisk::kInternal);
+        rig.controller->Read (ChangedDisk::kMotorOn);
+        rig.controller->Read (kSenseOn);
+        rig.Run (1000);
+        Assert::AreEqual ((Byte) 0, (Byte) (rig.controller->Read (kSenseRead) & kProtected));
+
+        rig.controller->SetDisk (0, nullptr);
+        rig.Run (1000);
+        Assert::AreEqual (kProtected, (Byte) (rig.controller->Read (kSenseRead) & kProtected));
+
+        rig.Run (Apple3DiskController::kSensorCoveredCycles * Apple3DiskController::kTicksPerCycle);
+        rig.Run (1000);
+        Assert::AreEqual ((Byte) 0, (Byte) (rig.controller->Read (kSenseRead) & kProtected));
+    }
+
+
+    //  The ROM's read loops wait for bit 7 with no limit.
+    TEST_METHOD (DiskSwitch_BlockedDataHasBit7Set)
+    {
+        ChangedDisk  rig;
+
+
+
+        rig.Run (100);
+        rig.controller->SetDisk (0, rig.disk.get());
+        rig.controller->Read (ChangedDisk::kInternal);
+        rig.controller->Read (ChangedDisk::kMotorOn);
+
+        Assert::IsTrue   (rig.IsDataConstant());
+        Assert::AreEqual ((Byte) 0x80, (Byte) (rig.controller->Read (ChangedDisk::kData) & 0x80));
+    }
+
+
+    TEST_METHOD (DiskSwitch_IgnoresAChangeAfterAStep_UntilTheMotorStops)
+    {
+        static constexpr uint64_t  kMotorStopTicks = 4'000'000;
+
+        ChangedDisk                rig;
+
+
+
+        rig.controller->Read (ChangedDisk::kInternal);
+        rig.controller->Read (ChangedDisk::kMotorOn);
+        rig.Run (100);
+        rig.Step();
+        rig.controller->SetDisk (0, rig.disk.get());
+        Assert::IsFalse (rig.controller->IsDiskSwitched (0));
+
+        rig.controller->Read (ChangedDisk::kMotorOff);
+        rig.Run (kMotorStopTicks);
+        rig.controller->SetDisk (0, rig.disk.get());
+        Assert::IsTrue (rig.controller->IsDiskSwitched (0));
+    }
+
+
+    TEST_METHOD (DiskSwitch_InTheAppleIIMode_IsClearedByEnablingTheDrive)
+    {
+        ChangedDisk  rig;
+
+
+
+        rig.controller->SetApple2Mode (true);
+        rig.Run (100);
+        rig.controller->SetDisk (0, rig.disk.get());
+        Assert::IsTrue (rig.controller->IsDiskSwitched (0));
+
+        rig.controller->Read (ChangedDisk::kMotorOn);
+        Assert::IsFalse (rig.controller->IsDiskSwitched (0));
+    }
+
+
+    TEST_METHOD (DiskSwitch_IsInTheState)
+    {
+        ChangedDisk  rig;
+        ChangedDisk  loaded;
+        StateWriter  writer;
+        HRESULT      hr = S_OK;
+
+
+
+        rig.Run (100);
+        rig.controller->SetDisk (2, rig.disk.get());
+
+        hr = rig.controller->SaveState (writer);
+        Assert::AreEqual (S_OK, hr);
+
+        StateReader  reader (writer.GetBytes());
+
+        hr = loaded.controller->LoadState (reader);
+        Assert::AreEqual (S_OK, hr);
+        Assert::IsTrue   (loaded.controller->IsDiskSwitched (2));
+        Assert::IsFalse  (loaded.controller->IsDiskSwitched (0));
+    }
+
+
     //  Three external drives, each with a separate disk.
     struct FourDrives
     {

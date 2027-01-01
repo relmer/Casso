@@ -223,6 +223,99 @@ public:
     }
 
 
+    //  A game changes the mode partway down the screen, to have text above
+    //  its picture.
+    TEST_METHOD (Render_DrawsEachLineWithItsSettings)
+    {
+        static constexpr uint32_t  kSplitLine = 24;
+
+        auto                       rig        = std::make_unique<Rig>();
+        std::vector<Byte>          graphics   (0xA000);
+        uint32_t                   before     = 0;
+
+
+
+        rig->video.SetGraphicsReader ([&graphics] (Word address) { return graphics[address]; });
+        rig->video.SetScreenOn (true);
+        before = rig->video.GetFrameSignature();
+
+        for (int frame = 0; frame < 2; frame++)
+        {
+            rig->video.HandleSwitch (0xC056);
+            rig->video.OnBeamLine (0);
+            rig->video.OnBeamLine (kSplitLine);
+            rig->video.HandleSwitch (0xC057);
+            rig->video.OnBeamLine (Apple3Video::kDisplayedLines);
+        }
+
+        rig->video.Render (rig->screen);
+
+        Assert::IsTrue      (rig->video.IsSplit());
+        Assert::AreEqual    (Apple3Screen::kWhite, rig->screen.Get (0, kSplitLine - 1), L"An inverse blank cell is lit");
+        Assert::AreEqual    (Apple3Screen::kBlack, rig->screen.Get (0, kSplitLine),     L"The picture is blank");
+        Assert::AreNotEqual (before, rig->video.GetFrameSignature());
+
+        rig->video.HandleSwitch (0xC056);
+        rig->RunFrame();
+        rig->video.Render (rig->screen);
+
+        Assert::IsFalse  (rig->video.IsSplit());
+        Assert::AreEqual (Apple3Screen::kWhite, rig->screen.Get (0, kSplitLine));
+    }
+
+
+    //  SOS displays a message in the top four rows this way.
+    TEST_METHOD (Render_ScreenOffDuringAFrame_IsBlackBelow)
+    {
+        static constexpr uint32_t  kSplitLine = 32;
+
+        auto                       rig        = std::make_unique<Rig>();
+
+
+
+        for (int frame = 0; frame < 2; frame++)
+        {
+            rig->video.SetScreenOn (true);
+            rig->video.OnBeamLine (0);
+            rig->video.OnBeamLine (kSplitLine);
+            rig->video.SetScreenOn (false);
+            rig->video.OnBeamLine (Apple3Video::kDisplayedLines);
+        }
+
+        rig->video.Render (rig->screen);
+
+        Assert::AreEqual (Apple3Screen::kWhite, rig->screen.Get (0, kSplitLine - 1), L"An inverse blank cell is lit");
+        Assert::AreEqual (Apple3Screen::kBlack, rig->screen.Get (0, kSplitLine));
+    }
+
+
+    TEST_METHOD (SmoothScroll_ChangedDuringAFrame_IsForTheLinesBelow)
+    {
+        static constexpr uint32_t  kSplitLine = 96;
+
+        auto                       rig        = std::make_unique<Rig>();
+        int                        scroll     = 0;
+
+
+
+        rig->video.SetScrollSource ([&scroll] () { return scroll; });
+        rig->video.SetScreenOn (true);
+        rig->video.HandleSwitch (Apple3Video::kSmoothScrollOn);
+
+        rig->video.OnBeamLine (0);
+        rig->video.OnBeamLine (kSplitLine);
+        rig->video.OnScrollChanging();
+        scroll = 3;
+        rig->video.OnBeamLine (Apple3Video::kDisplayedLines);
+
+        Assert::IsTrue (rig->video.IsSplit());
+
+        rig->RunFrame();
+
+        Assert::IsFalse (rig->video.IsSplit());
+    }
+
+
     //  The renderer redraws when the signature changes, so it must change
     //  with a switch, a displayed byte, the flash phase and a graphics byte
     //  above the pages the bus watches, and with nothing else.

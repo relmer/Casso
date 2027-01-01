@@ -1,10 +1,13 @@
 #include "Pch.h"
 
 #include "Shell/StorageDiagnostics.h"
+#include "Debugger/DeviceEventText.h"
 #include "Debugger/DeviceValueText.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockTransferStats.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
@@ -38,11 +41,7 @@ bool StorageDiagnostics::HasDevices() const
             return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.apple3ProFileCards.empty() || !m_refs.scsiCards.empty();
 
         case Kind::Floppies35:
-            return !m_refs.floppy35Drives.empty();
-
-        case Kind::Controllers:
-            return !m_refs.lironCards.empty() || !m_refs.apple35Cards.empty() || !m_refs.scsiCards.empty() ||
-                   !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.apple3ProFileCards.empty() ||
+            return !m_refs.floppy35Drives.empty() || !m_refs.lironCards.empty() || !m_refs.apple35Cards.empty() ||
                    m_refs.apple2cSmartPort != nullptr || m_refs.apple2cPlusDiskPort != nullptr;
 
         case Kind::MemoryExpansion:
@@ -68,7 +67,6 @@ std::string StorageDiagnostics::GetDiagnosticsId() const
     {
         case Kind::HardDisks:        return "hard-disks";
         case Kind::Floppies35:       return "floppy35";
-        case Kind::Controllers:      return "drive-controllers";
         case Kind::MemoryExpansion:  return "memory-expansion";
     }
 
@@ -91,7 +89,6 @@ std::string StorageDiagnostics::GetDiagnosticsTitle() const
     {
         case Kind::HardDisks:        return "Hard disks";
         case Kind::Floppies35:       return "3.5-inch drives";
-        case Kind::Controllers:      return "Drive controllers";
         case Kind::MemoryExpansion:  return "Memory expansion";
     }
 
@@ -114,7 +111,6 @@ void StorageDiagnostics::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     {
         case Kind::HardDisks:        AddHardDisks       (snapshot);  break;
         case Kind::Floppies35:       AddFloppies35      (snapshot);  break;
-        case Kind::Controllers:      AddControllers     (snapshot);  break;
         case Kind::MemoryExpansion:  AddMemoryExpansion (snapshot);  break;
     }
 }
@@ -172,6 +168,84 @@ std::string StorageDiagnostics::FormatMedia (const BlockDeviceMedia & media)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StorageDiagnostics::FormatTransfer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string StorageDiagnostics::FormatTransfer (const BlockTransferStats & activity)
+{
+    const char  * verb = (activity.lastOp == BlockDeviceOp::Read) ? "Read" : "Write";
+
+
+
+    if (!activity.HasTransfer())
+    {
+        return "none";
+    }
+
+    return (activity.blockCount <= 1) ? std::format ("{} block {}", verb, activity.firstBlock)
+                                      : std::format ("{} blocks {} to {}", verb, activity.firstBlock, activity.firstBlock + activity.blockCount - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::FormatResult
+//
+//  A Sider's code is a sense code and a SCSI disk's a sense key. Casso's block
+//  firmware reports ProDOS errors, for either a SCSI disk or a ProFile.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string StorageDiagnostics::FormatResult (BlockDeviceKind kind, Byte result)
+{
+    static const std::map<Byte, const char *>  s_kSiderErrors =
+    {
+        { XebecS1410::kSenseWriteFault,     "write fault"          },
+        { XebecS1410::kSenseNotReady,       "not ready"            },
+        { XebecS1410::kSenseDataError,      "data error"           },
+        { XebecS1410::kSenseInvalidCommand, "invalid command"      },
+        { XebecS1410::kSenseIllegalAddress, "block out of range"   },
+    };
+    static const std::map<Byte, const char *>  s_kScsiErrors =
+    {
+        { ScsiHardDisk::kSenseNotReady,       "not ready"          },
+        { ScsiHardDisk::kSenseMediumError,    "medium error"       },
+        { ScsiHardDisk::kSenseIllegalRequest, "block out of range" },
+        { ScsiHardDisk::kSenseDataProtect,    "write protected"    },
+    };
+    constexpr Byte                        kFirstProDosError = 0x27;
+    const std::map<Byte, const char *>  & errors            = (kind == BlockDeviceKind::Sider) ? s_kSiderErrors : s_kScsiErrors;
+    std::string                           name;
+
+
+
+    if (result == 0)
+    {
+        return "OK";
+    }
+
+    if (kind != BlockDeviceKind::ProFile && errors.contains (result))
+    {
+        name = errors.at (result);
+    }
+    else if (kind != BlockDeviceKind::Sider && result >= kFirstProDosError)
+    {
+        name = DeviceEventText::GetProDosError (result);
+    }
+
+    return std::format ("{} (${:02X})", name.empty() ? std::string ("unknown error") : name, result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StorageDiagnostics::GetVolumeName
 //
 //  The name is read again when a write or another image changes the media.
@@ -206,19 +280,19 @@ std::string StorageDiagnostics::GetVolumeName (const BlockDeviceMedia & media) c
 //
 //  StorageDiagnostics::AddMedia
 //
-//  A drive's image, then with one attached its volume, whether it is write
-//  protected and the last block used.
+//  A drive's image, then with one attached its file, its volume, and the last
+//  block used.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void StorageDiagnostics::AddMedia (DiagnosticsGroup & group, const std::string & label, const BlockDeviceMedia & media) const
+void StorageDiagnostics::AddMedia (DiagnosticsGroup & group, const BlockDeviceMedia & media) const
 {
     std::string              name;
     std::optional<uint32_t>  block = media.GetLastBlock();
 
 
 
-    group.rows.push_back (MakeTextRow (label, FormatMedia (media)));
+    group.rows.push_back (MakeTextRow ("Image", FormatMedia (media)));
 
     if (!media.IsAttached())
     {
@@ -227,9 +301,57 @@ void StorageDiagnostics::AddMedia (DiagnosticsGroup & group, const std::string &
 
     name = GetVolumeName (media);
 
-    group.rows.push_back (MakeTextRow (label + " volume",          name.empty() ? std::string ("none") : name));
-    group.rows.push_back (MakeFlagRow (label + " write protected", media.IsWriteProtected()));
-    group.rows.push_back (MakeTextRow (label + " last block",      block.has_value() ? std::format ("{}", *block) : std::string ("none")));
+    group.rows.push_back (MakeTextRow ("Path",            media.GetPath()));
+    group.rows.push_back (MakeTextRow ("Format",          media.GetFormat()));
+    group.rows.push_back (MakeTextRow ("Volume",          name.empty() ? std::string ("none") : name));
+    group.rows.push_back (MakeFlagRow ("Write protected", media.IsWriteProtected()));
+    group.rows.push_back (MakeFlagRow ("Unsaved changes", media.HasPendingWrites() || media.IsUnsaved()));
+    group.rows.push_back (MakeTextRow ("Last block",      block.has_value() ? std::format ("{}", *block) : std::string ("none")));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddActivity
+//
+//  A drive's last read or write, how it ended, and the data moved so far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddActivity (DiagnosticsGroup & group, BlockDeviceKind kind, const BlockTransferStats & activity)
+{
+    constexpr double  kKilobyte = 1024.0;
+
+
+
+    group.rows.push_back (MakeTextRow ("Last transfer", FormatTransfer (activity)));
+    group.rows.push_back (MakeTextRow ("Last result",   activity.HasTransfer() ? FormatResult (kind, activity.result) : std::string ("none")));
+    group.rows.push_back (MakeTextRow ("Data read",     std::format ("{:.1f} KB", (double) activity.bytesRead    / kKilobyte)));
+    group.rows.push_back (MakeTextRow ("Data written",  std::format ("{:.1f} KB", (double) activity.bytesWritten / kKilobyte)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::GetCardTitle
+//
+//  A card's slot, then its name as Settings lists it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string StorageDiagnostics::GetCardTitle (int slot, const char * device)
+{
+    const BlockCardSpec  * spec = BlockDeviceCatalog::FindPortCard (device);
+
+
+
+    return std::format ("Slot {}: {}", slot, (spec != nullptr) ? spec->label : device);
 }
 
 
@@ -240,65 +362,186 @@ void StorageDiagnostics::AddMedia (DiagnosticsGroup & group, const std::string &
 //
 //  StorageDiagnostics::AddHardDisks
 //
+//  The cards in slot order, whatever their kinds.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void StorageDiagnostics::AddHardDisks (DiagnosticsSnapshot & snapshot) const
 {
+    std::multimap<int, std::function<void()>>  cards;
+
+
+
     for (SiderCard * card : m_refs.siderCards)
     {
-        DiagnosticsGroup  group { std::format ("Sider, slot {}", card->GetSlot()), {} };
-
-        group.rows.push_back (MakeHexRow ("Status", card->GetStatus(), kByteDigits));
-
-        for (size_t port = 0; port < SiderCard::kPortCount; port++)
-        {
-            if (card->HasDrive (port))
-            {
-                AddMedia (group, std::format ("Drive {}", port + 1), card->GetDrive (port).GetMedia());
-            }
-        }
-
-        snapshot.groups.push_back (std::move (group));
+        cards.emplace (card->GetSlot(), [this, &snapshot, card] { AddSider (snapshot, *card); });
     }
 
     for (ProFileCard * card : m_refs.proFileCards)
     {
-        DiagnosticsGroup  group { std::format ("ProFile, slot {}", card->GetSlot()), {} };
-
-        group.rows.push_back (MakeTextRow ("Firmware", card->IsCassoFirmware() ? "Casso" : "ProFile"));
-        group.rows.push_back (MakeHexRow  ("Lines",    card->GetLines(), kByteDigits));
-        AddMedia (group, "Drive", card->GetDrive().GetMedia());
-        group.rows.push_back (MakeFlagRow ("Busy",     card->GetDrive().IsBusy()));
-
-        snapshot.groups.push_back (std::move (group));
+        cards.emplace (card->GetSlot(), [this, &snapshot, card] { AddProFile (snapshot, *card); });
     }
 
     for (Apple3ProFileCard * card : m_refs.apple3ProFileCards)
     {
-        DiagnosticsGroup  group { std::format ("ProFile, slot {}", card->GetSlot()), {} };
-
-        group.rows.push_back (MakeHexRow  ("Lines", card->GetLines(), kByteDigits));
-        group.rows.push_back (MakeTextRow ("Drive", FormatMedia (card->GetDrive().GetMedia())));
-        group.rows.push_back (MakeFlagRow ("Busy",  card->GetDrive().IsBusy()));
-
-        snapshot.groups.push_back (std::move (group));
+        cards.emplace (card->GetSlot(), [this, &snapshot, card] { AddApple3ProFile (snapshot, *card); });
     }
 
     for (AppleScsiCard * card : m_refs.scsiCards)
     {
-        DiagnosticsGroup  group { std::format ("SCSI card, slot {}", card->GetSlot()), {} };
+        cards.emplace (card->GetSlot(), [this, &snapshot, card] { AddScsi (snapshot, *card); });
+    }
 
-        group.rows.push_back (MakeTextRow ("Firmware", card->IsCassoFirmware() ? "Casso" : "Apple"));
-        group.rows.push_back (MakeHexRow  ("Bank",     card->GetBankLatch(), kByteDigits));
+    for (const auto & [slot, add] : cards)
+    {
+        add();
+    }
+}
 
-        for (size_t i = 0; i < card->GetTargetCount(); i++)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddSider
+//
+//  The card's bus state, then each drive with its controller's phase and
+//  command.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddSider (DiagnosticsSnapshot & snapshot, SiderCard & card) const
+{
+    DiagnosticsGroup  group { GetCardTitle (card.GetSlot(), kpszSiderCardDevice), {} };
+
+
+
+    card.AddDiagnostics (group);
+    snapshot.groups.push_back (std::move (group));
+
+    for (size_t port = 0; port < SiderCard::kPortCount; port++)
+    {
+        if (card.HasDrive (port))
         {
-            const ScsiHardDisk  & target = card->GetTargetAt (i);
+            const XebecS1410  & drive = card.GetDrive (port);
+            DiagnosticsGroup    disk  { std::format ("Drive {}", port + 1), {}, 1 };
 
-            AddMedia (group, std::format ("ID {}", target.GetScsiId()), target.GetMedia());
+            AddMedia             (disk, card.GetDrive (port).GetMedia());
+            drive.AddDiagnostics (disk);
+            AddActivity          (disk, BlockDeviceKind::Sider, drive.GetActivity());
+            snapshot.groups.push_back (std::move (disk));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddProFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddProFile (DiagnosticsSnapshot & snapshot, ProFileCard & card) const
+{
+    ProFileDrive      & drive = card.GetDrive();
+    DiagnosticsGroup    group { GetCardTitle (card.GetSlot(), kpszProFileCardDevice), {} };
+    DiagnosticsGroup    disk  { "Drive", {}, 1 };
+
+
+
+    group.rows.push_back (MakeTextRow ("Firmware", card.IsCassoFirmware() ? "Casso" : "ProFile"));
+    group.rows.push_back (MakeHexRow  ("Lines",    card.GetLines(), kByteDigits));
+
+    AddMedia             (disk, drive.GetMedia());
+    drive.AddDiagnostics (disk);
+    AddActivity          (disk, BlockDeviceKind::ProFile, drive.GetActivity());
+
+    snapshot.groups.push_back (std::move (group));
+    snapshot.groups.push_back (std::move (disk));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddApple3ProFile
+//
+//  The Apple ///'s card has no firmware.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddApple3ProFile (DiagnosticsSnapshot & snapshot, Apple3ProFileCard & card) const
+{
+    ProFileDrive      & drive = card.GetDrive();
+    DiagnosticsGroup    group { GetCardTitle (card.GetSlot(), kpszApple3ProFileCardDevice), {} };
+    DiagnosticsGroup    disk  { "Drive", {}, 1 };
+
+
+
+    group.rows.push_back (MakeHexRow ("Lines", card.GetLines(), kByteDigits));
+
+    AddMedia             (disk, drive.GetMedia());
+    drive.AddDiagnostics (disk);
+    AddActivity          (disk, BlockDeviceKind::ProFile, drive.GetActivity());
+
+    snapshot.groups.push_back (std::move (group));
+    snapshot.groups.push_back (std::move (disk));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddScsi
+//
+//  The card and the phase its bus is in, the registers of its 5380, the chip
+//  between the Apple and the SCSI bus, then the drive at each ID that has an
+//  image. An ID with none doesn't answer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddScsi (DiagnosticsSnapshot & snapshot, AppleScsiCard & card) const
+{
+    static constexpr const char *  kPhases[] = { "bus free", "selection", "message out", "command", "data in", "data out", "status", "message in" };
+    DiagnosticsGroup               group     { GetCardTitle (card.GetSlot(), kpszAppleScsiCardDevice), {} };
+    DiagnosticsGroup               chip      { "5380 SCSI controller", {}, 1 };
+
+
+
+    group.rows.push_back (MakeTextRow ("Firmware", card.IsCassoFirmware() ? "Casso" : "Apple"));
+    group.rows.push_back (MakeHexRow  ("Bank",     card.GetBankLatch(), kByteDigits));
+    group.rows.push_back (MakeTextRow ("Phase",    kPhases[(size_t) card.GetScsiBus().GetPhase()]));
+
+    card.GetNcr5380().AddDiagnostics (chip);
+
+    snapshot.groups.push_back (std::move (group));
+    snapshot.groups.push_back (std::move (chip));
+
+    for (size_t i = 0; i < card.GetTargetCount(); i++)
+    {
+        const ScsiHardDisk  & target = card.GetTargetAt (i);
+        DiagnosticsGroup      disk   { std::format ("Drive at SCSI ID {}", target.GetScsiId()), {}, 1 };
+
+
+
+        if (!target.GetMedia().IsAttached())
+        {
+            continue;
         }
 
-        snapshot.groups.push_back (std::move (group));
+        AddMedia (disk, target.GetMedia());
+        disk.rows.push_back (MakeTextRow ("Last command", target.FormatLastCommand()));
+        AddActivity (disk, BlockDeviceKind::Scsi, target.GetActivity());
+
+        snapshot.groups.push_back (std::move (disk));
     }
 }
 
@@ -310,24 +553,92 @@ void StorageDiagnostics::AddHardDisks (DiagnosticsSnapshot & snapshot) const
 //
 //  StorageDiagnostics::AddFloppies35
 //
+//  A //c's disk port, with its chips and the drives on it, or each card in
+//  slot order, with its chip and its drives.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void StorageDiagnostics::AddFloppies35 (DiagnosticsSnapshot & snapshot) const
 {
-    for (size_t i = 0; i < m_refs.floppy35Drives.size(); i++)
+    std::multimap<int, std::function<void()>>  cards;
+
+
+
+    auto  addChip = [&snapshot] (const std::string & name, const auto & chip)
     {
-        const Sony35Drive  & drive = *m_refs.floppy35Drives[i];
-        DiagnosticsGroup     group { std::format ("Drive {}", i + 1), {} };
-        std::string          name  = std::filesystem::path (drive.GetImagePath()).filename().string();
+        DiagnosticsGroup  group { name, {}, 1 };
 
-        group.rows.push_back (MakeTextRow ("Disk",            drive.HasDisk() ? (name.empty() ? std::string ("Inserted") : name) : std::string ("Empty")));
-        group.rows.push_back (MakeTextRow ("Sides",           std::format ("{}", drive.GetSides())));
-        group.rows.push_back (MakeFlagRow ("Write protected", drive.IsWriteProtected()));
-        group.rows.push_back (MakeFlagRow ("Motor",           drive.IsMotorOn()));
-        group.rows.push_back (MakeTextRow ("Track",           std::format ("{}", drive.GetTrack())));
-        group.rows.push_back (MakeTextRow ("Side",            std::format ("{}", drive.GetSide())));
-
+        chip.AddDiagnostics (group);
         snapshot.groups.push_back (std::move (group));
+    };
+
+    auto  addChain = [&snapshot] (auto & port, int firstDrive)
+    {
+        for (size_t i = 0; i < port.GetDriveCount(); i++)
+        {
+            AddFloppyDrive (snapshot, std::format ("Drive {}", firstDrive + (int) i), port.GetDrive (i).GetMechanism());
+        }
+    };
+
+
+
+    if (m_refs.apple2cSmartPort != nullptr)
+    {
+        snapshot.groups.push_back ({ "Disk port", {} });
+        addChip  ("IWM", m_refs.apple2cSmartPort->GetIwm());
+        addChain (m_refs.apple2cSmartPort->GetPort(), 1);
+    }
+
+    if (m_refs.apple2cPlusDiskPort != nullptr)
+    {
+        Apple2cPlusDiskPort  & port      = *m_refs.apple2cPlusDiskPort;
+        int                    externals = port.GetExternalCount();
+
+        snapshot.groups.push_back ({ "Disk port", {} });
+        addChip ("IWM", port.GetIwm());
+
+        if (m_refs.migChip != nullptr)
+        {
+            addChip ("MIG", *m_refs.migChip);
+        }
+
+        AddFloppyDrive (snapshot, "Internal drive", port.GetInternalDrive());
+
+        for (int i = 0; i < externals; i++)
+        {
+            AddFloppyDrive (snapshot, std::format ("Drive {}", i + 1), port.GetExternalDrive (i));
+        }
+
+        addChain (port.GetPort(), externals + 1);
+    }
+
+    for (LironCard * card : m_refs.lironCards)
+    {
+        cards.emplace (card->GetSlot(), [&snapshot, &addChip, &addChain, card]
+        {
+            snapshot.groups.push_back ({ GetCardTitle (card->GetSlot(), kpszLironCardDevice), {} });
+            addChip  ("IWM", card->GetIwm());
+            addChain (*card, 1);
+        });
+    }
+
+    for (Apple35ControllerCard * card : m_refs.apple35Cards)
+    {
+        cards.emplace (card->GetSlot(), [&snapshot, &addChip, card]
+        {
+            snapshot.groups.push_back ({ GetCardTitle (card->GetSlot(), kpszApple35CardDevice), {} });
+            addChip ("SWIM", card->GetCardMemory().GetIwm());
+
+            for (int i = 0; i < Apple35CardMemory::kDrives; i++)
+            {
+                AddFloppyDrive (snapshot, std::format ("Drive {}", i + 1), card->GetCardMemory().GetDrive (i));
+            }
+        });
+    }
+
+    for (const auto & [slot, add] : cards)
+    {
+        add();
     }
 }
 
@@ -337,85 +648,25 @@ void StorageDiagnostics::AddFloppies35 (DiagnosticsSnapshot & snapshot) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  StorageDiagnostics::AddControllers
-//
-//  The IWM of each 3.5-inch card and of a //c's disk port, the //c Plus's MIG,
-//  each SCSI card's 5380, each ProFile, and each Sider card and its drives'
-//  controllers.
+//  StorageDiagnostics::AddFloppyDrive
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void StorageDiagnostics::AddControllers (DiagnosticsSnapshot & snapshot) const
+void StorageDiagnostics::AddFloppyDrive (DiagnosticsSnapshot & snapshot, const std::string & title, const Sony35Drive & drive)
 {
-    auto  addGroup = [&snapshot] (const std::string & name, const auto & chip)
-    {
-        DiagnosticsGroup  group { name, {} };
-
-        chip.AddDiagnostics (group);
-        snapshot.groups.push_back (std::move (group));
-    };
+    DiagnosticsGroup  group { title, {}, 1 };
+    std::string       name  = std::filesystem::path (drive.GetImagePath()).filename().string();
 
 
 
-    if (m_refs.apple2cSmartPort != nullptr)
-    {
-        addGroup ("IWM", m_refs.apple2cSmartPort->GetIwm());
-    }
+    group.rows.push_back (MakeTextRow ("Disk",            drive.HasDisk() ? (name.empty() ? std::string ("Inserted") : name) : std::string ("Empty")));
+    group.rows.push_back (MakeTextRow ("Sides",           std::format ("{}", drive.GetSides())));
+    group.rows.push_back (MakeFlagRow ("Write protected", drive.IsWriteProtected()));
+    group.rows.push_back (MakeFlagRow ("Motor",           drive.IsMotorOn()));
+    group.rows.push_back (MakeTextRow ("Track",           std::format ("{}", drive.GetTrack())));
+    group.rows.push_back (MakeTextRow ("Side",            std::format ("{}", drive.GetSide())));
 
-    if (m_refs.apple2cPlusDiskPort != nullptr)
-    {
-        addGroup ("IWM", m_refs.apple2cPlusDiskPort->GetIwm());
-    }
-
-    if (m_refs.migChip != nullptr)
-    {
-        addGroup ("MIG", *m_refs.migChip);
-    }
-
-    for (LironCard * card : m_refs.lironCards)
-    {
-        addGroup (std::format ("IWM, slot {}", card->GetSlot()), card->GetIwm());
-    }
-
-    for (Apple35ControllerCard * card : m_refs.apple35Cards)
-    {
-        addGroup (std::format ("SWIM, slot {}", card->GetSlot()), card->GetCardMemory().GetIwm());
-    }
-
-    for (AppleScsiCard * card : m_refs.scsiCards)
-    {
-        addGroup (std::format ("5380, slot {}", card->GetSlot()), card->GetNcr5380());
-
-        for (size_t i = 0; i < card->GetTargetCount(); i++)
-        {
-            const ScsiHardDisk  & target = card->GetTargetAt (i);
-
-            snapshot.groups.back().rows.push_back (MakeTextRow (std::format ("ID {} last command", target.GetScsiId()), target.FormatLastCommand()));
-        }
-    }
-
-    for (ProFileCard * card : m_refs.proFileCards)
-    {
-        addGroup (std::format ("ProFile, slot {}", card->GetSlot()), card->GetDrive());
-    }
-
-    for (Apple3ProFileCard * card : m_refs.apple3ProFileCards)
-    {
-        addGroup (std::format ("ProFile, slot {}", card->GetSlot()), card->GetDrive());
-    }
-
-    for (SiderCard * card : m_refs.siderCards)
-    {
-        addGroup (std::format ("Sider, slot {}", card->GetSlot()), *card);
-
-        for (size_t port = 0; port < SiderCard::kPortCount; port++)
-        {
-            if (card->HasDrive (port))
-            {
-                addGroup (std::format ("Sider drive {}, slot {}", port + 1, card->GetSlot()), card->GetDrive (port));
-            }
-        }
-    }
+    snapshot.groups.push_back (std::move (group));
 }
 
 

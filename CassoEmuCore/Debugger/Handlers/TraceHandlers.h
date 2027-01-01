@@ -2,6 +2,7 @@
 
 #include "Debugger/IDebugCommandHandler.h"
 #include "Debugger/ITraceHistory.h"
+#include "Debugger/ProcessorAddress.h"
 #include "Debugger/TraceColumns.h"
 
 class DebugSession;
@@ -107,6 +108,7 @@ private:
                                              size_t                                 & outIndex);
     static std::string        GetGoOnText      (const DebugCommand & command, std::optional<uint64_t> cycle);
     static std::string        GetLongerText    (const DebugCommand & command, uint32_t seconds);
-    static std::string        GetNoneFoundText (const DebugCommand & command, size_t found);
+    static std::string        GetNoneFoundText (const DebugCommand & command, size_t found, DebugProcessor processor);
+    static ProcessorAddress   GetWriteAddress  (const IDebugTarget & target, Word address, DebugProcessor processor);
     static size_t             GetRepeats       (const std::vector<TraceRecord> & entries, size_t first, size_t length);
 };

@@ -54,11 +54,15 @@ private:
     struct Edit
     {
         std::string        space;
-        Word               address = 0;
+        DebugProcessor     processor = DebugProcessor::M6502;
+        Word               address   = 0;
         std::vector<Byte>  before;
         std::vector<Byte>  after;
         std::wstring       text;
     };
+
+    void            Add6502Items (int view, const DebuggerViewSnapshot::CodeLine & line, int row, PaneMenuItems & items);
+    DebuggerAction  GetWrite     (const Edit & edit, const std::vector<Byte> & bytes, const std::vector<Byte> & required) const;
 
     IPaneReplies          & m_paneReplies;
     IPaneDialogs          & m_paneDialogs;

@@ -9,6 +9,7 @@
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
@@ -25,7 +26,7 @@
 
 
 static constexpr const wchar_t *  s_kpszSampleDisk    = L"Disk Inspector Sampler.woz";
-static constexpr const wchar_t *  s_kpszSampleLink    = L"Example Apple";
+static constexpr const wchar_t *  s_kpszSampleLink    = L"Example computer";
 static constexpr const wchar_t *  s_kpszSampleFileDisk = L"DOS 3.3 Sampler.dsk";
 static constexpr const wchar_t *  s_kpszSampleFile    = L"HELLO";
 static constexpr float            s_kMenuOutlineGapDip = 6.0f;
@@ -254,7 +255,8 @@ std::shared_ptr<const DxuiIconImage> ExplorerWalkthroughs::GetAppIcon() const
 //  ExplorerWalkthroughs::Start
 //
 //  A topic's walkthrough from its first step, after the welcome card if
-//  withIntro is set. An open one is replaced, and its topic is seen.
+//  withIntro is set. An open one is replaced, and its topic is seen. Drive
+//  Test's opens in the drive test window when there is one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -263,6 +265,11 @@ void ExplorerWalkthroughs::Start (ExplorerTopic topic, bool withIntro)
     std::vector<DxuiWalkthroughStep>  steps = ExplorerWalkthroughTopics::BuildSteps (topic);
 
 
+
+    if (topic == ExplorerTopic::DriveTest && m_context.cassoLinkManager.TryStartDriveTestTour())
+    {
+        return;
+    }
 
     if (withIntro)
     {
@@ -409,6 +416,7 @@ RECT ExplorerWalkthroughs::GetAreaRect (int area) const
         case ExplorerArea::Search:         rect = m_context.addressBar.GetSearchBounds();                       break;
         case ExplorerArea::CassoNode:      rect = m_context.treePane.GetNodeBlockRect (TreeModel::kCassoRootId);     break;
         case ExplorerArea::CassoLinkNode:  rect = m_context.treePane.GetNodeBlockRect (std::wstring (TreeModel::kLinkCopyTag) + TreeModel::kCassoLinkRootId); break;
+        case ExplorerArea::DriveTestNode:  rect = m_context.treePane.GetNodeBlockRect (std::wstring (TreeModel::kLinkCopyTag) + TreeModel::kDriveTestId); break;
         case ExplorerArea::LinkDrives:     rect = GetSampleLinkRect();                                          break;
         case ExplorerArea::NavigationPane: rect = m_context.treePane.GetBounds();                               break;
         case ExplorerArea::PreviewFile:
@@ -427,7 +435,12 @@ RECT ExplorerWalkthroughs::GetAreaRect (int area) const
         rect = m_context.treePane.GetNodeBlockRect (TreeModel::kCassoLinkRootId);
     }
 
-    if ((area == static_cast<int> (ExplorerArea::CassoNode) || area == static_cast<int> (ExplorerArea::CassoLinkNode)) && IsRectEmpty (&rect))
+    if (area == static_cast<int> (ExplorerArea::DriveTestNode) && IsRectEmpty (&rect))
+    {
+        rect = m_context.treePane.GetNodeBlockRect (TreeModel::kDriveTestId);
+    }
+
+    if ((area == static_cast<int> (ExplorerArea::CassoNode) || area == static_cast<int> (ExplorerArea::CassoLinkNode) || area == static_cast<int> (ExplorerArea::DriveTestNode)) && IsRectEmpty (&rect))
     {
         rect = m_context.treePane.GetBounds();
     }
@@ -742,7 +755,7 @@ void ExplorerWalkthroughs::OnStep (int area)
     EndDemo (true);
     ShowSampleLink (m_stepArea == ExplorerArea::LinkDrives);
 
-    if (m_stepArea == ExplorerArea::CassoNode || m_stepArea == ExplorerArea::CassoLinkNode || m_stepArea == ExplorerArea::LinkDrives)
+    if (m_stepArea == ExplorerArea::CassoNode || m_stepArea == ExplorerArea::CassoLinkNode || m_stepArea == ExplorerArea::DriveTestNode || m_stepArea == ExplorerArea::LinkDrives)
     {
         ScrollNodeIntoView();
     }
@@ -898,16 +911,24 @@ bool ExplorerWalkthroughs::IsDiskStep() const
 
 void ExplorerWalkthroughs::ScrollNodeIntoView()
 {
-    std::wstring  id   = (m_stepArea == ExplorerArea::CassoNode) ? std::wstring (TreeModel::kCassoRootId)
-                                                                 : std::wstring (TreeModel::kLinkCopyTag) + TreeModel::kCassoLinkRootId;
-    int           row  = m_context.treePane.GetNodeRow (id);
-    RECT          rect = {};
+    std::wstring  untagged = (m_stepArea == ExplorerArea::DriveTestNode) ? TreeModel::kDriveTestId : TreeModel::kCassoLinkRootId;
+    std::wstring  id       = (m_stepArea == ExplorerArea::CassoNode) ? std::wstring (TreeModel::kCassoRootId) : TreeModel::kLinkCopyTag + untagged;
+    int           row      = -1;
+    RECT          rect     = {};
 
 
 
-    if (row < 0 && m_stepArea == ExplorerArea::CassoLinkNode)
+    if (m_stepArea == ExplorerArea::DriveTestNode)
     {
-        id  = TreeModel::kCassoLinkRootId;
+        m_context.treePane.ExpandNode (std::wstring (TreeModel::kLinkCopyTag) + TreeModel::kCassoLinkRootId);
+        m_context.treePane.ExpandNode (TreeModel::kCassoLinkRootId);
+    }
+
+    row = m_context.treePane.GetNodeRow (id);
+
+    if (row < 0 && (m_stepArea == ExplorerArea::CassoLinkNode || m_stepArea == ExplorerArea::DriveTestNode))
+    {
+        id  = untagged;
         row = m_context.treePane.GetNodeRow (id);
     }
 

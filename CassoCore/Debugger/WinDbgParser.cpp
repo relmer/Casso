@@ -5,10 +5,12 @@
 #include "Debugger/AppleWinArgumentForms.h"
 #include "Debugger/AppleWinBreakpointParser.h"
 #include "Debugger/AppleWinCommandTable.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/NumberSyntaxContext.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -1103,6 +1105,7 @@ bool WinDbgParser::TryBuildRegister (const std::string & rest, const IDebugExpre
     size_t          split   = 0;
     std::string     name;
     std::string     value;
+    std::string     canonical;
 
 
 
@@ -1126,27 +1129,36 @@ bool WinDbgParser::TryBuildRegister (const std::string & rest, const IDebugExpre
     name  = ToLower (joined.substr (0, split));
     value = (split == std::string::npos) ? std::string() : joined.substr (split);
 
+    if (context.IsZ80() && Z80RegisterNames::GetMost (AppleWinText::ToUpper (name)) != 0)
+    {
+        canonical = AppleWinText::ToUpper (name);
+    }
+
     for (const auto & [windbg, register6502] : kNames)
     {
-        if (name != windbg)
+        if (!context.IsZ80() && name == windbg)
         {
-            continue;
+            canonical = register6502;
         }
+    }
 
+    if (!canonical.empty())
+    {
         //  A name alone shows that register.
         if (value.find_first_not_of (" \t") == std::string::npos)
         {
-            command.text = register6502;
+            command.text = canonical;
             return true;
         }
 
         command.verb  = DebugVerb::SetRegister;
-        command.text  = register6502;
+        command.text  = canonical;
         command.hasA1 = true;
         return AppleWinArgumentForms::TryEvaluate (value, context, command.a1, build.error);
     }
 
-    build.error = std::format ("{} is not a register. The registers are a, x, y, sp, pc and fl.", name);
+    build.error = std::format ("{} is not a register. The registers are {}.", name,
+                               context.IsZ80() ? ToLower (Z80RegisterNames::kpszList) : std::string ("a, x, y, sp, pc and fl"));
     return false;
 }
 

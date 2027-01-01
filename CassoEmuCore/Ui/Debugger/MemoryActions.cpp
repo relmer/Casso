@@ -39,7 +39,7 @@ DebuggerAction MemoryActions::GetPoke (Word address, Byte value, CommandMode mod
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction MemoryActions::GetSetRegister (const std::string & name, Word value, CommandMode mode)
+DebuggerAction MemoryActions::GetSetRegister (const std::string & name, Word value, CommandMode mode, DebugProcessor processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::SetRegister, std::format ("R {} {:02X}", name, value), mode);
 
@@ -48,6 +48,7 @@ DebuggerAction MemoryActions::GetSetRegister (const std::string & name, Word val
     action.command.text  = name;
     action.command.a1    = value;
     action.command.hasA1 = true;
+    action.processor     = processor;
     return action;
 }
 
@@ -61,7 +62,7 @@ DebuggerAction MemoryActions::GetSetRegister (const std::string & name, Word val
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction MemoryActions::GetSetRegister (const std::string & name, const std::string & value, CommandMode mode)
+DebuggerAction MemoryActions::GetSetRegister (const std::string & name, const std::string & value, CommandMode mode, DebugProcessor processor)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::SetRegister, std::format ("R {} {}", name, value), mode);
 
@@ -70,6 +71,7 @@ DebuggerAction MemoryActions::GetSetRegister (const std::string & name, const st
     action.command.text  = name;
     action.command.hasA1 = true;
     action.operand       = value;
+    action.processor     = processor;
     return action;
 }
 
@@ -413,6 +415,61 @@ DebuggerAction MemoryActions::GetEnterByte (Word address, Byte value, CommandMod
     action.command.values = { value };
     action.command.mask   = { kFullMask };
     action.command.space  = space;
+    return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryActions::GetEnterZ80Word
+//
+//  The low byte first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction MemoryActions::GetEnterZ80Word (Word address, Word value, CommandMode mode)
+{
+    static constexpr int  kByteBits = 8;
+    std::array<Byte, 2>   bytes     = { (Byte) value, (Byte) (value >> kByteBits) };
+
+
+
+    return GetEnterZ80Bytes (address, bytes, mode);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryActions::GetEnterZ80Bytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction MemoryActions::GetEnterZ80Bytes (Word address, std::span<const Byte> bytes, CommandMode mode, std::span<const Byte> required)
+{
+    static constexpr Byte  kFullMask = 0xFF;
+    std::string            line      = std::format ("MEB {:04X}", address);
+    DebuggerAction         action;
+
+
+
+    for (Byte value : bytes)
+    {
+        line += std::format (" {:02X}", value);
+    }
+
+    action                = DebuggerActions::Make (DebugVerb::EnterBytes, line, mode);
+    action.command.a1     = address;
+    action.command.hasA1  = true;
+    action.command.values.assign (bytes.begin(), bytes.end());
+    action.command.mask.assign   (bytes.size(), kFullMask);
+    action.required.assign       (required.begin(), required.end());
+    action.processor      = DebugProcessor::Z80;
     return action;
 }
 

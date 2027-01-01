@@ -15,8 +15,9 @@ class IDebugExpressionContext;
 //
 //  TraceEntryFilter
 //
-//  Drops trace entries, in two steps: the instructions of the routines in a
-//  TraceSkip, then the entries for which a condition isn't met. The entries
+//  Drops trace entries, in three steps: the instructions of the processor not
+//  chosen in a TraceSkip, the ones of the routines in it, and then the entries
+//  for which a condition isn't met. The entries
 //  go through it oldest first, in as many calls as the caller likes, since a
 //  skipped routine can run on from one chunk into the next.
 //
@@ -25,7 +26,8 @@ class IDebugExpressionContext;
 //  equal to it at the return address or straight after an RTS or a JMP. So
 //  a routine that drops its return address, jumps out, sets the stack
 //  pointer, or returns past data after its JSR ends too, and an interrupt
-//  taken inside a skipped routine is skipped with it.
+//  taken inside a skipped routine is skipped with it. The routines are the
+//  6502's, so a Z80 instruction that ran inside one isn't skipped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

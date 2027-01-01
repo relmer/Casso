@@ -20,6 +20,7 @@
 #include "Theme/DxuiTheme.h"
 
 struct DxuiIconImage;
+struct DxuiRowLook;
 
 
 
@@ -274,6 +275,7 @@ public:
     const std::vector<int> &  GetSelectedRows () const   { return m_selectedRows; }
     void                      SetSelectedRows (std::vector<int> rows, int anchor);
     bool                      IsRowSelected   (int row) const;
+    bool                      IsTypingAhead   () const { return m_keyboard.IsTypingAhead(); }
     int                       GetAnchorRow    () const   { return m_anchorRow; }
 
     // The set, its anchor and the keyboard's row set again after the rows
@@ -417,6 +419,12 @@ public:
     // Scrolls to the first row whose key the last call did not have, as when
     // a row was added. The first call only takes note of the keys.
     void  ShowNewRow            (const std::vector<std::wstring> & keys);
+
+    // Where the Menu key or Shift+F10 opens a menu: the bottom left of the
+    // selected row's name, scrolled into view, or the top left of the rows
+    // with nothing selected.
+    POINT GetKeyboardMenuPoint  ();
+
     // Scroll so `row` sits as close to the middle of the visible window as
     // the ends of the list allow, without changing selection.
     void  CenterOnRow           (int row);
@@ -668,6 +676,15 @@ public:
     //  of view.
     bool  TryGetChevronRectPx    (int row, RECT & outRect) const { return m_rows.TryGetChevronRectPx (row, outRect); }
 
+    //  The rows of the context menu for a row of the list, or for its empty
+    //  space with -1. With it set, a right-press selects the row under it
+    //  unless it is already selected, or nothing on the empty space, and the
+    //  window opens the menu on the release, and for the Menu key and
+    //  Shift+F10 at the selected row's name.
+    using ContextMenuFn = std::function<std::vector<DxuiPopupMenuItem> (int row)>;
+
+    void  SetOnContextMenu      (ContextMenuFn fn)               { m_contextMenu = std::move (fn); }
+
     // Mouse activation policy. By default a click release over a row raises
     // onActivateRow; with double-click required, the release only activates
     // on the second click on the same row inside the system double-click
@@ -879,6 +896,8 @@ private:
 protected:
     //  For a class derived from the list, such as DxuiEditableGrid.
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
+    bool     TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+    bool     OnContextPress    (int lx, int ly);
     LPCWSTR  GetCursorForPoint (POINT clientPx) const      override;
     bool     TryGetHoverState  (uint64_t & outState) const override;
 
@@ -973,6 +992,7 @@ private:
     // The cell vector for row `r`: the provider scratch in virtual mode
     // (pulled + auto-fit noted as a side effect), m_rowData[r] otherwise.
     const std::vector<Cell> & GetRowCells (int r) const;
+    DxuiRowLook               GetRowLook  (bool isSelected, bool isKeyboardRow, bool isHovered) const;
     // Clamp m_topRow / sticky-tail after the row count changes (shared by
     // SetRows / AppendRows / SetVirtualRowCount / SetRowProvider).
     void         ClampTopAfterCountChange (bool wasSticky);
@@ -1097,6 +1117,7 @@ private:
     CheckToggledFn                    m_onCheckToggled;
     GroupCheckToggledFn               m_onGroupCheckToggled;
     TreeToggledFn                     m_onTreeToggled;
+    ContextMenuFn                     m_contextMenu;
 
     int64_t  GetClockMs        () const;
 

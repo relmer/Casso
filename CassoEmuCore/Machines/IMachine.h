@@ -81,6 +81,10 @@ public:
     //  on the Apple /// Plus only.
     virtual bool  HasTextInterlaceSwitch () const { return false; }
 
+    //  Whether an Apple ///-type keyboard has a Delete key. True on the
+    //  Apple /// Plus only.
+    virtual bool  HasApple3DeleteKey () const { return false; }
+
     //  Whether the machine's drive is built into it rather than plugged into a
     //  card. Decides which drive the desk scene draws.
     virtual bool  HasBuiltInDrive () const = 0;

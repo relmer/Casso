@@ -5,6 +5,7 @@
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Core/ObserverSlots.h"
+#include "Machines/Apple2/Common/PaddleTimers.h"
 
 class HeldInputWatch;
 class IInputEventSink;
@@ -96,15 +97,17 @@ public:
 
     static constexpr Byte s_knPaddleCenter = 127;
 
-    // IMachineState: the paddle trigger cycle, the staged buttons and paddle
-    // positions, and the read edges (ReadEdges), from version 2; an older
-    // state loads with none reported.
+    // IMachineState: the paddle timers, from version 3, the staged buttons and
+    // paddle positions, and the read edges (ReadEdges), from version 2. An older
+    // state has one trigger cycle for every paddle, and loads with no edges
+    // reported before version 2.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
-    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('G', 'P', 'R', 'T');
-    static constexpr uint16_t  kStateVersion      = 2;
-    static constexpr uint16_t  kReadEdgesVersion  = 2;
+    static constexpr uint32_t  kStateTag             = IMachineState::MakeTag ('G', 'P', 'R', 'T');
+    static constexpr uint16_t  kStateVersion         = 3;
+    static constexpr uint16_t  kReadEdgesVersion     = 2;
+    static constexpr uint16_t  kPaddleTimersVersion  = 3;
 
     //  IDiagnosticsProvider: the paddles' positions and the buttons.
     std::string  GetDiagnosticsId    () const override { return "game"; }
@@ -118,18 +121,14 @@ protected:
     static constexpr int      s_knButtonCount           = 3;
     static constexpr int      s_knHostButtonCount       = 2;
     static constexpr Word     s_kwPaddle0Address        = 0xC064;
-    static constexpr int      s_knPaddleAxisCount       = 4;
+    static constexpr int      s_knPaddleAxisCount       = PaddleTimers::s_knAxisCount;
     static constexpr Word     s_kwPaddleTimerStrobe     = 0xC070;
-
-    // PREAD's poll loop advances its counter once per ~11 CPU cycles, so an
-    // axis holds bit 7 for position*11 cycles to yield a returned count equal
-    // to the position. Matches the //e game-port full-scale read (~2.82 ms).
-    static constexpr uint64_t s_knPaddleCyclesPerUnit = 11;
 
     Byte  ReadButton         (Word address);
     Byte  ReadPaddle         (Word address);
     Byte  PeekButton         (Word address) const;
     Byte  PeekPaddle         (Word address) const;
+    void  StrobePaddleTimers ();
     void  ObserveButton      (int index, bool pressed);
     void  ObservePaddle      (int axis, Byte position);
     void  SyncObservedInputs ();
@@ -151,7 +150,7 @@ protected:
     HeldInputWatch                  * m_heldInputWatch                             = nullptr;
     bool                              m_observedButton[s_knButtonCount]            = {};
     Byte                              m_observedPaddle[s_knPaddleAxisCount]        = {};
-    uint64_t                          m_paddleTriggerCycle                         = 0;
+    PaddleTimers                      m_paddleTimers;
     atomic<bool>                      m_buttonState[s_knButtonCount]               = {};
     atomic<Byte>                      m_paddlePosition[s_knPaddleAxisCount];
     int                               m_lastEmittedButton[s_knButtonCount]         = { -1, -1, -1 };

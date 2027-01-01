@@ -37,6 +37,7 @@ class ExplorerLayout;
 class ExplorerListPane;
 class ExplorerMenus;
 class ExplorerPreviewManager;
+class ExplorerScreenPopup;
 class ExplorerStatusBar;
 class ExplorerTabManager;
 class ExplorerThemes;
@@ -52,6 +53,7 @@ class IExplorerWindow;
 class IFolderWatcher;
 class IHostDialogs;
 class IInfoTips;
+class IMessageBoxes;
 class ILinkAnnouncements;
 class IShellIcons;
 class IShellItemVerbs;
@@ -126,6 +128,7 @@ public:
     CassoExplorerWindowContext  & app;
     FolderOptions               & explorerOptions;
     IHostDialogs                & dialogs;
+    IMessageBoxes               & messageBoxes;
     IShellIcons                 & shellIcons;
     IInfoTips                   & infoTips;
     IShellItemVerbs             & shellVerbs;
@@ -168,6 +171,7 @@ public:
     ExplorerPickerBar           & pickerBar;
     ExplorerPickerSearch        & pickerSearch;
     ExplorerWalkthroughs        & walkthroughs;
+    ExplorerScreenPopup         & screenPopup;
 
     //  Whether the window is a picker, which lists and chooses and changes
     //  no file.

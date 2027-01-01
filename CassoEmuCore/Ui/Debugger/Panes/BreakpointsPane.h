@@ -98,6 +98,9 @@ public:
     //  The debug project's levels in effect, for the dialog's Keep for.
     static std::vector<ProjectLevel>  GetLevels      (const DebuggerViewSnapshot * snapshot);
 
+    //  The dialog's Processor list, empty on a machine with no Z80.
+    static BreakpointDialog::ProcessorList  GetProcessors (const DebuggerViewSnapshot * snapshot);
+
     //  The actions the breakpoint dialog's OK runs: the definition, as an
     //  edit of editedId or a new breakpoint, then BPLOG when the message or
     //  whether a hit goes on running differs from the original's. A new
@@ -171,4 +174,5 @@ private:
     int                                       m_sort          = -1;
     bool                                      m_isReverse     = false;
     bool                                      m_hasBanks      = false;
+    bool                                      m_hasZ80        = false;
 };

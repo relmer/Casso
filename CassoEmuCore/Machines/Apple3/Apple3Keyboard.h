@@ -28,8 +28,14 @@ class Apple3SystemVias;
 //  the table on SVC page 8.6 lists them. The data ready flag drives the E
 //  VIA's CA2 line low, the keyboard interrupt.
 //
-//  A key repeats after half a second at 10 per second, or 30 per second
-//  with Apple 2 down.
+//  A flip-flop latches Apple 2 when a key goes down, and the KB port reads
+//  the flip-flop. So Apple 2 pressed before a key is a modifier, and the key
+//  doesn't repeat. Any other key repeats at 10 per second, or 30 per second
+//  with Apple 2 pressed after it.
+//
+//  In the manuals a key repeats after half a second. The keyboard test on
+//  Apple's dealer diagnostics fails unless it is 240 to 415 milliseconds, so
+//  the delay here is the middle of that.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -50,9 +56,11 @@ public:
 
     static constexpr uint32_t  kRepeatRateHz     = 10;
     static constexpr uint32_t  kFastRepeatRateHz = 30;
+    static constexpr uint32_t  kRepeatDelayUs    = 325'000;
 
-    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('K', 'B', 'D', '3');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint32_t  kStateTag               = IMachineState::MakeTag ('K', 'B', 'D', '3');
+    static constexpr uint16_t  kStateVersion           = 2;
+    static constexpr uint16_t  kFirstVersionWithApple2 = 2;
 
     //  How the encoder produces a code: the key's code, bit 7 set for a
     //  special key, and whether Shift and Control are down.
@@ -77,6 +85,9 @@ public:
     void     SetApple1      (bool down)  { m_apple1.store    (down, memory_order_release); }
     void     SetApple2      (bool down)  { m_apple2.store    (down, memory_order_release); }
 
+    //  The Apple /// Plus has a Delete key. The Apple /// doesn't.
+    void     SetHasDeleteKey (bool hasKey) { m_hasDeleteKey = hasKey; }
+
     //  A key with no typed character, such as a keypad key: its code from
     //  the table, bit 7 included. UI thread.
     void     PressStroke    (const Stroke & stroke);
@@ -93,9 +104,10 @@ public:
 
     static Stroke  GetStrokeForChar     (Byte asciiChar);
 
-    //  The keypad key a PC keypad key maps to: the digits, period and minus
-    //  to their own keys, and plus to the comma. Not valid for any other key.
-    static Stroke  GetStrokeForKeypadVk (WPARAM vk);
+    //  The keypad key a PC keypad key maps to: the digits, period, minus and
+    //  Enter to the same keys, and plus to the comma. Enter has Return's
+    //  virtual key and is extended. Not valid for any other key.
+    static Stroke  GetStrokeForKeypadVk (WPARAM vk, bool isExtended);
 
     HRESULT  SaveState      (StateWriter & writer) const override;
     HRESULT  LoadState      (StateReader & reader) override;
@@ -115,6 +127,8 @@ protected:
     Byte      TranslateTypedChar  (Byte ch) const override;
     void      OnKeyLatched        (Byte asciiChar, bool isSpecialKey) override;
     uint32_t  GetRepeatIntervalUs () const override;
+    uint32_t  GetRepeatDelayUs    () const override { return kRepeatDelayUs; }
+    bool      CanRepeat           () const override { return !m_strokeApple2.load (memory_order_acquire); }
 
 private:
     Apple3SystemVias  * m_vias           = nullptr;
@@ -124,6 +138,8 @@ private:
     atomic<bool>        m_alphaLock      {false};
     atomic<bool>        m_apple1         {false};
     atomic<bool>        m_apple2         {false};
+    atomic<bool>        m_strokeApple2   {false};     // Apple 2 when the last key was pressed
+    bool                m_hasDeleteKey   = false;
 
     //  The last key's Shift, Control and bit 7, from the stroke that
     //  produced it.

@@ -309,6 +309,8 @@ void DriveRuns::AddMoveCells (const Rows & rows, const Grouper & grouper, size_t
     const Disk2Event::Floppy35Payload  & last   = rows[grouper.GetLast (first)].event.payload.floppy35;
     size_t                               passed = 0;
     uint32_t                             block  = 0;
+    uint32_t                             start  = 0;
+    bool                                 isRun  = true;     // each block is the one after the last
     bool                                 isStep = false;
 
 
@@ -316,6 +318,7 @@ void DriveRuns::AddMoveCells (const Rows & rows, const Grouper & grouper, size_t
     for (size_t at = first; at < rows.size(); at = grouper.GetNext (at))
     {
         const Disk2Event::Floppy35Payload  & each = rows[at].event.payload.floppy35;
+        uint32_t                             next = 0;
 
 
 
@@ -323,8 +326,11 @@ void DriveRuns::AddMoveCells (const Rows & rows, const Grouper & grouper, size_t
 
         if (each.op == Floppy35Op::AddressMark)
         {
+            next  = DeviceEventText::GetFloppyBlock (each.track, each.side, each.sector);
+            start = (passed == 0) ? next : start;
+            isRun = isRun && (passed == 0 || next == block + 1);
+            block = next;
             passed++;
-            block = DeviceEventText::GetFloppyBlock (each.track, each.side, each.sector);
         }
     }
 
@@ -334,5 +340,8 @@ void DriveRuns::AddMoveCells (const Rows & rows, const Grouper & grouper, size_t
     }
 
     out[DiskLogPane::kLocation].text = std::format (L"Track {}, side {}", last.track, last.side);
-    out[DiskLogPane::kDetail].text   = (passed == 0) ? std::wstring() : (passed == 1) ? std::format (L"passed over block {}", block) : std::format (L"passed over {} blocks, the last one block {}", passed, block);
+    out[DiskLogPane::kDetail].text   = (passed == 0) ? std::wstring()
+                                     : (passed == 1) ? std::format (L"passed block {}", block)
+                                     : isRun         ? std::format (L"passed blocks {}-{}", start, block)
+                                                     : std::format (L"passed {} blocks, the last was block {}", passed, block);
 }

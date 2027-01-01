@@ -3,6 +3,7 @@
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/RunActions.h"
+#include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
 #include "Core/TextEncoding.h"
@@ -250,7 +251,9 @@ void DebuggerWindow::OpenEventLog (DebugLogKind kind)
 //
 //  DebuggerWindow::ApplyLogDeltas
 //
-//  Each frame, the log events the machine's thread sent, to every pane.
+//  Each frame, the log events the machine's thread sent, to every pane. A
+//  paint draws the whole window at once, so the panes that changed share the
+//  one at the end of the frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -267,10 +270,35 @@ void DebuggerWindow::ApplyLogDeltas()
 
     m_host->TakeDebuggerEventLogs (deltas);
 
+    m_isApplyingLogs = true;
+
     for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
     {
         pane->ApplyLogDeltas (deltas, IsVisible());
     }
+
+    m_isApplyingLogs = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::Repaint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::Repaint()
+{
+    if (m_isApplyingLogs)
+    {
+        m_isLogPaintDue = true;
+        return;
+    }
+
+    Invalidate();
 }
 
 
@@ -884,13 +912,67 @@ void DebuggerWindow::ShowCode (std::optional<Word> address)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::GoToCodeInBank (const DebugAddress & at)
+void DebuggerWindow::GoToCodeInBank (const DebugAddress & at, DebugProcessor processor)
 {
     bool  isMapped = m_latest.Get() == nullptr || m_latest.Get()->IsMapped (at);
 
 
 
-    m_code->ShowCode (at.GetAddress(), isMapped ? std::string() : at.GetWord());
+    if (isMapped)
+    {
+        GoToCode (at.GetAddress(), processor);
+        return;
+    }
+
+    m_code->ShowCode (at.GetAddress(), at.GetWord());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GoToCode
+//
+//  The processor changes first, so the address is put in its view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::GoToCode (Word address, DebugProcessor processor)
+{
+    if (processor != m_latest.GetProcessor())
+    {
+        RunAction (SessionActions::GetSetProcessor (processor, GetMode()));
+    }
+
+    ShowCode (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::SetPaneTitle
+//
+//  A floating pane's title is in its window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::SetPaneTitle (const std::wstring & pane, const std::wstring & title)
+{
+    DxuiDockSite  * floating = m_floating->FindSite (pane);
+
+
+
+    m_dockSite->SetTitle (pane, title);
+
+    if (floating != nullptr)
+    {
+        floating->SetTitle (pane, title);
+    }
 }
 
 
@@ -1151,15 +1233,20 @@ void DebuggerWindow::ApplyHeatMap()
 //  DebuggerWindow::GetCursorAddress
 //
 //  In a source document that has the keyboard, the address of its selected
-//  line; otherwise the selected disassembly line's address, or the PC's.
+//  line, which is the 6502's; otherwise the selected disassembly line's
+//  address, or the PC's, for the current processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word DebuggerWindow::GetCursorAddress() const
+Word DebuggerWindow::GetCursorAddress (DebugProcessor * outProcessor) const
 {
-    int  line = GetCodeLineOfRow (m_code->GetActive(), m_code->GetCodeList (m_code->GetActive())->GetSelectedRow());
+    int               line      = GetCodeLineOfRow (m_code->GetActive(), m_code->GetCodeList (m_code->GetActive())->GetSelectedRow());
+    DebugProcessor    unused    = DebugProcessor::M6502;
+    DebugProcessor  & processor = (outProcessor != nullptr) ? *outProcessor : unused;
 
 
+
+    processor = m_latest.GetProcessor();
 
     for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
     {
@@ -1169,6 +1256,7 @@ Word DebuggerWindow::GetCursorAddress() const
 
         if (address.has_value())
         {
+            processor = DebugProcessor::M6502;
             return *address;
         }
     }
@@ -1229,16 +1317,17 @@ std::optional<DebugAddress> DebuggerWindow::GetPascalCursor()
 
 void DebuggerWindow::ToggleBookmarkAtCursor()
 {
-    std::optional<DebugAddress>  pascalAt = GetPascalCursor();
-    std::string                  space    = pascalAt.has_value() ? pascalAt->GetWord() : std::string();
-    Word                         at       = pascalAt.has_value() ? pascalAt->GetAddress() : GetCursorAddress();
-    auto                         isHere   = [at, &space] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at && (space.empty() || each.space.GetWord() == space); };
-    auto                         bookmark = std::ranges::find_if (m_latest.Get()->bookmarks, isHere);
+    DebugProcessor               processor = DebugProcessor::M6502;
+    std::optional<DebugAddress>  pascalAt  = GetPascalCursor();
+    std::string                  space     = pascalAt.has_value() ? pascalAt->GetWord() : std::string();
+    Word                         at        = pascalAt.has_value() ? pascalAt->GetAddress() : GetCursorAddress (&processor);
+    auto                         isHere    = [at, processor, &space] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at && each.processor == processor && (space.empty() || each.space.GetWord() == space); };
+    auto                         bookmark  = std::ranges::find_if (m_latest.Get()->bookmarks, isHere);
 
 
 
     RunAction (bookmark != m_latest.Get()->bookmarks.end() ? WatchActions::GetClearBookmark (bookmark->id, GetMode())
-                                                       : DebuggerActions::InSpace (WatchActions::GetAddBookmark (at, GetMode()), space, GetMode()));
+                                                       : DebuggerActions::InSpace (WatchActions::GetAddBookmark (at, GetMode(), processor), space, GetMode()));
 }
 
 
@@ -1250,20 +1339,24 @@ void DebuggerWindow::ToggleBookmarkAtCursor()
 //  DebuggerWindow::GoToBookmark
 //
 //  Ctrl+K, N and Ctrl+K, P: the next bookmark after the selected line, or
-//  the one before it, round from the last to the first.
+//  the one before it, round from the last to the first, among those of the
+//  line's processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::GoToBookmark (bool isBackward)
 {
-    std::optional<DebugAddress>  pascalAt = GetPascalCursor();
-    std::optional<Word>          next     = BookmarksPane::GetNext (m_latest.Get()->bookmarks, pascalAt.has_value() ? pascalAt->GetAddress() : GetCursorAddress(), isBackward);
+    DebugProcessor               processor = DebugProcessor::M6502;
+    std::optional<DebugAddress>  pascalAt  = GetPascalCursor();
+    Word                         from      = pascalAt.has_value() ? pascalAt->GetAddress() : GetCursorAddress (&processor);
+    std::optional<Word>          next      = BookmarksPane::GetNext (m_latest.Get()->bookmarks, from, isBackward, processor);
+    auto                         isNext    = [&next, processor] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == *next && each.processor == processor; };
 
 
 
     if (next.has_value())
     {
-        BookmarksPane::GoTo (m_latest.Get(), *this, *std::ranges::find (m_latest.Get()->bookmarks, *next, &DebuggerViewSnapshot::WatchLine::address));
+        BookmarksPane::GoTo (m_latest.Get(), *this, *std::ranges::find_if (m_latest.Get()->bookmarks, isNext));
     }
 }
 

@@ -14,12 +14,8 @@
 //  has moved anything. The ids are what a saved layout stores, so they never
 //  change once shipped.
 //
-//  The default keeps the window as it was before panes could be docked: the
-//  source beside the disassembly over the console on the left, registers,
-//  breakpoints and watches down the right, and memory beside the stack across
-//  the bottom, with memory windows 2 to 4 as tabs of the first and the call
-//  stack and the device panels as tabs of the stack. The trace is a tab of
-//  the console.
+//  There are two defaults, one for a landscape window and one for a portrait
+//  one. MakeDefault has the places in each.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -88,6 +84,7 @@ public:
     static bool                    IsOpenedBehind    (const std::wstring & pane);
     static bool                    IsBasicPane       (const std::wstring & pane);
     static bool                    IsOpenedLater     (const std::wstring & pane);
+    static bool                    StartsClosed      (const std::wstring & pane);
     static std::string             FormatBasicOpened (const std::set<std::wstring> & opened);
     static std::set<std::wstring>  ParseBasicOpened  (const std::string & text);
 
@@ -109,6 +106,7 @@ public:
     {
         const char     * id;
         const wchar_t  * title;
+        bool             isTall;    // more rows than the landscape layout's strip of short panels fits
     };
 
     static std::span<const DiagnosticsPanel>  GetDiagnosticsPanels ();
@@ -117,14 +115,24 @@ public:
     //  Whether the pane is one of the event logs.
     static bool  IsLog (const std::wstring & pane);
 
-    static DxuiPaneLayout                     MakeDefault          ();
-    static void                               AddMissing           (DxuiPaneLayout & layout);
+    static bool  IsTallPanel (const std::wstring & pane);
+
+    enum class Orientation
+    {
+        Landscape,
+        Portrait,
+    };
+
+    static Orientation     GetOrientation (SIZE window, SIZE monitor);
+    static DxuiPaneLayout  MakeDefault    (Orientation orientation = Orientation::Landscape);
+    static void            AddMissing     (DxuiPaneLayout & layout);
 
     //  A saved arrangement: panes this version does not have are dropped and
     //  panes it has that the text lacks are added, so a layout saved by an
     //  older or newer build still holds every pane. Text that does not parse
     //  gives the default.
     static DxuiPaneLayout  Restore     (const std::wstring & text);
+    static bool            TryRestore  (const std::wstring & text, DxuiPaneLayout & layout);
 
     //  The fixed panes the user closed, saved in a setting of their own so they
     //  stay closed in the next session: pane ids separated by spaces.
@@ -147,6 +155,13 @@ private:
 
     //  The pane a restored layout tabs a missing pane with, or none.
     static std::wstring  GetDefaultTabHost (const DxuiPaneLayout & layout, const std::wstring & pane);
+
+    static std::wstring  GetToolGroupHost  (const DxuiPaneLayout & layout, const std::wstring & pane);
+
+    static std::vector<std::wstring>  GetPanelIds      (bool isTall);
+    static std::vector<std::wstring>  GetTallToolIds   ();
+    static std::vector<std::wstring>  GetShortPanelIds () { return GetPanelIds (false); }
+    static std::wstring               FormatTabs       (const std::vector<std::wstring> & panes);
 
     //  The pane a missing pane goes ahead of in its tab group, or none.
     static std::wstring  GetDefaultTabSuccessor (const DxuiPaneLayout & layout, const std::wstring & pane);

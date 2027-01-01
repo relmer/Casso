@@ -7,7 +7,9 @@
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/IoEventLog.h"
 #include "Devices/ISerialChannel.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
@@ -23,6 +25,7 @@
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Machines/Apple3/Apple3System.h"
+#include "Machines/Apple2/Common/Z80Card.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineParts.h"
 #include "Shell/MachineTape.h"
@@ -48,7 +51,6 @@ MachineClockPanel::MachineClockPanel (
     m_tape            (tape),
     m_hardDisks       (parts.refs, StorageDiagnostics::Kind::HardDisks),
     m_floppies35      (parts.refs, StorageDiagnostics::Kind::Floppies35),
-    m_controllers     (parts.refs, StorageDiagnostics::Kind::Controllers),
     m_memoryExpansion (parts.refs, StorageDiagnostics::Kind::MemoryExpansion)
 {
 }
@@ -83,6 +85,9 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         m_parts.mmu.get(),
         (m_parts.mmu == nullptr) ? refs.languageCard : nullptr,
         m_memoryExpansion.HasDevices() ? &m_memoryExpansion : nullptr,
+        refs.softCard,
+        m_parts.premiumSoftCard.get(),
+        m_parts.zram.get(),
         (m_parts.accelerator != nullptr) ? m_parts.accelerator->GetDiagnosticsProvider() : nullptr,
         refs.noSlotClock,
         refs.thunderClocks.empty() ? nullptr : refs.thunderClocks.front(),
@@ -90,7 +95,6 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         isApple3 ? nullptr : refs.diskController,
         m_hardDisks.HasDevices()   ? &m_hardDisks   : nullptr,
         m_floppies35.HasDevices()  ? &m_floppies35  : nullptr,
-        m_controllers.HasDevices() ? &m_controllers : nullptr,
         refs.mockingboard,
         refs.superSerialCard,
         refs.uthernet,

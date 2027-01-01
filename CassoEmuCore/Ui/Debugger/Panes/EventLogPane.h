@@ -6,6 +6,7 @@
 #include "Ui/Debugger/DebuggerTextColors.h"
 #include "Ui/Debugger/Panes/EventLogRows.h"
 #include "Ui/Debugger/Panes/EventLogText.h"
+#include "Ui/Debugger/Panes/GraphBuildPace.h"
 #include "Ui/Debugger/Panes/ILogCycles.h"
 #include "Ui/Debugger/Panes/ILogGroups.h"
 #include "Ui/Debugger/Panes/ILogHexRows.h"
@@ -294,17 +295,33 @@ public:
         m_isDirty = true;
     }
 
-    //  The machine's position while it is behind live, or UINT64_MAX.
+    //  The machine's position while it is behind live, or UINT64_MAX. Only a
+    //  row between the last position and this one changes the view, so the
+    //  position is moved up to the next row's. A replay moves it forward every
+    //  frame, and a long log is then built again only as often as its pace
+    //  allows.
     void  SetShownBefore (uint64_t position)
     {
-        if (position != m_shownBefore)
+        const std::vector<Row>  & rows   = m_rows.GetRows();
+        auto                      next   = std::ranges::lower_bound (rows, position, {}, &Row::position);
+        uint64_t                  before = (next != rows.end()) ? next->position : UINT64_MAX;
+
+
+
+        if (before == m_shownBefore || (before > m_shownBefore && !m_pace.IsDue (rows.size())))
         {
-            m_shownBefore    = position;
-            m_isDirty        = true;
-            m_revision++;
-            m_isFullBuildDue = true;
+            return;
         }
+
+        m_shownBefore    = before;
+        m_isDirty        = true;
+        m_isFullBuildDue = true;
+        m_revision++;
     }
+
+    //  The position of the oldest row not listed, since the machine is behind
+    //  it, or UINT64_MAX.
+    uint64_t  GetShownBefore () const { return m_shownBefore; }
 
     //  Opens or closes the row of a group, by its place in the list.
     void  OpenGroup (int viewRow, bool isOpen) override
@@ -792,7 +809,9 @@ public:
 
         if (!isExtended)
         {
+            m_pace.Begin();
             BuildView();
+            m_pace.End();
         }
 
         m_isFullBuildDue = false;
@@ -1301,9 +1320,6 @@ protected:
     //  Notes every text a fitted column can have, when that is a fixed set,
     //  with the list's NoteFitText.
     virtual void         NoteFitTexts   () {}
-
-    //  The machine's position while it is behind live, or UINT64_MAX.
-    uint64_t        GetShownBefore  () const { return m_shownBefore; }
 
     //  The last entry that a row in the list is for.
     virtual size_t  GetLastEntry    (size_t index) const { return IsClosedGroup (index) ? m_grouper->GetLast (index) : index; }
@@ -2131,6 +2147,7 @@ private:
     bool                                    m_isEarlierPending = false;   // "earlier" was sent and no delta has come from it yet
     uint64_t                                m_shownBefore      = UINT64_MAX;
     size_t                                  m_viewRowCount     = 0;        // the rows the view was built over
+    GraphBuildPace                          m_pace;
     uint64_t                                m_requestedAt      = UINT64_MAX;
     int                                     m_sortColumn       = (int) kTimeColumn;
     bool                                    m_isSortDescending = false;

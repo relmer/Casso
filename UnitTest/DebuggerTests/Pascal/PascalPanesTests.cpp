@@ -214,7 +214,7 @@ namespace DebuggerTests
             DxuiListView           list;
             DxuiButton             button;
             std::optional<size_t>  selected;
-            CallStackPane          pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (const DebugAddress &) {}, [] (Word) {});
+            CallStackPane          pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (const DebugAddress &, DebugProcessor) {}, [] (Word) {});
             auto                   view = rig.session.GetPascalView();
 
 
@@ -229,6 +229,29 @@ namespace DebuggerTests
             Assert::AreEqual (std::wstring (L"1.2+3"),  pane.GetShownRows()[0].site);
             pane.ActivateRow (0);
             Assert::IsTrue   (selected == (size_t) 0);
+        }
+
+        TEST_METHOD (The_call_stack_has_no_procedures_while_the_Z80_is_current)
+        {
+            PascalSessionRig  rig;
+
+
+
+            rig.target.hasZ80 = true;
+            rig.session.GetFiles().SetStepUnit (StepUnit::PCode);
+
+            Assert::IsTrue  (rig.session.IsPascalStep());
+            Assert::IsTrue  (rig.session.GetCallStack().pascalView != nullptr);
+
+            rig.RunOk ("CPU Z80");
+
+            Assert::IsFalse (rig.session.IsPascalStep());
+            Assert::IsTrue  (rig.session.GetCallStack().pascalView == nullptr);
+
+            rig.RunOk ("CPU 6502");
+
+            Assert::IsTrue  (rig.session.IsPascalStep());
+            Assert::IsTrue  (rig.session.GetCallStack().pascalView != nullptr);
         }
 
         TEST_METHOD (The_call_stack_command_lists_the_procedures)

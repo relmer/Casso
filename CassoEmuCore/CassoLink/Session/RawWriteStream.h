@@ -151,9 +151,9 @@ public:
 
     //  Drops each quarter position that is IsOffCenterRead, and sets
     //  isMostlyCopy for one that is written but isn't IsOtherTrack. A whole track
-    //  beside a half track that is kept, with no sector of its own and at
-    //  least s_kBleedShare of it in that half track, becomes an erase of sync
-    //  bytes moved ahead of the half track. outSkipped has the positions
+    //  beside a half track that is written becomes an erase of sync bytes,
+    //  moved ahead of the half track, when it is only that half track's edge
+    //  (IsHalfTrackEdge) and has no other sector. outSkipped has the positions
     //  dropped, other than those erased. `planned` has the tracks written as
     //  a plan's arcs, which the quarter positions beside them are compared with.
     static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped, std::span<const RawWriteTrack> planned = {});
@@ -249,6 +249,9 @@ private:
     static constexpr size_t  s_kMinSector     = 128;      // the bytes from a D5 AA to the next, below which it is an address field or a piece of a sector
     static constexpr size_t  s_kChunkBytes    = 12;       // the chunk GetSharedPart looks for in the tracks beside
     static constexpr double  s_kBleedShare    = 0.75;     // the part of a whole track found in the half track beside that makes it that half track's edge
+    static constexpr size_t  s_kDataValues    = 5;        // the different bytes of a chunk that is data, rather than sync bytes or filler
+    static constexpr size_t  s_kMinDataChunks = 16;       // the fewest chunks of data of a track that has data. Noise on a blank one has up to 12 on the disks measured
+    static constexpr double  s_kDataShare     = 0.25;     // the least of that data found in the half track beside when the track is its edge
     static constexpr Byte    s_kEraseEnd      = 0x96;     // the byte that ends each of an erase's sync runs
     static constexpr size_t  s_kEraseRun      = 16;       // an erase's sync run and the byte that ends it
     static constexpr size_t  s_kErasePercent  = 97;       // an erase's length, as a percentage of the track it replaces
@@ -256,10 +259,10 @@ private:
 
     //  The cells the module writes around the stream: ahead of it, the
     //  self-sync byte write mode starts with (rplay in RawWrite.s);
-    //  after it, the program's two self-sync bytes and the zero bits the drive
+    //  after it, the program's self-sync byte and the zero bits the drive
     //  writes until write mode is turned off (pdone in Program.s).
     static constexpr size_t  s_kLeadInCells   = kBitsPerByte + kSyncZeros;
-    static constexpr size_t  s_kLeadOutCells  = 38;
+    static constexpr size_t  s_kLeadOutCells  = 15;
 
     //  The fewest sync bytes ahead of the seam: enough to take the most the
     //  end of the write can overlap the stream, and s_kResyncSyncs more for a
@@ -320,8 +323,13 @@ private:
     //  One sentence for the positions skipped for one reason, or none.
     static std::string  DescribeReason (const std::vector<int> & positions, const char * pszOne, const char * pszMany);
 
-    //  The part of a stream's chunks found in either neighbor, 0 to 1.
-    static double  GetSharedPart      (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above);
+    //  The part of a stream's chunks found in either neighbor, 0 to 1, of
+    //  those with minValues different bytes or more, and how many there are.
+    static double  GetSharedPart      (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above, size_t minValues, size_t & outChunks);
+
+    //  Whether a whole track is the edge of the half track beside it: most of
+    //  it is in the half track, and so is some of its data, if it has any.
+    static bool    IsHalfTrackEdge    (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above);
 
     //  Whether each byte of a track is readable and in neither track beside it.
     static void  FindOtherBytes  (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above, std::vector<bool> & outOther);

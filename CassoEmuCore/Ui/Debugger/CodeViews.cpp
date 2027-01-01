@@ -4,6 +4,7 @@
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/Z80CodeAnnotations.h"
 
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
@@ -206,6 +207,120 @@ CodeViews::FindLinesPtr CodeViews::BuildSpaceFindLines (DebugSession & session, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CodeViews::SelectProcessor
+//
+//  Each processor has its place in every view, so a change to the other one and
+//  back returns to the same lines. Whether a view is open and how many lines it
+//  has are the same for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViews::SelectProcessor (DebugProcessor processor) const
+{
+    if (processor == m_processor)
+    {
+        return;
+    }
+
+    for (size_t view = 0; view < kMaxCodeViews; view++)
+    {
+        CodeView  other = m_otherCode[view];
+
+
+
+        other.visible    = m_code[view].visible;
+        other.lines      = m_code[view].lines;
+        other.open       = m_code[view].open;
+        other.isMenuHeld = m_code[view].isMenuHeld;
+
+        m_otherCode[view] = std::exchange (m_code[view], std::move (other));
+    }
+
+    m_processor = processor;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::TakeImage
+//
+//  The 64 KB at the current processor's addresses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViews::TakeImage (DebugSession & session, DebugMemoryImage & image)
+{
+    Byte  value = 0;
+
+
+
+    if (session.GetProcessor() != DebugProcessor::Z80)
+    {
+        session.GetTarget().TakeMemoryImage (image);
+        return;
+    }
+
+    for (size_t address = 0; address < DebugMemoryImage::kBytes; address++)
+    {
+        image.readable[address] = session.GetTarget().TryPeekZ80 ((Word) address, value);
+        image.bytes[address]    = value;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::IsRom
+//
+//  A Premium SoftCard IIe's memory has no ROM and no 6502 address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CodeViews::IsRom (DebugSession & session, Word address)
+{
+    Word          apple  = address;
+    bool          isZ80  = session.GetProcessor() == DebugProcessor::Z80;
+    bool          isBus  = !isZ80 || session.GetTarget().TryGet6502Address (address, apple);
+    MemoryRegion  region = session.GetTarget().GetRegion (apple);
+
+
+
+    return isBus && (region == MemoryRegion::Rom || region == MemoryRegion::SlotRom);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::FindMemory
+//
+//  The 6502 address of the memory at a Z80 address, if it has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> CodeViews::FindMemory (DebugSession & session, Word address)
+{
+    Word  apple = 0;
+
+
+
+    return session.GetTarget().TryGet6502Address (address, apple) ? std::optional<Word> (apple) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CodeViews::GetFindLines
 //
 //  Only a paused machine's, and only once they were made from the line list
@@ -250,6 +365,7 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
     Word                                           start     = 0;
     MemoryRegion                                   region    = MemoryRegion::MainRam;
     bool                                           isPcShown = false;
+    bool                                           isZ80     = session.GetProcessor() == DebugProcessor::Z80;
     HRESULT                                        hr        = S_OK;
 
 
@@ -271,8 +387,8 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
 
     //  As many lines as the pane has room for, stopping at $FFFF rather than
     //  wrapping below the start.
-    (void) DataDirectiveHandlers::Disassemble (session, start, std::nullopt, v.lines, code,
-                                               isPcShown ? std::optional<Word> (snapshot.pc) : std::nullopt, v.navigatedTo);
+    (void) DataDirectiveHandlers::DisassembleCurrent (session, start, std::nullopt, v.lines, code,
+                                                      isPcShown ? std::optional<Word> (snapshot.pc) : std::nullopt, v.navigatedTo);
 
     if (!space.IsCurrentView())
     {
@@ -305,19 +421,18 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
         //  and in the current view.
         if (!space.IsCurrentView() && target.TryGetRegion (DebugAddress::MakeInSpace (space, row.address), region))
         {
-            row.isMapped = row.space == DebugAddress::MakeInSpace (space, row.address);
-            row.space    = DebugAddress::MakeInSpace (space, row.address);
-
+            row.isMapped     = row.space == DebugAddress::MakeInSpace (space, row.address);
+            row.space        = DebugAddress::MakeInSpace (space, row.address);
             row.commandSpace = v.space;
+            row.isRom        = region == MemoryRegion::Rom || region == MemoryRegion::SlotRom;
         }
         else
         {
-            region = target.GetRegion (row.address);
+            row.isRom = IsRom (session, row.address);
         }
 
         row.isCurrent      = row.isMapped && row.address == snapshot.pc;
         row.isBranchedFrom = row.isMapped && snapshot.branchedFrom == row.address;
-        row.isRom          = region == MemoryRegion::Rom || region == MemoryRegion::SlotRom;
         row.target        = line.instruction.hasTarget ? std::optional<Word> (line.instruction.target) : std::nullopt;
         //  Only while the machine is paused (FR-110): a running machine
         //  is somewhere else by the time these are drawn. A data line isn't
@@ -326,7 +441,11 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
         //  ONE RUN ANSWERS BOTH COLUMNS. What the instruction reads is
         //  the left annotation and what it leaves is the right one, and
         //  both come from the same trip through the core.
-        if (snapshot.isPaused && row.isMapped && line.dataOrigin == DataOrigin::None)
+        if (snapshot.isPaused && isZ80 && line.dataOrigin == DataOrigin::None)
+        {
+            AnnotateZ80 (session, line, row);
+        }
+        else if (snapshot.isPaused && row.isMapped && line.dataOrigin == DataOrigin::None)
         {
             const Cpu6502Registers    & now     = session.GetTarget().GetRegisters();
             InstructionTouches::Result  touches = InstructionTouches::FindInSession (session, now, line.instruction.address,
@@ -345,7 +464,16 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
             }
         }
 
-        if (line.instruction.hasOperandAddress || line.instruction.operand.starts_with ("("))
+        if (isZ80)
+        {
+            row.memory        = FindMemory (session, row.address);
+            row.isZ80         = true;
+            row.z80Operand    = line.instruction.hasOperandAddress ? std::optional<Word> (line.instruction.operandAddress) : std::nullopt;
+            row.operandMemory = row.z80Operand.has_value() ? FindMemory (session, *row.z80Operand) : std::nullopt;
+            row.z80OperandSymbol = line.operandSymbol;
+        }
+
+        if (line.instruction.hasOperandAddress || (!isZ80 && line.instruction.operand.starts_with ("(")))
         {
             row.memoryOperand = line.instruction.operand;
             row.shownOperand  = line.GetShownOperand();
@@ -353,8 +481,8 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
 
         for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
         {
-            if ((DebuggerCommandLines::IsCodeBreakpointAt (bp, row.address) && IsBreakpointInLine (bp, row)) ||
-                (DebuggerCommandLines::IsDiskRoutineAt (bp, row.address) && row.isMapped))
+            if ((DebuggerCommandLines::IsCodeBreakpointAt (bp, row.address, snapshot.processor) && IsBreakpointInLine (bp, row)) ||
+                (!isZ80 && row.isMapped && DebuggerCommandLines::IsDiskRoutineAt (bp, row.address)))
             {
                 row.isEnabled     = row.hasBreakpoint ? (row.isEnabled || bp.enabled) : bp.enabled;
                 row.hasBreakpoint = true;
@@ -392,6 +520,41 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
 bool CodeViews::IsBreakpointInLine (const DebuggerViewSnapshot::BreakpointLine & breakpoint, const DebuggerViewSnapshot::CodeLine & line)
 {
     return breakpoint.info.space.IsInScope (line.space);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::AnnotateZ80
+//
+//  What a line of Z80 code reads, and on the PC's line, what it changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViews::AnnotateZ80 (DebugSession & session, const DisassemblyLine & line, DebuggerViewSnapshot::CodeLine & row)
+{
+    const Z80Registers             now     = session.GetTarget().GetZ80Registers();
+    Z80InstructionTouches::Result  touches = Z80InstructionTouches::Find (session.GetContext (DebugProcessor::Z80), now, row.address);
+
+
+
+    row.annotationParts = Z80CodeAnnotations::GetAnnotationParts (session, line, now, touches);
+    row.annotation      = CodeAnnotations::ComposeAnnotation (row.annotationParts, true, false);
+
+    if (!row.isCurrent)
+    {
+        return;
+    }
+
+    row.effect = Z80CodeAnnotations::GetEffect (session, now, touches, (Word) (row.address + line.instruction.bytes.size()));
+
+    if (row.target.has_value() && touches.isKnown)
+    {
+        row.isTargetTaken = touches.after.pc == *row.target;
+    }
 }
 
 
@@ -820,7 +983,12 @@ std::vector<Word> CodeViews::GetCodeLabels (const DebugSession & session)
 
         for (const SymbolInfo & symbol : symbols)
         {
-            if (DataDirectiveHandlers::IsCodeLabel (session, symbol.address))
+            bool  isLabel = (session.GetProcessor() == DebugProcessor::Z80) ? DataDirectiveHandlers::IsZ80CodeLabel (session.GetSymbols(), symbol.address)
+                                                                           : DataDirectiveHandlers::IsCodeLabel (session, symbol.address);
+
+
+
+            if (isLabel)
             {
                 labels.push_back (symbol.address);
             }
@@ -913,9 +1081,10 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     DisassemblyLineList::Inputs  inputs;
     std::vector<Word>            targets;
     uint64_t                     hash         = kFnvOffset;
-    Word                         pc           = session.GetTarget().GetRegisters().pc;
+    Word                         pc           = session.GetProcessorPc();
     DebugAddress                 mapped;
     auto                         mix          = [&hash] (uint64_t value) { hash = (hash ^ value) * kFnvPrime; };
+    bool                         isZ80        = session.GetProcessor() == DebugProcessor::Z80;
     std::unique_lock<std::mutex> held (m_lineListMutex);
 
 
@@ -927,7 +1096,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
         return;
     }
 
-    session.GetTarget().TakeMemoryImage (*image);
+    TakeImage (session, *image);
 
     for (size_t at = 0; at < DebugMemoryImage::kBytes; at += 8)
     {
@@ -938,10 +1107,12 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     }
 
     mix (std::hash<std::bitset<DebugMemoryImage::kBytes>> {} (image->fetched));
-    inputs.starts  = GetKnownStarts (calls, pc, *image);
+    inputs.starts  = isZ80 ? std::vector<Word> { pc } : GetKnownStarts (calls, pc, *image);
     inputs.labels  = GetCodeLabels (session);
     inputs.pc      = pc;
     inputs.machine = session.GetTarget().GetDisassemblyMachine (false, session.GetSeparator());
+    inputs.isZ80   = isZ80;
+    mix ((uint64_t) isZ80);
 
     //  An address a view was sent to starts a line, so it has its row even
     //  inside an instruction decoded from the bytes before it.
@@ -994,6 +1165,15 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
         inputs.lengths[(size_t) opcode] = (uint8_t) disassembler.GetLength ((Byte) opcode);
     }
 
+    if (isZ80)
+    {
+        inputs.image = image.get();
+        m_lineList.Build (inputs);
+        m_lineListInputs = hash;
+        MakeFindTextIfRequested (session, *image, held);
+        return;
+    }
+
     //  The targets are found from the bytes and the fetch marks, which the
     //  hash above has, so they are found only when the list is built.
     targets = GetBranchTargets (disassembler, *image);
@@ -1019,7 +1199,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
         }
 
         isMarked = origin != DataOrigin::DebugFile;
-        return (int) (DataDirectiveHandlers::Disassemble (session, address, std::nullopt, 1, data) - address);
+        return (int) (DataDirectiveHandlers::DisassembleCurrent (session, address, std::nullopt, 1, data) - address);
     };
 
     m_lineList.Build (inputs);
@@ -1055,7 +1235,8 @@ void CodeViews::MakeFindTextIfRequested (DebugSession & session, const DebugMemo
     uint64_t                                version  = m_lineList.GetVersion();
     uint64_t                                revision = ((uint64_t) session.GetSymbols().GetRevision() << 32) ^ session.GetFiles().GetFilesRevision() ^
                                                        ((uint64_t) session.GetDataBlocks().GetAll().size() << 48) ^
-                                                       ((uint64_t) mapped.GetSpace() << 24) ^ ((uint64_t) mapped.GetBank() << 16);
+                                                       ((uint64_t) mapped.GetSpace() << 24) ^ ((uint64_t) mapped.GetBank() << 16) ^
+                                                       ((uint64_t) (session.GetProcessor() == DebugProcessor::Z80) << 63);
     auto                                    made     = std::make_shared<std::vector<DebuggerViewSnapshot::CodeLine>>();
 
 
@@ -1175,7 +1356,7 @@ bool CodeViews::MakeFindLine (DebugSession & session, const DisassemblyLineList:
 
     row = DebuggerViewSnapshot::CodeLine();
 
-    (void) DataDirectiveHandlers::Disassemble (session, each.address, std::nullopt, 1, data);
+    (void) DataDirectiveHandlers::DisassembleCurrent (session, each.address, std::nullopt, 1, data);
 
     if (data.lines.empty())
     {
@@ -1220,14 +1401,14 @@ bool CodeViews::MakeFindLine (DebugSession & session, const DisassemblyLineList:
         row.instruction += ' ';
         row.instruction += shown;
 
-        if (line.instruction.hasOperandAddress || line.instruction.operand.starts_with ("("))
+        if (line.instruction.hasOperandAddress || (session.GetProcessor() == DebugProcessor::M6502 && line.instruction.operand.starts_with ("(")))
         {
             row.memoryOperand = line.instruction.operand;
             row.shownOperand  = std::move (shown);
         }
     }
 
-    if (!positions.empty() && session.GetFiles().IsInDebugFileBank (each.address))
+    if (!positions.empty() && session.GetProcessor() == DebugProcessor::M6502 && session.GetFiles().IsInDebugFileBank (each.address))
     {
         row.sourceFileId = positions.front().file;
         row.sourceLine   = positions.front().line;
@@ -1318,9 +1499,10 @@ std::optional<Word> CodeViews::StepLineList (Word address, int count, bool isFix
 
 Word CodeViews::FindStartAbove (DebugSession & session, Word pc, int before, bool isFixed) const
 {
-    Word             first = 0;
+    int              longest = (session.GetProcessor() == DebugProcessor::Z80) ? 4 : 3;
+    Word             first   = 0;
     DisassemblyData  data;
-    int              index = 0;
+    int              index   = 0;
 
 
 
@@ -1330,13 +1512,13 @@ Word CodeViews::FindStartAbove (DebugSession & session, Word pc, int before, boo
         return *StepLineList (pc, -before, isFixed);
     }
 
-    if (before <= 0 || pc < (Word) (before * 3))
+    if (before <= 0 || pc < (Word) (before * longest))
     {
         return pc;
     }
 
-    first = (Word) (pc - (Word) (before * 3));
-    (void) DataDirectiveHandlers::Disassemble (session, first, pc, before * 3 + 1, data);
+    first = (Word) (pc - (Word) (before * longest));
+    (void) DataDirectiveHandlers::DisassembleCurrent (session, first, pc, before * longest + 1, data);
 
     for (index = 0; index < (int) data.lines.size(); index++)
     {
@@ -1368,7 +1550,7 @@ Word CodeViews::FindStartAbove (DebugSession & session, Word pc, int before, boo
 void CodeViews::MoveCodePane (DebugSession & session, const std::string & name, Reply & reply)
 {
     CodeView             & v      = m_code[(size_t) m_follow];
-    Word                   pc     = session.GetTarget().GetRegisters().pc;
+    Word                   pc     = session.GetProcessorPc();
     Word                   start  = v.address.value_or (v.shown.empty() ? pc : v.shown.front());
     std::optional<Word>    target = start;
     int                    count  = 0;

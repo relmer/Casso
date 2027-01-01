@@ -58,6 +58,7 @@ struct MachineDefinition
     //  machine was a //c.
     bool  hasCaseSwitches        = false;
     bool  hasTextInterlaceSwitch = false;
+    bool  hasApple3DeleteKey     = false;
     bool  hasBuiltInDrive        = false;
 
     //  The 5.25-inch drives at the end of the disk port's chain.

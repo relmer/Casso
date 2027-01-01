@@ -193,7 +193,7 @@ void ShellInput::ReleaseMouseButton()
 //
 //  Submits the host modifier state to the game-port mixer as the //e modifier
 //  keys' contribution: Open Apple (PB0, $C061), Closed Apple (PB1, $C062),
-//  and Shift (PB2, $C063). The Apple keys are the PC keys in MachineKeys. A key
+//  and Shift ($C063). The Apple keys are the PC keys in MachineKeys. A key
 //  event for either Alt has the same virtual key, so both Apple keys are read
 //  with GetKeyState on each event for one of them. A no-op on the ][/][+ where
 //  the keyboard is not an Apple //e keyboard.
@@ -204,7 +204,6 @@ void ShellInput::ApplyAppleModifierKeys (WPARAM vk, bool keyDown)
 {
     constexpr size_t  kOpenAppleButton  = 0;
     constexpr size_t  kSolidAppleButton = 1;
-    constexpr size_t  kShiftButton      = 2;
     HRESULT           hr                = S_OK;
     auto            * iieKbd            = m_machine.GetRefs().iieKeyboard;
     bool              isAppleKey        = m_machineKeys.IsAppleKeyVk (vk, GetAppleKeyFamily());
@@ -221,7 +220,7 @@ void ShellInput::ApplyAppleModifierKeys (WPARAM vk, bool keyDown)
     }
     else
     {
-        m_appleModifierContribution.buttons.set (kShiftButton, keyDown);
+        m_appleModifierContribution.isShiftDown = keyDown;
     }
 
     m_gamePortMixer.Submit (GamePortSource::AppleModifierKeys, m_appleModifierContribution);
@@ -418,13 +417,13 @@ bool ShellInput::HandleViewportKey (const DxuiKeyEvent & ev)
 
         // The Apple ///'s keypad keys send their own codes, bit 7 set, so the
         // character Windows makes from the key is swallowed.
-        if (m_machine.GetApple3() != nullptr && Apple3Keyboard::GetStrokeForKeypadVk (vk).isValid)
+        if (m_machine.GetApple3() != nullptr && Apple3Keyboard::GetStrokeForKeypadVk (vk, ev.extended).isValid)
         {
             m_host.SwallowNextChar();
 
             if (!ev.repeat)
             {
-                m_machine.GetApple3()->GetKeyboard().PressStroke (Apple3Keyboard::GetStrokeForKeypadVk (vk));
+                m_machine.GetApple3()->GetKeyboard().PressStroke (Apple3Keyboard::GetStrokeForKeypadVk (vk, ev.extended));
             }
         }
 

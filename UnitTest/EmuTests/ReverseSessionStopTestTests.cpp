@@ -129,6 +129,51 @@ public:
     }
 
 
+    //  The landing has the data breakpoint, the byte and the instruction. The
+    //  next run back starts at that stop, and its landing has the write before.
+    TEST_METHOD (ALandingAtADataBreakpointHasItsHit)
+    {
+        static constexpr Word      kCountInstruction = 0x0827;      // INC $0304
+        TestMachine                machine    ("Apple2e");
+        ReverseController          controller (machine);
+        MachineDebugTarget         target     (machine);
+        RecordingNotificationSink  sink;
+        DebugSession               session    (target, sink, RunState::Paused);
+        BreakpointHandlers         handlers;
+        ReverseStopTest            stopTest   (session);
+        ReverseResult              result;
+        std::optional<Byte>        later;
+        size_t                     i          = 0;
+        HRESULT                    hr         = S_OK;
+
+
+
+        session.AddHandler (&handlers);
+        Record (machine, controller);
+        session.ExecuteLine ("BPMW 304");
+
+        for (i = 0; i < 2; i++)
+        {
+            StopEvent  stop;
+
+
+
+            hr = controller.GetSeeker().ReverseContinue (stopTest, result);
+            AssertSucceeded (hr, L"ReverseContinue");
+
+            Assert::IsTrue        (stopTest.TryTakeStop (result.position, stop));
+            Assert::IsTrue        (stop.reason == StopReason::Watchpoint && stop.watch.has_value());
+            Assert::AreEqual      (session.GetWatchpoints().GetAll().front().id, stop.watch->id);
+            Assert::AreEqual<int> (ReverseSessionRig::kCounter, stop.watch->address);
+            Assert::AreEqual<int> (kCountInstruction, stop.watch->accessPc);
+            Assert::IsTrue        (!later.has_value() || stop.watch->value == (Byte) (*later - 1), L"the write before");
+            Assert::IsFalse       (stopTest.TryTakeStop (result.position, stop), L"a stop is taken once");
+
+            later = stop.watch->value;
+        }
+    }
+
+
     //  Reverse continue lands before the latest unstable opcode, SHY in the
     //  routine in place of its first instruction.
     TEST_METHOD (AnUnstableOpcodeStopsReverseContinue)

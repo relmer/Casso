@@ -21,6 +21,7 @@
 #include "Debugger/MonitorRun.h"
 #include "Debugger/MonitorState.h"
 #include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/ProcessorContext.h"
 #include "Debugger/ProjectItemLevels.h"
 #include "Debugger/StepFilter.h"
 #include "Debugger/SymbolTable.h"
@@ -181,6 +182,26 @@ public:
     void   SetAttached           (bool isAttached);
     bool   IsAttached            () const { return m_isAttached; }
 
+    //  The current processor: the one a command, a register, and an address
+    //  with no prefix are for. It is always the 6502 on a machine with no
+    //  Z80. At a stop it becomes the one that has control, when only one of
+    //  the two runs at a time. When both run, only the CPU command changes it.
+    //  During a line with a Z80: or an Apple bank prefix, it is the prefix's.
+    DebugProcessor  GetProcessor      () const;
+    void            SetProcessor      (DebugProcessor processor) { m_processor = processor; }
+
+    //  The processor that a script's or a project's commands are for when they
+    //  have no prefix, whichever is current. Returns the one before.
+    std::optional<DebugProcessor>  SetScriptProcessor (std::optional<DebugProcessor> processor) { return std::exchange (m_scriptProcessor, processor); }
+    void                           UpdateProcessor    ();
+    Word                           GetProcessorPc     () const;
+    DebugCpuKind                   GetCurrentCpuKind  () const { return GetProcessor() == DebugProcessor::Z80 ? DebugCpuKind::Z80 : m_target.GetCpuKind(); }
+
+    //  The processor for one line, from its prefix, or empty for the current
+    //  one. Returns what it was, for the caller to put back after the line.
+    std::optional<DebugProcessor>         SetLineProcessor   (std::optional<DebugProcessor> processor);
+    static std::optional<DebugProcessor>  FindSpaceProcessor (const std::string & space);
+
     // What each mode prints before a command line: `>`, the Monitor's `*`,
     // and WinDbg's `0:000>`.
     static const char *     GetPrompt      (CommandMode mode);
@@ -211,14 +232,22 @@ public:
     //  again.
     bool                 TryFindData      (Word address, DataBlockEntry & block, DataOrigin & origin) const;
     void                 RemoveData       (const DebugAddress & first, Word last);
-    SymbolTable        & GetSymbols       ()       { return m_parts->symbols; }
-    const SymbolTable  & GetSymbols       () const { return m_parts->symbols; }
+    //  Each processor's symbols are for its addresses. With no argument, the
+    //  current processor's.
+    SymbolTable        & GetSymbols       ()       { return GetSymbols (GetProcessor()); }
+    const SymbolTable  & GetSymbols       () const { return GetSymbols (GetProcessor()); }
+    SymbolTable        & GetSymbols       (DebugProcessor processor)       { return processor == DebugProcessor::Z80 ? m_parts->symbolsZ80 : m_parts->symbols; }
+    const SymbolTable  & GetSymbols       (DebugProcessor processor) const { return processor == DebugProcessor::Z80 ? m_parts->symbolsZ80 : m_parts->symbols; }
 
     //  The session's parts: the program's debug files and symbol loads, the
     //  call-stack record, the host file rules for paths typed to commands,
     //  the command line interpreter, and the stop monitor.
     DebugProgramFiles        & GetFiles       ()       { return m_parts->files; }
     const DebugProgramFiles  & GetFiles       () const { return m_parts->files; }
+    //  The Z80's have only its symbol files, because a debug file is for a
+    //  6502 program.
+    DebugProgramFiles        & GetFiles       (DebugProcessor processor)       { return processor == DebugProcessor::Z80 ? m_parts->filesZ80 : m_parts->files; }
+    const DebugProgramFiles  & GetFiles       (DebugProcessor processor) const { return processor == DebugProcessor::Z80 ? m_parts->filesZ80 : m_parts->files; }
     CallRecordKeeper         & GetCallRecords ()       { return m_parts->callRecords; }
     const CallRecordKeeper   & GetCallRecords () const { return m_parts->callRecords; }
     DebugHostFiles           & GetHostFiles   ()       { return m_parts->hostFiles; }
@@ -293,6 +322,8 @@ public:
     //  changes the mode, so it is checked at each stop, command and view.
     void   FollowEmulationMode   ();
     void   ReloadBuiltInTable    (SymbolTableId table);
+    // Fills the Z80's Main with CP/M's symbols, when CP/M has moved or gone.
+    void   UpdateCpmSymbols      ();
 
     // The video and sound logs VIDEOLOG and SOUNDLOG list; only the debugger
     // window's shell and a batch run have them, and without them both
@@ -311,11 +342,13 @@ public:
     void                  SetMachineControl    (IMachineControl * control)        { m_machineControl = control; }
     IMachineControl     * GetMachineControl    () const                           { return m_machineControl; }
 
-    // The last S or SH results, reachable as @1, @2 and so on.
-    const std::vector<Word>          & GetSearchResults () const  { return m_searchResults; }
-    const std::vector<MemoryRegion>  & GetSearchRegions () const  { return m_searchRegions; }
+    // The last S or SH results, reachable as @1, @2 and so on, and the
+    // processor whose addresses they are.
+    DebugProcessor                     GetSearchProcessor () const { return m_searchProcessor; }
+    const std::vector<Word>          & GetSearchResults   () const  { return m_searchResults; }
+    const std::vector<MemoryRegion>  & GetSearchRegions   () const  { return m_searchRegions; }
     void                               SetSearchResults (std::vector<Word> results, std::vector<MemoryRegion> regions = {})
-                                                                  { m_searchResults = std::move (results); m_searchRegions = std::move (regions); m_searchSerial++; }
+                                                                  { m_searchResults = std::move (results); m_searchRegions = std::move (regions); m_searchProcessor = GetProcessor(); m_searchSerial++; }
     uint64_t                           GetSearchSerial  () const  { return m_searchSerial; }
 
     //  The last MC's differences, numbered as the searches are, for a Memory
@@ -420,6 +453,12 @@ public:
     // paused all the while, so a script waits on this as it waits on a run.
     void                       SetReversePending   (bool isPending);
 
+    //  The processor a reverse command is for: the one of the line that ran it,
+    //  or the current one for a command that didn't come from a line. Taking it
+    //  resets it, because the command runs after its line ends.
+    void                       SetReverseProcessor  (DebugProcessor processor)      { m_reverseProcessor = processor; }
+    DebugProcessor             TakeReverseProcessor ()                              { return std::exchange (m_reverseProcessor, std::nullopt).value_or (GetProcessor()); }
+
     //  The addresses executed branches, jumps and calls go to, sorted, as
     //  the debugger window last found them. A listing starts a row at each.
     void                       SetBranchTargets    (std::vector<Word> targets)     { m_branchTargets = std::move (targets); }
@@ -473,11 +512,18 @@ public:
     void   OnInstruction            (Word pc) override;
     void   OnInterrupt              (Word pc) override;
     bool   ShouldStopAtRunStart     (Word pc) override { return m_parts->stops.ShouldStopAtRunStart (pc); }
+    bool   ShouldStopBeforeZ80      (Word pc) override { return m_parts->stops.ShouldStopBeforeZ80 (pc); }
+    void   OnZ80Instruction         (Word pc) override { m_parts->stops.OnZ80Instruction (pc); }
+    bool   ShouldStopAtZ80RunStart  (Word pc) override { return m_parts->stops.ShouldStopAtZ80RunStart (pc); }
     bool   ShouldStopAfterInterrupt (Word pc) override { return m_parts->stops.ShouldStopAfterInterrupt (pc); }
 
     //  An address a command typed, in the Apple /// space its bank prefix
     //  selects, or in the current view without one.
     DebugAddress  MakeCommandAddress (Word address) const { return DebugAddress::MakeInSpace (m_commandSpace, address); }
+
+    //  The word of the bank the running memory command's prefix selects, or
+    //  empty for the current view.
+    const std::string & GetMemorySpace () const { return m_memorySpace; }
 
     //  Whether a bank prefix works on the command.
     static bool   CanTakeSpace       (DebugVerb verb) { return IsMemoryVerb (verb) || IsAddressVerb (verb); }
@@ -487,16 +533,25 @@ public:
     void  OnFreeRunSlice () override;
 
     // IDebugExpressionContext
-    bool          TryGetRegister    (const std::string & name, Word & value) const override;
-    bool          TryPeek           (Word address, Byte & value) const override;
-    bool          TryPeekBank       (Byte bank, Word address, Byte & value) const override;
-    bool          TryPeekIo         (Word address, Byte & value) const override;
-    bool          IsApple2Emulation () const override { return m_target.IsApple2Emulation(); }
-    bool          TryResolveSymbol  (const std::string & name, Word & address) const override;
-    NumberSyntax  GetNumberSyntax   () const override;
-    uint64_t      GetSymbolRevision (const std::string & name) const override;
-    bool          IsCExpression     (const std::string & text) const override;
-    HRESULT       EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
+    bool                             TryGetRegister    (const std::string & name, Word & value) const override;
+    bool                             TryPeek           (Word address, Byte & value) const override;
+    bool                             TryPeekBank       (Byte bank, Word address, Byte & value) const override;
+    bool                             TryPeekIo         (Word address, Byte & value) const override;
+    bool                             IsApple2Emulation () const override { return m_target.IsApple2Emulation(); }
+    bool                             TryResolveSymbol  (const std::string & name, Word & address) const override;
+    NumberSyntax                     GetNumberSyntax   () const override;
+    uint64_t                         GetSymbolRevision (const std::string & name) const override;
+    const IDebugExpressionContext  & GetContext        (DebugProcessor processor) const override { return processor == DebugProcessor::Z80 ? m_parts->contextZ80 : m_parts->context6502; }
+    bool                             IsCExpression     (const std::string & text) const override;
+    HRESULT                          EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
+    bool                             IsZ80             () const override { return GetProcessor() == DebugProcessor::Z80; }
+
+    //  The same for a processor that may not be the current one.
+    bool          TryGetRegister    (DebugProcessor processor, const std::string & name, Word & value) const;
+    bool          TryPeek           (DebugProcessor processor, Word address, Byte & value) const;
+    bool          TryPeekIo         (DebugProcessor processor, Word address, Byte & value) const;
+    bool          TryResolveSymbol  (DebugProcessor processor, const std::string & name, Word & address) const;
+    uint64_t      GetSymbolRevision (DebugProcessor processor, const std::string & name) const;
 
     //  For a breakpoint that isn't Pascal's. A register or a symbol is
     //  never the Pascal variable with the same identifier.
@@ -504,17 +559,28 @@ public:
     HRESULT       TestPascal         (const std::string & text, bool & isTrue, std::string & error) const override;
 
 private:
+    Reply    ExecuteForProcessor     (const DebugCommand & command, Reply & reply);
+    Reply    ExecuteInView           (const DebugCommand & command, Reply & reply);
+    void     ExecuteProcessor        (const DebugCommand & command, Reply & reply);
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);
     Reply    ExecuteInSpace          (const DebugCommand & command, Reply & reply);
 
-    static bool         IsMemoryVerb  (DebugVerb verb);
-    static bool         IsAddressVerb (DebugVerb verb);
-    static bool         IsInSpace     (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address);
-    static std::string  DescribeSpace (const std::vector<DebugMemorySpace> & spaces, const std::string & word);
+    static bool         IsMemoryVerb     (DebugVerb verb);
+    static bool         IsAddressVerb    (DebugVerb verb);
+    static bool         IsRegisterVerb   (DebugVerb verb);
+    static bool         IsBreakpointVerb (DebugVerb verb);
+    static bool         IsSymbolVerb     (DebugVerb verb);
+    static bool         Is6502StopVerb   (DebugVerb verb);
+    void                SetStopProcessor (StopEvent & stop) const;
+    static bool         Is6502Verb       (DebugVerb verb);
+    static void         SetDataProcessor (Reply & reply, DebugProcessor processor);
+    static bool         IsInSpace        (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address);
+    static std::string  DescribeSpace    (const std::vector<DebugMemorySpace> & spaces, const std::string & word);
 
     void     ExecuteRun              (const DebugCommand & command, Reply & reply);
     bool     TryPrepareRun           (const DebugCommand & command, RunRequest & request, bool & outIsStep, Reply & reply);
     void     SetRunStart             (const DebugCommand & command, const RunRequest & request, bool isStep, MonitorRun::Pushed & outReturn);
+    void     SetProcessorPc          (Word pc);
     void     FillRunRequest          (const DebugCommand & command, bool isStep, RunRequest & request, Reply & reply);
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
@@ -524,6 +590,7 @@ private:
     void     UpdateHookInstalled     ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;
+    bool     IsInDebuggerRun         () const { return m_state == RunState::DebugRun || m_state == RunState::Stepping; }
     void     PauseForNextStep        () override;
     bool     StartStep               (const DebugCommand & step) override;
     void     DeliverStop             (const StopEvent & stop) override;
@@ -545,13 +612,17 @@ private:
         DiskBreakpointMonitor      diskMonitor        { breakpoints, target };
         BasicStopMonitor           basicMonitor       { breakpoints };
         PascalDebugger             pascalDebugger     { target, breakpoints };
-        DebugStopMonitor           stops              { target, session, breakpoints, watchpoints, diskMonitor, basicMonitor, pascalDebugger };
+        ProcessorContext           context6502        { session, DebugProcessor::M6502 };
+        ProcessorContext           contextZ80         { session, DebugProcessor::Z80 };
+        DebugStopMonitor           stops              { target, context6502, contextZ80, breakpoints, watchpoints, diskMonitor, basicMonitor, pascalDebugger };
         WatchTable                 watches;
         WatchTable                 zeroPage;
         WatchTable                 bookmarks;
         DataBlockTable             dataBlocks;
         SymbolTable                symbols;
         DebugProgramFiles          files              { target, symbols };
+        SymbolTable                symbolsZ80         { SymbolTable::Order::MainLast };
+        DebugProgramFiles          filesZ80           { target, symbolsZ80, DebugProcessor::Z80 };
         std::deque<std::string>    recentHitLogs;
         StepFilter                 stepFilter;
         ProjectItemLevels          levels;
@@ -574,18 +645,26 @@ private:
     std::vector<IDebugCommandHandler *>   m_handlers;
     IInstructionObserver                * m_instructionObserver = nullptr;
     IIoEventSource                      * m_ioEventSource       = nullptr;
+    std::optional<Word>                   m_cpmBios;                         // the BIOS jump table in the Z80's symbols
+    bool                                  m_hasCpmSymbols       = false;
     ITapeControl                        * m_tapeControl         = nullptr;
     IMachineControl                     * m_machineControl      = nullptr;
     DebugAddress                          m_commandSpace;
+    std::string                           m_memorySpace;
 
-    uint64_t                              m_cycleMarker   = 0;
-    std::vector<Word>                     m_searchResults;
-    std::vector<MemoryRegion>             m_searchRegions;
-    uint64_t                              m_searchSerial  = 0;
-    std::vector<CompareDifference>        m_compareResults;
-    uint64_t                              m_compareSerial = 0;
+    uint64_t                        m_cycleMarker     = 0;
+    std::vector<Word>               m_searchResults;
+    std::vector<MemoryRegion>       m_searchRegions;
+    DebugProcessor                  m_searchProcessor = DebugProcessor::M6502;
+    uint64_t                        m_searchSerial    = 0;
+    std::vector<CompareDifference>  m_compareResults;
+    uint64_t                        m_compareSerial   = 0;
 
     RunState                              m_state         = RunState::Paused;
+    DebugProcessor                        m_processor     = DebugProcessor::M6502;
+    std::optional<DebugProcessor>         m_lineProcessor;
+    std::optional<DebugProcessor>         m_scriptProcessor;
+    DebugProcessor                        m_stepProcessor = DebugProcessor::M6502;    // of the last run, for the rest of a counted step
     CommandMode                           m_mode          = CommandMode::AppleWin;
     OutputFormat                          m_outputFormat  = OutputFormat::AppleWin;
     LogLevel                              m_logLevel      = LogLevel::Info;
@@ -604,12 +683,13 @@ private:
     SYSTEMTIME                            m_runStartTime      = {};
     TraceMarks                            m_traceMarks;
 
-    std::vector<PendingScript>  m_pendingScripts;
-    size_t                      m_pendingInsertAt    = 0;
-    bool                        m_isStateLoadPending = false;
-    uint64_t                    m_scriptOwner        = 0;
-    bool                        m_isReversePending   = false;
-    std::vector<Word>           m_branchTargets;
+    std::vector<PendingScript>     m_pendingScripts;
+    size_t                         m_pendingInsertAt    = 0;
+    bool                           m_isStateLoadPending = false;
+    uint64_t                       m_scriptOwner        = 0;
+    bool                           m_isReversePending   = false;
+    std::optional<DebugProcessor>  m_reverseProcessor;
+    std::vector<Word>              m_branchTargets;
 
     //  IsCExpression's answer for each text so far, for the debug files at
     //  m_cExpressionsRevision.

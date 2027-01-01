@@ -100,6 +100,10 @@ struct DxuiCommand
     //  doesn't jump as the label moves between its forms.
     std::function<std::wstring()>  widestLabelText;
 
+    //  A shorter form of the label, which a toolbar draws when its entries
+    //  don't all fit at full width. Absent, the label has one form.
+    std::function<std::wstring()>  compactLabelText;
+
     //  Drawn beside the label in a menu, as Explorer's View menu draws each
     //  view's icon. Absent for most rows, and then no column is kept for it.
     const DxuiVectorIcon         * vectorIcon   = nullptr;

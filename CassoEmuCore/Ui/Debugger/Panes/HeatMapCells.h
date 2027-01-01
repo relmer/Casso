@@ -99,7 +99,7 @@ public:
     static uint32_t                  GetChannelColor (Mode mode, Byte unwritten, Byte changed, uint32_t color, const Palette & palette);
     static std::wstring              GetModeLabel    (Mode mode);
     static CellKind                  GetCellKind     (Mode mode, Byte execute, Byte read, Byte write, Byte unwritten, Byte changed, bool isOperand, bool isBlend);
-    static std::optional<BreakKind>  GetBreakKind    (const BreakpointInfo & info);
+    static std::optional<BreakKind>  GetBreakKind    (const BreakpointInfo & info, DebugProcessor processor = DebugProcessor::M6502);
 
     //  The levels, and the cells built from them; each setter that changes
     //  what a cell looks like builds the cells again. SetPalette and
@@ -155,6 +155,14 @@ public:
     //  memory the byte is read from. An address run only in another bank
     //  isn't one: its bytes there are not the ones drawn.
     bool                   IsInstruction       (Word address) const;
+
+    //  The instruction whose opcode is at an address, with its symbols, the
+    //  same with dots for its operand's digits, and its length in bytes. Empty
+    //  and zero where there isn't one, or its bytes aren't all known.
+    int                    GetInstructionLength (Word address) const;
+    std::string            GetInstructionForm   (Word address) const;
+    std::wstring           GetInstructionText   (Word address) const;
+
     bool                   IsMarked            (Word address) const;
     uint32_t               GetCellColor        (Word address) const;
     std::vector<uint32_t>  GetOutlineColors    (Word address) const;
@@ -174,6 +182,8 @@ public:
 private:
     void                   BuildCells          ();
     void                   MarkSymbols         ();
+    std::vector<Byte>      GetBytesFrom        (Word address, size_t count) const;
+    bool                   TryDecodeZ80        (Word address, DisassembledInstruction & instruction) const;
 
     std::vector<Byte>                                m_execute;
     std::vector<Byte>                                m_read;

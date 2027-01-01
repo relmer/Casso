@@ -7,6 +7,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/IDebugExpressionContext.h"
+#include "Debugger/NumberSyntaxContext.h"
 #include "Debugger/AppleWinCommandTable.h"
 
 
@@ -321,6 +322,7 @@ bool AppleWinArgumentForms::TryParseValues (
     std::string                    & error)
 {
     static constexpr Word  kMaxByte = 0xFF;
+    NumberSyntaxContext    hexFirst (context, context.GetNumberSyntax(), NumberSyntaxContext::Names::kHexFirst);
     Word                   value    = 0;
     bool                   isWord   = false;
 
@@ -328,7 +330,7 @@ bool AppleWinArgumentForms::TryParseValues (
 
     for (size_t i = first; i < tokens.size(); ++i)
     {
-        if (!TryEvaluate (tokens[i], context, value, error))
+        if (!TryEvaluate (tokens[i], hexFirst, value, error))
         {
             return false;
         }

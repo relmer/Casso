@@ -32,10 +32,10 @@ public:
 
     static constexpr const wchar_t *  kpszHeading = L"Boot the CassoLink disk";
     static constexpr const wchar_t *  kpszDevice  = L"1. Choose the CassoLink disk image on your floppy emulator or storage card.";
-    static constexpr const wchar_t *  kpszDisk    = L"1. Put the CassoLink disk in your Apple's Drive 1.";
-    static constexpr const wchar_t *  kpszRestart = L"2. Restart your Apple so it boots the disk.";
-    static constexpr const wchar_t *  kpszWait    = L"3. Wait here. Next is enabled when your Apple answers.";
-    static constexpr const wchar_t *  kpszNoReply = L"Your Apple didn't answer. Check the cable, the slot or port, and that the CassoLink disk booted.";
+    static constexpr const wchar_t *  kpszDisk    = L"1. Put the CassoLink disk in the computer's Drive 1.";
+    static constexpr const wchar_t *  kpszRestart = L"2. Restart the computer so it boots the disk.";
+    static constexpr const wchar_t *  kpszWait    = L"3. Wait here. Next is enabled when the computer answers.";
+    static constexpr const wchar_t *  kpszNoReply = L"The computer didn't answer. Check the cable, the slot or port, and that the CassoLink disk booted.";
 
 
 private:

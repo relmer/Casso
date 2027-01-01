@@ -22,14 +22,14 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, joystick port options | None, Player 1, Player 2 | approved 2026-12-23 |
 | Controllers page, button line label | PB3: (player 2's second button on the Apple ///, beside the existing PB0: to PB2:) | approved 2026-12-26 |
 | Machine page, Apple /// Plus checkbox | Text interlace | approved 2026-12-26 |
-| Machine page, Apple /// row label | Apple II emulation: | awaiting approval |
-| Machine page, Apple II emulation options | Off, Applesoft BASIC, Integer BASIC | awaiting approval |
-| Message when a language is picked and the emulation disk is not downloaded (title Apple II emulation; buttons Download, Cancel) | Apple II emulation runs the Apple II ROM from Apple's Apple II Emulation disk, which hasn't been downloaded. Download it now? | awaiting approval |
-| Message when that download fails (title Apple II emulation) | The Apple II Emulation disk could not be downloaded. %1 | awaiting approval |
-| Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | awaiting approval |
-| Disk picker tooltip for the emulation disk | For an Apple ///: Apple II emulation with Applesoft or Integer BASIC. | awaiting approval |
-| Download list description of the emulation disk | Apple /// Apple II Emulation disk | awaiting approval |
+| Machine page, Apple /// row label | Apple II emulation: | approved 2026-12-30 |
+| Machine page, Apple II emulation options | Off, Applesoft BASIC, Integer BASIC | approved 2026-12-30 |
+| Message when a language is picked and the emulation disk is not downloaded (title Apple II emulation; buttons Download, Cancel) | Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now? | approved 2026-12-30 |
+| Message when that download fails (title Apple II emulation) | The Apple II Emulation disk could not be downloaded. %1 | approved 2026-12-30 |
+| Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | approved 2026-12-30 |
+| Download list description of the emulation disk | Apple II Emulation disk for the Apple /// | approved 2026-12-30 |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
+| Keyboard page, the Apple ///'s numeric keypad row (it was "Keypad 0-9, period and minus") | Keypad 0-9, period, minus, and Enter | approved 2026-12-31 |
 | Desk page | ProFile placement | approved 2026-11-18 |
 | Desk page options | On the computer, To the side, Hidden | approved 2026-11-18 |
 
@@ -39,7 +39,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 |---|---|---|
 | Disk menus, drop targets | Drive 3, Drive 4 | approved 2026-11-18 |
 | Disk menu, drive 4 rows | Insert drive &4..., E&ject drive 4, Write-pr&otect disk 4, Salva&ge readable sectors..., Inspect disk 4..., Save screenshot as disk 4's th&umbnail | approved 2026-11-18 |
-| Disk menu access keys | On the Apple ///, the drive 3 rows (shared with the //c Plus) use the drive 1 rows' keys W, l, d and m | open question |
+| Disk menu access keys | On the Apple ///, the drive 3 rows (shared with the //c Plus) have the drive 1 rows' keys W, l, d and m. Each drive's rows are in a submenu of the drive, so no menu has the same key twice | as built |
 | Command line help | --disk3: Insert this image into drive 3, on an Apple /// with that drive. --disk4: the same for drive 4. | approved 2026-11-18 |
 | Drive tips | Built-in drive | approved 2026-11-18 |
 | Desk drive tips | Built-in drive; Disk ///, drive 2 (3, 4) | approved 2026-11-18 |
@@ -51,8 +51,12 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Keyboard map, Apple key rows, every machine with them | The symbol alone, with no words after it | asked for by the owner, 2026-12-26 |
 | Keyboard map, Joystick mode on a /// | X / Z: Buttons 0 and 1 (no "either Alt fires too") | approved 2026-12-26 |
 | Keyboard map | The F12 row (Reset) is absent on the //e, //c, and //c Plus | no new text |
-| Status bar machine name, in Apple II emulation | Apple /// (Apple II mode); the same after Apple /// Plus | approved 2026-12-28 |
+| Status bar emulation cell, on the Apple /// and Apple /// Plus only | Emulation: Off; Emulation: Applesoft BASIC; Emulation: Integer BASIC. It replaces "(Apple II mode)" after the machine's name | approved 2026-12-30 |
+| Status bar emulation cell, when a boot of the emulation disk started the mode | Emulation: Apple II | approved 2026-12-30 |
+| Status bar emulation cell, tooltip | Apple II emulation (a change restarts the machine) | approved 2026-12-30 |
+| Status bar emulation cell, menu | Off, Applesoft BASIC, Integer BASIC | approved 2026-12-30 |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
+| Status bar speed, 1 MHz mode, when the bar is too narrow for every label | 2 MHz (1 MHz SW REQ) | requested by the owner 2026-12-30 |
 
 ## Messages
 
@@ -76,7 +80,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Disk check, I/O error at startup | SOS reported an I/O error while loading from the disk. | approved 2026-12-26 |
 | Error label | Illegal address | approved 2026-11-18 |
 | Error text | A bank applies only to addresses $2000-$9FFF, and this machine has banks 0 through %1. | approved 2026-11-18 |
-| BASIC view | This Business BASIC release is not supported. | approved 2026-11-18 |
+| BASIC view, with no Business BASIC in memory | Business BASIC is not in memory. | approved 2026-12-30 |
 
 ## Debugger
 
@@ -124,12 +128,13 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Casso Explorer and disk inspector chip, 5.25-inch SOS volume (was ProDOS) | SOS | approved 2026-12-30 |
 | Casso Explorer and `CassoCli disk`, listing heading of a SOS volume (was ProDOS disk) | SOS disk | approved 2026-12-30 |
 | Casso Explorer, File system of a SOS volume in a folder's list and in a collection's results (was ProDOS) | SOS | approved 2026-12-30 |
-| `BASICLOAD` and `BASICCLEAR` error on a machine with Integer BASIC (the existing text of the other BASIC commands) | no Applesoft BASIC: Applesoft BASIC is not in memory: the $D000 bank has other code. | awaiting approval |
-| `BASICLOAD` errors for a Business BASIC listing (the Applesoft wording with the other BASIC) | Line 64000 is numbered above the highest Business BASIC accepts, which is 63999. Line 10 has a line number and no statement, which Business BASIC reads as deleting that line. Line 10 is longer tokenized than a Business BASIC line can be. | awaiting approval |
-| `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing does not fit in the memory Business BASIC has for the program. | awaiting approval |
-| BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | awaiting approval |
-| Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: No Business BASIC release the debugger supports is in memory. | awaiting approval |
-| `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | awaiting approval |
-| Insert disk window, Last used of a disk in an Apple /// drive (was In slot 6 drive %1) | In drive %1 | awaiting approval |
-| `U` reply, the line at the stop with an extended access | 6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C | awaiting approval |
-| Disassembly Operand and result, the line at the stop with an extended access | BANK0:289C=00 in place of $089C=00 | awaiting approval |
+| `BASICLOAD` and `BASICCLEAR` error on a machine with Integer BASIC (the text of the other BASIC commands) | no Applesoft BASIC: Applesoft BASIC is not in memory. The $D000 bank has other code. | approved 2026-12-30 |
+| `BASICLOAD` errors for a Business BASIC listing | Line 64000 is too high. The highest line number in Business BASIC is 63999. Line 10 has no statement. Business BASIC would delete that line. Line 10 is too long for a Business BASIC line once tokenized. | approved 2026-12-30 |
+| The same errors for an Applesoft BASIC or Integer BASIC listing, in the debugger, Casso Explorer, and `CassoCli basic` | Line 64000 is too high. The highest line number in Applesoft BASIC is 63999. Line 10 has no statement. Applesoft BASIC would delete that line. (Integer BASIC: 32767) | approved 2026-12-30 |
+| `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing is too large for Business BASIC's program memory. | approved 2026-12-30 |
+| BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | approved 2026-12-30 |
+| Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: Business BASIC is not in memory. | approved 2026-12-30 |
+| `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | approved 2026-12-30 |
+| Insert disk window, Last used of a disk in an Apple /// drive (was In slot 6 drive %1) | In drive %1 | approved 2026-12-30 |
+| `U` reply, the line at the stop with an extended access | 6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C | approved 2026-12-30 |
+| Disassembly Operand and result, the line at the stop with an extended access | BANK0:289C=00 in place of $089C=00 | approved 2026-12-30 |

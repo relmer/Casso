@@ -46,6 +46,10 @@ public:
     //  were built with.
     void                 SetMenus       ();
 
+    //  A second label and drop-down ahead of Find, or none with no entries.
+    //  setMenus is called when the rows of the first are built.
+    void                 SetSecondList  (std::vector<DxuiToolbar::Entry> entries, std::function<void()> setMenus);
+
     //  The modes in the drop-down's order, alphabetical by label; a mode's
     //  label; the command box's prompt in a mode; and a mode's help
     //  command.
@@ -63,4 +67,6 @@ private:
     PaneBarSlot                           m_bar;
     std::unique_ptr<ToolbarLabelEntry>    m_label;
     std::shared_ptr<DxuiCommand>          m_dialect;
+    std::vector<DxuiToolbar::Entry>       m_entries;             // the first label and drop-down
+    std::function<void()>                 m_setSecondMenus;
 };

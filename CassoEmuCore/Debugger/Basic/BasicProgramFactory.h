@@ -19,20 +19,19 @@ class IDebugTarget;
 //  BasicProgramFactory
 //
 //  The program of the BASIC interpreter in memory, read through the
-//  context's peeks, or none with the reason: no interpreter, or a release
-//  the debugger does not recognize.
+//  context's peeks, or none with the reason.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class BasicProgramFactory
 {
 public:
-    static constexpr const char * kUnsupportedRelease = "No Business BASIC release the debugger supports is in memory.";
+    static constexpr const char * kNoBusinessBasic = "Business BASIC is not in memory.";
 
     static std::unique_ptr<IBasicProgram>  Create (const IDebugExpressionContext & context, std::string & reason);
 
     //  The Business BASIC program of a machine IsBusinessBasicMachine is
-    //  true for; null when no release the debugger supports is in memory.
+    //  true for; null when no release of it is in memory.
     static std::unique_ptr<BusinessBasicProgram>  CreateBusinessBasic (const IDebugExpressionContext & context);
 
     //  The same over a machine's memory, for the emulator window, which has
@@ -46,7 +45,7 @@ public:
     //  Apple II's.
     static bool  IsBusinessBasicMachine (const IDebugExpressionContext & context);
 
-    static constexpr const char * kNoApplesoft = "Applesoft BASIC is not in memory: the $D000 bank has other code.";
+    static constexpr const char * kNoApplesoft = "Applesoft BASIC is not in memory. The $D000 bank has other code.";
 
     //  True when Applesoft BASIC is in view at $D000 or in the machine's
     //  ROM. False on a machine whose BASIC is Integer BASIC.

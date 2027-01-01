@@ -599,9 +599,9 @@ Byte AppleKeyboard::TickAutoRepeat (uint32_t elapsedMicroseconds)
 
 
 
-    if (key == 0 || !keyHeld)
+    if (key == 0 || !keyHeld || !CanRepeat())
     {
-        // No armed key, or the physical key was released: stand down and reset
+        // No armed key, no repeat, or the physical key was released: reset
         // the cadence so the next press starts a fresh delay window.
         m_repeatAccumUs = 0;
         m_repeatStarted = false;
@@ -630,7 +630,7 @@ Byte AppleKeyboard::TickAutoRepeat (uint32_t elapsedMicroseconds)
         m_repeatAccumUs += elapsed;
 
         threshold = m_repeatStarted ? GetRepeatIntervalUs()
-                                    : kKeyRepeatDelayUs;
+                                    : GetRepeatDelayUs();
 
         if (m_repeatAccumUs >= threshold)
         {

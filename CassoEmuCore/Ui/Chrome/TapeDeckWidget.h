@@ -63,6 +63,9 @@ public:
     // control isn't counted in its height, so the recorder is only as tall as its controls.
     void            SetDocked      (bool docked) { m_docked = docked; }
 
+    void            SetFocused     (bool focused) { m_focused = focused; }
+    bool            IsFocused      () const       { return m_focused; }
+
     TapeDeckRegion  HitTest        (int x, int y) const;
     RECT            GetOuterRect   () const;
     RECT            GetNameRect    () const { return m_nameRect; }
@@ -145,6 +148,7 @@ private:
     static constexpr int    kButtonSizePx      = 16;
     static constexpr int    kButtonGapPx       = 2;
     static constexpr int    kCounterGapXPx     = 4;
+    static constexpr int    kFocusRingPx       = 2;
     static constexpr int    kCounterWidthPx    = 30;
     static constexpr int    kLabelStripPx      = 13;      // under the controls, for the nearest one's name
     static constexpr float  kLabelFontDip      = 8.5f;
@@ -179,6 +183,7 @@ private:
     UINT              m_dpi                   = kBaseDpi;
     bool              m_hidden                = true;
     bool              m_docked                = false;
+    bool              m_focused               = false;
     std::wstring      m_marqueeName;                          // the name the schedule below is for
     int64_t           m_marqueeStartMs        = 0;            // when its scroll begins
     int               m_mouseX                = INT_MIN / 2;  // the pointer, for the magnification

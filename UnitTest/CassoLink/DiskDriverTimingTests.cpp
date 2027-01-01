@@ -259,10 +259,13 @@ public:
 
 
     //  Findings item 2: the //c's IWM writes a stored byte only after the one
-    //  before it, so read mode comes after two self-sync bytes and the time
-    //  to write both.
-    TEST_METHOD (WriteTrack_ReadMode_ComesAfterTheLastTwoNibblesAreWritten)
+    //  before it, so a self-sync byte follows the last nibble, and read mode
+    //  comes once that nibble is written. Later than that, the write would
+    //  run on into the gap before the next address field.
+    TEST_METHOD (WriteTrack_ReadMode_ComesOnceTheLastNibbleIsWritten)
     {
+        static constexpr uint64_t  kTailCycles = 93;   // 92 from write to read: the log has each instruction's start
+
         Rig                  rig;
         std::vector<Access>  stores;
         Access               readMode;
@@ -274,10 +277,9 @@ public:
 
         rig.CollectStream (stores, readMode);
         Assert::IsTrue (stores.size() >= 2);
-        Assert::AreEqual<int> (0xFF, stores[stores.size() - 1].value, L"the last store is a self-sync byte");
-        Assert::AreEqual<int> (0xFF, stores[stores.size() - 2].value, L"and the one before it");
-        Assert::IsTrue (readMode.cycle >= stores.back().cycle + 2 * kNibbleTime,
-                        std::format (L"read mode {} cycles after the last store", readMode.cycle - stores.back().cycle).c_str());
+        Assert::AreEqual<int>      (0xFF,         stores[stores.size() - 1].value, L"the last store is a self-sync byte");
+        Assert::AreEqual<uint64_t> (kSyncSpacing, stores[stores.size() - 1].cycle - stores[stores.size() - 2].cycle);
+        Assert::AreEqual<uint64_t> (kTailCycles,  readMode.cycle - stores[stores.size() - 2].cycle);
     }
 
 
@@ -297,7 +299,7 @@ public:
         struct Drive { double revolutionMs; Byte gap; };
 
         static constexpr Drive   kDrives[]    = { { 204.67, 27 }, { 201.08, 21 } };
-        static constexpr size_t  kClosingSync = 2;     // the two self-sync bytes after the stream
+        static constexpr size_t  kClosingSync = 1;     // the self-sync byte after the stream
 
         for (const Drive & drive : kDrives)
         {

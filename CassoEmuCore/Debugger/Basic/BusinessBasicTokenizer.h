@@ -4,6 +4,8 @@
 
 #include "ApplesoftTokenizer.h"
 
+class BusinessBasicRelease;
+
 
 
 
@@ -18,7 +20,8 @@
 //  `FORI=1TO9` is stored as its letters and digits. Spaces are not stored
 //  outside a string, a REM and a DATA statement. Each line is its length,
 //  its number low byte first, its tokens and a zero; a line of zero length
-//  and number ends the program.
+//  and number ends the program. The words, and some of the rules, differ by
+//  release.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,10 +33,10 @@ public:
     static constexpr size_t    kHeaderBytes   = 3;       // the length and the number
 
     //  The error's reasons are worded as ApplesoftTokenizer's are.
-    static HRESULT            Tokenize     (const std::string & listing, std::vector<Byte> & program, ApplesoftListingError & error);
+    static HRESULT            Tokenize     (const std::string & listing, const BusinessBasicRelease & release, std::vector<Byte> & program, ApplesoftListingError & error);
 
     //  A line's statements, without its number and the zero after them.
-    static std::vector<Byte>  TokenizeLine (std::string_view text);
+    static std::vector<Byte>  TokenizeLine (std::string_view text, const BusinessBasicRelease & release);
 
 private:
     struct Line
@@ -54,9 +57,9 @@ private:
     static constexpr Byte  kLowBits    = 0x7F;
     static constexpr Byte  kFirstShown = 0x21;     // a space and below is skipped
 
-    static bool    TryParseLine    (std::string_view text, size_t index, Line & line, ApplesoftListingError & error);
-    static bool    TryMatchAnyWord (std::string_view text, size_t at, Byte & token, bool & isEscape, size_t & end);
+    static bool    TryParseLine    (std::string_view text, size_t index, const BusinessBasicRelease & release, Line & line, ApplesoftListingError & error);
+    static bool    TryMatchAnyWord (std::string_view text, size_t at, const BusinessBasicRelease & release, Byte & token, bool & isEscape, size_t & end);
     static bool    TryMatchWord    (std::string_view text, size_t at, std::string_view word, size_t & end);
-    static bool    IsSeparator     (Byte ch);
+    static bool    IsSeparator     (Byte ch, const BusinessBasicRelease & release);
     static size_t  CopyThrough     (std::string_view text, size_t at, char last, std::vector<Byte> & body);
 };

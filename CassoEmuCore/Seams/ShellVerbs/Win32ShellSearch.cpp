@@ -38,113 +38,296 @@ Win32ShellSearch::Win32ShellSearch (Win32ShellItemVerbs & verbs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32ShellSearch::Search::Search
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Win32ShellSearch::Search::Search (const std::function<bool()> & isStopped)
+    : imageJobs ((std::min) ((size_t) (std::max) (1u, std::thread::hardware_concurrency()), s_kMaxThreads), isStopped),
+      fileJobs  (1, isStopped)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32ShellSearch::RunSearch
 //
-//  From the Windows search index where the folder is indexed and the index
-//  can answer the query as typed; otherwise by walking the folder and testing
-//  each file against the parsed query. Each result's details are read from
-//  the shell as it is found, the results so far are published as the walk
-//  goes, and a stopped search ends with the results found before the stop.
+//  First, the files and folders that match on what their folder's listing has,
+//  or that the Windows search index returns, in every folder of the search. No
+//  file is opened for these. Disk images, zips and files the query has to read
+//  are searched on other threads, beginning as each is found, and their matches
+//  are listed as they are found. A stopped search ends with the results found
+//  before the stop.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Win32ShellSearch::RunSearch (const std::wstring & id, std::vector<IShellItemVerbs::ShellFolderItem> & outItems)
 {
-    HRESULT                                            hr        = S_OK;
-    std::wstring                                       scope;
-    std::wstring                                       query;
-    bool                                               parsed    = SearchQuery::TryParseId (id, scope, query);
-    SearchQuery::Options                               options   = SearchQuery::GetOptions (id);
-    SearchExpression                                   expression;
-    std::vector<std::wstring>                          paths;
-    std::map<std::wstring, int>                        ranks;
-    size_t                                             described = 0;
-    Reporter                                           reporter;
-    std::map<std::wstring, std::vector<std::wstring>>  walkedImages;
-    std::unordered_set<std::wstring>                   searchedImages;
+    HRESULT                    hr          = S_OK;
+    std::wstring               scope;
+    std::wstring               query;
+    bool                       parsed      = SearchQuery::TryParseId (id, scope, query);
+    bool                       needsImages = false;
+    bool                       done        = false;
+    std::vector<std::wstring>  unwalked;
+    Search                     search (IShellItemVerbs::s_listingStopped);
 
 
 
     CBREx (parsed, E_INVALIDARG);
 
-    expression        = SearchExpression::Parse (query, GetMatchOptions (options));
-    reporter.stopped  = [] () { return IShellItemVerbs::s_listingStopped && IShellItemVerbs::s_listingStopped(); };
-    reporter.progress = [&] (const std::vector<std::wstring> & found)
-    {
-        DescribeNew (found, described, ranks, options.systemFiles, outItems);
+    search.options    = SearchQuery::GetOptions (id);
+    search.expression = SearchExpression::Parse (query, GetMatchOptions (search.options));
+    search.items      = &outItems;
+    ConnectReporter (search);
 
-        if (IShellItemVerbs::s_listingProgress)
-        {
-            IShellItemVerbs::s_listingProgress (outItems);
-        }
-    };
-
-    //  A search from Casso's root covers each of its folders. The files inside
-    //  a folder's disk images are tested once the folder is, so their matches
-    //  are listed as each folder is done rather than after the last one.
     for (const std::wstring & folder : SearchQuery::SplitScopes (scope))
     {
-        std::vector<std::wstring>  found;
-
-        bool     isFolder   = SearchQuery::IsFolderScope (folder);
-        bool     thisPc     = folder == SearchQuery::kThisPc;
-        bool     everywhere = thisPc || folder == SearchQuery::kEverywhere;
-        bool     indexed    = everywhere || (isFolder && CanUseIndex (expression, options) && IsIndexed (folder));
-        HRESULT  hrIndex    = indexed ? QueryIndex (everywhere ? SearchQuery::kEverywhere : folder, query, found, options.currentFolder, &ranks) : S_OK;
-
-        if (IsStopped (reporter))
+        if (IsStopped (search.reporter))
         {
             break;
         }
 
-        if (!isFolder && !everywhere)
-        {
-            continue;
-        }
+        SearchHostFiles (folder, query, search, needsImages);
+        Publish (search);
 
-        //  A folder outside the index, or one the index fails on, is searched
-        //  by walking it. Everywhere has no folder to walk.
-        if (!everywhere && (!indexed || FAILED (hrIndex)))
+        if (needsImages)
         {
-            reporter.images = &walkedImages[folder];
-            WalkForNames (folder, expression, options, paths, reporter);
-            reporter.images = nullptr;
-        }
-        else
-        {
-            AddNewPaths (found, paths);
-        }
-
-        if (thisPc)
-        {
-            reporter.images = &walkedImages[folder];
-            WalkFixedDrives (expression, options, paths, reporter);
-            reporter.images = nullptr;
-        }
-        else if (everywhere)
-        {
-            AddRecentMatches (expression, paths);
-        }
-
-        DescribeNew (paths, described, ranks, options.systemFiles, outItems);
-
-        if (!IsStopped (reporter))
-        {
-            //  The check is passed on, since the setter installs it for this
-            //  thread and the images are read on others.
-            SearchFolderImages (folder, expression, options.currentFolder, walkedImages, searchedImages, IShellItemVerbs::s_listingStopped, outItems);
-        }
-
-        if (IShellItemVerbs::s_listingProgress)
-        {
-            IShellItemVerbs::s_listingProgress (outItems);
+            unwalked.push_back (folder);
         }
     }
 
-    DescribeNew (paths, described, ranks, options.systemFiles, outItems);
+    for (const std::wstring & folder : unwalked)
+    {
+        search.images = 0;
+        WalkForImages (folder, search.options.currentFolder, search.reporter);
+    }
+
+    while (!done && !IsStopped (search.reporter) && outItems.size() < s_kMaxResults)
+    {
+        done = search.imageJobs.WaitUntilDone (std::chrono::milliseconds (s_kProgressMs)) && search.fileJobs.WaitUntilDone (std::chrono::milliseconds (s_kProgressMs));
+        Publish (search);
+    }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellSearch::ConnectReporter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellSearch::ConnectReporter (Search & search)
+{
+    search.reporter.stopped  = [] () { return IShellItemVerbs::s_listingStopped && IShellItemVerbs::s_listingStopped(); };
+    search.reporter.progress = [&search] (const std::vector<std::wstring> &)                                       { Publish (search); };
+    search.reporter.image    = [&search] (const std::wstring & path)                                               { AddImageJob (path, search); };
+    search.reporter.zip      = [&search] (const std::wstring & path)                                               { AddZipJob (path, search); };
+    search.reporter.unread   = [&search] (const std::wstring & path, const SearchExpression::FileFacts & facts) { AddFileJob (path, facts, search); };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellSearch::SearchHostFiles
+//
+//  One folder of the search: from the Windows search index where the folder is
+//  indexed and the index can answer the query as typed; otherwise by walking it.
+//  Everywhere has no folder to walk. outNeedsImages is set for a folder that
+//  wasn't walked, whose disk images haven't been found yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellSearch::SearchHostFiles (const std::wstring & folder, const std::wstring & query, Search & ioSearch, bool & outNeedsImages)
+{
+    std::vector<std::wstring>  found;
+    bool                       isFolder   = SearchQuery::IsFolderScope (folder);
+    bool                       thisPc     = folder == SearchQuery::kThisPc;
+    bool                       everywhere = thisPc || folder == SearchQuery::kEverywhere;
+    bool                       indexed    = everywhere || (isFolder && CanUseIndex (ioSearch.expression, ioSearch.options) && IsIndexed (folder));
+    HRESULT                    hrIndex    = indexed ? QueryIndex (everywhere ? SearchQuery::kEverywhere : folder, query, found, ioSearch.options.currentFolder, &ioSearch.ranks) : S_OK;
+    bool                       walks      = isFolder && (!indexed || FAILED (hrIndex));
+
+
+
+    outNeedsImages  = isFolder && !walks;
+    ioSearch.images = 0;
+
+    if (IsStopped (ioSearch.reporter))
+    {
+        return;
+    }
+
+    if (walks)
+    {
+        WalkForNames (folder, ioSearch.expression, ioSearch.options, ioSearch.paths, ioSearch.reporter);
+    }
+    else
+    {
+        AddNewPaths (found, ioSearch.paths);
+    }
+
+    if (thisPc)
+    {
+        //  The index's results are listed before the drives are walked.
+        Publish (ioSearch);
+        WalkFixedDrives (ioSearch.expression, ioSearch.options, ioSearch.paths, ioSearch.reporter);
+    }
+    else if (everywhere)
+    {
+        AddRecentMatches (ioSearch.expression, ioSearch.paths);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellSearch::AddImageJob
+//
+//  Each disk image, read as Casso Explorer lists it; a file in its catalog that
+//  matches is a result, its folder the image. An image that can't be read is
+//  passed over. No image is read for a query without a term that tests a file's
+//  name. An image in two of the search's folders is read once. A tape is left
+//  out: finding its files means decoding the whole recording, a minute or more
+//  for a long one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellSearch::AddImageJob (const std::wstring & path, Search & ioSearch)
+{
+    std::wstring  key    = path;
+    bool          isTape = ImageClassifier::IsTapeExtension (std::filesystem::path (path).extension().wstring());
+
+
+
+    std::transform (key.begin(), key.end(), key.begin(), towlower);
+
+    ioSearch.images++;
+
+    if (isTape || ioSearch.images > s_kMaxImages || !ioSearch.expression.HasNameTerms() || !ioSearch.searchedImages.insert (key).second)
+    {
+        return;
+    }
+
+    ioSearch.imageJobs.Add ([path, &expression = ioSearch.expression, isStopped = IShellItemVerbs::s_listingStopped] (SearchJobs::Items & outItems)
+    {
+        Win32DiskFileIo  fileIo;
+
+        ImageSearch::Search (fileIo, path, expression, s_kMaxResults, isStopped, outItems);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellSearch::AddZipJob
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellSearch::AddZipJob (const std::wstring & path, Search & ioSearch)
+{
+    ioSearch.imageJobs.Add ([path, &expression = ioSearch.expression, systemFiles = ioSearch.options.systemFiles] (SearchJobs::Items & outItems)
+    {
+        std::vector<std::wstring>  found;
+        ComPtr<IShellItem>         zip;
+        HRESULT                    hrZip = SHCreateItemFromParsingName (path.c_str(), nullptr, IID_PPV_ARGS (&zip));
+
+        if (SUCCEEDED (hrZip))
+        {
+            WalkZip (zip.Get(), path, expression, found, 0);
+        }
+
+        for (const std::wstring & inside : found)
+        {
+            IShellItemVerbs::ShellFolderItem  item;
+
+            if (DescribeFound (inside, systemFiles, item))
+            {
+                outItems.push_back (std::move (item));
+            }
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellSearch::AddFileJob
+//
+//  A host file the query needs the contents or properties of.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellSearch::AddFileJob (const std::wstring & path, const SearchExpression::FileFacts & facts, Search & ioSearch)
+{
+    while (!IsStopped (ioSearch.reporter) && !ioSearch.fileJobs.WaitUntilFewer (s_kMaxWaitingFiles, std::chrono::milliseconds (s_kProgressMs)))
+    {
+        Publish (ioSearch);
+    }
+
+    ioSearch.fileJobs.Add ([path, facts, &expression = ioSearch.expression, &contents = ioSearch.contents, systemFiles = ioSearch.options.systemFiles] (SearchJobs::Items & outItems)
+    {
+        Win32SearchSources::ContentsLoader  loader = [&contents] (const std::wstring & file, std::wstring & outText) { return contents.Load (file, outText); };
+        Win32SearchSources                  sources (path, loader);
+        IShellItemVerbs::ShellFolderItem    item;
+
+        if (expression.Matches (facts, sources) && DescribeFound (path, systemFiles, item))
+        {
+            outItems.push_back (std::move (item));
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellSearch::Publish
+//
+//  Lists the results found since the last call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellSearch::Publish (Search & ioSearch)
+{
+    std::vector<IShellItemVerbs::ShellFolderItem>  & items = *ioSearch.items;
+
+
+
+    DescribeNew (ioSearch.paths, ioSearch.described, ioSearch.ranks, ioSearch.options.systemFiles, items);
+    ioSearch.imageJobs.TakeFound (s_kMaxResults, items);
+    ioSearch.fileJobs.TakeFound  (s_kMaxResults, items);
+
+    if (IShellItemVerbs::s_listingProgress && items.size() != ioSearch.published)
+    {
+        IShellItemVerbs::s_listingProgress (items);
+    }
+
+    ioSearch.published = items.size();
 }
 
 
@@ -386,18 +569,18 @@ bool Win32ShellSearch::IsKnown (const Reporter & reporter, const std::wstring & 
 //
 //  Win32ShellSearch::ReportIfDue
 //
-//  The paths so far, when there are new ones and the last report was long
-//  enough ago.
+//  The paths so far, when the last report was long enough ago. A report
+//  with nothing new isn't passed on to the list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Win32ShellSearch::ReportIfDue (const Reporter & reporter, const std::vector<std::wstring> & paths, ULONGLONG & ioReportedAt, size_t & ioReported)
+void Win32ShellSearch::ReportIfDue (const Reporter & reporter, const std::vector<std::wstring> & paths, ULONGLONG & ioReportedAt)
 {
     ULONGLONG  now = GetTickCount64();
 
 
 
-    if (!reporter.progress || paths.size() == ioReported || now - ioReportedAt < s_kProgressMs)
+    if (!reporter.progress || now - ioReportedAt < s_kProgressMs)
     {
         return;
     }
@@ -405,7 +588,6 @@ void Win32ShellSearch::ReportIfDue (const Reporter & reporter, const std::vector
     reporter.progress (paths);
 
     ioReportedAt = now;
-    ioReported   = paths.size();
 }
 
 
@@ -580,139 +762,21 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32ShellSearch::SearchImages
-//
-//  Each disk image below the scope, read as Casso Explorer lists it; a file in
-//  its catalog that matches is a result, its folder the image. An image that
-//  cannot be read is passed over. No image is read for a query without a
-//  term that tests a file's name.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Win32ShellSearch::SearchImages (
-    const std::wstring                             & scope,
-    const SearchExpression                         & expression,
-    bool                                             currentFolder,
-    const std::vector<std::wstring>                * walked,
-    const std::function<bool()>                    & isStopped,
-    std::vector<IShellItemVerbs::ShellFolderItem>  & outItems)
-{
-    std::vector<std::wstring>                                   images;
-    std::vector<std::vector<IShellItemVerbs::ShellFolderItem>>  found;
-
-
-
-    if (!expression.HasNameTerms())
-    {
-        return;
-    }
-
-    //  A folder already walked for the search has its images.
-    if (walked != nullptr)
-    {
-        images = *walked;
-    }
-    else
-    {
-        WalkForImages (scope, images, currentFolder);
-    }
-
-    //  Each image is read on one of several threads, and its matches are
-    //  listed in the order of the images.
-    found.resize (images.size());
-
-    RunInParallel (images.size(), [&] (size_t at)
-    {
-        Win32DiskFileIo  fileIo;
-
-        ImageSearch::Search (fileIo, images[at], expression, s_kMaxResults, isStopped, found[at]);
-    });
-
-    for (std::vector<IShellItemVerbs::ShellFolderItem> & matches : found)
-    {
-        for (IShellItemVerbs::ShellFolderItem & entry : matches)
-        {
-            if (outItems.size() < s_kMaxResults)
-            {
-                outItems.push_back (std::move (entry));
-            }
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Win32ShellSearch::SearchFolderImages
-//
-//  The images in one folder of a search: the ones its walk collected, or a
-//  walk for them in a folder the index answered. An image a folder before it
-//  already covered, as in a folder inside another, is read once. Everywhere
-//  has no folder, so it has no images. A tape is left out: finding its files
-//  means decoding the whole recording, a minute or more for a long one.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Win32ShellSearch::SearchFolderImages (
-    const std::wstring                                        & folder,
-    const SearchExpression                                    & expression,
-    bool                                                        currentFolder,
-    const std::map<std::wstring, std::vector<std::wstring>>  & walkedImages,
-    std::unordered_set<std::wstring>                          & ioSearched,
-    const std::function<bool()>                               & isStopped,
-    std::vector<IShellItemVerbs::ShellFolderItem>             & ioItems)
-{
-    auto                       walked = walkedImages.find (folder);
-    std::vector<std::wstring>  images;
-    std::vector<std::wstring>  unread;
-
-
-
-    if (walked != walkedImages.end())
-    {
-        images = walked->second;
-    }
-    else if (SearchQuery::IsFolderScope (folder))
-    {
-        WalkForImages (folder, images, currentFolder);
-    }
-
-    for (const std::wstring & image : images)
-    {
-        std::wstring  key    = image;
-        bool          isTape = ImageClassifier::IsTapeExtension (std::filesystem::path (image).extension().wstring());
-
-        std::transform (key.begin(), key.end(), key.begin(), towlower);
-
-        if (!isTape && ioSearched.insert (key).second)
-        {
-            unread.push_back (image);
-        }
-    }
-
-    SearchImages (folder, expression, currentFolder, &unread, isStopped, ioItems);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Win32ShellSearch::WalkForImages
 //
+//  Each disk image below a folder searched with the index.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void Win32ShellSearch::WalkForImages (const std::wstring & scope, std::vector<std::wstring> & outImages, bool currentFolder)
+void Win32ShellSearch::WalkForImages (const std::wstring & scope, bool currentFolder, const Reporter & reporter)
 {
-    std::vector<std::wstring>  pending = { scope };
+    std::vector<std::wstring>  pending    = { scope };
+    std::vector<std::wstring>  none;
+    ULONGLONG                  reportedAt = GetTickCount64();
 
 
 
-    while (!pending.empty() && outImages.size() < s_kMaxImages)
+    while (!pending.empty() && !IsStopped (reporter))
     {
         std::wstring      folder = pending.back();
         WIN32_FIND_DATAW  found  = {};
@@ -752,10 +816,12 @@ void Win32ShellSearch::WalkForImages (const std::wstring & scope, std::vector<st
             }
             else if (!isFolder && HostFolderReader::IsSupportedImage (name))
             {
-                outImages.push_back (folder + L"\\" + name);
+                reporter.image (folder + L"\\" + name);
             }
+
+            ReportIfDue (reporter, none, reportedAt);
         }
-        while (FindNextFileW (find, &found) && outImages.size() < s_kMaxImages);
+        while (FindNextFileW (find, &found) && !IsStopped (reporter));
 
         FindClose (find);
     }
@@ -1355,8 +1421,8 @@ void Win32ShellSearch::AddRecentMatches (const SearchExpression & expression, st
 //
 //  Every file and folder below the scope that matches, folder by folder; a
 //  link to another folder is not followed, so a loop cannot be. Each is
-//  tested on what its folder's listing has first, and its properties and
-//  contents are read only when the rest of the query doesn't settle it.
+//  tested on what its folder's listing has first. A file the query has to read
+//  is passed to the reporter's unread callback, or read here without one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1370,7 +1436,6 @@ void Win32ShellSearch::WalkForNames (const std::wstring & scope, const SearchExp
                                                                 || expression.HasField (SearchExpression::Field::DateCreated)
                                                                 || expression.HasField (SearchExpression::Field::DateAccessed);
     ULONGLONG                           reportedAt               = GetTickCount64();
-    size_t                              reported                 = ioPaths.size();
 
 
 
@@ -1406,32 +1471,43 @@ void Win32ShellSearch::WalkForNames (const std::wstring & scope, const SearchExp
             std::wstring        path     = folder + L"\\" + name;
             bool                isFolder = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
             bool                isLink   = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-            Win32SearchSources  sources (path, loader);
 
             if (name == L"." || name == L"..")
             {
                 continue;
             }
 
-            if (!IsKnown (reporter, path) && expression.Matches (GetFindFacts (path, found, withDates), sources))
+            if (!IsKnown (reporter, path))
             {
-                ioPaths.push_back (path);
-            }
+                SearchExpression::FileFacts  facts   = GetFindFacts (path, found, withDates);
+                DeferringSearchSources       unread;
+                Win32SearchSources           sources (path, loader);
+                bool                         matches = expression.Matches (facts, unread);
 
-            if (reporter.images != nullptr && !isFolder && reporter.images->size() < s_kMaxImages && HostFolderReader::IsSupportedImage (name))
-            {
-                reporter.images->push_back (path);
-            }
-
-            if (options.zipped && !isFolder && name.size() > 4 && _wcsicmp (name.c_str() + name.size() - 4, L".zip") == 0)
-            {
-                ComPtr<IShellItem>  zip;
-                HRESULT             hrZip = SHCreateItemFromParsingName (path.c_str(), nullptr, IID_PPV_ARGS (&zip));
-
-                if (SUCCEEDED (hrZip))
+                if (unread.IsNeeded() && reporter.unread)
                 {
-                    WalkZip (zip.Get(), path, expression, ioPaths, 0);
+                    reporter.unread (path, facts);
+                    matches = false;
                 }
+                else if (unread.IsNeeded())
+                {
+                    matches = expression.Matches (facts, sources);
+                }
+
+                if (matches)
+                {
+                    ioPaths.push_back (path);
+                }
+            }
+
+            if (reporter.image && !isFolder && HostFolderReader::IsSupportedImage (name))
+            {
+                reporter.image (path);
+            }
+
+            if (options.zipped && reporter.zip && !isFolder && name.size() > 4 && _wcsicmp (name.c_str() + name.size() - 4, L".zip") == 0)
+            {
+                reporter.zip (path);
             }
 
             if (isFolder && !isLink && !options.currentFolder && _wcsicmp ((path + L"\\").c_str(), tempFolder) != 0)
@@ -1446,7 +1522,7 @@ void Win32ShellSearch::WalkForNames (const std::wstring & scope, const SearchExp
                 AddRecentLinkMatches (path, expression, options, ioPaths);
             }
 
-            ReportIfDue (reporter, ioPaths, reportedAt, reported);
+            ReportIfDue (reporter, ioPaths, reportedAt);
         }
         while (FindNextFileW (find, &found) && ioPaths.size() < s_kMaxResults && !IsStopped (reporter));
 

@@ -65,7 +65,7 @@ public:
     static constexpr uint32_t  kViaClockHz        = 1022727;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', '3', 'S', 'Y');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
 
     explicit Apple3System (MemoryBus & bus);
     ~Apple3System();
@@ -158,6 +158,7 @@ private:
     Apple3IoSpace           m_io;
     InterruptController   * m_interrupts      = nullptr;
     uint64_t                m_viaMasterClocks = 0;
+    uint64_t                m_blankingEnds    = 0;       // that the E VIA has counted
 
     uint64_t                m_dueTicks        = 0;       // the tick count of the next sync, or 0 for one after each instruction
     bool                    m_isSyncDeferred  = false;

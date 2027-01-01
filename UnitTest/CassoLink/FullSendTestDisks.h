@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
@@ -136,5 +137,33 @@ namespace FullSendTestDisks
         row.status      = FullSendManifest::kStatusProtected;
 
         return row;
+    }
+
+    //  The row of a disk sent with every sector read, with the fingerprint and
+    //  hash its image has.
+    inline FullSendRow  SentRow (int sequence, const std::string & file, const Image & disk)
+    {
+        FullSendRow  row = Row (sequence, file);
+
+        row.unreadable = 0;
+        row.status     = FullSendManifest::kStatusSent;
+
+        AssertSucceeded (FullSendDisk::ComputeFingerprint (disk, row.fingerprint));
+        AssertSucceeded (FullSendDisk::ComputeHash (disk, row.hash));
+
+        return row;
+    }
+
+    //  A manifest as written before it had a fingerprint version.
+    inline std::vector<Byte>  FormatWithoutVersion (const FullSendManifest & manifest)
+    {
+        std::vector<Byte>  bytes = manifest.Format();
+        std::string        text (bytes.begin(), bytes.end());
+        size_t             at    = text.find ("# Fingerprint version:");
+
+        Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (at != std::string::npos);
+        text.erase (at, text.find ('\n', at) + 1 - at);
+
+        return std::vector<Byte> (text.begin(), text.end());
     }
 }

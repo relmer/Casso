@@ -173,6 +173,8 @@ Byte Apple3IoSpace::Access (Word address, bool isWrite, Byte value)
     }
     else if (m_disk.IsControllerAddress (address))
     {
+        m_video.OnScrollChanging();
+
         if (isWrite)
         {
             m_disk.Write (address, value);

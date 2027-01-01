@@ -17,6 +17,8 @@ static constexpr Byte  s_kRegVolume     = 8;
 static constexpr Byte  s_kRegEnvFine    = 11;
 static constexpr Byte  s_kRegEnvCoarse  = 12;
 static constexpr Byte  s_kRegEnvForm    = 13;
+static constexpr Byte  s_kRegPortA      = 14;
+static constexpr Byte  s_kRegPortB      = 15;
 static constexpr char  s_kChannelName[] = "ABC";
 
 
@@ -432,6 +434,16 @@ std::string SoundLogGrouper::FormatUpdate (const Registers & registers)
     if (has (registers.written, s_kRegEnvForm))
     {
         add (std::format ("envelope ${:X}", registers.values[s_kRegEnvForm] & kCoarseMask));
+    }
+
+    if (has (registers.written, s_kRegPortA))
+    {
+        add (std::format ("port A ${:02X}", registers.values[s_kRegPortA]));
+    }
+
+    if (has (registers.written, s_kRegPortB))
+    {
+        add (std::format ("port B ${:02X}", registers.values[s_kRegPortB]));
     }
 
     if (!text.empty())

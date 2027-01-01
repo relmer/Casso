@@ -217,7 +217,7 @@ public:
     TEST_METHOD (Tokenize_FailsWithTheLineAndTheReason)
     {
         AssertRefused ("10 END\nPRINT 1\n",          "has no line number",        2);
-        AssertRefused ("32768 END\n",                "32767",                     1);
+        AssertRefused ("32768 END\n",                "is 32767",                  1);
         AssertRefused ("10 END\n20\n",               "no statement",              2);
         AssertRefused ("10 END\n20 SCORE=1\n",       "column",                    2);
         AssertRefused ("10 END\n20 A=1\n10 GR\n",    "same number",               3);

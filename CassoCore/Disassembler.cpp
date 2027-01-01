@@ -9,15 +9,23 @@
 
 
 
+static constexpr char  s_kHexDigits[] = "0123456789ABCDEF";
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Disassembler::FormatHexByte
+//
+//  Called for each byte of a listing, so it doesn't use std::format.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string Disassembler::FormatHexByte (Byte value)
 {
-    return std::format ("{:02X}", (unsigned) value);
+    return { s_kHexDigits[value >> 4], s_kHexDigits[value & 0x0F] };
 }
 
 
@@ -32,7 +40,7 @@ std::string Disassembler::FormatHexByte (Byte value)
 
 std::string Disassembler::FormatHexWord (Word value)
 {
-    return std::format ("{:04X}", (unsigned) value);
+    return { s_kHexDigits[value >> 12], s_kHexDigits[(value >> 8) & 0x0F], s_kHexDigits[(value >> 4) & 0x0F], s_kHexDigits[value & 0x0F] };
 }
 
 
@@ -232,6 +240,27 @@ bool Disassembler::TryDecodeOne (
     ApplySymbol (outLine, mode, options);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::IsCmos
+//
+//  BRA is a documented instruction only on a 65C02.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disassembler::IsCmos (const Microcode * instructionSet)
+{
+    static constexpr Byte  kBra = 0x80;
+
+
+
+    return instructionSet != nullptr && instructionSet[kBra].isLegal && !instructionSet[kBra].assemblerHidden;
 }
 
 

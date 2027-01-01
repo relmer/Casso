@@ -528,9 +528,10 @@ public:
         Assert::IsTrue (slot >= 0, L"the saved file has the track");
         Assert::IsTrue (FindSubsequence (FrameTrack (reloaded, slot), s_kPrologue) != std::string::npos, L"with the write");
 
+        //  The write covers the quarter tracks on either side of it too.
         for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
         {
-            Assert::AreEqual (qt, reloaded.ResolveQuarterTrack (qt), L"each other position plays its track");
+            Assert::AreEqual (std::abs (qt - kUnmapped) <= 1 ? kUnmapped : qt, reloaded.ResolveQuarterTrack (qt), L"each other position resolves to its slot");
         }
     }
 

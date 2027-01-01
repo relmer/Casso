@@ -22,10 +22,13 @@ static constexpr int   s_kDriveD3      = 3;
 static constexpr int   s_kDriveD4      = 4;
 static constexpr int   s_kInternal     = 0;
 static constexpr int   s_kExternalLine = 1;
+static constexpr int   s_kNoDrive      = -1;
+static constexpr Byte  s_kPhase1       = 0x02;
 
 static constexpr uint16_t  s_kFirstWithExternals = 2;
 static constexpr uint16_t  s_kFirstWithTicks     = 3;
 static constexpr uint16_t  s_kFirstWithSyncPoint = 4;
+static constexpr uint16_t  s_kFirstWithSwitches  = 5;
 static constexpr uint32_t  s_kMaxEngineBytes      = 0x10000;
 
 
@@ -74,6 +77,11 @@ void Apple3DiskController::PowerOn (Prng & prng)
     m_isInternalSelected = false;
     m_isExternal1        = false;
     m_isExternal2        = false;
+    m_switches           = {};
+    m_enabledDrive       = s_kNoDrive;
+    m_hasRun             = false;
+
+    ApplyDiskSwitches();
 
     m_diskII->GetSignals().SetReportedDrive (s_kExternalLine, 1 + m_connected);
 }
@@ -128,7 +136,8 @@ bool Apple3DiskController::IsControllerAddress (Word address) const
 
 Byte Apple3DiskController::Read (Word address)
 {
-    Byte  value = 0;
+    Byte  value  = 0;
+    Byte  phases = m_diskII->GetLines().GetPhases();
 
 
 
@@ -140,6 +149,7 @@ Byte Apple3DiskController::Read (Word address)
     {
         CatchUpToAccess();
         value = m_diskII->Read (address);
+        UpdateDiskSwitches ((~phases & m_diskII->GetLines().GetPhases() & s_kPhase1) != 0);
     }
 
     return value;
@@ -157,6 +167,10 @@ Byte Apple3DiskController::Read (Word address)
 
 void Apple3DiskController::Write (Word address, Byte value)
 {
+    Byte  phases = m_diskII->GetLines().GetPhases();
+
+
+
     if (address >= kFirstSelect && address <= kLastSelect)
     {
         HandleSelect (address);
@@ -165,6 +179,7 @@ void Apple3DiskController::Write (Word address, Byte value)
     {
         CatchUpToAccess();
         m_diskII->Write (address, value);
+        UpdateDiskSwitches ((~phases & m_diskII->GetLines().GetPhases() & s_kPhase1) != 0);
     }
 }
 
@@ -195,6 +210,167 @@ void Apple3DiskController::HandleSelect (Word address)
     {
         ConnectExternal (GetSelectedExternal() - s_kDriveD2);
     }
+
+    UpdateDiskSwitches (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetApple2Mode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3DiskController::SetApple2Mode (bool isApple2)
+{
+    if (isApple2 != m_isApple2)
+    {
+        m_isApple2 = isApple2;
+        UpdateDiskSwitches (false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetEnabledDrive
+//
+//  Drive 0 to 3, or -1 for none. The motor timer, the I/O select and the
+//  drive's motor select latch each have to select the drive. The Apple II
+//  mode has no motor select latches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Apple3DiskController::GetEnabledDrive() const
+{
+    const Disk2Lines  & lines = m_diskII->GetLines();
+    int                 drive = s_kNoDrive;
+
+
+
+    if (lines.IsMotorOn())
+    {
+        if (lines.GetActiveDrive() == s_kExternalLine)
+        {
+            drive = m_isApple2 ? 1 + m_connected : std::max (GetSelectedExternal() - 1, s_kNoDrive);
+        }
+        else if (m_isApple2 || m_isInternalSelected)
+        {
+            drive = s_kInternal;
+        }
+    }
+
+    return drive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteDiskChange
+//
+//  A disk that was in the drive when the power went on is not a change. The
+//  real sensor doesn't move when a write protected disk comes out, but the
+//  drive is empty then, and the next disk going in moves it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3DiskController::NoteDiskChange (int drive)
+{
+    m_diskII->GetRecorder().NoteDiskChange (drive);
+
+    if (m_hasRun)
+    {
+        m_switches[(size_t) drive].isSwitched   = true;
+        m_switches[(size_t) drive].coveredUntil = m_diskCycles + kSensorCoveredCycles;
+        ApplyDiskSwitches();
+        UpdateDiskSwitches (false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateDiskSwitches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3DiskController::UpdateDiskSwitches (bool hasPhase1Risen)
+{
+    int  drive = GetEnabledDrive();
+
+
+
+    for (DiskSwitch & disk : m_switches)
+    {
+        if (disk.coveredUntil != 0 && m_diskCycles >= disk.coveredUntil)
+        {
+            disk.coveredUntil = 0;
+            ApplyDiskSwitches();
+        }
+    }
+
+    if (drive != m_enabledDrive)
+    {
+        if (m_enabledDrive != s_kNoDrive)
+        {
+            m_switches[(size_t) m_enabledDrive].isStepped = false;
+        }
+
+        m_enabledDrive = drive;
+    }
+
+    if (drive != s_kNoDrive)
+    {
+        DiskSwitch  & disk = m_switches[(size_t) drive];
+
+
+
+        disk.isStepped = disk.isStepped || hasPhase1Risen;
+
+        if (disk.isSwitched && (disk.isStepped || m_isApple2))
+        {
+            disk.isSwitched = false;
+            ApplyDiskSwitches();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyDiskSwitches
+//
+//  Sets the read data gate and the sensor of the two drives on the Disk II
+//  logic.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3DiskController::ApplyDiskSwitches()
+{
+    const DiskSwitch  & internal = m_switches[s_kInternal];
+    const DiskSwitch  & external = m_switches[(size_t) (1 + m_connected)];
+
+
+
+    m_diskII->GetDrive (s_kInternal).GetEngine().SetReadBlocked       (internal.isSwitched);
+    m_diskII->GetDrive (s_kInternal).GetEngine().SetSensorCovered     (internal.coveredUntil != 0);
+    m_diskII->GetDrive (s_kExternalLine).GetEngine().SetReadBlocked   (external.isSwitched);
+    m_diskII->GetDrive (s_kExternalLine).GetEngine().SetSensorCovered (external.coveredUntil != 0);
 }
 
 
@@ -236,7 +412,7 @@ void Apple3DiskController::SetDisk (int drive, DiskImage * disk)
     if (drive == s_kInternal)
     {
         m_diskII->GetDrive (s_kInternal).SetExternalDisk (disk);
-        m_diskII->GetRecorder().NoteDiskChange (drive);
+        NoteDiskChange (drive);
     }
     else if (index >= 0 && index < kMaxExternal)
     {
@@ -247,7 +423,7 @@ void Apple3DiskController::SetDisk (int drive, DiskImage * disk)
             m_diskII->GetDrive (s_kExternalLine).SetExternalDisk (disk);
         }
 
-        m_diskII->GetRecorder().NoteDiskChange (drive);
+        NoteDiskChange (drive);
     }
 }
 
@@ -353,6 +529,7 @@ void Apple3DiskController::ConnectExternal (int index)
     drive.GetEngine().SetMotorOn (m_diskII->GetLines().IsMotorOn());
 
     m_connected = index;
+    ApplyDiskSwitches();
     m_diskII->SetRealSpeed (s_kExternalLine, m_isRealSpeed[(size_t) (1 + index)]);
 
     // The debugger's drive is the Apple /// drive: .D2 to .D4 are drives 1 to 3.
@@ -510,7 +687,9 @@ void Apple3DiskController::SyncToTicks (uint64_t ticks)
     if (m_syncedDiskCycles > m_diskCycles)
     {
         m_diskCycles = m_syncedDiskCycles;
+        m_hasRun     = true;
         m_diskII->Tick ((uint32_t) (m_diskCycles - before));
+        UpdateDiskSwitches (false);
     }
 }
 
@@ -547,6 +726,7 @@ void Apple3DiskController::CatchUpToAccess()
     {
         m_diskII->Tick ((uint32_t) (target - m_diskCycles));
         m_diskCycles = target;
+        UpdateDiskSwitches (false);
     }
 }
 
@@ -584,6 +764,13 @@ HRESULT Apple3DiskController::SaveState (StateWriter & writer) const
         writer.WriteUInt32 ((uint32_t) external.quarterTrack);
         writer.WriteUInt32 ((uint32_t) external.engineState.size());
         writer.WriteBytes  (external.engineState.data(), external.engineState.size());
+    }
+
+    for (const DiskSwitch & disk : m_switches)
+    {
+        writer.WriteBool   (disk.isSwitched);
+        writer.WriteBool   (disk.isStepped);
+        writer.WriteUInt64 (disk.coveredUntil);
     }
 
     hr = m_diskII->SaveState (writer);
@@ -660,6 +847,18 @@ HRESULT Apple3DiskController::LoadState (StateReader & reader)
         }
     }
 
+    m_switches = {};
+
+    if (version >= s_kFirstWithSwitches)
+    {
+        for (DiskSwitch & disk : m_switches)
+        {
+            reader.ReadBool   (disk.isSwitched);
+            reader.ReadBool   (disk.isStepped);
+            reader.ReadUInt64 (disk.coveredUntil);
+        }
+    }
+
     // Point the external line at the connected drive's disk, as ConnectExternal
     // does, before the Disk II logic's state restores the head and rotation.
     // Loaded over a running machine, the line can be on another drive's disk.
@@ -667,6 +866,11 @@ HRESULT Apple3DiskController::LoadState (StateReader & reader)
 
     hr = m_diskII->LoadState (reader);
     CHR (hr);
+
+    // The mounted disks are bound again after a load, which is not a change.
+    m_enabledDrive = GetEnabledDrive();
+    m_hasRun       = false;
+    ApplyDiskSwitches();
 
     hr = reader.EndSection();
     CHR (hr);

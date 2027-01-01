@@ -8,6 +8,8 @@
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
 #include "Debugger/Pascal/PascalReplyText.h"
+#include "Debugger/Z80RegisterText.h"
+#include "Z80/Z80Opcode.h"
 
 
 
@@ -96,6 +98,16 @@ std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers
 
 void WinDbgFormatter::FormatRegisterData (const RegistersData & data, Lines & lines)
 {
+    if (data.z80.has_value())
+    {
+        for (const std::string & line : Z80RegisterText::GetLines (*data.z80, data.only))
+        {
+            lines.push_back (line);
+        }
+
+        return;
+    }
+
     if (!SoftRegisterText::IsRegisterName (data.only))
     {
         lines.push_back (data.only.empty() ? FormatRegisters (data.registers, data.machine) : FormatRegister (data));
@@ -298,7 +310,7 @@ void WinDbgFormatter::FormatBytes (const MemoryData & data, Lines & lines)
         }
 
         hex.resize (kHexWidth, ' ');
-        lines.push_back (std::format ("{:04x}  {}  {}", (Word) (address + line), hex, ascii));
+        lines.push_back (std::format ("{}{}{:04x}  {}  {}", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), (Word) (address + line), hex, ascii));
     }
 }
 
@@ -325,7 +337,7 @@ void WinDbgFormatter::FormatUnits (const MemoryData & data, size_t unit, Lines &
 
     for (size_t line = 0; line + unit <= bytes.size(); line += kBytesPerLine)
     {
-        std::string  text = std::format ("{:04x} ", (Word) (address + line));
+        std::string  text = std::format ("{}{}{:04x} ", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), (Word) (address + line));
 
 
 
@@ -387,7 +399,7 @@ void WinDbgFormatter::FormatString (const MemoryData & data, Lines & lines)
         text += (ch >= kFirstPrint && ch <= kLastPrint) ? (char) ch : '.';
     }
 
-    lines.push_back (std::format ("{:04x}  \"{}\"", address, text));
+    lines.push_back (std::format ("{}{}{:04x}  \"{}\"", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), address, text));
 }
 
 
@@ -459,7 +471,7 @@ void WinDbgFormatter::FormatDisassembly (const DisassemblyData & data, Lines & l
             }
         }
 
-        text = std::format ("{:04x} {:<{}}  {} {}", line.instruction.address, bytes, bytesWidth, mnemonic, operand);
+        text = std::format ("{}{}{:04x} {:<{}}  {} {}", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), line.instruction.address, bytes, bytesWidth, mnemonic, operand);
 
         while (!text.empty() && text.back() == ' ')
         {
@@ -493,10 +505,11 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 {
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
+        std::string  cpu     = DebugProcessorText::GetPrefix (breakpoint.processor);
         std::string  prefix  = breakpoint.space.FormatPrefix (DebugAddress::kColon);
         std::string  address = (breakpoint.last > breakpoint.address)
-                             ? std::format ("{}{:04x}-{}{:04x}", prefix, breakpoint.address, prefix, breakpoint.last)
-                             : std::format ("{}{:04x}", prefix, breakpoint.address);
+                             ? std::format ("{}{}{:04x}-{}{:04x}", cpu, prefix, breakpoint.address, prefix, breakpoint.last)
+                             : std::format ("{}{}{:04x}", cpu, prefix, breakpoint.address);
         std::string  kind;
         std::string  text;
 
@@ -504,7 +517,7 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 
         for (Word more : breakpoint.moreAddresses)
         {
-            address += std::format (", {:04x}", more);
+            address += std::format (", {}{:04x}", cpu, more);
         }
 
         if (breakpoint.kind == BreakpointKind::Memory)
@@ -547,6 +560,27 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WinDbgFormatter::DescribeOpcode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WinDbgFormatter::DescribeOpcode (const BreakpointInfo & breakpoint)
+{
+    std::string  opcode = Z80Opcode { breakpoint.opcodePrefix, breakpoint.opcode }.Format();
+
+
+
+    std::ranges::transform (opcode, opcode.begin(), [] (char ch) { return (char) std::tolower ((unsigned char) ch); });
+
+    return "opcode " + opcode + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : "");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WinDbgFormatter::DescribeTarget
 //
 //  What a breakpoint with no address stops on: `opcode ea`, `register A=41`,
@@ -558,8 +592,8 @@ std::string WinDbgFormatter::DescribeTarget (const BreakpointInfo & breakpoint)
 {
     switch (breakpoint.kind)
     {
-    case BreakpointKind::Opcode:         return std::format ("opcode {:02x}", breakpoint.opcode);
-    case BreakpointKind::Register:       return "register " + breakpoint.condition;
+    case BreakpointKind::Opcode:         return DescribeOpcode (breakpoint);
+    case BreakpointKind::Register:       return "register " + breakpoint.condition + (breakpoint.processor == DebugProcessor::Z80 ? " on the Z80" : "");
     case BreakpointKind::Brk:            return "brk";
     case BreakpointKind::Interrupt:      return "interrupt";
     case BreakpointKind::Disk:           return "disk";
@@ -682,7 +716,7 @@ void WinDbgFormatter::FormatCallStack (const CallStackData & data, Lines & lines
 
 std::string WinDbgFormatter::FormatCallFrame (const CallStackFrame & frame)
 {
-    std::string  how = std::format ("{} {}", CallStack::GetKindName (frame.kind),
+    std::string  how = std::format ("{} {}", CallStack::GetKindName (frame),
                                     frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed");
 
 
@@ -697,8 +731,8 @@ std::string WinDbgFormatter::FormatCallFrame (const CallStackFrame & frame)
         how += ", " + frame.note;
     }
 
-    return std::format ("{:<11}{:<13} {}", std::format ("{:04x}", frame.callSite),
-                        std::format ("{:04x} {}", frame.target, frame.symbol), how);
+    return std::format ("{:<11}{:<13} {}", std::format ("{}{:04x}", DebugProcessorText::GetPrefix (frame.processor), frame.callSite),
+                        std::format ("{}{:04x} {}", DebugProcessorText::GetPrefix (CallStack::GetTargetProcessor (frame)), frame.target, frame.symbol), how);
 }
 
 

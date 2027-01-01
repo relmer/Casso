@@ -32,6 +32,8 @@ The photographs are in
 
 - **436.6 mm wide, 269.9 mm high and 317.5 mm deep**, Apple's figures
   (Monitor /// manual, page 3-6).
+- **The feet are 7.5 mm high and the face's bottom edge is 21 mm up.** Both are
+  measured from `mon3-front-stack-hcm.jpg`, where the monitor is on a ProFile.
 - **The face leans back 4 degrees.** The patent's figure has 2.6 degrees and
   the photographs 3.7 or more.
 - **The screen opening** is 246.8 by 169.2 mm: the real tube's width, and the

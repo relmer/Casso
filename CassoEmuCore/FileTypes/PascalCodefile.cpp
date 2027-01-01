@@ -157,12 +157,19 @@ const Microcode * PascalCodefile::GetNmosTable()
 //
 //  PascalCodefile::AddLine
 //
+//  Decode sets the kind to Lines for a caller that needs only the text, and
+//  then a line has no styled paragraph.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void PascalCodefile::AddLine (DecodedFile & ioFile, const std::string & line)
 {
     ioFile.lines.push_back (TextEncoding::NarrowToWide (line));
-    ioFile.paragraphs.push_back (StyleLine (line));
+
+    if (ioFile.kind == DecodedFile::Kind::Document)
+    {
+        ioFile.paragraphs.push_back (StyleLine (line));
+    }
 }
 
 
@@ -684,6 +691,8 @@ HRESULT PascalCodefile::Decode (std::span<const Byte> bytes, const FileFacts & f
 
 
 
+    outFile.kind = options.plainText ? DecodedFile::Kind::Lines : DecodedFile::Kind::Document;
+
     if (bytes.size() < kDictionaryBytes)
     {
         outError = L"The file is shorter than a segment dictionary.";
@@ -723,7 +732,7 @@ HRESULT PascalCodefile::Decode (std::span<const Byte> bytes, const FileFacts & f
         outFile.notes.push_back (L"The segment dictionary is empty.");
     }
 
-    outFile.kind = DecodedFile::Kind::Document;
+    outFile.disassembly = true;
 
     return S_OK;
 }

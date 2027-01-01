@@ -84,6 +84,8 @@ void Apple3Video::HandleSwitch (Word address)
 
 
 
+    StoreDrawnLines();
+
     if (address >= kFirstSwitch && address <= kLastSwitch)
     {
         switch ((address - kFirstSwitch) >> 1)
@@ -111,6 +113,91 @@ void Apple3Video::HandleSwitch (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetSettings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Apple3Video::Settings Apple3Video::GetSettings() const
+{
+    int  scroll = (m_isSmoothScroll && m_scrollSource) ? m_scrollSource() & s_kScrollMask : 0;
+
+
+
+    return { m_isColor, m_is80Columns, m_isPage2, m_isGraphics, m_isScreenOn, scroll };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreDrawnLines
+//
+//  Call before a setting changes. The lines the beam has drawn or started
+//  have the settings from before the change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Video::StoreDrawnLines()
+{
+    uint32_t  line = m_beamSource ? m_beamSource() : m_beamLine;
+
+
+
+    if (!m_isVerticalBlank && line < kDisplayedLines)
+    {
+        StoreLinesBefore (line);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreLinesBefore
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Video::StoreLinesBefore (uint32_t line)
+{
+    Settings  settings = GetSettings();
+
+
+
+    for (; m_storedLines < line; m_storedLines++)
+    {
+        m_lines[m_storedLines] = settings;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompleteFrame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Video::CompleteFrame()
+{
+    StoreLinesBefore (kDisplayedLines);
+
+    m_isSplit     = std::adjacent_find (m_lines.begin(), m_lines.end(), std::not_equal_to<>()) != m_lines.end();
+    m_frameLines  = m_lines;
+    m_storedLines = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnBlankChange
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -119,6 +206,8 @@ void Apple3Video::OnBlankChange (bool isBlank)
 {
     if (isBlank)
     {
+        CompleteFrame();
+
         if (m_readSystem)
         {
             m_characterSet.OnVerticalBlank (m_readSystem);
@@ -172,7 +261,7 @@ void Apple3Video::SetVerticalBlank (bool isBlank)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const IApple3VideoMode * Apple3Video::GetMode() const
+const IApple3VideoMode * Apple3Video::GetMode (const Settings & settings) const
 {
     const IApple3VideoMode  * mode = nullptr;
 
@@ -182,18 +271,18 @@ const IApple3VideoMode * Apple3Video::GetMode() const
     {
         mode = &m_text40;
     }
-    else if (!m_isGraphics)
+    else if (!settings.isGraphics)
     {
-        mode = m_is80Columns ? static_cast<const IApple3VideoMode *> (&m_text80)
-             : m_isColor     ? static_cast<const IApple3VideoMode *> (&m_color40)
-             :                 static_cast<const IApple3VideoMode *> (&m_text40);
+        mode = settings.is80Columns ? static_cast<const IApple3VideoMode *> (&m_text80)
+             : settings.isColor     ? static_cast<const IApple3VideoMode *> (&m_color40)
+             :                        static_cast<const IApple3VideoMode *> (&m_text40);
     }
     else
     {
-        mode = (m_is80Columns && m_isColor) ? static_cast<const IApple3VideoMode *> (&m_color140)
-             : m_is80Columns                ? static_cast<const IApple3VideoMode *> (&m_hires560)
-             : m_isColor                    ? static_cast<const IApple3VideoMode *> (&m_colorHires)
-             :                                static_cast<const IApple3VideoMode *> (&m_hires);
+        mode = (settings.is80Columns && settings.isColor) ? static_cast<const IApple3VideoMode *> (&m_color140)
+             : settings.is80Columns                       ? static_cast<const IApple3VideoMode *> (&m_hires560)
+             : settings.isColor                           ? static_cast<const IApple3VideoMode *> (&m_colorHires)
+             :                                              static_cast<const IApple3VideoMode *> (&m_hires);
     }
 
     return mode;
@@ -250,26 +339,89 @@ Byte Apple3Video::PeekDisplay (Word address) const
 //
 //  Render
 //
-//  With the video off the screen is black.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Apple3Video::Render (Apple3Screen & screen) const
 {
-    const IApple3VideoMode  * mode   = GetMode();
-    int                       scroll = (m_isSmoothScroll && m_scrollSource) ? m_scrollSource() & s_kScrollMask : 0;
-    Apple3VideoInput          input  { m_readSystem, m_characterSet, m_isPage2, m_isFlashOn, m_readGraphics ? &m_readGraphics : nullptr, scroll };
-    bool                      isOn   = m_isScreenOn && mode != nullptr && m_readSystem;
-
-
-
-    if (isOn)
+    if (!m_readSystem)
     {
-        mode->Decode (input, screen);
+        screen.Clear();
+    }
+    else if (m_isSplit && !IsEmulationMode())
+    {
+        RenderSplit (screen);
+    }
+    else
+    {
+        Decode (GetSettings(), screen);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Decode
+//
+//  With the video off the screen is black.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Video::Decode (const Settings & settings, Apple3Screen & screen) const
+{
+    Apple3VideoInput  input { m_readSystem, m_characterSet, settings.isPage2, m_isFlashOn, m_readGraphics ? &m_readGraphics : nullptr, settings.scroll };
+
+
+
+    if (settings.isScreenOn)
+    {
+        GetMode (settings)->Decode (input, screen);
     }
     else
     {
         screen.Clear();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenderSplit
+//
+//  Decodes a whole screen for each of the frame's settings, and copies the
+//  lines that were drawn with them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Video::RenderSplit (Apple3Screen & screen) const
+{
+    std::vector<Settings>          drawn;
+    std::unique_ptr<Apple3Screen>  decoded = std::make_unique<Apple3Screen>();
+
+
+
+    for (const Settings & settings : m_frameLines)
+    {
+        if (std::find (drawn.begin(), drawn.end(), settings) != drawn.end())
+        {
+            continue;
+        }
+
+        drawn.push_back (settings);
+        Decode (settings, *decoded);
+
+        for (uint32_t line = 0; line < kDisplayedLines; line++)
+        {
+            if (m_frameLines[line] == settings)
+            {
+                screen.CopyLine (*decoded, (int) line);
+            }
+        }
     }
 }
 
@@ -290,32 +442,73 @@ void Apple3Video::Render (Apple3Screen & screen) const
 uint32_t Apple3Video::GetFrameSignature() const
 {
     bool      isEmulation = IsEmulationMode();
-    bool      isPicture   = isEmulation ? !m_isColor && m_isGraphics : m_isGraphics;
-    bool      isText      = isEmulation || !m_isGraphics;
-    bool      is8K        = isEmulation || (!m_isColor && !m_is80Columns);
-    int       scroll      = (m_isSmoothScroll && m_scrollSource) ? m_scrollSource() & s_kScrollMask : 0;
     uint32_t  hash        = s_kHashBasis;
-    Word      first       = 0;
-    Word      end         = 0;
 
 
 
-    for (bool flag : { m_isColor, m_is80Columns, m_isPage2, m_isGraphics, m_isScreenOn, m_isFlashOn, isEmulation })
+    for (bool flag : { m_isFlashOn, isEmulation })
     {
         hash = (hash ^ (flag ? 1u : 0u)) * s_kHashPrime;
     }
 
-    hash = (hash ^ (uint32_t) scroll) * s_kHashPrime;
-
-    if (!m_isScreenOn)
+    if (!m_isSplit || isEmulation)
     {
+        HashSettings (GetSettings(), hash);
+
         return hash;
+    }
+
+    for (uint32_t line = 0; line < kDisplayedLines; line++)
+    {
+        if (line == 0 || m_frameLines[line] != m_frameLines[line - 1])
+        {
+            hash = (hash ^ line) * s_kHashPrime;
+            HashSettings (m_frameLines[line], hash);
+        }
+    }
+
+    return hash;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HashSettings
+//
+//  The settings and the memory they display.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Video::HashSettings (const Settings & settings, uint32_t & hash) const
+{
+    bool  isEmulation = IsEmulationMode();
+    bool  isPicture   = isEmulation ? !settings.isColor && settings.isGraphics : settings.isGraphics;
+    bool  isText      = isEmulation || !settings.isGraphics;
+    bool  is8K        = isEmulation || (!settings.isColor && !settings.is80Columns);
+    Word  first       = 0;
+    Word  end         = 0;
+
+
+
+    for (bool flag : { settings.isColor, settings.is80Columns, settings.isPage2, settings.isGraphics, settings.isScreenOn })
+    {
+        hash = (hash ^ (flag ? 1u : 0u)) * s_kHashPrime;
+    }
+
+    hash = (hash ^ (uint32_t) settings.scroll) * s_kHashPrime;
+
+    if (!settings.isScreenOn)
+    {
+        return;
     }
 
     if (isPicture)
     {
-        first = is8K ? (m_isPage2 ? s_kHiResPage2 : s_kGraphicsStart) : (m_isPage2 ? s_kGraphicsPage2 : s_kGraphicsStart);
-        end   = is8K ? (m_isPage2 ? s_kHiResEnd   : s_kHiResPage2)    : (m_isPage2 ? s_kGraphicsEnd   : s_kGraphicsPage2);
+        first = is8K ? (settings.isPage2 ? s_kHiResPage2 : s_kGraphicsStart) : (settings.isPage2 ? s_kGraphicsPage2 : s_kGraphicsStart);
+        end   = is8K ? (settings.isPage2 ? s_kHiResEnd   : s_kHiResPage2)    : (settings.isPage2 ? s_kGraphicsEnd   : s_kGraphicsPage2);
 
         HashDisplay (first, end, hash);
     }
@@ -332,8 +525,6 @@ uint32_t Apple3Video::GetFrameSignature() const
             }
         }
     }
-
-    return hash;
 }
 
 
@@ -420,6 +611,9 @@ HRESULT Apple3Video::LoadState (StateReader & reader)
     CHR (hr);
 
     CBREx (m_flashFrames < kFlashFrames, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_storedLines = 0;
+    m_isSplit     = false;
 
 Error:
     return hr;

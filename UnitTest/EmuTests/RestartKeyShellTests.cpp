@@ -10,6 +10,7 @@
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "resource.h"
 #include "Shell/Components/ShellInput.h"
 #include "Shell/CpuCommandDispatcher.h"
@@ -144,6 +145,36 @@ public:
     }
 
 
+    //  $C063 is active low on both: Shift on the //e, the mouse button on the
+    //  //c. A debugger peek returns the byte a read does.
+    TEST_METHOD (ShiftReadsZeroWhenDownOnATwoeOnly)
+    {
+        for (const char * machineId : { "Apple2e", "Apple2eEnhanced", "Apple2c" })
+        {
+            Rig           rig    (machineId);
+            ShellInput  & input  = rig.shell->GetInput();
+            Byte          down   = std::string (machineId) == "Apple2c" ? 0x80 : 0x00;
+            Byte          peeked = 0;
+
+
+
+            input.ConnectGamePort();
+
+            Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC063), L"Shift is up");
+
+            input.ApplyAppleModifierKeys (VK_SHIFT, true);
+            Assert::AreEqual<Byte> (down, rig.ReadButton (0xC063), L"Shift is down");
+            Assert::IsTrue         (rig.GetKeyboard().TryPeekIo (0xC063, peeked));
+            Assert::AreEqual<Byte> (down, static_cast<Byte> (peeked & 0x80), L"a peek returns the same bit");
+
+            input.ApplyAppleModifierKeys (VK_SHIFT, false);
+            Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC063), L"Shift is up again");
+            Assert::IsTrue         (rig.GetKeyboard().TryPeekIo (0xC063, peeked));
+            Assert::AreEqual<Byte> (0x80, static_cast<Byte> (peeked & 0x80), L"a peek returns the same bit");
+        }
+    }
+
+
     static MachineKeyFacts GetKeyFacts (const std::string & machineId)
     {
         Rig  rig (machineId);
@@ -189,6 +220,34 @@ public:
 
         Assert::IsTrue  (plus.shell->HasPendingCommandsForTest());
         Assert::IsFalse (twoe.shell->HasPendingCommandsForTest());
+    }
+
+
+    //  Windows has one virtual key for Return and the keypad's Enter. The
+    //  Apple /// has the special key bit set for Enter alone.
+    TEST_METHOD (TheKeypadsEnterIsAKeypadKeyOnAnAppleThree)
+    {
+        Rig               rig      ("Apple3");
+        ShellInput      & input    = rig.shell->GetInput();
+        Apple3Keyboard  & keyboard = rig.shell->GetMachine().GetApple3()->GetKeyboard();
+        DxuiKeyEvent      enter    = { .kind = DxuiKeyEventKind::Down, .vk = VK_RETURN, .extended = true };
+        DxuiKeyEvent      typed    = { .kind = DxuiKeyEventKind::Char, .vk = '\r' };
+
+
+
+        DxuiInputState::SetKeyReader ([] (int) { return (SHORT) 0; });
+
+        (void) input.HandleViewportKey (enter);
+        Assert::AreEqual<Byte> (0x8D, keyboard.Read (kKeyLatch));
+        Assert::IsTrue  ((keyboard.GetKbPort() & Apple3Keyboard::kKbSpecial) != 0, L"Enter is a special key");
+
+        (void) input.HandleViewportKey ({ DxuiKeyEventKind::Up,   VK_RETURN });
+        (void) input.HandleViewportKey ({ DxuiKeyEventKind::Down, VK_RETURN });
+        (void) input.HandleViewportKey (typed);
+        Assert::AreEqual<Byte> (0x8D, keyboard.Read (kKeyLatch));
+        Assert::IsFalse ((keyboard.GetKbPort() & Apple3Keyboard::kKbSpecial) != 0, L"Return isn't");
+
+        DxuiInputState::SetKeyReader (nullptr);
     }
 
 
@@ -427,6 +486,7 @@ private:
     static constexpr Byte      kEmptyEnd     = 0x08;
     static constexpr uint64_t  kShortRun     = 1'000;
     static constexpr Word      kNmiCount     = 0x0301;
+    static constexpr Word      kKeyLatch     = 0xC000;
 
 
     struct NeverStops : public IReverseStopTest

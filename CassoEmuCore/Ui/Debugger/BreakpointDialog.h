@@ -101,6 +101,10 @@ public:
     //  What the address field has for a Pascal breakpoint.
     static std::string                   GetPascalAddress (const BreakpointInfo & info);
 
+    //  Whether a type of breakpoint can be for either processor. The rest are
+    //  for the 6502, or for the machine.
+    static bool                          HasProcessor (Type type);
+
     //  The values of the dialog's controls. A disk breakpoint's event is an
     //  index into DiskBreakSpecText::GetEventWords, its drive 0 for either,
     //  its slot 0 for none, and its arguments what BPDISK takes after the
@@ -145,6 +149,9 @@ public:
         //  The debug project level chosen; none for a new breakpoint's
         //  Automatic, or with only one level in effect.
         std::optional<ProjectLevel>  level;
+
+        //  The processor chosen, for a type that can be for either.
+        DebugProcessor  processor = DebugProcessor::M6502;
     };
 
     //  The fields a type uses, which are the dialog's only visible fields
@@ -222,7 +229,25 @@ public:
     static Type  GetType (const BreakpointInfo & info);
 
     //  Why a definition cannot be set, or nothing when it can.
-    using Validator = std::function<std::string (const BreakpointDefinition & definition)>;
+    using Validator = std::function<std::string (const BreakpointDefinition & definition, DebugProcessor processor)>;
+
+    //  The Processor list's rows, in DebugProcessor's order, and each one's
+    //  PC. No rows on a machine with no Z80.
+    struct ProcessorList
+    {
+        std::vector<std::wstring>  names;
+        std::array<Word, 2>        pcs = {};
+    };
+
+    //  Whether the dialog has a Processor list, and the processor a
+    //  breakpoint of a type is for when `chosen` is the list's.
+    static bool            HasProcessorList (const ProcessorList & processors, Type type) { return !processors.names.empty() && HasProcessor (type); }
+    static DebugProcessor  GetProcessor     (const ProcessorList & processors, Type type, DebugProcessor original, DebugProcessor chosen);
+
+    //  The address after another processor is chosen: the new one's PC in
+    //  place of the PC a new execution breakpoint starts at, and otherwise
+    //  what is in the field.
+    static std::wstring    GetAddressAfter  (const std::wstring & text, const std::wstring & oldPc, const std::wstring & newPc) { return (text == oldPc) ? newPc : text; }
 
     //  Runs the dialog modally over `owner`, on `type` when given and on
     //  the breakpoint's own type otherwise; the definition when OK. OK
@@ -233,14 +258,17 @@ public:
     //  A source file's name and a line in it, from 1.
     using SourcePlace = std::pair<std::wstring, int>;
 
-    static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type = std::nullopt,
-                                            Validator validator = {}, std::vector<std::wstring> sourceFiles = {},
-                                            std::optional<SourcePlace> sourcePlace = std::nullopt, std::vector<ProjectLevel> levels = {});
+    static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type,
+                                            Validator validator, std::vector<std::wstring> sourceFiles,
+                                            std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels,
+                                            ProcessorList processors);
 
-    //  A new breakpoint's dialog for the type chosen: an execution address
-    //  starts at the PC, and every other type's fields start empty.
-    static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator = {},
-                                            std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {});
+    //  A new breakpoint's dialog for the type chosen, on the processor given:
+    //  an execution address starts at the PC, and every other type's fields
+    //  start empty.
+    static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator,
+                                            std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels, DebugProcessor processor,
+                                            ProcessorList processors);
 
     //  The Keep for list's rows, Automatic first for a new breakpoint, and the
     //  level a row is, none for Automatic. No rows for fewer than two levels,
@@ -267,7 +295,7 @@ public:
 
     //  The condition's info tip text for a type, and the type's heading with
     //  its article: "A memory", "An execution".
-    static std::wstring     GetConditionTip (Type type);
+    static std::wstring     GetConditionTip (Type type, DebugProcessor processor = DebugProcessor::M6502);
     static std::wstring     GetTypeArticle  (Type type);
 
     //  Whether moving the focus off a field checks the fields: not while a
@@ -285,6 +313,8 @@ protected:
 private:
     void                  ShowFieldsForType    ();
     void                  ShowDiskFields       (bool isDisk);
+    void                  OnProcessorChosen    ();
+    DebugProcessor        GetEditedProcessor   () const;
     void                  Resize               ();
     void                  Confirm              ();
     BreakpointDefinition  MakeEditedDefinition () const;
@@ -307,6 +337,9 @@ private:
     Validator                      m_validator;
     bool                           m_isCheckDue         = false;   // the focus moved off a field
     DxuiFieldError                 m_error;
+    ProcessorList                  m_processors;
+    DxuiLabel                      m_processorLabel;
+    DxuiComboBox                   m_processor;
     DxuiLabel                      m_accessLabel;
     DxuiLabel                      m_modeLabel;
     DxuiLabel                      m_addressLabel;

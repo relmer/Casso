@@ -825,10 +825,10 @@ DisassemblyCells::SourceParts DisassemblyGroup::FillSourceRow (
                                              (context.theme != nullptr) ? context.theme->ForegroundMuted() : 0u,
                                              outOperandMoved ? &scratch[DisassemblyCells::kOperandColumn] : nullptr);
 
-    if (context.heatPalette.has_value() && context.snapshot->heatColumns != nullptr && gutter >= 0 && context.lines[(size_t) gutter].isMapped &&
+    if (context.heatPalette.has_value() && context.snapshot->GetCodeHeat() != nullptr && gutter >= 0 && context.lines[(size_t) gutter].isMapped &&
         DisassemblyCells::TryGetSourceRowSpan (context.built, (size_t) at, context.lines, first, count))
     {
-        cells[DisassemblyCells::kHeatColumn] = HeatStrip::GetCell (*context.snapshot->heatColumns, first, count, *context.heatPalette, false);
+        cells[DisassemblyCells::kHeatColumn] = HeatStrip::GetCell (*context.snapshot->GetCodeHeat(), first, count, *context.heatPalette, false);
     }
 
     if (context.theme != nullptr && DisassemblyCells::IsDimmed (m_options, context.source, true, at == context.current))
@@ -878,9 +878,9 @@ bool DisassemblyGroup::FillCodeRow (
         cells[DisassemblyCells::kOperandColumn] = DxuiListView::Cell();
     }
 
-    if (context.heatPalette.has_value() && context.snapshot->heatColumns != nullptr && line.isMapped)
+    if (context.heatPalette.has_value() && context.snapshot->GetCodeHeat() != nullptr && line.isMapped)
     {
-        cells[DisassemblyCells::kHeatColumn] = HeatStrip::GetCell (*context.snapshot->heatColumns, line.address, std::max<size_t> (1, HeatStrip::CountBytes (line.bytes)), *context.heatPalette, false);
+        cells[DisassemblyCells::kHeatColumn] = HeatStrip::GetCell (*context.snapshot->GetCodeHeat(), line.address, std::max<size_t> (1, HeatStrip::CountBytes (line.bytes)), *context.heatPalette, false);
     }
 
     if (isDimmable && DisassemblyCells::IsDimmed (m_options, hasSource, false, at == context.current))
@@ -1013,7 +1013,8 @@ void DisassemblyGroup::MarkRow (int view, int row, const DebuggerViewSnapshot::C
     //  A bookmark's outline goes around the dot's place, so a breakpoint on
     //  the line is seen inside it.
     if (m_latest.Get() != nullptr &&
-        std::ranges::any_of (m_latest.Get()->bookmarks, [&line] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == line.address && each.space.IsInScope (line.space); }))
+        std::ranges::any_of (m_latest.Get()->bookmarks, [this, &line] (const DebuggerViewSnapshot::WatchLine & each)
+                             { return each.address == line.address && each.processor == m_latest.GetProcessor() && each.space.IsInScope (line.space); }))
     {
         gutter.icon = m_look.GetBookmarkMark (gutter.icon);
         gutter.tip  = ColorLegend::JoinLines ({ gutter.tip, L"Bookmark" });

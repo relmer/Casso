@@ -11,6 +11,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerInput.h"
 #include "CassoExplorer/Window/Managers/ExplorerMenus.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewOutput.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Window/Managers/ExplorerThumbnails.h"
@@ -40,7 +41,6 @@ static constexpr float     s_kChipTextDip = 12.0f;
 static constexpr float     s_kHotRingDip  = 2.0f;
 static constexpr float     s_kHotBoxDip   = 6.0f;      // the corner of the box around a hot block map
 static constexpr LPCWSTR   s_kpszWaiting  = L"Analyzing";
-static constexpr LPCWSTR   s_kpszBooting  = L"Getting thumbnail...";
 static constexpr LPCWSTR   s_kpszNote35   = L"Casso does not analyze 3.5\" disks";
 
 
@@ -653,39 +653,23 @@ void PreviewDiskThumbnail::MovePath (const std::wstring & from, const std::wstri
 //
 //  PreviewDiskThumbnail::RefreshScreen
 //
-//  An image with no picture yet is queued to be booted by the read, and the
-//  window is posted a message when its picture is made. A partition of a
-//  card isn't booted.
+//  A boot for the picture takes several seconds, so waiting text is in the
+//  picture's place until it is done.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PreviewDiskThumbnail::RefreshScreen()
 {
-    std::wstring                          result;
-    bool                                  found = false;
-    std::shared_ptr<const DxuiIconImage>  picture;
+    ExplorerThumbnails::Screen  screen = ExplorerThumbnails::ReadScreen (m_context, m_path);
 
 
 
-    if (!m_path.empty() && m_context.app.pictures != nullptr && !PhysicalCards::IsOnCard (m_path))
-    {
-        found = m_context.app.pictures->Find (m_path, picture, result);
-    }
+    m_isBooting = screen.isBooting;
+    m_picture   = screen.picture;
 
-    //  A boot for the picture takes several seconds, so waiting text is in
-    //  the picture's place until it is done.
-    m_isBooting = !found && !m_path.empty() && m_context.app.pictures != nullptr && m_context.app.pictures->IsBooting (m_path);
-
-    //  The image in the preview is booted ahead of the other waiting images.
-    if (m_isBooting)
-    {
-        m_context.app.pictures->BootFirst (m_path);
-    }
-
-    m_picture = found ? picture : nullptr;
     m_screen->SetPicture (m_picture);
-    m_screen->SetWaitingText (m_isBooting ? s_kpszBooting : L"");
-    m_bootLine->SetText (result);
+    m_screen->SetWaitingText (m_isBooting ? ExplorerThumbnails::kpszBooting : L"");
+    m_bootLine->SetText (screen.result);
 }
 
 
@@ -1378,6 +1362,25 @@ bool PreviewDiskThumbnail::IsOverPlatter (POINT pointPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewDiskThumbnail::IsOverScreen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewDiskThumbnail::IsOverScreen (POINT pointPx) const
+{
+    RECT  screen = m_screen->GetBounds();
+
+
+
+    return HasScreen() && m_screen->IsVisible() && PtInRect (&screen, pointPx) != FALSE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewDiskThumbnail::IsOverVerdict
 //
 //  Whether a point is on the file system's infobar, which opens the
@@ -1418,6 +1421,12 @@ bool PreviewDiskThumbnail::HandleHeaderMouse (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Wheel)
     {
         return true;
+    }
+
+    //  A right press on the screen has the events until its release.
+    if (m_isMenuArmed)
+    {
+        return HandleScreenMouse (ev);
     }
 
     return HandlePlatterMouse (ev) || HandleScreenMouse (ev) || m_header->OnMouse (ev);
@@ -1715,30 +1724,106 @@ std::wstring PreviewDiskThumbnail::GetFileSystemText() const
 //
 //  PreviewDiskThumbnail::HandleScreenMouse
 //
-//  The booted screen's picture has the thumbnail's menu.
+//  The booted screen's picture has the thumbnail's menu, and a click on it
+//  opens it at 100%.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool PreviewDiskThumbnail::HandleScreenMouse (const DxuiMouseEvent & ev)
 {
-    RECT                            bounds = m_screen->GetBounds();
-    std::vector<DxuiPopupMenuItem>  items;
+    RECT  bounds    = m_screen->GetBounds();
+    bool  isPressed = m_isScreenPressed;
 
 
 
-    if (!HasScreen() || !m_screen->IsVisible() || PtInRect (&bounds, ev.positionDip) == FALSE)
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_isMenuArmed)
+    {
+        m_isMenuArmed = false;
+
+        if (PtInRect (&bounds, ev.positionDip) != FALSE)
+        {
+            ShowScreenMenu (ev.positionDip.x, ev.positionDip.y);
+        }
+
+        return true;
+    }
+
+    m_isMenuArmed = m_isMenuArmed && ev.kind != DxuiMouseEventKind::Leave;
+
+    if (ev.button == DxuiMouseButton::Left && ev.kind == DxuiMouseEventKind::Up)
+    {
+        m_isScreenPressed = false;
+    }
+
+    if (!IsOverScreen (ev.positionDip))
     {
         return false;
+    }
+
+    if (ev.button == DxuiMouseButton::Left && ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_isScreenPressed = true;
+    }
+    else if (ev.button == DxuiMouseButton::Left && ev.kind == DxuiMouseEventKind::Up && isPressed)
+    {
+        m_context.screenPopup.TryOpen (ev.positionDip);
     }
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right)
     {
         m_context.input.SetFocusPane (ExplorerPane::Preview);
-        m_context.input.ReleasePressed();
-        m_context.menus.GetMenuCommands().clear();
-        ExplorerThumbnails::AddPreviewMenu (m_context, items, m_path);
-        DxuiContextMenu::Show (*m_context.window.GetPopupHost(), ev.positionDip.x, ev.positionDip.y, std::move (items));
+        m_isMenuArmed = true;
     }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewDiskThumbnail::ShowScreenMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewDiskThumbnail::ShowScreenMenu (int x, int y)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    m_context.menus.GetMenuCommands().clear();
+    ExplorerThumbnails::AddPreviewMenu (m_context, items, m_path);
+    DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewDiskThumbnail::ShowKeyboardMenu
+//
+//  The screen's right-click menu, at its top left, when the screen is shown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewDiskThumbnail::ShowKeyboardMenu()
+{
+    RECT  bounds = {};
+
+
+
+    if (!HasScreen() || !m_screen->IsVisible())
+    {
+        return false;
+    }
+
+    bounds = m_screen->GetBounds();
+    ShowScreenMenu (bounds.left, bounds.top);
 
     return true;
 }

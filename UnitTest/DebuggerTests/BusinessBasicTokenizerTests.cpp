@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/Basic/BusinessBasicTokenizer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -24,9 +25,12 @@ namespace DebuggerTests
     {
     public:
 
-        static void CheckLine (const char * text, std::initializer_list<Byte> stored)
+        using Version = BusinessBasicRelease::Version;
+
+
+        static void CheckLine (const char * text, std::initializer_list<Byte> stored, Version version = Version::Basic123)
         {
-            std::vector<Byte>  body = BusinessBasicTokenizer::TokenizeLine (text);
+            std::vector<Byte>  body = BusinessBasicTokenizer::TokenizeLine (text, BusinessBasicRelease::Get (version));
 
 
 
@@ -42,7 +46,7 @@ namespace DebuggerTests
 
 
 
-            hr = BusinessBasicTokenizer::Tokenize (listing, program, error);
+            hr = BusinessBasicTokenizer::Tokenize (listing, BusinessBasicRelease::Get (Version::Basic123), program, error);
             Assert::IsTrue (FAILED (hr));
             Assert::IsTrue (program.empty());
 
@@ -92,6 +96,40 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (ReleaseOne_EndsAWordAtAPeriodAndAfterData)
+        {
+            CheckLine ("A.TO=1",     { 'A', '.', 0xFF, 0x81, '=', '1' },                        Version::Basic10);
+            CheckLine ("DATAX,TO",   { 0xD4, 'X', ',', 'T', 'O' },                              Version::Basic10);
+            CheckLine ("DATA A B:!", { 0xD4, ' ', 'A', ' ', 'B', ':', '!' },                    Version::Basic10);
+            CheckLine ("OUTREC=9",   { 'O', 'U', 'T', 'R', 'E', 'C', '=', '9' },                Version::Basic10);
+            CheckLine ("X=EXFN.A",   { 'X', '=', 0xA2, 'A' },                                   Version::Basic10);
+
+            for (Version version : { Version::Basic11, Version::Basic12, Version::Basic123, Version::Basic13 })
+            {
+                CheckLine ("A.TO=1",   { 'A', '.', 'T', 'O', '=', '1' },                        version);
+                CheckLine ("DATAX,TO", { 'D', 'A', 'T', 'A', 'X', ',', 0xFF, 0x81 },            version);
+                CheckLine ("OUTREC=9", { 0xA4, '=', '9' },                                      version);
+                CheckLine ("X=EXFN.A", { 'X', '=', 0xA2, 'A' },                                 version);
+            }
+        }
+
+
+        TEST_METHOD (TheShortRemAndBye_AreFrom12)
+        {
+            for (Version version : { Version::Basic10, Version::Basic11 })
+            {
+                CheckLine ("! A B", { '!', 'A', 'B' }, version);
+                CheckLine ("BYE",   { 'B', 'Y', 'E' }, version);
+            }
+
+            for (Version version : { Version::Basic12, Version::Basic123, Version::Basic13 })
+            {
+                CheckLine ("! A B", { 0xC0, ' ', 'A', ' ', 'B' }, version);
+                CheckLine ("BYE",   { 0x8D },                     version);
+            }
+        }
+
+
         TEST_METHOD (AProgram_IsItsLinesInNumberOrder)
         {
             std::vector<Byte>      program;
@@ -103,7 +141,7 @@ namespace DebuggerTests
 
 
 
-            hr = BusinessBasicTokenizer::Tokenize (" 20   PRINT A\r\n\r\n 10   A=6\r\n", program, error);
+            hr = BusinessBasicTokenizer::Tokenize (" 20   PRINT A\r\n\r\n 10   A=6\r\n", BusinessBasicRelease::Get (Version::Basic123), program, error);
             Assert::IsTrue (SUCCEEDED (hr));
             Assert::IsTrue (program == stored);
         }
@@ -111,12 +149,12 @@ namespace DebuggerTests
 
         TEST_METHOD (ALineBusinessBasicWouldNotStore_FailsTheListing)
         {
-            Assert::AreEqual (std::string ("has no line number, so there is no program line to make of it"),                          GetReason ("10 A=6\nPRINT A\n"));
-            Assert::AreEqual (std::string ("is numbered above the highest Business BASIC accepts, which is 63999"),                   GetReason ("64000 A=6\n"));
-            Assert::AreEqual (std::string ("has a line number and no statement, which Business BASIC reads as deleting that line"),   GetReason ("10\n"));
-            Assert::AreEqual (std::string ("shares its number with another line"),                                                    GetReason ("10 A=6\n10 A=7\n"));
-            Assert::AreEqual (std::string ("the listing has no numbered lines"),                                                      GetReason ("\n  \n"));
-            Assert::AreEqual (std::string ("is longer tokenized than a Business BASIC line can be"),                                  GetReason (("10 REM" + std::string (260, 'X') + "\n").c_str()));
+            Assert::AreEqual (std::string ("has no line number, so there is no program line to make of it"),    GetReason ("10 A=6\nPRINT A\n"));
+            Assert::AreEqual (std::string ("is too high. The highest line number in Business BASIC is 63999"),  GetReason ("64000 A=6\n"));
+            Assert::AreEqual (std::string ("has no statement. Business BASIC would delete that line"),          GetReason ("10\n"));
+            Assert::AreEqual (std::string ("shares its number with another line"),                              GetReason ("10 A=6\n10 A=7\n"));
+            Assert::AreEqual (std::string ("the listing has no numbered lines"),                                GetReason ("\n  \n"));
+            Assert::AreEqual (std::string ("is too long for a Business BASIC line once tokenized"),             GetReason (("10 REM" + std::string (260, 'X') + "\n").c_str()));
         }
     };
 }

@@ -32,6 +32,25 @@ struct Apple2EmulationLanguages
     static constexpr const char *  kpszApplesoft    = "applesoft";
     static constexpr const char *  kpszIntegerBasic = "integer";
 
+    //  Every option, in the order the settings and the status bar list them.
+    static constexpr Apple2EmulationLanguage  kChoices[] =
+    {
+        Apple2EmulationLanguage::None,
+        Apple2EmulationLanguage::Applesoft,
+        Apple2EmulationLanguage::IntegerBasic,
+    };
+
+    //  The option's text in the UI.
+    static const wchar_t * GetLabel (Apple2EmulationLanguage language)
+    {
+        switch (language)
+        {
+            case Apple2EmulationLanguage::Applesoft:     return L"Applesoft BASIC";
+            case Apple2EmulationLanguage::IntegerBasic:  return L"Integer BASIC";
+            default:                                     return L"Off";
+        }
+    }
+
     static const char * GetWord (Apple2EmulationLanguage language)
     {
         switch (language)

@@ -682,7 +682,7 @@ HRESULT ApplesoftTokenizer::ParseOneLine (
 
     if (!inRange)
     {
-        outError.reason = "is numbered above the highest Applesoft BASIC accepts, which is 63999";
+        outError.reason = "is too high. The highest line number in Applesoft BASIC is 63999";
     }
 
     CBREx (inRange, E_INVALIDARG);
@@ -695,7 +695,7 @@ HRESULT ApplesoftTokenizer::ParseOneLine (
         // Applesoft reads a bare number as an instruction to DELETE that line,
         // so there is no stored form of one and placing it would silently drop
         // whatever the user thought they were writing.
-        outError.reason = "has a line number and no statement, which Applesoft BASIC reads as deleting that line";
+        outError.reason = "has no statement. Applesoft BASIC would delete that line";
     }
 
     CBREx (hasBody, E_INVALIDARG);
@@ -1263,7 +1263,7 @@ HRESULT ApplesoftTokenizer::Detokenize (
 
     if (ok && lines == 0)
     {
-        reason = "holds no program lines at all";
+        reason = kEmptyProgramReason;
         ok     = false;
     }
 
@@ -1284,4 +1284,4 @@ Error:
     }
 
     return hr;
-}
+}

@@ -36,8 +36,10 @@ jobs:
   # DLL, so each test DLL has a job. The link of Casso.exe takes as long as the
   # links of the other programs together, so it has a job, and `tools` is the
   # other programs. The jobs that build CassoCli check the demo disks with it.
+  # In Debug, the tests in MachineTests take longer than its build, so two jobs
+  # build it and each runs half of its tests.
   build-and-test:
-    name: build-and-test (${{ matrix.configuration }}, ${{ matrix.platform }}, ${{ matrix.projects }})
+    name: build-and-test (${{ matrix.configuration }}, ${{ matrix.platform }}, ${{ matrix.projects }}${{ matrix.parts > 1 && format(', part {0} of {1}', matrix.part, matrix.parts) || '' }})
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
@@ -48,10 +50,17 @@ jobs:
             projects: Casso+tools
           - platform: x64
             configuration: Debug
-            projects: UnitTest
+            projects: UnitTest+DebuggerUnitTest
           - platform: x64
             configuration: Debug
-            projects: DebuggerUnitTest+MachineTests
+            projects: MachineTests
+            part: 1
+            parts: 2
+          - platform: x64
+            configuration: Debug
+            projects: MachineTests
+            part: 2
+            parts: 2
           - platform: x64
             configuration: Release
             projects: Casso
@@ -100,11 +109,12 @@ jobs:
       # Every project but ScenarioTests. CI doesn't run the scenario tests, and
       # building them took a sixth of each job. Build.ps1 builds them locally.
       #
-      # The files of CassoEmuCore and UnitTest are compiled in groups, in under
-      # half the time (CassoGroupFiles, see Directory.Build.props). The Release
-      # programs are the exception. Their links take longer with grouped files,
-      # by about the time the compile saves. The ARM64 jobs below also compile
-      # each file alone, to find a missing #include that a group would hide.
+      # The files of CassoEmuCore and the test projects are compiled in groups,
+      # in under half the time (CassoGroupFiles, see Directory.Build.props). The
+      # Release programs are the exception. Their links take longer with grouped
+      # files, by about the time the compile saves. The ARM64 jobs below also
+      # compile each file alone, to find a missing #include that a group would
+      # hide.
       - name: Build
         shell: pwsh
         run: |
@@ -131,7 +141,7 @@ jobs:
         run: |
           $dlls = '${{ matrix.projects }}' -split '\+' | Where-Object { $_ -like '*Test*' } |
                   ForEach-Object { "${{ matrix.platform }}/${{ matrix.configuration }}/$_.dll" }
-          scripts/RunTestShards.ps1 -TestDll $dlls
+          scripts/RunTestShards.ps1 -TestDll $dlls -Part ${{ matrix.part || 1 }} -Parts ${{ matrix.parts || 1 }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The committed demo disk has to be what its sources build.
@@ -194,6 +204,11 @@ jobs:
             x64/Release/CassoExplorer.exe
             x64/Release/CassoStorageCardBroker.exe
             x64/Release/CassoShellExtension.dll
+            x64/Release/Casso.pdb
+            x64/Release/CassoCli.pdb
+            x64/Release/CassoExplorer.pdb
+            x64/Release/CassoStorageCardBroker.pdb
+            x64/Release/CassoShellExtension.pdb
           retention-days: 1
 
   # The unit suite under Debug AddressSanitizer, the same run as the merge
@@ -354,6 +369,11 @@ jobs:
             ARM64/Release/CassoExplorer.exe
             ARM64/Release/CassoStorageCardBroker.exe
             ARM64/Release/CassoShellExtension.dll
+            ARM64/Release/Casso.pdb
+            ARM64/Release/CassoCli.pdb
+            ARM64/Release/CassoExplorer.pdb
+            ARM64/Release/CassoStorageCardBroker.pdb
+            ARM64/Release/CassoShellExtension.pdb
           retention-days: 1
 
   release:
@@ -716,6 +736,14 @@ jobs:
             $zipName = "Casso-$version-$plat.zip"
             Compress-Archive -Path "staging/Casso-$plat" -DestinationPath "artifacts/$zipName" -Force
             Write-Host "Packaged: artifacts/$zipName"
+
+            # A crash dump can be read only with the symbols of the exact
+            # build that wrote it, so every release has them.
+            $symbolsName = "Casso-$version-$plat-symbols.zip"
+            $symbols     = Get-ChildItem "$plat/Release" -Filter *.pdb
+            if (-not $symbols) { throw "No symbol files for $plat." }
+            Compress-Archive -Path $symbols.FullName -DestinationPath "artifacts/$symbolsName" -Force
+            Write-Host "Packaged: artifacts/$symbolsName"
           }
 
       # The zips cannot be signed -- Authenticode lives inside a PE, and an

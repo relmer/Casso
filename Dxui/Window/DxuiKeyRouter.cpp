@@ -18,7 +18,8 @@
 //  A filter that keeps a key, such as Escape canceling a drag under way,
 //  comes first. A modal overlay swallows every key, handled or not, so
 //  dialog navigation can't reach the page behind it. An open context menu
-//  is where the keyboard is, as a Windows menu's is.
+//  is where the keyboard is, as a Windows menu's is. The Menu key and
+//  Shift+F10 open the menu of the control with the keyboard, when it has one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -39,6 +40,10 @@ DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
         {
             (void) menu->OnKey (vk);
         }
+        else if (IsContextMenuKey (vk) && m_host.ShowKeyboardContextMenu())
+        {
+            result = DxuiMessageResult::Handled;
+        }
         else
         {
             result = m_dialog.IsActive() ? DispatchDialogKey (vk) : DispatchKey (DxuiKeyEventKind::Down, vk);
@@ -48,6 +53,67 @@ DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
     m_host.EndKeyBatch();
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiKeyRouter::IsContextMenuKey
+//
+//  The Menu key, or Shift+F10 with no other modifier.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiKeyRouter::IsContextMenuKey (WPARAM vk)
+{
+    bool  shift = DxuiInputState::IsKeyDown (VK_SHIFT);
+    bool  ctrl  = DxuiInputState::IsKeyDown (VK_CONTROL);
+    bool  alt   = DxuiInputState::IsKeyDown (VK_MENU);
+
+
+
+    return vk == VK_APPS || (vk == VK_F10 && shift && !ctrl && !alt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiKeyRouter::IsNavigationKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiKeyRouter::IsNavigationKey (WPARAM vk, bool alt)
+{
+    bool  isNavigation = false;
+
+
+
+    switch (vk)
+    {
+        case VK_TAB:
+        case VK_F6:
+        case VK_LEFT:
+        case VK_RIGHT:
+        case VK_UP:
+        case VK_DOWN:
+        case VK_HOME:
+        case VK_END:
+        case VK_PRIOR:
+        case VK_NEXT:
+            isNavigation = !alt;
+            break;
+
+        default:
+            break;
+    }
+
+    return isNavigation;
 }
 
 
@@ -137,6 +203,11 @@ DxuiMessageResult DxuiKeyRouter::DispatchKey (DxuiKeyEventKind kind, WPARAM code
 
 
 
+    if (kind == DxuiKeyEventKind::Down && IsNavigationKey (code, ev.alt))
+    {
+        m_host.ShowFocusCue();
+    }
+
     return (m_host.RouteKeyToControls (ev) || RouteMappedKey (ev)) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
 }
 
@@ -166,6 +237,11 @@ DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
     if (m_host.RouteOverlayKey (vk))
     {
         return DxuiMessageResult::Handled;
+    }
+
+    if (IsNavigationKey (vk, alt))
+    {
+        m_host.ShowFocusCue();
     }
 
     return m_dialog.HandleKey (vk, shift, ctrl, alt) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;

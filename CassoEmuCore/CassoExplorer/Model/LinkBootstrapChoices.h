@@ -60,7 +60,7 @@ struct LinkBootstrapChoices
 //
 //  LinkBootstrapSteps
 //
-//  The steps Bootstrap the Apple shows for a set of choices. Each step is a
+//  The steps Bootstrap the computer shows for a set of choices. Each step is a
 //  sentence, and the command typed on the Apple, if any, which the dialog
 //  draws in a monospace box.
 //
@@ -88,9 +88,9 @@ public:
     static constexpr int    kSerialSeconds = 40;
     static constexpr DWORD  kModemBaud     = 9600;     // the typed loader's speed
 
-    static constexpr const wchar_t *  kpszAtPrompt = L"At the Apple's ] prompt, type this and press Return:";
+    static constexpr const wchar_t *  kpszAtPrompt = L"At the computer's ] prompt, type this and press Return:";
     static constexpr const wchar_t *  kpszThenType = L"Then type this and press Return:";
-    static constexpr const wchar_t *  kpszPowerOff = L"Turn your Apple off, remove the disk (this is important!), then turn it back on and press Ctrl+Reset to get to the ] prompt.";
+    static constexpr const wchar_t *  kpszPowerOff = L"Turn the computer off, remove the disk (this is important!), then turn it back on and press Ctrl+Reset to get to the ] prompt.";
     static constexpr const wchar_t *  kpszCtrlA    = L"Press Ctrl+A, then type this and press Return:";
     static constexpr const wchar_t *  kpszDial     = L"Type this to dial your PC through the Wi-Fi modem, press Return, and wait for CONNECT:";
     static constexpr const wchar_t *  kpszDialCmd  = L"ATDT {}:{}";

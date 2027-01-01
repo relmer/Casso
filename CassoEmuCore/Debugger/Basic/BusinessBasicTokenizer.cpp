@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Basic/BusinessBasicTokenizer.h"
-#include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/Basic/BusinessBasicRelease.h"
 
 
 
@@ -17,7 +17,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BusinessBasicTokenizer::Tokenize (const std::string & listing, std::vector<Byte> & program, ApplesoftListingError & error)
+HRESULT BusinessBasicTokenizer::Tokenize (
+    const std::string           & listing,
+    const BusinessBasicRelease  & release,
+    std::vector<Byte>           & program,
+    ApplesoftListingError       & error)
 {
     HRESULT            hr        = S_OK;
     std::vector<Line>  lines;
@@ -48,7 +52,7 @@ HRESULT BusinessBasicTokenizer::Tokenize (const std::string & listing, std::vect
             continue;
         }
 
-        isParsed = TryParseLine (text, index, line, error);
+        isParsed = TryParseLine (text, index, release, line, error);
 
         if (isParsed)
         {
@@ -109,7 +113,12 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BusinessBasicTokenizer::TryParseLine (std::string_view text, size_t index, Line & line, ApplesoftListingError & error)
+bool BusinessBasicTokenizer::TryParseLine (
+    std::string_view              text,
+    size_t                        index,
+    const BusinessBasicRelease  & release,
+    Line                        & line,
+    ApplesoftListingError       & error)
 {
     size_t    at     = text.find_first_not_of (" \t");
     size_t    digits = 0;
@@ -143,23 +152,23 @@ bool BusinessBasicTokenizer::TryParseLine (std::string_view text, size_t index, 
 
     if (number > kMaxLineNumber)
     {
-        error.reason = "is numbered above the highest Business BASIC accepts, which is 63999";
+        error.reason = "is too high. The highest line number in Business BASIC is 63999";
         return false;
     }
 
     at          = std::min (text.find_first_not_of (" \t", at), text.size());
     line.number = (uint32_t) number;
-    line.body   = TokenizeLine (text.substr (at));
+    line.body   = TokenizeLine (text.substr (at), release);
 
     if (line.body.empty())
     {
-        error.reason = "has a line number and no statement, which Business BASIC reads as deleting that line";
+        error.reason = "has no statement. Business BASIC would delete that line";
         return false;
     }
 
     if (kHeaderBytes + line.body.size() + 1 > kMaxLineBytes)
     {
-        error.reason = "is longer tokenized than a Business BASIC line can be";
+        error.reason = "is too long for a Business BASIC line once tokenized";
         return false;
     }
 
@@ -174,15 +183,16 @@ bool BusinessBasicTokenizer::TryParseLine (std::string_view text, size_t index, 
 //
 //  BusinessBasicTokenizer::TokenizeLine
 //
-//  CRUNCH for a program line. `!` is REM and `?` is PRINT. The text after
-//  REM is stored to the line's end, and the text of a string through its
-//  closing quote. After DATA, IMAGE and CAT nothing is a token and spaces
-//  are stored, to the next colon outside a string. A character that starts
+//  CRUNCH for a program line. `?` is PRINT, and `!` is REM in the releases
+//  that have it. The text after REM is stored to the line's end, and the
+//  text of a string through its closing quote. After DATA, IMAGE and CAT
+//  nothing is a token and spaces are stored, to the next colon outside a
+//  string. A character that starts
 //  no word is stored with its case as typed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<Byte> BusinessBasicTokenizer::TokenizeLine (std::string_view text)
+std::vector<Byte> BusinessBasicTokenizer::TokenizeLine (std::string_view text, const BusinessBasicRelease & release)
 {
     std::vector<Byte>  body;
     size_t             at       = 0;
@@ -208,7 +218,7 @@ std::vector<Byte> BusinessBasicTokenizer::TokenizeLine (std::string_view text)
         {
             at++;
         }
-        else if (!isText && ch == '!')
+        else if (!isText && ch == '!' && release.HasShortRem())
         {
             body.push_back (kRem);
             at = CopyThrough (text, at + 1, '\0', body);
@@ -218,7 +228,7 @@ std::vector<Byte> BusinessBasicTokenizer::TokenizeLine (std::string_view text)
             body.push_back (kPrint);
             at++;
         }
-        else if (isText || ch < '?' || !TryMatchAnyWord (text, at, token, isEscape, end))
+        else if (isText || ch < '?' || !TryMatchAnyWord (text, at, release, token, isEscape, end))
         {
             body.push_back (ch);
             at = (ch == '"') ? CopyThrough (text, at + 1, '"', body) : at + 1;
@@ -251,11 +261,17 @@ std::vector<Byte> BusinessBasicTokenizer::TokenizeLine (std::string_view text)
 //  The first word of the statement list, then of the list after $FF, that
 //  is at `at` between separators. The character after the word is not
 //  checked for a word that ends in a separator, as TAB( and TIME$ do, for
-//  EXFN. and EXFN%., and for FN.
+//  EXFN. and EXFN%., for FN, and for DATA in release 1.0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BusinessBasicTokenizer::TryMatchAnyWord (std::string_view text, size_t at, Byte & token, bool & isEscape, size_t & end)
+bool BusinessBasicTokenizer::TryMatchAnyWord (
+    std::string_view              text,
+    size_t                        at,
+    const BusinessBasicRelease  & release,
+    Byte                        & token,
+    bool                        & isEscape,
+    size_t                      & end)
 {
     static constexpr int  kLists  = 2;
     Byte                  before  = (at > 0) ? (Byte) text[at - 1] : (Byte) 0;
@@ -263,7 +279,7 @@ bool BusinessBasicTokenizer::TryMatchAnyWord (std::string_view text, size_t at, 
 
 
 
-    if (!IsSeparator (before))
+    if (!IsSeparator (before, release))
     {
         return false;
     }
@@ -272,10 +288,10 @@ bool BusinessBasicTokenizer::TryMatchAnyWord (std::string_view text, size_t at, 
     {
         for (int candidate = kFirstToken; !isFound && candidate < kEscape; candidate++)
         {
-            const char  * word     = BusinessBasicProgram::GetKeyword ((Byte) candidate, list != 0);
+            const char  * word     = release.GetKeyword ((Byte) candidate, list != 0);
             size_t        wordEnd  = 0;
             Byte          after    = 0;
-            bool          isJoined = candidate == kExfn || candidate == kExfnInt || (list != 0 && candidate == kFn);
+            bool          isJoined = candidate == kExfn || candidate == kExfnInt || (list != 0 && candidate == kFn) || (list == 0 && candidate == kData && release.IsDataJoined());
 
 
 
@@ -286,7 +302,7 @@ bool BusinessBasicTokenizer::TryMatchAnyWord (std::string_view text, size_t at, 
 
             after = (wordEnd < text.size()) ? (Byte) (text[wordEnd] & kLowBits) : (Byte) 0;
 
-            if (IsSeparator (after) || IsSeparator ((Byte) std::string_view (word).back()) || isJoined)
+            if (IsSeparator (after, release) || IsSeparator ((Byte) std::string_view (word).back(), release) || isJoined)
             {
                 token    = (Byte) candidate;
                 isEscape = list != 0;
@@ -341,13 +357,13 @@ bool BusinessBasicTokenizer::TryMatchWord (std::string_view text, size_t at, std
 //
 //  BusinessBasicTokenizer::IsSeparator
 //
-//  CKSEP: anything but a letter, a digit and a period.
+//  CKSEP: anything but a letter, a digit and, after release 1.0, a period.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BusinessBasicTokenizer::IsSeparator (Byte ch)
+bool BusinessBasicTokenizer::IsSeparator (Byte ch, const BusinessBasicRelease & release)
 {
-    return !(ch < 0x80 && (std::isalnum (ch) || ch == '.'));
+    return !(ch < kFirstToken && (std::isalnum (ch) || (ch == '.' && !release.IsPeriodSeparator())));
 }
 
 

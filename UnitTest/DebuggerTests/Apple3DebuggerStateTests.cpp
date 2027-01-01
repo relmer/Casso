@@ -127,12 +127,12 @@ namespace DebuggerTests
             trace.RecordAccess (kPointer, kData, true, kPc + kStoreLength);
 
             Assert::IsTrue   (trace.TryGetEntry (0, entry));
-            Assert::AreEqual ((int) DebugAddressSpace::Bank,   (int) entry.pcSpace);
-            Assert::AreEqual ((int) FakeBankSource::kBank,     (int) entry.pcBank);
-            Assert::AreEqual ((int) kPc,                       (int) entry.pcResolved);
-            Assert::AreEqual ((int) DebugAddressSpace::System, (int) entry.accessSpace);
-            Assert::AreEqual ((int) (FakeBankSource::kZeroPage | kPointer), (int) entry.accessResolved);
-            Assert::AreEqual ((int) kPointer,                  (int) entry.accessAddress, L"the CPU's address");
+            Assert::AreEqual ((int) DebugAddressSpace::Bank,   (int) entry.m6502.pcSpace);
+            Assert::AreEqual ((int) FakeBankSource::kBank,     (int) entry.m6502.pcBank);
+            Assert::AreEqual ((int) kPc,                       (int) entry.m6502.pcResolved);
+            Assert::AreEqual ((int) DebugAddressSpace::System, (int) entry.m6502.accessSpace);
+            Assert::AreEqual ((int) (FakeBankSource::kZeroPage | kPointer), (int) entry.m6502.accessResolved);
+            Assert::AreEqual ((int) kPointer,                  (int) entry.m6502.accessAddress, L"the CPU's address");
         }
 
 
@@ -155,9 +155,9 @@ namespace DebuggerTests
             machine.GetCpu()->StepOne();
 
             Assert::IsTrue   (cpu.GetTrace().TryGetEntry (0, entry));
-            Assert::IsTrue   (entry.dispatch != CpuTrace::kIntrNone, L"the interrupt's entry");
-            Assert::AreEqual ((int) DebugAddressSpace::Bank, (int) entry.pcSpace);
-            Assert::AreEqual ((int) FakeBankSource::kBank,   (int) entry.pcBank);
+            Assert::IsTrue   (entry.m6502.dispatch != CpuTrace::kIntrNone, L"the interrupt's entry");
+            Assert::AreEqual ((int) DebugAddressSpace::Bank, (int) entry.m6502.pcSpace);
+            Assert::AreEqual ((int) FakeBankSource::kBank,   (int) entry.m6502.pcBank);
 
             cpu.GetTrace().SetBankSource (nullptr);
         }
@@ -182,8 +182,8 @@ namespace DebuggerTests
             trace.RecordAccess (kPointer, kData, true, kPc + kStoreLength);
 
             Assert::IsTrue   (trace.TryGetEntry (0, entry));
-            Assert::AreEqual ((int) DebugAddressSpace::CurrentView, (int) entry.pcSpace);
-            Assert::AreEqual ((int) DebugAddressSpace::CurrentView, (int) entry.accessSpace);
+            Assert::AreEqual ((int) DebugAddressSpace::CurrentView, (int) entry.m6502.pcSpace);
+            Assert::AreEqual ((int) DebugAddressSpace::CurrentView, (int) entry.m6502.accessSpace);
         }
 
 
@@ -341,7 +341,7 @@ namespace DebuggerTests
             constexpr size_t      kAddresses      = 0x10000;
             constexpr size_t      kEntries        = kAppleIiSpaces * kKinds * kAddresses;
             constexpr size_t      kWordsPerSpace  = kAddresses / AccessHeatMap::kBitsPerWord;
-            constexpr size_t      kKeptWords      = 2 * kWordsPerSpace + 3 * kWordsPerSpace + kAppleIiSpaces * kWordsPerSpace;
+            constexpr size_t      kKeptWords      = 2 * kWordsPerSpace + 3 * kWordsPerSpace + (kAppleIiSpaces + 1) * kWordsPerSpace;
             std::vector<Byte>     main (kAddresses);
             std::vector<Byte>     aux  (kAddresses);
             std::vector<uint64_t> kept;

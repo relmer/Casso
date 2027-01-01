@@ -4,9 +4,16 @@
 
 #include "Debugger/IDiagnosticsProvider.h"
 
+enum class BlockDeviceKind : uint8_t;
+struct BlockTransferStats;
 struct DiagnosticsGroup;
 struct MachineRefs;
-class BlockDeviceMedia;
+class  AppleScsiCard;
+class  BlockDeviceMedia;
+class  Apple3ProFileCard;
+class  ProFileCard;
+class  SiderCard;
+class  Sony35Drive;
 
 
 
@@ -16,11 +23,9 @@ class BlockDeviceMedia;
 //
 //  StorageDiagnostics
 //
-//  One panel for the machine's hard disk cards, a group to a card: the
-//  Sider, ProFile, and SCSI cards and the drives on each. Or one panel for
-//  its 3.5-inch drives, a group to a drive, whichever card or port it is on;
-//  for the chips that run those drives and the SCSI bus, a group to a chip;
-//  or for its memory expansion cards, a group to a card.
+//  One panel for the machine's hard disks, or for its 3.5-inch drives: a group
+//  for each card or port, in slot order, with a group in it for each chip and
+//  drive on it. Or one for its memory expansion cards, a group to a card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -31,7 +36,6 @@ public:
     {
         HardDisks,
         Floppies35,
-        Controllers,
         MemoryExpansion,
     };
 
@@ -48,6 +52,11 @@ public:
     //  An image's file name and its size in blocks, or "Empty".
     static std::string  FormatMedia (const BlockDeviceMedia & media);
 
+    //  A drive's last read or write, such as "Read blocks 64 to 71", and how
+    //  it ended: "OK", or the drive's error in words with its code.
+    static std::string  FormatTransfer (const BlockTransferStats & activity);
+    static std::string  FormatResult   (BlockDeviceKind kind, Byte result);
+
 private:
     //  The volume on a drive's media as of one version of its blocks, so the
     //  panel doesn't read the block again each time it is drawn.
@@ -59,12 +68,20 @@ private:
     };
 
     std::string  GetVolumeName (const BlockDeviceMedia & media) const;
-    void         AddMedia      (DiagnosticsGroup & group, const std::string & label, const BlockDeviceMedia & media) const;
+    void         AddMedia      (DiagnosticsGroup & group, const BlockDeviceMedia & media) const;
+
+    static void  AddActivity (DiagnosticsGroup & group, BlockDeviceKind kind, const BlockTransferStats & activity);
 
     void  AddHardDisks       (DiagnosticsSnapshot & snapshot) const;
     void  AddFloppies35      (DiagnosticsSnapshot & snapshot) const;
-    void  AddControllers     (DiagnosticsSnapshot & snapshot) const;
+    void  AddSider           (DiagnosticsSnapshot & snapshot, SiderCard & card) const;
+    void  AddProFile         (DiagnosticsSnapshot & snapshot, ProFileCard & card) const;
+    void  AddApple3ProFile   (DiagnosticsSnapshot & snapshot, Apple3ProFileCard & card) const;
+    void  AddScsi            (DiagnosticsSnapshot & snapshot, AppleScsiCard & card) const;
     void  AddMemoryExpansion (DiagnosticsSnapshot & snapshot) const;
+
+    static std::string  GetCardTitle   (int slot, const char * device);
+    static void         AddFloppyDrive (DiagnosticsSnapshot & snapshot, const std::string & title, const Sony35Drive & drive);
 
     const MachineRefs  & m_refs;
     Kind                 m_kind;

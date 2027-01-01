@@ -4,6 +4,7 @@
 #include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/Z80CodeAnnotations.h"
 
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CFrameUnwinder.h"
@@ -38,14 +39,23 @@
 void AutoWatchBuilder::UpdateLastStop (DebugSession & session, DebuggerViewSnapshot & snapshot) const
 {
     const Cpu6502Registers      & now     = session.GetTarget().GetRegisters();
-    Word                          length  = InstructionLookup::GetInstructionLength (session, now.pc);
-    InstructionTouches::Result    current = InstructionTouches::FindInSession (session, now, now.pc, length);
+    Word                          length  = 0;
+    InstructionTouches::Result    current;
     bool                          isStep  = false;
     Word                          from    = 0;
     DisassemblyData               transfer;
     DisassemblyData               atPc;
 
 
+
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        UpdateLastZ80Stop (session, snapshot);
+        return;
+    }
+
+    length  = InstructionLookup::GetInstructionLength (session, now.pc);
+    current = InstructionTouches::FindInSession (session, now, now.pc, length);
 
     ResolveBanks (session.GetTarget(), current);
 
@@ -125,6 +135,50 @@ void AutoWatchBuilder::ResolveBanks (const IDebugTarget & target, InstructionTou
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoWatchBuilder::UpdateLastZ80Stop
+//
+//  The 6502's next stop isn't a step from the last one it had. The Z80's can be,
+//  because its registers don't change during the 6502's turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::UpdateLastZ80Stop (DebugSession & session, DebuggerViewSnapshot & snapshot) const
+{
+    std::optional<DisassemblyLine>  atPc   = InstructionLookup::GetInstructionAt (session, snapshot.pc);
+    const Z80Registers              now    = session.GetTarget().GetZ80Registers();
+    bool                            isStep = m_lastZ80Stop.isValid && m_lastZ80Stop.here.isKnown && m_lastZ80Stop.here.after == now;
+
+
+
+    m_lastStop.isValid = false;
+
+    if (!m_lastZ80Stop.isValid || m_lastZ80Stop.at != now)
+    {
+        bool  isBranch = isStep && m_lastZ80Stop.target == now.pc;
+
+
+
+        m_lastZ80Stop.previous     = isStep ? std::optional<Z80InstructionTouches::Result> (m_lastZ80Stop.here) : std::nullopt;
+        m_lastZ80Stop.branchedFrom = isBranch ? std::optional<Word> (m_lastZ80Stop.at.pc) : std::nullopt;
+        m_lastZ80Stop.at           = now;
+        m_lastZ80Stop.isValid      = true;
+    }
+
+    //  A halted Z80 doesn't run the instruction at the PC.
+    m_lastZ80Stop.here   = now.isHalted ? Z80InstructionTouches::Result() : Z80InstructionTouches::Find (session.GetContext (DebugProcessor::Z80), now, now.pc);
+    m_lastZ80Stop.target = (atPc.has_value() && atPc->instruction.hasTarget) ? std::optional<Word> (atPc->instruction.target) : std::nullopt;
+
+    snapshot.branchedFrom    = m_lastZ80Stop.branchedFrom;
+    snapshot.pcTarget        = m_lastZ80Stop.target;
+    snapshot.isPcTargetTaken = !m_lastZ80Stop.here.isKnown || m_lastZ80Stop.here.after.pc == m_lastZ80Stop.target;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoWatchBuilder::BuildAutoWatches
 //
 //  What the instruction at the PC touches, then what the one just executed
@@ -135,9 +189,22 @@ void AutoWatchBuilder::ResolveBanks (const IDebugTarget & target, InstructionTou
 
 void AutoWatchBuilder::BuildAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const
 {
-    const Cpu6502Registers  & now = session.GetTarget().GetRegisters();
+    const Cpu6502Registers  & now    = session.GetTarget().GetRegisters();
+    const Z80Registers        nowZ80 = session.GetTarget().GetZ80Registers();
 
 
+
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        AddZ80AutoWatches (session, m_lastZ80Stop.here, nowZ80, false, snapshot.autoWatches);
+
+        if (m_lastZ80Stop.previous.has_value())
+        {
+            AddZ80AutoWatches (session, *m_lastZ80Stop.previous, nowZ80, true, snapshot.autoWatches);
+        }
+
+        return;
+    }
 
     AddAutoWatches (session, m_lastStop.here, now, false, snapshot.autoWatches);
 
@@ -1189,10 +1256,94 @@ void AutoWatchBuilder::AddAutoWatches (DebugSession & session, const Instruction
             }
         }
 
-        if (std::none_of (lines.begin(), lines.end(),
-                          [&line] (const DebuggerViewSnapshot::AutoWatchLine & other) { return other.key == line.key; }))
+        AddUnlisted (std::move (line), lines);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::AddZ80AutoWatches
+//
+//  The addresses are the Z80's, with its prefix, and their symbols are too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::AddZ80AutoWatches (DebugSession & session, const Z80InstructionTouches::Result & touches, const Z80Registers & now,
+                                          bool isPrevious, std::vector<DebuggerViewSnapshot::AutoWatchLine> & lines)
+{
+    using                                Set    = Z80InstructionSemantics;
+    const std::string                    prefix = DebugProcessorText::GetPrefix (DebugProcessor::Z80);
+    DebuggerViewSnapshot::AutoWatchLine  line;
+    std::string                          symbol;
+    SymbolTableId                        table  = SymbolTableId::Main;
+    Word                                 apple  = 0;
+    Byte                                 value  = 0;
+
+
+
+    line.isPrevious = isPrevious;
+    line.processor  = DebugProcessor::Z80;
+
+    for (const Set::Name & each : Set::GetNames (touches.use.readsRegisters | touches.use.writesRegisters))
+    {
+        line.isRead  = (touches.use.readsRegisters  & each.bits) != 0;
+        line.isWrite = (touches.use.writesRegisters & each.bits) != 0;
+        line.key     = "R:" + prefix + each.name;
+        line.label   = each.name;
+        line.value   = Z80CodeAnnotations::FormatRegister (now, each.name);
+        AddUnlisted (DebuggerViewSnapshot::AutoWatchLine (line), lines);
+    }
+
+    for (const auto & [name, bit] : Z80CodeAnnotations::kFlags)
+    {
+        line.isRead  = (touches.use.readsFlags  & bit) != 0;
+        line.isWrite = (touches.use.writesFlags & bit) != 0;
+        line.key     = "F:" + prefix + name;
+        line.label   = name;
+        line.value   = (now.af & bit) != 0 ? "1" : "0";
+
+        if (line.isRead || line.isWrite)
         {
-            lines.push_back (std::move (line));
+            AddUnlisted (DebuggerViewSnapshot::AutoWatchLine (line), lines);
         }
+    }
+
+    for (const Z80InstructionTouches::Address & touched : touches.addresses)
+    {
+        bool  isInApple = session.GetTarget().TryGet6502Address (touched.address, apple);
+        bool  isIo      = isInApple && session.GetTarget().GetRegion (apple) == MemoryRegion::Io;
+        bool  isNamed   = session.GetSymbols (DebugProcessor::Z80).TryFindName (touched.address, symbol, table);
+
+
+
+        line.isRead  = touched.isRead;
+        line.isWrite = touched.isWrite;
+        line.memory  = isInApple ? std::optional<Word> (apple) : std::nullopt;
+        line.key     = std::format ("M:{}{:04X}", prefix, touched.address);
+        line.label   = std::format ("{}{}{}${:04X}", isNamed ? symbol : "", isNamed ? " " : "", prefix, touched.address);
+        line.value   = (isIo || !session.TryPeek (DebugProcessor::Z80, touched.address, value)) ? std::string ("--") : std::format ("{:02X}", value);
+        AddUnlisted (DebuggerViewSnapshot::AutoWatchLine (line), lines);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::AddUnlisted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::AddUnlisted (DebuggerViewSnapshot::AutoWatchLine && line, std::vector<DebuggerViewSnapshot::AutoWatchLine> & lines)
+{
+    if (!std::ranges::contains (lines, line.key, &DebuggerViewSnapshot::AutoWatchLine::key))
+    {
+        lines.push_back (std::move (line));
     }
 }

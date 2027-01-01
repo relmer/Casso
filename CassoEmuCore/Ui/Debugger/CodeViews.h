@@ -130,6 +130,9 @@ public:
     //  the lines a code view's find searches, which a paused snapshot has once
     //  they match the list.
     void  RefreshLineList (DebugSession & session, bool isPaused, const CallStackData & calls) const;
+
+    //  The processor whose code the views have, for the builds after it.
+    void  SelectProcessor (DebugProcessor processor) const;
     void  BuildCodeViews  (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>  GetFindLines (bool isPaused) const;
@@ -196,6 +199,10 @@ private:
 
     std::optional<Word>                                                        StepLineList            (Word address, int count, bool isFixed) const;
     void                                                                       MakeFindTextIfRequested (DebugSession & session, const DebugMemoryImage & image, std::unique_lock<std::mutex> & held) const;
+    static void                                                                TakeImage               (DebugSession & session, DebugMemoryImage & image);
+    static bool                                                                IsRom                   (DebugSession & session, Word address);
+    static std::optional<Word>                                                 FindMemory              (DebugSession & session, Word address);
+    static void                                                                AnnotateZ80             (DebugSession & session, const DisassemblyLine & line, DebuggerViewSnapshot::CodeLine & row);
     static uint64_t                                                            GetFindKey              (const DisassemblyLineList::Line & line, const DebugMemoryImage & image);
     static bool                                                                MakeFindLine            (DebugSession & session, const DisassemblyLineList::Line & each, DebuggerViewSnapshot::CodeLine & row);
 
@@ -208,6 +215,8 @@ private:
     };
 
     mutable std::array<CodeView, kMaxCodeViews>                                 m_code;
+    mutable std::array<CodeView, kMaxCodeViews>                                 m_otherCode;                           // the views' places in the other processor's code
+    mutable DebugProcessor                                                      m_processor        = DebugProcessor::M6502;
     mutable std::shared_ptr<const CDebugInfo>                                   m_loadedInfo;
     int                                                                         m_follow           = 0;
     mutable std::mutex                                                          m_lineListMutex;

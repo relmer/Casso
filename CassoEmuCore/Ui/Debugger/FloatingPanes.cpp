@@ -1059,9 +1059,7 @@ void FloatingPanes::InvalidateAll()
 //
 //  FloatingPanes::Tick
 //
-//  Each floating window's context menu and tooltip run on the ticks the
-//  debugger window supplies, as its own do; without them a menu stays at
-//  the first frame of its reveal, one line high.
+//  Each floating window's tooltip runs on the debugger window's ticks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1074,13 +1072,7 @@ void FloatingPanes::Tick (int64_t now)
 
     for (const auto & [key, window] : m_windows)
     {
-        DxuiHwndSource  * host = window->GetPopupHost();
-        DxuiTooltip     * tip  = FindTip (key);
-
-        if (host != nullptr && host->GetContextMenu().WantsTick())
-        {
-            host->GetContextMenu().Tick (now);
-        }
+        DxuiTooltip  * tip = FindTip (key);
 
         if (tip == nullptr)
         {
@@ -1199,8 +1191,7 @@ std::wstring IFloatingPanesHost::GetMonitorKey (const RECT & rectPx) const
 //  FloatingPanes::GetDefaultRect
 //
 //  A floating window with no saved place opens over the middle of the
-//  debugger window, in proportion to it: the owner's arrangement of
-//  2026-12-18 for the profiler.
+//  debugger window, in proportion to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1270,7 +1261,7 @@ void FloatingPanes::Float (const std::wstring & key)
         rect = (floating.window == key) ? floating.rectDip : rect;
     }
 
-    //  A window the default layout floats has no saved place yet.
+    //  A floating window can have no saved place yet.
     if (rect.right <= rect.left || rect.bottom <= rect.top)
     {
         rect = GetDefaultRect();

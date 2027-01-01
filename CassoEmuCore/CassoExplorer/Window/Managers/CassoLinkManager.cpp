@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
+#include "CassoExplorer/Window/DriveTestWindow.h"
 #include "CassoExplorer/Window/Managers/CassoLinkJobManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
@@ -679,7 +680,7 @@ bool CassoLinkManager::HasCassetteStarted() const
 
 void CassoLinkManager::HandleCassetteTimer()
 {
-    static constexpr const wchar_t *  kpszGaveUp = L"The Apple didn't start from the cassette audio after multiple retries. Turn the volume up, check the cable, and choose Bootstrap from the cassette input again.";
+    static constexpr const wchar_t *  kpszGaveUp = L"The computer didn't start from the cassette audio after multiple retries. Turn the volume up, check the cable, and choose Bootstrap from the cassette input again.";
     std::function<void (const std::wstring & error)>  done;
 
 
@@ -703,7 +704,7 @@ void CassoLinkManager::HandleCassetteTimer()
 
     if (m_cassettePlays < kCassettePlays && PlayCassette())
     {
-        m_context.app.links->AppendLogRow (m_cassetteLink, "The Apple didn't start from the cassette audio, so it was sent again");
+        m_context.app.links->AppendLogRow (m_cassetteLink, "The computer didn't start from the cassette audio, so it was sent again");
         return;
     }
 
@@ -897,6 +898,11 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddConnectionGroup (items, name, saved);
 
+        //  A connection that isn't live opens the window too: its computer's
+        //  drives and reports are in the catalog.
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        m_context.menus.AddMenuCommand (items, L"Drive &test", [this, name]() { OpenDriveTest (name, 0); });
+
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddBootstrapRow (items, name);
         AddSaveDiskRow  (items, name);
@@ -930,9 +936,24 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
                                             L"", ExplorerMenus::GetVerbMenuGlyph (CassoExplorerActions::Verb::Krunch));
         }
 
+        //  Drive test is in a section of its own on every menu that has it.
+        if (!isBlock)
+        {
+            items.push_back (DxuiPopupMenuItem::ForSeparator());
+            m_context.menus.AddMenuCommand (items, L"Drive &test", [this, link, drive]() { OpenDriveTest (TextEncoding::WideToNarrow (link), drive); });
+        }
+
 #if defined (_DEBUG)
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, L"Arm link fa&ults...",        [this]() { ArmLinkFaults(); });
 #endif
+    }
+
+    if (hasLocation && location.kind == Location::Kind::Root && location.path == TreeModel::kDriveTestId)
+    {
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        m_context.menus.AddMenuCommand (items, L"Open Casso Drive &Test", [this]() { OpenDriveTest (std::string(), 0); });
+        m_context.menus.AddMenuCommand (items, L"&How the tests work",    [this]() { ShowHelp (ExplorerHelpTopic::DriveTest); });
     }
 
     if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::Root && location.path == TreeModel::kCassoLinkRootId)
@@ -941,8 +962,163 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         m_context.menus.AddMenuCommand (items, L"&Add a CassoLink connection...",  [this]() { EditConnection (std::string()); });
         m_context.menus.AddMenuCommand (items, L"&Save CassoLink disk image...",   [this]() { m_context.linkDrives.SaveLinkDisk (CassoLinkSettings()); });
         items.push_back (DxuiPopupMenuItem::ForSeparator());
+        m_context.menus.AddMenuCommand (items, L"Drive &test",                     [this]() { OpenDriveTest (std::string(), 0); });
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, L"&Learn more about CassoLink",     [this]() { ShowHelp (ExplorerHelpTopic::CassoLink); });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::OpenDriveTest
+//
+//  When the window can't be created, nothing is open, and the next click on
+//  the menu row creates it again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::OpenDriveTest (const std::string & name, int drive)
+{
+    if (TryCreateDriveTest())
+    {
+        m_driveTestWindow->ShowLink (name, drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::OpenDriveTestDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::OpenDriveTestDrive (const std::string & driveId)
+{
+    if (TryCreateDriveTest())
+    {
+        m_driveTestWindow->ShowDrive (driveId);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::TryStartDriveTestTour
+//
+//  False when the drive test window can't be opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkManager::TryStartDriveTestTour()
+{
+    bool  isCreated = TryCreateDriveTest();
+
+
+
+    if (isCreated)
+    {
+        m_driveTestWindow->ShowTour();
+    }
+
+    return isCreated;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::TryCreateDriveTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkManager::TryCreateDriveTest()
+{
+    IFileSystem  * fs = m_context.app.fs;
+
+
+
+    if (m_driveTestWindow == nullptr && fs != nullptr)
+    {
+        m_driveTestWindow = DriveTestWindow::Open (m_context, m_context.window.GetHwnd(), *fs, m_context.app.baseDir);
+
+        if (m_driveTestWindow != nullptr)
+        {
+            m_driveTestWindow->SetOnResultsChanged ([this]() { m_context.listPane.GetDriveTestPage().Reload(); });
+        }
+    }
+
+    if (m_driveTestWindow != nullptr)
+    {
+        SyncDriveTest();
+    }
+
+    return m_driveTestWindow != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::SyncDriveTest
+//
+//  Each saved connection that is ready is passed to the drive test window with
+//  its model and the drives its Apple reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::SyncDriveTest()
+{
+    std::vector<DriveTestLinkInfo>  infos;
+    CassoLinkSession              * session    = nullptr;
+    DriveTestLinkInfo               info;
+    DriveController                 controller = DriveController::DiskII;
+    LinkState                       state      = LinkState::Closed;
+
+
+
+    if (m_driveTestWindow == nullptr || m_context.app.links == nullptr)
+    {
+        return;
+    }
+
+    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
+    {
+        session = m_context.app.links->GetSession (settings.name);
+
+        if (session == nullptr)
+        {
+            continue;
+        }
+
+        state      = session->GetState();
+        controller = DriveTestPageModel::GetControllerType (session->GetClient(), DriveTestConnections::kDiskSlot);
+
+        info             = DriveTestLinkInfo();
+        info.link        = settings.name;
+        info.displayText = TextEncoding::WideToUtf8 (CassoLinkConnectionText::DescribeName (settings, m_context.app.links->GetOpenPort (settings.name)));
+        info.model       = TextEncoding::WideToUtf8 (session->GetModelName());
+        info.isReady     = state == LinkState::Ready || state == LinkState::Busy;
+        info.isEmulated  = settings.transport == LinkTransport::Emulated;
+        info.positions   = DriveTestConnections::GetDetectedPositions (info.model, controller, session->GetDriveMap());
+
+        infos.push_back (info);
+    }
+
+    m_driveTestWindow->Sync (infos);
 }
 
 
@@ -997,7 +1173,7 @@ void CassoLinkManager::AddBootstrapRow (std::vector<DxuiPopupMenuItem> & items, 
 {
     if (IsCassetteConnection (name) || CanBootstrapConnection (name))
     {
-        m_context.menus.AddMenuCommand (items, L"&Bootstrap the Apple...", [this, name]() { BootstrapConnection (name); });
+        m_context.menus.AddMenuCommand (items, L"&Bootstrap the computer...", [this, name]() { BootstrapConnection (name); });
     }
 }
 
@@ -1035,11 +1211,11 @@ void CassoLinkManager::AddAdtProHelpRow (std::vector<DxuiPopupMenuItem> & items,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkManager::ShowHelp (ExplorerHelpTopic topic)
+void CassoLinkManager::ShowHelp (ExplorerHelpTopic topic, const std::string & section, HWND owner)
 {
     if (m_context.app.help != nullptr)
     {
-        m_context.app.help->ShowHelp (topic, m_context.window.GetHwnd(), m_context.theme);
+        m_context.app.help->ShowHelp (topic, section, (owner != nullptr) ? owner : m_context.window.GetHwnd(), m_context.theme);
     }
 }
 
@@ -1597,6 +1773,7 @@ void CassoLinkManager::HandleConnectionChanged()
     m_context.app.links->ProbeDrives();
     SaveConnectionState();
     m_context.fullSendWindows.OpenFullSendOnStart();
+    SyncDriveTest();
 
     if (m_context.app.host != nullptr)
     {
@@ -1782,6 +1959,12 @@ void CassoLinkManager::RefreshCassoLinkViews()
         }
     }
 
+    //  A drive test's readings arrive with each report.
+    if (m_driveTestWindow != nullptr)
+    {
+        m_driveTestWindow->Refresh();
+    }
+
     m_context.window.Invalidate();
 }
 
@@ -1880,7 +2063,7 @@ Error:
 //
 //  The status bar's CassoLink line: the log's latest entry, for a quarter
 //  of an hour after it. While that entry's connection waits for the Apple,
-//  the line is "Waiting for the Apple" instead of an older entry such as
+//  the line is "Waiting for the computer" instead of an older entry such as
 //  Disconnected.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1916,7 +2099,7 @@ std::wstring CassoLinkManager::GetLatestActivity() const
     if (session != nullptr && !session->IsServingVirtualDrives()
         && (state == LinkState::Searching || state == LinkState::Opening || state == LinkState::WaitingForReady))
     {
-        return std::format (L"CassoLink: {}: Waiting for the Apple", log.back().connection);
+        return std::format (L"CassoLink: {}: Waiting for the computer", log.back().connection);
     }
 
     GetSystemTimeAsFileTime (&now);

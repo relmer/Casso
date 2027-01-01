@@ -164,7 +164,7 @@ bool DxuiToolbar::IsInSeeMore (int commandId) const
 
 
 
-    return slot != nullptr && slot->hidden;
+    return slot != nullptr && slot->hidden && !slot->absent;
 }
 
 
@@ -202,9 +202,9 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
             continue;
         }
 
-        slot.hidden   = slot.entry.seeMoreOnly;
+        slot.hidden   = slot.entry.seeMoreOnly || slot.absent || IsLeftOff (slot);
         slot.shrinkPx = 0;
-        any           = any || slot.hidden;
+        any           = any || (slot.entry.seeMoreOnly && !slot.absent);
     }
 
     if (moreSlot == nullptr)
@@ -1011,6 +1011,54 @@ bool DxuiToolbar::IsFlyoutOpen (int commandId) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiToolbar::IsPointOnFlyout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::IsPointOnFlyout (int x, int y) const
+{
+    return m_flyoutPressed || (m_flyoutOpen && IsPointInRect (m_flyoutRc, x, y));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::OnToolbarWheel
+//
+//  Forwards the wheel over an open flyout to the hosted control. Returns true
+//  even when the control ignores it, so the host does not scroll or zoom what
+//  the panel covers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::OnToolbarWheel (int x, int y, float notches)
+{
+    DxuiMouseEvent  ev     = {};
+    bool            isOver = m_flyoutControl != nullptr && m_flyoutOpen && IsPointInRect (GetFlyoutKeepAliveRc(), x, y);
+
+
+
+    if (isOver)
+    {
+        ev.kind        = DxuiMouseEventKind::Wheel;
+        ev.positionDip = POINT { x, y };
+        ev.wheelDelta  = notches;
+
+        m_flyoutControl->OnMouse (ev);
+    }
+
+    return isOver;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiToolbar::IsMenuOpen / HandleKey
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1391,7 +1439,7 @@ int DxuiToolbar::GetEntryWidthPx (const Slot & slot, bool labeled) const
 
     if (labeled && slot.entry.command != nullptr)
     {
-        label  = GetFittedButtonText (*slot.entry.command, m_textRenderer, fontPx);
+        label  = GetFittedButtonText (*slot.entry.command, slot.isCompact, m_textRenderer, fontPx);
         width += (HasGlyph (slot) ? iconGap : 0) + MeasureLabelPx (label.c_str(), fontPx);
 
         if (slot.entry.command->widestLabelText)
@@ -1423,7 +1471,7 @@ int DxuiToolbar::GetEntryWidthPx (const Slot & slot, bool labeled) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd)
+std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd, bool isCompact)
 {
     std::wstring  stripped;
     int           mnIdx    = -1;
@@ -1431,7 +1479,7 @@ std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd)
 
 
 
-    DxuiMenuBar::ParseMnemonic (cmd.GetShortText(), stripped, mnIdx, mnCh);
+    DxuiMenuBar::ParseMnemonic (isCompact && cmd.compactLabelText ? cmd.compactLabelText() : cmd.GetShortText(), stripped, mnIdx, mnCh);
 
     return stripped;
 }
@@ -1453,10 +1501,11 @@ std::wstring DxuiToolbar::GetButtonText (const DxuiCommand & cmd)
 
 std::wstring DxuiToolbar::GetFittedButtonText (
     const DxuiCommand  & cmd,
+    bool                 isCompact,
     IDxuiTextRenderer  * text,
     float                fontPx) const
 {
-    std::wstring          label    = GetButtonText (cmd);
+    std::wstring          label    = GetButtonText (cmd, isCompact);
     const DxuiLabelFit  * fit      = nullptr;
     size_t                keptLen  = 0;
     bool                  isFitted = cmd.labelFit.has_value() && text != nullptr;
@@ -1687,7 +1736,7 @@ void DxuiToolbar::PlanLabels (int clientWidthPx)
 
         slot.planLabeled = true;
 
-        if (!m_labelCollapse || isMore || slot.entry.seeMoreOnly)
+        if (!m_labelCollapse || isMore || slot.entry.seeMoreOnly || slot.absent)
         {
             continue;
         }
@@ -1758,8 +1807,9 @@ void DxuiToolbar::RefreshMetrics()
 //
 //  DxuiToolbar::PlanForWidth
 //
-//  With label collapse on, drops labels and closes the group gaps first (see
-//  PlanLabels). Then, while the strip is too wide, moves whole entries
+//  When the entries don't all fit, first shortens each label that has a
+//  compact form. With label collapse on, then drops labels and closes the
+//  group gaps (see PlanLabels). Then, while the strip is too wide, moves whole entries
 //  into See more FROM THE RIGHT, so the leftmost entries stay longest and
 //  nothing is ever pushed off the end. The band thickness is fixed:
 //  everything stays on one row.
@@ -1768,12 +1818,30 @@ void DxuiToolbar::RefreshMetrics()
 
 int DxuiToolbar::PlanForWidth (int clientWidthPx, const DxuiDpiScaler & scaler)
 {
+    bool  isCrowded = false;
+
+
+
     m_scaler = scaler;
+    m_tight  = false;
     RefreshMetrics();
 
     for (Slot & slot : m_slots)
     {
-        slot.shrinkPx = 0;
+        bool  isMore = slot.entry.command != nullptr && slot.entry.command->id == kSeeMoreId;
+
+        slot.shrinkPx    = 0;
+        slot.absent      = slot.entry.isPresent && !slot.entry.isPresent();
+        slot.hidden      = isMore || slot.entry.seeMoreOnly || slot.absent;
+        slot.planLabeled = true;
+        slot.isCompact   = false;
+    }
+
+    isCrowded = GetTotalWidthPx (m_labels ? (int) m_slots.size() : 0) > clientWidthPx;
+
+    for (Slot & slot : m_slots)
+    {
+        slot.isCompact = isCrowded && slot.entry.command != nullptr && slot.entry.command->compactLabelText != nullptr;
     }
 
     PlanLabels  (clientWidthPx);
@@ -2702,7 +2770,7 @@ void DxuiToolbar::OpenSeeMore()
         std::vector<DxuiPopupMenuItem> &  into   = slot.entry.seeMoreOnly ? pinned : overflow;
         auto                              picker = m_pickers.end();
 
-        if (!slot.hidden || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
+        if (!slot.hidden || slot.absent || IsLeftOff (slot) || slot.entry.command == nullptr || slot.entry.command->id == kSeeMoreId)
         {
             continue;
         }
@@ -2935,7 +3003,7 @@ void DxuiToolbar::PaintFaceText (const Slot & slot, IDxuiTextRenderer & text, fl
 {
     HRESULT                    hr       = S_OK;
     std::vector<std::wstring>  lines;
-    std::wstring_view          face     = slot.entry.faceText;
+    std::wstring_view          face     = GetFaceText (slot);
     const wchar_t            * font     = (slot.entry.faceFont != nullptr) ? slot.entry.faceFont : kFaceFont;
     float                      margin   = m_scaler.ToPxf (kFillMarginDip);
     float                      widest   = 0.0f;
@@ -3009,6 +3077,11 @@ void DxuiToolbar::PaintEntryIcon (const Slot & slot, IDxuiTextRenderer & text, c
     const DxuiVectorIcon *  vector = slot.entry.getVectorIcon ? slot.entry.getVectorIcon() : slot.entry.vectorIcon;
 
 
+
+    if (slot.entry.checkedVectorIcon != nullptr && slot.entry.command != nullptr && slot.entry.command->IsChecked())
+    {
+        vector = slot.entry.checkedVectorIcon;
+    }
 
     if (vector != nullptr)
     {
@@ -3128,9 +3201,9 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     // widgets draw theirs, so it never covers the hover chrome. Its radius is
     // the entry's plus the gap between them, which keeps the ring parallel to
     // the rounded entry; the entry's own radius would pinch in at the corners.
-    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && (!m_keyboardStops || IsFocusCueVisible()))
+    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && IsFocusCueVisible())
     {
-        float  ring = (float) m_scaler.ToPx (2);
+        float  ring = (float) m_scaler.ToPx (kFocusRingGapDp);
         float  pen  = (float) (std::max) (1, m_scaler.ToPx (1));
 
         painter.OutlineRoundedRect (bl - ring, bt - ring, bw + ring * 2.0f, bh + ring * 2.0f,
@@ -3161,7 +3234,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
 
     icon.ink = ink;
 
-    if (slot.entry.faceText != nullptr && !slot.labeled)
+    if (GetFaceText (slot) != nullptr && !slot.labeled)
     {
         PaintFaceText (slot, text, bl, bt, bw, bh, ink);
     }
@@ -3177,7 +3250,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
 
     if (slot.labeled && cmd != nullptr)
     {
-        label = GetFittedButtonText (*cmd, &text, fontDip);
+        label = GetFittedButtonText (*cmd, slot.isCompact, &text, fontDip);
 
         if (!label.empty())
         {
@@ -3390,7 +3463,7 @@ bool DxuiToolbar::IsSparkling (const Slot & slot) const
 
     if (isMore)
     {
-        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden; });
+        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden && !other.absent; });
     }
 
     return slot.entry.sparkles;
@@ -3717,9 +3790,10 @@ void DxuiToolbar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 //
 //  DxuiToolbar::PaintGroupSeparators
 //
-//  A line centered in each gap where one group gives way to the next. Only
-//  a gap of the ordinary group width gets one: the stretch that pushes a
-//  group to the far end of the bar is space, not a division.
+//  A line centered in each gap between two groups. Only a gap of the ordinary
+//  group width gets one: the stretch that pushes a group to the far end of the
+//  bar is space, not a division. A line that would cover or touch the focus
+//  ring is left out, which happens with a narrow gap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3730,6 +3804,8 @@ void DxuiToolbar::PaintGroupSeparators (IDxuiPainter & painter, const IDxuiTheme
     float         top      = (float) m_barRect.top + m_scaler.ToPxf (kSeparatorTopDip);
     float         height   = (float) m_barRect.bottom - m_scaler.ToPxf (kSeparatorBottomDip) - top;
     float         width    = (std::max) (1.0f, std::round (m_scaler.ToPxf (1.0f)));
+    float         ring     = (float) m_scaler.ToPx (kFocusRingGapDp);
+    const Slot  * focused  = (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? &m_slots[(size_t) m_focusIndex] : nullptr;
 
 
 
@@ -3749,7 +3825,14 @@ void DxuiToolbar::PaintGroupSeparators (IDxuiPainter & painter, const IDxuiTheme
 
             if (gap > 0 && gap <= groupGap + groupGap / 2)
             {
-                painter.FillRect ((float) previous->rc.right + std::floor (((float) gap - width) * 0.5f), top, width, height, theme.Divider());
+                float  left      = (float) previous->rc.right + std::floor (((float) gap - width) * 0.5f);
+                bool   underRing = focused != nullptr && !focused->hidden &&
+                                   left <= (float) focused->rc.right + ring && left + width >= (float) focused->rc.left - ring;
+
+                if (!underRing)
+                {
+                    painter.FillRect (left, top, width, height, theme.Divider());
+                }
             }
         }
 

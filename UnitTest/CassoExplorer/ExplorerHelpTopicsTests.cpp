@@ -9,6 +9,7 @@
 #include "CassoExplorer/Window/Panes/CassoLinkConnectPicture.h"
 #include "CassoExplorer/Window/Panes/CassoLinkEmptyState.h"
 #include "Core/TextEncoding.h"
+#include "Ui/Dialogs/ReleaseNotesView.h"
 #include "Update/ReleaseNotesFormatter.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -56,10 +57,33 @@ public:
     }
 
 
-    TEST_METHOD (EveryHelpLink_LeadsToATopic)
+    //  The keys of a page's headings.
+    static std::set<std::string>  ListSections (ExplorerHelpTopic id)
+    {
+        std::vector<FormattedLine>  lines;
+        std::set<std::string>       sections;
+
+
+
+        ReleaseNotesFormatter::Format (ExplorerHelpTopics::GetTopic (id).markdown, lines);
+
+        for (const FormattedLine & line : lines)
+        {
+            if (line.kind == FormattedLineKind::Heading)
+            {
+                sections.insert (ReleaseNotesView::GetHeadingKey (line));
+            }
+        }
+
+        return sections;
+    }
+
+
+    TEST_METHOD (EveryHelpLink_LeadsToATopicAndAHeadingOfIt)
     {
         std::vector<FormattedLine>  lines;
         ExplorerHelpTopic           id    = ExplorerHelpTopic::Count;
+        std::string                 section;
         int                         links = 0;
 
 
@@ -74,7 +98,8 @@ public:
                 {
                     if (run.linkUrl.starts_with (ExplorerHelpTopics::kLinkScheme))
                     {
-                        Assert::IsTrue (ExplorerHelpTopics::TryParseLink (run.linkUrl, id), TextEncoding::NarrowToWide (run.linkUrl).c_str());
+                        Assert::IsTrue (ExplorerHelpTopics::TryParseLink (run.linkUrl, id, section), TextEncoding::NarrowToWide (run.linkUrl).c_str());
+                        Assert::IsTrue (section.empty() || ListSections (id).contains (section), TextEncoding::NarrowToWide (run.linkUrl).c_str());
                         links++;
                     }
                 }
@@ -87,16 +112,23 @@ public:
 
     TEST_METHOD (TryParseLink_TakesOnlyHelpLinksToKnownTopics)
     {
-        ExplorerHelpTopic  id = ExplorerHelpTopic::Count;
+        ExplorerHelpTopic  id      = ExplorerHelpTopic::Count;
+        std::string        section = "old";
 
 
 
-        Assert::IsTrue  (ExplorerHelpTopics::TryParseLink ("help:search", id));
-        Assert::IsTrue  (id == ExplorerHelpTopic::Search);
-        Assert::IsTrue  (ExplorerHelpTopics::TryParseLink ("help:adtpro", id));
-        Assert::IsTrue  (id == ExplorerHelpTopic::AdtPro);
-        Assert::IsFalse (ExplorerHelpTopics::TryParseLink ("help:nothing", id));
-        Assert::IsFalse (ExplorerHelpTopics::TryParseLink ("https://adtpro.com", id));
+        Assert::IsTrue   (ExplorerHelpTopics::TryParseLink ("help:search", id, section));
+        Assert::IsTrue   (id == ExplorerHelpTopic::Search);
+        Assert::AreEqual (std::string(), section);
+        Assert::IsTrue   (ExplorerHelpTopics::TryParseLink ("help:adtpro", id, section));
+        Assert::IsTrue   (id == ExplorerHelpTopic::AdtPro);
+        Assert::IsFalse  (ExplorerHelpTopics::TryParseLink ("help:nothing", id, section));
+        Assert::IsFalse  (ExplorerHelpTopics::TryParseLink ("help:search2#top", id, section));
+        Assert::IsFalse  (ExplorerHelpTopics::TryParseLink ("https://adtpro.com", id, section));
+
+        Assert::IsTrue   (ExplorerHelpTopics::TryParseLink ("help:drivetest#read-test", id, section));
+        Assert::IsTrue   (id == ExplorerHelpTopic::DriveTest);
+        Assert::AreEqual (std::string ("read-test"), section);
     }
 };
 
@@ -108,16 +140,21 @@ public:
 //
 //  RecordingExplorerHelp
 //
-//  An IExplorerHelp that appends each ShowHelp topic to a list.
+//  An IExplorerHelp that appends each ShowHelp topic and section to lists.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class RecordingExplorerHelp : public IExplorerHelp
 {
 public:
-    void  ShowHelp (ExplorerHelpTopic topic, HWND, const IDxuiTheme *) override { shown.push_back (topic); }
+    void  ShowHelp (ExplorerHelpTopic topic, const std::string & section, HWND, const IDxuiTheme *) override
+    {
+        shown.push_back    (topic);
+        sections.push_back (section);
+    }
 
     std::vector<ExplorerHelpTopic>  shown;
+    std::vector<std::string>        sections;
 };
 
 
@@ -175,6 +212,29 @@ public:
         learn->dispatch();
         Assert::AreEqual ((size_t) 1, help.shown.size());
         Assert::IsTrue (help.shown[0] == ExplorerHelpTopic::CassoLink);
+    }
+
+
+    TEST_METHOD (DriveTestMenu_HasOpenAndHowTheTestsWork)
+    {
+        ExplorerWindowPartsRig          rig;
+        RecordingExplorerHelp           help;
+        std::vector<DxuiPopupMenuItem>  items;
+        const DxuiCommand             * learn = nullptr;
+
+
+
+        rig.app.help = &help;
+        rig.parts->cassoLinkManager.AddConnectionRows (items, true, Location::MakeRoot (TreeModel::kDriveTestId));
+
+        Assert::IsNotNull (FindCommand (items, L"Open Casso Drive &Test"));
+
+        learn = FindCommand (items, L"&How the tests work");
+        Assert::IsNotNull (learn);
+
+        learn->dispatch();
+        Assert::AreEqual ((size_t) 1, help.shown.size());
+        Assert::IsTrue (help.shown[0] == ExplorerHelpTopic::DriveTest);
     }
 };
 

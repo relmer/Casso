@@ -108,15 +108,15 @@ public:
     static constexpr int      kTapeDropTag = DiskBayTable::kDriveCount;
 
     // Whether tape loads run at Maximum speed. Read by the CPU thread each
-    // slice; written by Settings and at startup.
+    // slice; written by Settings and ApplyMachinePrefs.
     void  SetFastTapeLoading (bool enabled) { m_fastTapeLoading.store (enabled, std::memory_order_relaxed); }
     bool  IsFastTapeLoading  () const       { return m_fastTapeLoading.load (std::memory_order_relaxed); }
     void  SetTapeAutoStop    (bool enabled);
     void  SetTapeIdleStop    (bool enabled);
     void  SetTapeEightBit    (bool enabled);
 
-    // Seeds the tape settings from the machine's saved $cassoUiPrefs block.
-    // A key that is absent keeps its default.
+    // Seeds the tape settings from the machine's saved $cassoUiPrefs block, at
+    // startup and on a machine switch. A key that is absent gets its default.
     void  ApplyMachinePrefs  (const JsonValue & uiPrefs);
 
 private:

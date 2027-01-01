@@ -98,7 +98,7 @@ p. 17).
 |---|---|---|
 | Port A | bank register (above) | SVC 3.14 |
 | Port B bits 0-5 | sound register: the 6-bit DAC, outputs (DDRB `$3F`) | SVC 3.14, 3.16; SOS |
-| Port B bit 6 | `BL`, the blanking signal | schematic sheet 8 (SVC 3.17 has an "I/O count" line, which the sheet does not) |
+| Port B bit 6 | `BL`, the blanking signal, 1 while the picture is blanked. Atomic Defense polls it to count scan lines. Timer 2 counts its high to low changes with ACR bit 5 on, and SOS uses that to turn the screen off below a message | schematic sheet 8 (SVC 3.17 has an "I/O count" line, which the sheet does not) |
 | Port B bit 7 | monitors the NMI line from the slots (`IONMI`) | SVC 3.17, 2.29 |
 | CA1 | clock chip interrupt, negative edge | SVC 3.16 |
 | CA2 | keyboard interrupt, negative edge; IFR bit 0 | SVC 3.16 |
@@ -145,6 +145,8 @@ keyboard, `$C03x` speaker toggle, `$C04x` beeper, `$C05x` display register,
 | `$C0EA` / `$C0EB` | I/O select: internal drive / external drives | SOS, disk driver |
 | `$C0EC`-`$C0EF` | Q6L, Q6H, Q7L, Q7H (listed as `$C08C`-`$C08F` indexed) | SOS, disk driver |
 | Disk clock | One disk cycle per two 2 MHz ticks, so it stretches with the line's long tick as a 1 MHz CPU cycle does. A steady 14 master clock periods per cycle drifts from the CPU by 0.2%, and SOS writes from Business BASIC then failed with SOS CALL ERROR and undecodable sectors | Business BASIC `SAVE`, 2026-11-18 |
+| Drive select | A drive is selected when the motor timer runs, its motor latch (`$C0D0`-`$C0D5`) is on, and `$C0EA`/`$C0EB` selects its side. In the Apple II mode the motor latches have no effect | schematic 050-0039-H sheet 7 |
+| Disk switch | A disk going in or out covers the write protect sensor for a moment, and the sensor's edge sets a flip-flop in the drive that blocks the read data. A rising edge of phase 1 while the drive is selected clears it, and it stays clear until the drive is deselected. In the Apple II mode selecting the drive clears it. With the data blocked the controller's latch stays at its last nibble, so a read is constant with bit 7 set | schematic 050-0031-C (Disk /// analog board); Confidence Program and Apple /// Plus dealer diagnostics, 2026-12-31 |
 | SOS devices | The SOS.DRIVER files on the stock Business BASIC, System Utilities and SOS demo disks define `.D1` to `.D3`. `CATALOG .D4` reports FILE NOT FOUND without selecting a drive | disk images, 2026-11-18 |
 | `$C0F0`-`$C0F3` | 6551: data, status, command, control | DDW p. 21; RS |
 
@@ -198,11 +200,14 @@ least 500 microseconds, starts the ramp and times it until `$C066` goes low
 | The table prints the left arrow as `$8B`, the up arrow's code. The console driver's equates are `LARROW = ASC_BS`, `RARROW = ASC_NAK`, `UARROW = ASC_VT` and `DARROW = ASC_LF`, so the arrows are `$88`, `$95`, `$8B` and `$8A` | CON 1.31, lines 68-71 |
 | The table prints Shift-Control-6 as `$53`. Every other key's Shift-Control code is its Shift code or that code's low five bits, so it is taken as `$1E` | SVC 8.6 (inferred) |
 | The encoder sends the uppercase code for a letter with or without Shift; the console driver forms the case from the KB port's Shift and Alpha Lock bits | CON 1.31, `KIHXFORM` |
-| A key repeats after half a second at 10 per second, and at 30 per second with Apple 2 pressed after it | SVC 8.1; SDD, "The Keyboard" |
+| A key repeats at 10 per second, and at 30 per second with Apple 2 pressed after it | SVC 8.1, 8.8; SDD, "The Keyboard" |
+| In the manuals the first repeat is after half a second. The keyboard tests on both dealer diagnostics disks fail outside 240 to 415 ms, so it is 325 ms | SVC 8.1; dealer diagnostics (inferred) |
+| A flip-flop (H11) latches Apple 2 when a key goes down. The KB port reads the flip-flop, and it turns repeat off, so a key pressed with Apple 2 down is sent once | SVC 8.1, 8.8; schematic 050-0039-H sheet 9; dealer diagnostics |
 | The four arrow keys have a second contact that turns on the fast repeat | SVC 8.1, 8.7 |
 | Apple 1 sets bit 7 of the code the console driver returns | SDD, "The Keyboard" |
 | Control with Reset is a system reset; Reset alone is a soft reset through NMI; both can be turned off by environment bit 4 | SVC 8.5, 8.8 |
 | Plus: 75 keys (62 and 13), with a Delete key | POG appendix D |
+| Plus: Delete is `$7F`. Bit 7 of the KB port is taken as set, as for the other special keys | Apple /// Plus Dealer Diagnostics, keyboard test (bit 7 inferred) |
 
 ## Video
 

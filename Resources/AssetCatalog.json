@@ -311,7 +311,7 @@
         },
         {
             "id": "Apple2EmulationDisk", "kind": "disk", "file": "Apple III Apple II Emulation.dsk",
-            "size": 143360, "label": "Apple II Emulation", "description": "Apple /// Apple II Emulation disk",
+            "size": 143360, "label": "Apple II Emulation", "description": "Apple II Emulation disk for the Apple ///",
             "sha256": "8b4ac0f7320ce7e2e351d7124ebbcb7d423ae83306fa7f4f210563a691d6a394",
             "sources": [
                 { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/apple3/system/Apple3Apple%5D%5Bemulation.dsk" },

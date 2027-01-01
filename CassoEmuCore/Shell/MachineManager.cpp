@@ -19,6 +19,7 @@
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellPrinter.h"
+#include "Shell/Components/ShellRenderer.h"
 #include "../AssetBootstrap.h"
 #include "Config/DiskSettings.h"
 #include "../resource.h"
@@ -46,6 +47,8 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -233,6 +236,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     MachineConfig            settingsConfig;
     std::string              settingsCards;
     std::string              builtCards        = cards;
+    JsonValue                noUiPrefs         (std::vector<std::pair<std::string, JsonValue>> {});
 
 
 
@@ -383,6 +387,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     m_shell.m_input->AdoptInputModeForMachine (incoming.uiPrefs, newConfig.machineId);
     m_shell.m_input->ApplyDefaultPointerForMachine();
 
+    // While the disks are in the drives, so a protected one stays protected.
+    m_shell.m_disks->ApplyMachinePrefs (incoming.uiPrefs != nullptr ? *incoming.uiPrefs : noUiPrefs);
+
     // Snapshot the currently-mounted slot-6 disks so they follow the
     // user across the machine switch. The mental model is physical:
     // the user mounted a disk, changed the host machine, and expects
@@ -424,26 +431,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         // re-registers fresh ones for the new machine).
         m_shell.m_audio->GetMockingboardMixer().UnregisterAllSources();
 
-        // Reclaim IRQ source tokens before the devices that hold them are
-        // destroyed; the rebuilt machine re-registers from a fresh pool.
-        m_shell.m_machine.GetInterruptController().ResetSources();
-
-        // The recorder outlives the machine; stop it while the old CPU's
-        // cycle count is still valid. The tape stays inserted.
-        m_shell.m_machine.GetTape().Stop();
-
-        m_shell.m_machine.SetCpu (nullptr);
-        // The //c ROM-bank coordinator holds references into the language card
-        // (owned) + MMU; drop it before those owners are torn down.
-        m_shell.m_machine.SetApple2cRomBank (nullptr);
-        m_shell.m_machine.SetAccelerator (nullptr);
-        m_shell.m_machine.DetachSerialPorts();
-        m_shell.m_machine.GetOwnedDevices().clear();
-        m_shell.m_machine.GetVideoModes().clear();
-        m_shell.m_machine.ResetMemoryBus();
-        m_shell.m_machine.GetRefs()      = {};
-        m_shell.m_machine.SetMmu (nullptr);
-        m_shell.m_machine.SetApple3 (nullptr);
+        m_shell.m_machine.RemoveDevices();
 
         // Initialize with new config
         m_shell.m_machine.SetCurrentMachineName (machineName);
@@ -476,6 +464,11 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         m_shell.m_scene->RestoreProFilePlacement (incoming.uiPrefs);
     }
 
+    // The drive sounds, the tape settings and the //c case switches, as at
+    // startup. The build created new disk-audio sources with no samples in
+    // them, and applying the saved mechanism loads the samples.
+    m_shell.ApplyMachineDevicePrefs (incoming.uiPrefs);
+
     // The new devices hold none of the game-port state the mixer wrote to the
     // old ones, and a write refused while the rebuild held the lock is still
     // pending. Both are delivered by this, on the UI thread.
@@ -483,17 +476,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
     // The infobars about the old machine's disks close.
     m_shell.m_disks->ForgetLostImages();
-
-    // The build unregistered the old disk-audio sources and created new
-    // ones. They are registered with the mixer but hold no sample data yet
-    // -- SetMechanism is what triggers LoadSamples on each registered
-    // source. Without this re-poke, the new machine's drive plays in eerie
-    // silence (FR-009).
-    {
-        std::wstring  currentMechanism = m_shell.m_audio->GetDriveMixer().GetMechanism();
-        HRESULT       hrMech           = m_shell.m_audio->GetDriveMixer().SetMechanism (currentMechanism);
-        IGNORE_RETURN_VALUE (hrMech, S_OK);
-    }
 
     // A debugger attached to the old machine is told it is gone. Its
     // breakpoints named addresses on a machine that no longer exists.
@@ -567,6 +549,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // The new machine's history starts here, built, power cycled and with
     // its disks in.
     m_shell.m_debugger->GetHistory().StartRecording();
+
+    // A paused machine doesn't draw, so without this the old machine's picture
+    // would be on the screen until it is resumed.
+    if (m_shell.m_cpuManager.IsPaused())
+    {
+        m_shell.m_renderer->RenderFramebuffer();
+        m_shell.m_renderer->PublishFramebuffer();
+    }
 
     // Same rule as the color mode: a machine with no saved speed gets the
     // default, never the outgoing machine's.

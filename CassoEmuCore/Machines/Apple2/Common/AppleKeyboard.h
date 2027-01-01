@@ -221,6 +221,10 @@ protected:
     // The steady repeat interval once the delay has passed.
     virtual uint32_t GetRepeatIntervalUs () const { return kKeyRepeatIntervalUs; }
 
+    // The time before the first repeat, and whether a key repeats at all.
+    virtual uint32_t GetRepeatDelayUs    () const { return kKeyRepeatDelayUs; }
+    virtual bool     CanRepeat           () const { return true; }
+
 protected:
     // Producer-side coalesced emit helpers (CPU thread). Each fires the
     // matching sink callback only when the observed value changed, so a

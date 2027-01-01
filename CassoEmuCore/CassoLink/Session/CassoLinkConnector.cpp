@@ -94,7 +94,7 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     //  The loader is typed into a serial port; an Uthernet II has none.
     if (!typable)
     {
-        operation.message = "An Uthernet II link cannot be bootstrapped. Boot the link disk on the Apple instead.";
+        operation.message = "An Uthernet II link cannot be bootstrapped. Boot the link disk on the computer instead.";
     }
 
     CBREx (typable, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
@@ -112,7 +112,7 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
         }
         else if (ports.empty())
         {
-            operation.message = "No COM port was found to bootstrap the Apple on. Connect the serial adapter, then choose Bootstrap again.";
+            operation.message = "No COM port was found to bootstrap the computer on. Connect the serial adapter, then choose Bootstrap again.";
         }
         else
         {
@@ -164,9 +164,9 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
             seenText += std::format (" {:02X}", seen[i]);
         }
 
-        m_session.m_sink.OnActivity (seen.empty() ? "No byte arrived from the Apple after the loader was typed."
+        m_session.m_sink.OnActivity (seen.empty() ? "No byte arrived from the computer after the loader was typed."
                                                   : std::format ("{} bytes arrived after the loader was typed, none of them the ready byte:{}", seen.size(), seenText));
-        operation.message = "The loader was typed, but the Apple didn't send its ready byte.";
+        operation.message = "The loader was typed, but the computer didn't send its ready byte.";
     }
 
     CHR (hr);
@@ -189,12 +189,12 @@ Error:
 
     if (FAILED (hr) && operation.message.empty() && isShimSent)
     {
-        operation.message = "The Apple's loader started, but the Apple didn't answer after CassoLink's first part was sent.";
+        operation.message = "The computer's loader started, but the computer didn't answer after CassoLink's first part was sent.";
     }
 
     if (FAILED (hr) && operation.message.empty())
     {
-        operation.message = "The Apple did not answer after the bootstrap. Check that IN# with the port or the card's slot, and Ctrl+A 14B, were typed on it.";
+        operation.message = "The computer did not answer after the bootstrap. Check that IN# with the port or the card's slot, and Ctrl+A 14B, were typed on it.";
     }
 
     return hr;
@@ -252,7 +252,7 @@ Error:
 
     if (FAILED (hr) && operation.message.empty())
     {
-        operation.message = "The Apple did not answer after the program was sent. Check that the monitor's read command was typed before the audio started, and that the volume is up.";
+        operation.message = "The computer did not answer after the program was sent. Check that the monitor's read command was typed before the audio started, and that the volume is up.";
     }
 
     return hr;

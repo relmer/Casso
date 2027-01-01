@@ -221,6 +221,13 @@ static constexpr float   s_kfOutputLpCoef = 0.32f;
 // moved with whatever the host was running at, making timbre a property of the
 // listener's DAC.
 static constexpr double  s_kSourceBreakHz = 50.0;
+
+// The pitch range the voice is generated in. The inflection register goes from
+// 31 Hz up to XCK / 8, far above the audio sample rate, where the pulse train
+// has no usable pitch. The upper limit is above any note a program sings.
+static constexpr double  s_kMinPitchHz    = 30.0;
+static constexpr double  s_kMaxPitchHz    = 4000.0;
+
 static constexpr float   s_kfOutputGain   = 5.00f;
 static constexpr double  s_kBandwidthHz[3] = { 60.0, 90.0, 120.0 };
 
@@ -1173,7 +1180,7 @@ float Ssi263::GenerateExcitation()
     // Running the phase through unvoiced stretches also means a returning
     // vowel resumes mid-cycle instead of restarting, and the two source poles
     // decay to nothing rather than holding stale energy across the gap.
-    pitch = std::clamp (GetInflectionFrequencyHz(), 30.0, 400.0);
+    pitch = std::clamp (GetInflectionFrequencyHz(), s_kMinPitchHz, s_kMaxPitchHz);
 
     m_glottalPhase += pitch / static_cast<double> (m_sampleRate);
 

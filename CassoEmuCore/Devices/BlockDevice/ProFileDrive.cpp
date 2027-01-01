@@ -519,6 +519,8 @@ void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result, std::spa
 
 
 
+    m_activity.Record (op, block, 1, result, kBlockBytes);
+
     if (!m_sinks.IsAny())
     {
         return;

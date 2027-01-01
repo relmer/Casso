@@ -118,6 +118,7 @@ public:
     void    OnThemeChanged    () override;
 
 protected:
+    IDxuiControl     * GetKeyboardControl   () const override;
     void               OnCreate             () override;
     void               OnWindowClose        () override;
     void               OnWindowFocusChanged (bool focused) override;

@@ -43,8 +43,8 @@ struct DiagnosticsSnapshot;
 //  mode (ACR bit 6 = 0) only the first one sets the flag; in continuous mode
 //  (ACR bit 6 = 1) every one does -- the periodic IRQ that Mockingboard music
 //  players use for timing. Timer 2 has no reload, so it counts down from
-//  $FFFF after an underflow. It is one-shot timed only; PB6 pulse counting
-//  (ACR bit 5 = 1) is not modeled.
+//  $FFFF after an underflow. With ACR bit 5 = 1 it counts pulses on PB6
+//  instead of the clock, and the owner counts them with CountPulses.
 //
 //  Reset is the RES line, which clears every register except the timer
 //  counters, the timer latches and the shift register. PowerCycle zeroes
@@ -57,10 +57,10 @@ struct DiagnosticsSnapshot;
 //  every eight bits; shifting out free-running under timer 2 never sets it.
 //
 //  Modeled: full register file, ports A/B + DDRs, Timer 1 (one-shot and
-//  continuous) and Timer 2 (one-shot), the control lines, the shift
-//  register, IFR/IER and the level-sensitive IRQ line. NOT modeled
-//  (registers stored, behavior absent): PB6 pulse counting, PB7 timer
-//  output and the port input latches.
+//  continuous) and Timer 2 (one-shot and pulse counting), the control
+//  lines, the shift register, IFR/IER and the level-sensitive IRQ line. NOT
+//  modeled (registers stored, behavior absent): PB7 timer output and the
+//  port input latches.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -199,6 +199,12 @@ public:
     // bus back to the CPU during a PSG read).
     void    SetPortAInput (Byte value) { m_portAIn = value; }
     void    SetPortBInput (Byte value) { m_portBIn = value; }
+
+    // High-to-low transitions of PB6, which timer 2 counts in its pulse
+    // counting mode, and how many more of them set an interrupt.
+    void      CountPulses          (uint32_t pulses);
+    uint32_t  GetPulsesToInterrupt () const;
+    bool      IsCountingPulses     () const { return (m_acr & kAcrT2PulseCount) != 0; }
 
     // CA1 and CA2 are driven after every instruction, and only a change of
     // level can set a flag.
@@ -408,8 +414,7 @@ __forceinline void Via6522::TickTimer1 (uint32_t cycles)
 //
 //  TickTimer2
 //
-//  One-shot timed mode only. Fires once on underflow, then free-runs
-//  through 0xFFFF. PB6 pulse counting (ACR bit 5) is not modeled.
+//  Fires once on underflow, then free-runs through 0xFFFF.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -458,7 +463,11 @@ __forceinline void Via6522::TickTimer2 (uint32_t cycles)
 __forceinline void Via6522::Tick (uint32_t cycles)
 {
     TickTimer1 (cycles);
-    TickTimer2 (cycles);
+
+    if (!IsCountingPulses())
+    {
+        TickTimer2 (cycles);
+    }
 
     if (GetShiftMode() != kSrDisabled)
     {

@@ -19,6 +19,7 @@ enum class ExplorerHelpTopic
     Search,
     CassoLink,
     AdtPro,
+    DriveTest,
     Count,
 };
 
@@ -31,7 +32,9 @@ enum class ExplorerHelpTopic
 //  ExplorerHelpTopics
 //
 //  Each help page's key, title and markdown. A link to another page is
-//  "help:" and its key, as in [Search](help:search).
+//  "help:" and its key, as in [Search](help:search). A link to a heading of a
+//  page has "#" and the heading's key after that, as in
+//  help:drivetest#speed-test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -50,5 +53,5 @@ public:
 
     static std::span<const Topic>  GetTopics    ();
     static const Topic           & GetTopic     (ExplorerHelpTopic id);
-    static bool                    TryParseLink (std::string_view url, ExplorerHelpTopic & outId);
+    static bool                    TryParseLink (std::string_view url, ExplorerHelpTopic & outId, std::string & outSection);
 };

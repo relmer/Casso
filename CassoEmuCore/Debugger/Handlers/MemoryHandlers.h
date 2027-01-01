@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ApplesoftTokenizer.h"
+#include "Debugger/Handlers/ListingCursor.h"
 #include "Debugger/IDebugCommandHandler.h"
 
 class IDebugTarget;
@@ -49,9 +50,6 @@ private:
     static constexpr Word  kFreTop          = 0x006F;
     static constexpr Word  kMemSiz          = 0x0073;
     static constexpr Word  kPrgEnd          = 0x00AF;
-
-    //  The tokenizer's reason for a program with no lines at all.
-    static constexpr const char * kNoLinesReason = "holds no program lines at all";
 
     static std::string  DescribeListingError (const ApplesoftListingError & error, const char * subject);
 
@@ -110,5 +108,6 @@ private:
 
     static std::string  Unquote (const std::string & text);
 
-    Word  m_nextDump = 0;
+    ListingCursor  m_dump;
+    Word           m_nextZ80Dump = 0;
 };

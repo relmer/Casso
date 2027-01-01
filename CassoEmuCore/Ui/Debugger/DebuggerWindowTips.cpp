@@ -865,8 +865,9 @@ bool DebuggerWindow::TryGetVariableTip (const SourceDocumentPane & document, POI
 //
 //  DebuggerWindow::TryGetGraphicTip
 //
-//  Over the status bar's history section, what its meter's colors mean, and
-//  over its debug project levels, the count of each one's items.
+//  Over the status bar's history section, what its meter's colors mean, over
+//  its debug project levels, the count of each one's items, and over the
+//  processor, what choosing one is for.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -887,6 +888,14 @@ bool DebuggerWindow::TryGetGraphicTip (POINT clientPx, DxuiTip & tip) const
         tip        = DxuiTip();
         tip.anchor = m_statusBar->GetFieldRect (kStatusProject);
         tip.text   = ProjectLevelText::GetTip (m_projects);
+        return true;
+    }
+
+    if (m_statusBar != nullptr && m_statusBar->FindFieldAt (clientPx) == (int) kStatusProcessor && m_latest.Get() != nullptr && m_latest.Get()->hasZ80)
+    {
+        tip        = DxuiTip();
+        tip.anchor = m_statusBar->GetFieldRect (kStatusProcessor);
+        tip.text   = DebuggerStatusText::GetProcessorTip (*m_latest.Get());
         return true;
     }
 

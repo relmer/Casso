@@ -115,6 +115,45 @@ std::wstring DebuggerStatusText::GetZoomResetTip()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerStatusText::GetProcessorText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetProcessorText (const DebuggerViewSnapshot & snapshot)
+{
+    return snapshot.hasZ80 ? TextEncoding::NarrowToWide (snapshot.GetProcessorName (snapshot.processor)) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerStatusText::GetProcessorTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetProcessorTip (const DebuggerViewSnapshot & snapshot)
+{
+    std::wstring  tip = L"Choose the processor to debug";
+
+
+
+    if (snapshot.isPaused && snapshot.nextProcessor != snapshot.processor)
+    {
+        tip += L"\nThe " + TextEncoding::NarrowToWide (snapshot.GetProcessorName (snapshot.nextProcessor)) + L" runs next";
+    }
+
+    return tip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerStatusText::GetHistoryFill
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -406,7 +445,7 @@ std::wstring DebuggerStatusText::GetStopText (StopReason reason, const std::stri
         return std::wstring();
     }
 
-    return L"Stopped: " + TextEncoding::NarrowToWide (describe);
+    return ((reason == StopReason::Pause) ? L"" : L"Stopped: ") + TextEncoding::NarrowToWide (describe);
 }
 
 

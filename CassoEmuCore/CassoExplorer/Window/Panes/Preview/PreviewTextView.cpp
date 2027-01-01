@@ -61,7 +61,7 @@ void PreviewTextView::Configure()
     m_text->SetIconFace      (DxuiTextRenderer::IsFontFamilyInstalled (DxuiToolbar::kFluentIconFace)
                               ? DxuiToolbar::kFluentIconFace
                               : DxuiToolbar::kMdl2IconFace);
-    m_text->SetOnContextMenu ([this] (POINT at) { ShowContextMenu (at.x, at.y); });
+    m_text->SetOnContextMenu ([this]() { return GetMenuRows(); });
     ExplorerTextStyles::Apply (*m_text, ExplorerTextStyles::kPreviewText);
     m_text->SetZoom          ((float) m_context.prefs.previewZoom / 100.0f);
 }
@@ -194,8 +194,10 @@ bool PreviewTextView::TickScrollbars (int64_t nowMs)
 void PreviewTextView::Fill (const PreviewContent & preview)
 {
     //  An image's details are metadata, which reads better in the body face
-    //  than in the fixed-width face an Apple's text is drawn in.
-    m_text->SetProportional (preview.kind == PreviewContent::Kind::Details || preview.kind == PreviewContent::Kind::Document);
+    //  than in the fixed-width face an Apple's text is drawn in. A document
+    //  of code, such as a Pascal code file, is in the fixed-width face, as any
+    //  other listing is.
+    m_text->SetProportional (preview.kind == PreviewContent::Kind::Details || (preview.kind == PreviewContent::Kind::Document && !preview.disassembly));
 
     //  A catalog is a table, so its rows stay whole and scroll sideways.
     m_text->SetNoWrap (preview.kind == PreviewContent::Kind::Catalog);
@@ -567,7 +569,7 @@ bool PreviewTextView::HandleTextMouse (const DxuiMouseEvent & ev)
         m_context.statusBar.Fill();
     }
 
-    return handled || ev.kind != DxuiMouseEventKind::Move;
+    return handled || (ev.kind != DxuiMouseEventKind::Move && !ev.IsRightRelease());
 }
 
 
@@ -781,13 +783,13 @@ void PreviewTextView::ToggleCrossReference()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewTextView::ShowContextMenu
+//  PreviewTextView::GetMenuRows
 //
 //  Copy and Select all, which reach the text view as the focused control.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewTextView::ShowContextMenu (int x, int y)
+std::vector<DxuiPopupMenuItem> PreviewTextView::GetMenuRows() const
 {
     std::vector<DxuiPopupMenuItem>  items;
 
@@ -803,5 +805,5 @@ void PreviewTextView::ShowContextMenu (int x, int y)
         }
     }
 
-    DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+    return items;
 }

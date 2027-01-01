@@ -129,6 +129,8 @@ namespace DebuggerTabFocusTests
             ev.kind  = DxuiKeyEventKind::Down;
             ev.vk    = VK_TAB;
             ev.shift = shift;
+
+            SetFocusCueVisible (true);   // as the key router does for a key that moves the focus
             (void) OnKey (ev);
         }
 

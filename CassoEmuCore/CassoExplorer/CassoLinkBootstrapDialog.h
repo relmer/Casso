@@ -98,7 +98,7 @@ private:
 //
 //  CassoLinkBootstrapDialog
 //
-//  Bootstrap the Apple: how the Apple is connected, a Super Serial Card's
+//  Bootstrap the computer: how the Apple is connected, a Super Serial Card's
 //  slot or the //c serial port, and on //c port 1 the operating system
 //  booted. Only the steps for those choices are shown. A cassette link
 //  offers the cassette input alone. Bootstrap ends the dialog with the

@@ -457,7 +457,7 @@ void DxuiRadioGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         //  explanatory text, not the control, and a ring two lines tall in a
         //  three-option group is a block, not a mark.
         //  With none selected the first option has the ring.
-        if (m_focused && m_focusCueVisible && std::max (m_selected, 0) == i)
+        if (m_focused && IsFocusCueVisible() && std::max (m_selected, 0) == i)
         {
             DxuiFocusRing::AroundRun (painter, text, opt.label, fontDip, DxuiTheme::GetUiFace(),
                                       boxLeft,

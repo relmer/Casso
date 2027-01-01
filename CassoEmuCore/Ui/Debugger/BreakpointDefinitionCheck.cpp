@@ -14,6 +14,7 @@
 #include "Debugger/Pascal/PascalExpressionParser.h"
 #include "Debugger/Pascal/PascalSources.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -30,9 +31,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & definition, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId)
+std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & definition, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId,
+                                                 std::optional<DebugProcessor> processor)
 {
-    SnapshotContext      context (snapshot);
+    DebugProcessor       cpu     = processor.value_or (GetProcessor (snapshot, editedId));
+    SnapshotContext      context (snapshot, cpu);
     DebugCommand         command;
     std::string          error;
     bool                 isMade  = AppleWinBreakpointParser::TryMakeBreakpoint (definition, context, command, error);
@@ -72,7 +75,7 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
         }
     }
 
-    return GetDuplicateError (command, snapshot, editedId);
+    return GetDuplicateError (command, snapshot, editedId, cpu);
 }
 
 
@@ -87,10 +90,13 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
 
 std::string BreakpointDefinitionCheck::GetConditionError (const std::string & text, const DebuggerViewSnapshot & snapshot)
 {
-    SnapshotContext  context (snapshot);
+    SnapshotContext  context    (snapshot, DebugProcessor::M6502);
+    SnapshotContext  contextZ80 (snapshot, DebugProcessor::Z80);
+    std::string      errorZ80;
     Expression       expression;
     std::string      error;
-    HRESULT          hr = S_OK;
+    HRESULT          hr         = S_OK;
+    HRESULT          hrZ80      = E_FAIL;
 
 
 
@@ -111,6 +117,16 @@ std::string BreakpointDefinitionCheck::GetConditionError (const std::string & te
     if (SUCCEEDED (hr))
     {
         hr = ConditionContext::Validate (expression, context, false, false, error);
+
+        if (FAILED (hr) && snapshot.hasZ80)
+        {
+            hrZ80 = ConditionContext::Validate (expression, contextZ80, false, false, errorZ80);
+        }
+    }
+
+    if (SUCCEEDED (hrZ80))
+    {
+        return std::string();
     }
 
     return FAILED (hr) ? error : GetCError (expression, context, snapshot);
@@ -266,7 +282,7 @@ std::string BreakpointDefinitionCheck::GetSourceFileError (const DebugCommand & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string BreakpointDefinitionCheck::GetDuplicateError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId)
+std::string BreakpointDefinitionCheck::GetDuplicateError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId, DebugProcessor processor)
 {
     Word  last = command.hasA2 ? command.a2 : command.a1;
 
@@ -280,17 +296,38 @@ std::string BreakpointDefinitionCheck::GetDuplicateError (const DebugCommand & c
     for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
     {
         bool  isSame = bp.info.kind == BreakpointKind::Address && bp.info.address == command.a1 && bp.info.last == last &&
-                       bp.info.condition == command.expression.text && bp.id != editedId.value_or (-1);
+                       bp.info.processor == processor && bp.info.condition == command.expression.text && bp.id != editedId.value_or (-1);
 
 
 
         if (isSame)
         {
-            return std::format ("Breakpoint #{} is already set at ${:04X}.", bp.id, command.a1);
+            return std::format ("Breakpoint #{} is already set at {}${:04X}.", bp.id, DebugProcessorText::GetPrefix (bp.info.processor), command.a1);
         }
     }
 
     return std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::GetProcessor
+//
+//  An edited breakpoint's processor, and the current one for a new breakpoint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor BreakpointDefinitionCheck::GetProcessor (const DebuggerViewSnapshot & snapshot, std::optional<int> editedId)
+{
+    auto  edited = std::ranges::find_if (snapshot.breakpoints, [editedId] (const DebuggerViewSnapshot::BreakpointLine & bp) { return editedId.has_value() && bp.id == *editedId; });
+
+
+
+    return (edited == snapshot.breakpoints.end()) ? snapshot.processor : edited->info.processor;
 }
 
 
@@ -306,6 +343,12 @@ std::string BreakpointDefinitionCheck::GetDuplicateError (const DebugCommand & c
 bool BreakpointDefinitionCheck::SnapshotContext::TryGetRegister (const std::string & name, Word & value) const
 {
     value = 0;
+
+    if (IsZ80())
+    {
+        return Z80RegisterNames::IsName (name);
+    }
+
     return name == "A" || name == "X" || name == "Y" || name == "P" || name == "S" || name == "PC";
 }
 
@@ -376,7 +419,7 @@ bool BreakpointDefinitionCheck::SnapshotContext::IsPascalExpression (const std::
 //  BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol
 //
 //  The disk values on a machine with a Disk II, the flags P.C to P.N, a
-//  search result @n, and the snapshot's symbols.
+//  search result @n, and the processor's symbols.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -385,6 +428,10 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol (const std::st
     std::string  upper  = ToUpper (name);
     bool         isFlag = upper.size() == 3 && upper.starts_with ("P.") && std::string_view ("CZIDBVN").find (upper[2]) != std::string_view::npos;
     bool         isHit  = upper.size() >= 2 && upper[0] == '@' && upper.find_first_not_of ("0123456789", 1) == std::string::npos;
+
+
+
+    const std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  & symbols = m_snapshot.GetSymbols (m_processor);
 
 
 
@@ -400,12 +447,12 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol (const std::st
         return true;
     }
 
-    if (m_snapshot.symbols == nullptr)
+    if (symbols == nullptr)
     {
         return false;
     }
 
-    for (const SymbolInfo & symbol : m_snapshot.symbols->symbols)
+    for (const SymbolInfo & symbol : symbols->symbols)
     {
         if (ToUpper (symbol.name) == upper)
         {

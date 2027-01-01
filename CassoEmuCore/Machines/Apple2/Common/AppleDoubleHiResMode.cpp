@@ -109,16 +109,16 @@ static Byte ReadDhrByte (
 //  Pass 1 unpacks a scanline into its 560 dots. Pass 2 turns those dots
 //  into pixels, and which pass 2 runs depends on the monitor:
 //
-//    color        4 consecutive dots form a nibble indexing the 16-color
-//                 DHR palette, replicated across the cell's 4 dots
-//                 (140 color cells across).
+//    color        the dots in each 4-dot subcarrier period, weighted by
+//                 phase, form a nibble indexing the 16-color DHR palette,
+//                 one pixel per dot (560 across).
 //    monochrome   each dot is its own pixel, lit or dark (560 across).
 //
-//  The color decode is lossy by nature -- it throws away which of the four
-//  dots in a cell were lit and keeps only how many and in what arrangement.
-//  That is correct for a color monitor, where NTSC does the same thing, but
-//  it destroys art authored as 560x192 monochrome. So the monochrome path is
-//  not a tint of the color path; it has to decode from the dots.
+//  The color decode is lossy by nature: which dots in a period were lit is
+//  discarded, and only the resulting color is retained. That is correct for
+//  a color monitor, where NTSC is equally lossy, but it destroys art
+//  authored as 560x192 monochrome. The monochrome path is therefore not a
+//  tint of the color path, and decodes from the dots instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -154,6 +154,7 @@ void AppleDoubleHiResMode::RenderScanlines (
     static constexpr int      kDhrPixelsPerScanline = 560;
     static constexpr int      kBytesPerScanline     = 40;
     static constexpr int      kBitsPerByte          = 7;
+    static constexpr int      kDotsPerPeriod        = 4;
     static constexpr uint32_t kMonoOn               = 0xFFFFFFFF;
     static constexpr uint32_t kMonoOff              = 0xFF000000;
 
@@ -161,6 +162,7 @@ void AppleDoubleHiResMode::RenderScanlines (
 
     Word     pageBase                    = GetActivePageAddress (m_page2);
     bool     dots[kDhrPixelsPerScanline] = {};
+    int      periodLit[kDhrPixelsPerScanline - kDotsPerPeriod + 1] = {};
     Byte     auxByte                     = 0;
     Byte     mainByte                    = 0;
     int      x                           = 0;
@@ -219,38 +221,72 @@ void AppleDoubleHiResMode::RenderScanlines (
             continue;
         }
 
-        // Pass 2, color: group 4 consecutive dots into a nibble that indexes
-        // the 16-color palette. Each color cell is 4 dots wide; we
-        // replicate the same color across all 4 dots in the cell so
-        // the framebuffer renders true 16-color DHR (560 horizontal
-        // dots, 140 color cells).
+        // Pass 2, color: four consecutive dots span one period of the color
+        // subcarrier, and which of them are lit selects one of 16 colors.
         //
-        // The cell's color number is NOT the dots read as a binary number.
-        // The color clock runs one dot ahead of the byte boundary, so the
-        // last dot of a cell carries the low bit and the first three carry
-        // bits 1-3. Apple IIe Technical Note #3 lists magenta (lo-res color
-        // 1) as aux $08, main $11, aux $22, main $44 -- only the fourth dot
-        // of each cell lit -- and orange (9) as $4C $19 $33 $66, the third
-        // and fourth. Reading the dots low-bit-first from the first dot
-        // shows those as brown and green.
-        for (int cell = 0; cell + 3 < kDhrPixelsPerScanline; cell += 4)
+        // A dot's weight in the color number is set by its subcarrier
+        // phase, which is its absolute position mod 4 -- NOT by its place in
+        // any fixed cell. The color clock runs one dot ahead of the byte
+        // boundary, so the dot at phase 3 contributes the low bit and phases
+        // 0-2 contribute bits 1-3. Apple IIe Technical Note #3 lists magenta
+        // (lo-res color 1) as aux $08, main $11, aux $22, main $44 -- only
+        // the phase-3 dots lit -- and orange (9) as $4C $19 $33 $66, phases
+        // 2 and 3. Read low-bit-first from phase 0, those two decode as
+        // brown and green.
+        //
+        // The subcarrier does not restart every four dots, so each dot lies
+        // in four overlapping periods rather than in one fixed period. A
+        // fully lit period has no chroma and is white at every phase, so a
+        // dot within one is white at whatever phase its run began. Every
+        // other dot takes the color number of its phase-aligned period. A
+        // periodic pattern yields the same number from every period, so that
+        // choice cannot alter its color.
+        //
+        // There is deliberately no matching rule that blacks out a dot
+        // within a fully dark period. A monitor's chroma filters extend well
+        // past four dots, so a dark dot beside a colored one is colored too;
+        // blacking such dots out erased dithered art that a composite decode
+        // of the same dots renders as solid color.
+        for (int start = 0; start <= kDhrPixelsPerScanline - kDotsPerPeriod; start++)
         {
-            paletteIdx = (dots[cell + 0] ? 2 : 0)
-                       | (dots[cell + 1] ? 4 : 0)
-                       | (dots[cell + 2] ? 8 : 0)
-                       | (dots[cell + 3] ? 1 : 0);
+            periodLit[start] = 0;
+
+            for (int i = 0; i < kDotsPerPeriod; i++)
+            {
+                periodLit[start] += dots[start + i] ? 1 : 0;
+            }
+        }
+
+        for (fbX = 0; fbX < kDhrPixelsPerScanline; fbX++)
+        {
+            int  firstStart  = fbX >= kDotsPerPeriod - 1 ? fbX - (kDotsPerPeriod - 1) : 0;
+            int  lastStart   = fbX <= kDhrPixelsPerScanline - kDotsPerPeriod ? fbX : kDhrPixelsPerScanline - kDotsPerPeriod;
+            bool inLitPeriod = false;
+            int  phaseStart  = fbX - fbX % kDotsPerPeriod;
+
+            for (int start = firstStart; start <= lastStart; start++)
+            {
+                inLitPeriod = inLitPeriod || periodLit[start] == kDotsPerPeriod;
+            }
+
+            if (inLitPeriod)
+            {
+                paletteIdx = 15;
+            }
+            else
+            {
+                paletteIdx = (dots[phaseStart + 0] ? 2 : 0)
+                           | (dots[phaseStart + 1] ? 4 : 0)
+                           | (dots[phaseStart + 2] ? 8 : 0)
+                           | (dots[phaseStart + 3] ? 1 : 0);
+            }
 
             color = kAppleColors[paletteIdx];
 
-            for (int dotInCell = 0; dotInCell < 4; dotInCell++)
+            if (fbX < fbWidth && fbY + 1 < fbHeight)
             {
-                fbX = cell + dotInCell;
-
-                if (fbX < fbWidth && fbY + 1 < fbHeight)
-                {
-                    framebuffer[fbY       * fbWidth + fbX] = color;
-                    framebuffer[(fbY + 1) * fbWidth + fbX] = color;
-                }
+                framebuffer[fbY       * fbWidth + fbX] = color;
+                framebuffer[(fbY + 1) * fbWidth + fbX] = color;
             }
         }
     }

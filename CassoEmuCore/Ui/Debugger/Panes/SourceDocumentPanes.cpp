@@ -172,7 +172,7 @@ void SourceDocumentPane::Configure()
 
     toCode->id        = kGoToCodeEntry;
     toCode->label     = L"Go to disassembly";
-    toCode->dispatch  = [this] { m_paneNavigator.GoToCode (m_model->GetFocusAddress()); };
+    toCode->dispatch  = [this] { m_paneNavigator.GoToCode (m_model->GetFocusAddress().value_or (0), DebugProcessor::M6502); };
     toCode->isEnabled = [this] { return m_model->GetFocusAddress().has_value(); };
 
     body->id          = kMacroBodyEntry;
@@ -385,7 +385,7 @@ void SourceDocumentPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & it
 
     if (address.has_value())
     {
-        items.push_back ({ L"Go to disassembly", [this, at = *address] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to disassembly", [this, at = *address] { m_paneNavigator.GoToCode (at, DebugProcessor::M6502); } });
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *address, items);
     }
 

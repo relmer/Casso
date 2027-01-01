@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Shell/MachineRunner.h"
+#include "Core/ICoprocessor.h"
+#include "Core/IParallelProcessor.h"
+#include "Core/IZ80InstructionWatcher.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
@@ -14,6 +17,7 @@
 #include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineParts.h"
+#include "IZ80DebugInfo.h"
 
 
 
@@ -72,7 +76,7 @@ Byte MachineRunner::StepOne()
 
     cpu->StepOne();
 
-    return FinishStep();
+    return FinishStep (cpu->GetLastInstructionCycles());
 }
 
 
@@ -103,7 +107,7 @@ __declspec (noinline) Byte MachineRunner::StepOneInstrumented()
 
     m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
     cpu.StepOne();
-    cycles = FinishStep();
+    cycles = FinishStep (cpu.GetLastInstructionCycles());
 
     if (m_historyRecorder != nullptr)
     {
@@ -137,6 +141,19 @@ __declspec (noinline) Byte MachineRunner::StepOneControlled()
         StartBootSlot (cpu);
     }
 
+    if (m_hasZ80)
+    {
+        if (IsParallelDue())
+        {
+            return StepOneParallel();
+        }
+
+        if (IsCoprocessorActive())
+        {
+            return StepOneCoprocessor();
+        }
+    }
+
     if (m_debugHook != nullptr)
     {
         return StepOneWithHook();
@@ -147,9 +164,228 @@ __declspec (noinline) Byte MachineRunner::StepOneControlled()
         m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
     }
 
+    return FinishRecordedStep (RunInstruction (cpu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::IsCoprocessorActive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineRunner::IsCoprocessorActive() const
+{
+    return m_parts.refs.coprocessor != nullptr && m_parts.refs.coprocessor->IsActive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneCoprocessor
+//
+//  An instruction of the processor on a card, with the 6502 stopped. The
+//  recorder can load another point in history before the instruction, where the
+//  6502 might have control, or the Z80 might be at another instruction. The
+//  hook is then called again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineRunner::StepOneCoprocessor()
+{
+    EmuCpu         & cpu = *m_parts.cpu;
+    IZ80DebugInfo  & z80 = m_parts.refs.coprocessor->GetZ80();
+    Word             pc  = z80.GetRegisters().pc;
+
+
+
+    if (m_debugHook != nullptr && IsStopBeforeZ80 (pc))
+    {
+        return 0;
+    }
+
+    if (m_historyRecorder != nullptr)
+    {
+        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502(), pc);
+
+        if (m_debugHook != nullptr && !IsCoprocessorActive())
+        {
+            return StepOneMoved();
+        }
+
+        if (m_debugHook != nullptr && z80.GetRegisters().pc != pc && IsStopBeforeZ80 (z80.GetRegisters().pc))
+        {
+            return 0;
+        }
+    }
+
+    //  The recorder can add an input that ends the Z80's turn.
+    if (IsCoprocessorActive())
+    {
+        NoteZ80Instruction (z80);
+    }
+
+    return FinishRecordedStep (RunInstruction (cpu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::NoteZ80Instruction
+//
+//  The Z80's instructions go into the 6502's trace, so the two processors' are in
+//  one list in the order they ran, and to the watcher.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineRunner::NoteZ80Instruction (IZ80DebugInfo & z80)
+{
+    CpuTrace  & trace = m_parts.cpu->GetCpu6502()->GetTrace();
+
+
+
+    if (trace.IsEnabled())
+    {
+        trace.PushZ80 (z80);
+    }
+
+    if (m_z80Watcher != nullptr)
+    {
+        m_z80Watcher->OnZ80Instruction (z80, m_position);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::IsStopBeforeZ80
+//
+//  Calls the hook before the Z80 instruction at pc, when its page is marked in
+//  the hook's filter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineRunner::IsStopBeforeZ80 (Word pc)
+{
+    if (!m_debugHook->GetFilter().z80Pages[pc >> 8] || !m_debugHook->ShouldStopBeforeZ80 (pc))
+    {
+        return false;
+    }
+
+    m_isHookStop = true;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::IsParallelDue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineRunner::IsParallelDue() const
+{
+    return m_parts.refs.parallelProcessor != nullptr && m_parts.refs.parallelProcessor->IsDue();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneParallel
+//
+//  An instruction of the processor on a card that runs at the same time as the
+//  6502. Its time is part of the step before, which FinishStep has added to the
+//  clock and the devices, so it returns 0 cycles. The recorder can load
+//  another point in history before the instruction, where the processor might
+//  not be due.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineRunner::StepOneParallel()
+{
+    EmuCpu         & cpu = *m_parts.cpu;
+    IZ80DebugInfo  & z80 = m_parts.refs.parallelProcessor->GetZ80();
+    Word             pc  = z80.GetRegisters().pc;
+
+
+
+    if (m_debugHook != nullptr && IsStopBeforeZ80 (pc))
+    {
+        return 0;
+    }
+
+    if (m_historyRecorder != nullptr)
+    {
+        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502(), pc);
+
+        if (!IsParallelDue())
+        {
+            return m_debugHook != nullptr ? StepOneMoved() : FinishRecordedStep (RunInstruction (cpu));
+        }
+
+        if (m_debugHook != nullptr && z80.GetRegisters().pc != pc && IsStopBeforeZ80 (z80.GetRegisters().pc))
+        {
+            return 0;
+        }
+    }
+
+    NoteZ80Instruction (z80);
+
+    m_parts.refs.parallelProcessor->Step();
+    m_position++;
+
+    if (m_historyRecorder != nullptr)
+    {
+        m_historyRecorder->OnInstructionEnd();
+    }
+
+    return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::RunInstruction
+//
+//  An instruction of the processor that has the bus, and its cycles. Devices
+//  time their accesses by the 6502's bus cycle, which only a 6502 instruction
+//  updates, so it is synced before the other processor's. An interrupt is
+//  pending until the 6502 runs again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline Byte MachineRunner::RunInstruction (EmuCpu & cpu)
+{
+    if (m_hasZ80 && IsCoprocessorActive())
+    {
+        cpu.SyncBusCycle();
+        return (Byte) m_parts.refs.coprocessor->Step();
+    }
+
     cpu.StepOne();
 
-    return FinishRecordedStep();
+    return cpu.GetLastInstructionCycles();
 }
 
 
@@ -189,9 +425,7 @@ Byte MachineRunner::StepOneWithHook()
         }
     }
 
-    cpu.StepOne();
-
-    return FinishRecordedStep();
+    return FinishRecordedStep (RunInstruction (cpu));
 }
 
 
@@ -221,6 +455,7 @@ __declspec (noinline) Byte MachineRunner::StepOneAsked (const DebugHookFilter & 
 
     if (isAsked && m_debugHook->ShouldStopBefore (pc))
     {
+        m_isHookStop = true;
         return 0;
     }
 
@@ -234,9 +469,7 @@ __declspec (noinline) Byte MachineRunner::StepOneAsked (const DebugHookFilter & 
         }
     }
 
-    cpu.StepOne();
-
-    return FinishRecordedStep();
+    return FinishRecordedStep (RunInstruction (cpu));
 }
 
 
@@ -262,12 +495,11 @@ __declspec (noinline) Byte MachineRunner::StepOneMoved()
 
     if (m_debugHook->ShouldStopBefore (cpu.GetPC()))
     {
+        m_isHookStop = true;
         return 0;
     }
 
-    cpu.StepOne();
-
-    return FinishRecordedStep();
+    return FinishRecordedStep (RunInstruction (cpu));
 }
 
 
@@ -353,10 +585,10 @@ __declspec (noinline) Byte MachineRunner::FinishApple3Step (Byte cycles)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-__forceinline Byte MachineRunner::FinishStep()
+__forceinline Byte MachineRunner::FinishStep (Byte cpuCycles)
 {
     MachineRefs  & refs   = m_parts.refs;
-    Byte           cycles = m_parts.cpu->GetLastInstructionCycles();
+    Byte           cycles = cpuCycles;
 
 
 
@@ -413,11 +645,16 @@ __forceinline Byte MachineRunner::FinishStep()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte MachineRunner::FinishRecordedStep()
+Byte MachineRunner::FinishRecordedStep (Byte cpuCycles)
 {
-    Byte  cycles = FinishStep();
+    Byte  cycles = FinishStep (cpuCycles);
 
 
+
+    if (m_hasZ80 && m_parts.refs.parallelProcessor != nullptr)
+    {
+        m_parts.refs.parallelProcessor->Advance (cycles);
+    }
 
     if (m_historyRecorder != nullptr)
     {
@@ -510,6 +747,8 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
         apple3->SetSyncDeferred (!m_isControlled);
     }
 
+    m_isHookStop = false;
+
     while (spent < cycleBudget)
     {
         if (m_stopFlag != nullptr && m_stopFlag->load (std::memory_order_relaxed))
@@ -520,7 +759,7 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
         cycles  = m_isInstrumented ? StepOneInstrumented() : StepOne();
         spent  += cycles;
 
-        if (m_isControlled && IsSliceOver (cycles))
+        if (m_isControlled && IsSliceOver())
         {
             break;
         }
@@ -543,11 +782,12 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
 //  MachineRunner::IsSliceOver
 //
 //  An EndSlice, a hook stop, or a read of a line the input behind live would
-//  change, in the instruction that just cost cycles.
+//  change, in the last step. A step with no cycles isn't always a stop: a
+//  parallel processor's instructions have none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineRunner::IsSliceOver (Byte cycles)
+bool MachineRunner::IsSliceOver()
 {
     if (m_isSliceEnding)
     {
@@ -556,7 +796,7 @@ bool MachineRunner::IsSliceOver (Byte cycles)
         return true;
     }
 
-    if (m_debugHook != nullptr && (cycles == 0 || (m_debugHook->GetFilter().everyInstruction && m_debugHook->HasPendingStop())))
+    if (m_debugHook != nullptr && (m_isHookStop || (m_debugHook->GetFilter().everyInstruction && m_debugHook->HasPendingStop())))
     {
         return true;
     }
@@ -572,13 +812,15 @@ bool MachineRunner::IsSliceOver (Byte cycles)
 //
 //  MachineRunner::UpdateInstrumented
 //
-//  Called wherever the hook, the recorder, the watch or the boot slot changes.
+//  Called wherever the hook, the recorder, the watch, the boot slot or the
+//  machine's cards change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineRunner::UpdateInstrumented()
 {
-    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding;
+    m_hasZ80         = m_parts.refs.coprocessor != nullptr || m_parts.refs.parallelProcessor != nullptr;
+    m_isControlled   = m_hasZ80 || m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding;
     m_isInstrumented = m_isControlled || m_historyRecorder != nullptr;
 }
 

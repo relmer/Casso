@@ -116,6 +116,19 @@ public:
     using TableLayout = DxuiTooltipBody::TableLayout;
     using MeasureFn   = DxuiTooltipBody::MeasureFn;
 
+    //  A tip whose longest line is up to this many times the maximum width is
+    //  made wider, so the line isn't wrapped for the sake of a few words.
+    static constexpr float  kNoWrapGrowth = 1.5f;
+
+    //  A line that is wrapped is wrapped at its width divided by its line
+    //  count, plus this much for the breaks between words, so its lines are of
+    //  about the same length.
+    static constexpr float  kBalanceSlack = 1.1f;
+
+    //  The width to wrap a tip at, from the unwrapped width of each of its
+    //  lines.
+    static float  ChooseWrapWidth (const std::vector<float> & lineWidths, float maxWidth);
+
     static bool     IsTable     (const std::wstring & text) { return DxuiTooltipBody::IsTable (text); }
 
     //  Line colors, one for each line from the top; zero, or a line past the
@@ -376,6 +389,12 @@ private:
     //  balloon that is up moved to the anchor in place.
     bool  MeasureBoxPx       (float & widthPx, float & heightPx, IDxuiTextRenderer * text = nullptr) const;
     SIZE  MeasureBoxDip      ();
+
+    //  The width in pixels to wrap the text at when it is measured by
+    //  `measure`: the look's maximum width, or for a tip with no line colors,
+    //  swatches or scales, the width that ChooseWrapWidth picks.
+    float  FitWrapWidthPx    (const DxuiTooltipBody & body, const DxuiTooltipBody::TextMeasure & measure) const;
+
     RECT  GetScreenAnchor    () const;
     void  MovePopup          (bool isNewText);
     void  AssertPopupShown   () const;

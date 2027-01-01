@@ -250,6 +250,8 @@ enum class DebugVerb
     // Casso engine
     SetMode,
     ShowMode,
+    SetProcessor,
+    ShowProcessor,
     ShowSource,
     SetSourceStepping,
     SetSourceBreakpoint,
@@ -406,7 +408,8 @@ struct DebugCommand
     HistoryRange             historyRange       = HistoryRange::None;           // HISTORY SAVE: how the span is chosen, in place of a cycle span
     std::optional<uint64_t>  rangeArgument;                                     // HISTORY SAVE: the breakpoint number, frame count or instruction count
     TraceCycleColumn         cycleColumn        = TraceCycleColumn::Absolute;   // HISTORY SAVE: the cycle column is the count, absent, or from the first line
-    TraceColumns             columns;                                           // HISTORY SAVE: the columns written, and their order
+    TraceColumns             columns;                                           // HISTORY SAVE: the columns written, and their order, with hasColumns
+    bool                     hasColumns         = false;                        // HISTORY SAVE: false for the machine's default columns
     TraceSkip                traceSkip;                                         // HISTORY SAVE: the routines whose instructions are skipped
     HistoryMark              historyMark        = HistoryMark::Clear;           // HISTORY MARK: the mark to set, or both to clear
     CommandMode              mode               = CommandMode::AppleWin;

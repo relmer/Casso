@@ -202,14 +202,14 @@ public:
             L"Track 0 must have bit data after nibblization");
     }
 
-    //  A track made from sectors has fewer bits than one turn of a drive at
-    //  300 rpm. The formatter of the Apple /// System Utilities measures the
-    //  track that is on the disk, and needs 16 sectors of at least 3,177 bits,
-    //  so on such a disk it reports that the drive is too fast (spec 050,
-    //  research.md R26).
-    TEST_METHOD (NibblizeDsk_TracksAreShorterThanATurn)
+    //  A track made from sectors is one turn of a drive at 300 rpm. The
+    //  Apple /// dealer diagnostics time the rotation, and the formatter of
+    //  the System Utilities measures the track that is on the disk. It needs
+    //  16 sectors of at least 3,177 bits, or it reports that the drive is too
+    //  fast.
+    TEST_METHOD (NibblizeDsk_TracksAreOneTurn)
     {
-        constexpr size_t  kTrackBits           = 50624;
+        constexpr size_t  kTrackBits           = 51024;
         constexpr size_t  kFormatterSectorBits = 3177;
         DiskImage         img;
         HRESULT           hr                   = Nibblizer::NibblizeDsk (MakeAllValueImage (0), img);
@@ -223,8 +223,7 @@ public:
             Assert::AreEqual (kTrackBits, img.GetTrackBitCount (track));
         }
 
-        Assert::IsTrue (kTrackBits < kFormatterSectorBits * NibbleFormat::kSectorsPerTrack, L"the formatter's sectors do not fit");
-        Assert::IsTrue (FluxTrack::kNominalRevolutionCells >= kFormatterSectorBits * NibbleFormat::kSectorsPerTrack, L"they fit on one turn");
+        Assert::IsTrue (kTrackBits >= kFormatterSectorBits * NibbleFormat::kSectorsPerTrack, L"the formatter's sectors fit");
     }
 
     TEST_METHOD (NibblizeDsk_RejectsShortImage)

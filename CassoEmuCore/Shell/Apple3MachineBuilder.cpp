@@ -17,6 +17,8 @@
 #include "Shell/MachineConnectors.h"
 #include "Machines/Apple3/Apple3VideoOutput.h"
 #include "Machines/Apple3/Cpu6502Apple3.h"
+#include "Machines/MachineDefinition.h"
+#include "Machines/MachineDefinitions.h"
 #include "Shell/MachineHost.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
@@ -142,10 +144,11 @@ void Apple3MachineBuilder::CreateCpu()
 
 HRESULT Apple3MachineBuilder::CreateSystem (const MachineConfig & config)
 {
-    HRESULT            hr        = S_OK;
-    std::vector<Byte>  rom;
-    Apple3System     & system    = *m_host.GetApple3();
-    bool               isRomSize = false;
+    HRESULT                    hr         = S_OK;
+    std::vector<Byte>          rom;
+    Apple3System             & system     = *m_host.GetApple3();
+    const MachineDefinition  * definition = MachineDefinitions::Find (config.machineId);
+    bool                       isRomSize  = false;
 
 
 
@@ -159,6 +162,7 @@ HRESULT Apple3MachineBuilder::CreateSystem (const MachineConfig & config)
     CHR (hr);
 
     system.GetDiskController().SetExternalDriveCount (config.externalDrives);
+    system.GetKeyboard().SetHasDeleteKey (definition != nullptr && definition->hasApple3DeleteKey);
 
     m_host.GetRefs().keyboard     = &system.GetKeyboard();
     m_host.GetRefs().apple3Analog = &system.GetAnalogInputs();

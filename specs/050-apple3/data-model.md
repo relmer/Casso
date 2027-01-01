@@ -139,7 +139,7 @@ this feature loads with every address as `CurrentView`.
 
 | Entity | Fields |
 |---|---|
-| Release | signature, version text, the addresses of the interpreter's pointers |
+| Release | version, the addresses of the statement loop and the error routine, the rules that differ for a typed line and a GOSUB |
 | Line | number, tokens, text as `LIST` prints it |
 | Variable | name, type (real, integer, long integer, string), value |
 | Array | name, type, dimensions, values |

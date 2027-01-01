@@ -37,7 +37,7 @@ void AccessHeatMap::Start (const Microcode * instructionSet, uint64_t cycle)
     m_heat.resize      (GetEntryCount());
     m_totals.resize    (GetEntryCount());
     m_last.resize      (m_spaceCount * 2 * kAddressCount);    // a write and a read per address
-    m_opcodes.resize   (m_spaceCount * kAddressCount);
+    m_opcodes.resize   ((m_spaceCount + 1) * kAddressCount);  // the Z80's last
     m_isListed.resize  (GetEntryCount());
     m_mostTotal.resize (m_spaceCount);
     m_written.resize   (kWrittenWords);
@@ -123,6 +123,7 @@ void AccessHeatMap::Begin (uint64_t cycle)
 
     m_lastRead.reset();
     m_instruction.reset();
+    m_z80Instruction.reset();
     m_previous.reset();
     m_unwrittenStop.reset();
 }
@@ -170,6 +171,7 @@ void AccessHeatMap::Stop()
 
     m_lastRead.reset();
     m_instruction.reset();
+    m_z80Instruction.reset();
     m_previous.reset();
     m_unwrittenStop.reset();
 }
@@ -197,7 +199,6 @@ void AccessHeatMap::Fold (uint64_t cycle)
 {
     double  frames = 0.0;
     float   fade   = 1.0f;
-    size_t  space  = 0;
     size_t  kept   = 0;
 
 
@@ -221,11 +222,11 @@ void AccessHeatMap::Fold (uint64_t cycle)
 
 
 
-        space              = i / kSpaceEntryCount;
-        m_heat[i]          = (heat < kColdHeat) ? 0.0f : heat;
-        m_totals[i]       += m_counts[i];
-        m_mostTotal[space] = std::max (m_mostTotal[space], (uint64_t) std::max<int64_t> (m_totals[i], 0));
-        m_counts[i]        = 0;
+        m_heat[i]    = (heat < kColdHeat) ? 0.0f : heat;
+        m_totals[i] += m_counts[i];
+        m_counts[i]  = 0;
+
+        RaiseMostTotal (i);
 
         if (m_heat[i] == 0.0f)
         {
@@ -372,6 +373,7 @@ void AccessHeatMap::SetTotals (const std::vector<int64_t> & totals)
 
     m_lastRead.reset();
     m_instruction.reset();
+    m_z80Instruction.reset();
     m_operandsLeft = 0;
 
     FindMostTotal();
@@ -557,16 +559,36 @@ void AccessHeatMap::MergeHeat (
 
 void AccessHeatMap::FindMostTotal()
 {
-    size_t  space = 0;
-
-
-
     FillBytes (m_mostTotal, 0);
 
     for (size_t i = 0; i < m_totals.size(); i++)
     {
-        space              = i / kSpaceEntryCount;
-        m_mostTotal[space] = std::max (m_mostTotal[space], (uint64_t) std::max<int64_t> (m_totals[i], 0));
+        RaiseMostTotal (i);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::RaiseMostTotal
+//
+//  A Premium SoftCard IIe's text page is in the Rom space and isn't ROM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::RaiseMostTotal (size_t entry)
+{
+    size_t  space        = entry / kSpaceEntryCount;
+    bool    isCardMemory = space == (size_t) HeatSpace::Rom && entry % kAddressCount < HeatBankMap::kRomFirst;
+
+
+
+    if (!isCardMemory)
+    {
+        m_mostTotal[space] = std::max (m_mostTotal[space], (uint64_t) std::max<int64_t> (m_totals[entry], 0));
     }
 }
 
@@ -792,11 +814,55 @@ AccessHeatMap::Landing AccessHeatMap::Count (
 
     if (landing.hasBank)
     {
-        landing.space = location.space;
-        landing.index = location.index;
-        landing.bank  = GetIndex (location.space, kind, location.index);
-        Bump (landing.bank);
+        SetBank (kind, location, landing);
     }
+
+    return landing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::SetBank
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::SetBank (HeatKind kind, const HeatLocation & location, Landing & landing)
+{
+    landing.hasBank = true;
+    landing.space   = location.space;
+    landing.index   = location.index;
+    landing.bank    = GetIndex (location.space, kind, location.index);
+
+    Bump (landing.bank);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::CountZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AccessHeatMap::Landing AccessHeatMap::CountZ80 (HeatKind kind, const HeatLocation & location, bool isWrite)
+{
+    Landing  landing;
+
+
+
+    if (location.space == HeatSpace::Cpu)
+    {
+        return Count (kind, location.index, isWrite);
+    }
+
+    landing.hasCpu = false;
+    SetBank (kind, location, landing);
 
     return landing;
 }
@@ -817,39 +883,44 @@ AccessHeatMap::Landing AccessHeatMap::Count (
 ////////////////////////////////////////////////////////////////////////////////
 
 void AccessHeatMap::RecordLast (
-    bool              isWrite,
-    Word              address,
-    const Landing   & landing)
+    bool                                    isWrite,
+    Word                                    address,
+    const Landing                         & landing,
+    const std::optional<HeatLastAccess>   & instruction)
 {
-    HeatLastAccess  * cpu  = nullptr;
-    HeatLastAccess  * bank = nullptr;
-
-
-
-    if (!m_instruction.has_value())
+    if (!instruction.has_value())
     {
         return;
     }
 
     m_forgottenFrom = kNoneForgotten;
 
-    cpu = &m_last[GetLastIndex (HeatSpace::Cpu, isWrite, address)];
-
-    if (cpu->stamp <= m_instruction->stamp || cpu->IsForgotten())
+    if (landing.hasCpu)
     {
-        *cpu = *m_instruction;
+        SetLast (m_last[GetLastIndex (HeatSpace::Cpu, isWrite, address)], *instruction);
     }
 
-    if (!landing.hasBank)
+    if (landing.hasBank)
     {
-        return;
+        SetLast (m_last[GetLastIndex (landing.space, isWrite, landing.index)], *instruction);
     }
+}
 
-    bank = &m_last[GetLastIndex (landing.space, isWrite, landing.index)];
 
-    if (bank->stamp <= m_instruction->stamp || bank->IsForgotten())
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::SetLast
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::SetLast (HeatLastAccess & last, const HeatLastAccess & instruction)
+{
+    if (last.stamp <= instruction.stamp || last.IsForgotten())
     {
-        *bank = *m_instruction;
+        last = instruction;
     }
 }
 
@@ -975,7 +1046,6 @@ void AccessHeatMap::OnWrite (Word address, Byte value)
 {
     Landing  landing;
     bool     isChange = true;
-    size_t   bit      = 0;
 
 
 
@@ -997,14 +1067,8 @@ void AccessHeatMap::OnWrite (Word address, Byte value)
         CountAlso (HeatKind::ChangedWrite, address, landing);
     }
 
-    if (TryGetWrittenBit (landing, bit) && !IsBitSet (m_written, bit))
-    {
-        SetBit (m_written, bit);
-
-        m_isKeptChanged = true;
-    }
-
-    RecordLast (true, address, landing);
+    SetWritten (landing);
+    RecordLast (true, address, landing, m_instruction);
 }
 
 
@@ -1025,17 +1089,11 @@ void AccessHeatMap::OnWrite (Word address, Byte value)
 
 void AccessHeatMap::OnRead (Word address, Byte value)
 {
-    size_t  bit    = 0;
-    size_t  edited = 0;
-
-
-
     m_operandsLeft        = 0;
     m_lastRead            = address;
     m_lastReadLanding     = Count (HeatKind::Read, address, false);
     m_lastReadWasCpu      = m_last[GetLastIndex (HeatSpace::Cpu, false, address)];
-    m_isLastReadUnwritten = TryGetWrittenBit (m_lastReadLanding, bit) && !IsBitSet (m_written, bit) &&
-                            TryGetEditedBit (m_lastReadLanding.space, m_lastReadLanding.index, edited) && !IsBitSet (m_edited, edited);
+    m_isLastReadUnwritten = IsUnwritten (m_lastReadLanding);
     m_isLastReadStop      = false;
 
     if (m_lastReadLanding.hasBank)
@@ -1060,7 +1118,55 @@ void AccessHeatMap::OnRead (Word address, Byte value)
         m_isLastReadStop = true;
     }
 
-    RecordLast (false, address, m_lastReadLanding);
+    RecordLast (false, address, m_lastReadLanding, m_instruction);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::IsUnwritten
+//
+//  Whether an access landed in RAM that neither a processor nor the debugger
+//  has written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AccessHeatMap::IsUnwritten (const Landing & landing) const
+{
+    size_t  bit    = 0;
+    size_t  edited = 0;
+
+
+
+    return TryGetWrittenBit (landing, bit) && !IsBitSet (m_written, bit) &&
+           TryGetEditedBit (landing.space, landing.index, edited) && !IsBitSet (m_edited, edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::SetWritten
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::SetWritten (const Landing & landing)
+{
+    size_t  bit = 0;
+
+
+
+    if (TryGetWrittenBit (landing, bit) && !IsBitSet (m_written, bit))
+    {
+        SetBit (m_written, bit);
+
+        m_isKeptChanged = true;
+    }
 }
 
 
@@ -1167,7 +1273,10 @@ void AccessHeatMap::CountAlso (
     Word              address,
     const Landing   & landing)
 {
-    Bump (GetIndex (kind, address));
+    if (landing.hasCpu)
+    {
+        Bump (GetIndex (kind, address));
+    }
 
     if (landing.hasBank)
     {
@@ -1346,6 +1455,26 @@ bool AccessHeatMap::IsEdited (HeatSpace space, Word index) const
 
 
     return IsOn() && TryGetEditedBit (space, index, bit) && IsBitSet (m_edited, bit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::GetZ80OpcodeMarks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::GetZ80OpcodeMarks (std::vector<Byte> & marks) const
+{
+    marks.clear();
+
+    if (IsOn())
+    {
+        marks.assign (m_opcodes.begin() + (ptrdiff_t) (m_spaceCount * kAddressCount), m_opcodes.end());
+    }
 }
 
 
@@ -1627,9 +1756,7 @@ HeatUnwrittenStatus AccessHeatMap::GetUnwrittenStatus() const
 
 void AccessHeatMap::OnFetch (Word pc, Byte opcode)
 {
-    int       length   = 1;
-    uint64_t  position = 0;
-    uint64_t  cycle    = 0;
+    int  length = 1;
 
 
 
@@ -1664,14 +1791,149 @@ void AccessHeatMap::OnFetch (Word pc, Byte opcode)
         (void) Count (HeatKind::Execute, (Word) (pc + i), false);
     }
 
-    position = (m_position != nullptr) ? *m_position : 0;
-    cycle    = ((m_cycles != nullptr) ? *m_cycles : 0) + ((m_cycleBase != nullptr) ? *m_cycleBase : 0);
-
-    m_instruction  = HeatLastAccess::Make (pc, position, cycle);
+    m_instruction  = MakeInstruction (pc, false);
     m_nextOperand  = (Word) (pc + 1);
     m_operandsLeft = length - 1;
 
     m_lastRead.reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::MakeInstruction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatLastAccess AccessHeatMap::MakeInstruction (Word pc, bool isZ80) const
+{
+    uint64_t  position = (m_position != nullptr) ? *m_position : 0;
+    uint64_t  cycle    = ((m_cycles != nullptr) ? *m_cycles : 0) + ((m_cycleBase != nullptr) ? *m_cycleBase : 0);
+
+
+
+    return HeatLastAccess::Make (pc, position, cycle, isZ80);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::OnZ80Instruction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::OnZ80Instruction (Word pc)
+{
+    size_t  mark = m_spaceCount * kAddressCount + pc;
+
+
+
+    if (!IsOn() || !IsCounting())
+    {
+        return;
+    }
+
+    m_z80Instruction = MakeInstruction (pc, true);
+
+    if (m_opcodes[mark] == 0)
+    {
+        m_opcodes[mark] = 1;
+        m_isKeptChanged = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::OnZ80Fetch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::OnZ80Fetch (Word address, bool isPremium)
+{
+    if (IsOn() && IsCounting())
+    {
+        (void) CountZ80 (HeatKind::Execute, HeatBankMap::GetZ80Location (address, isPremium), false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::OnZ80Read
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::OnZ80Read (Word address, bool isPremium)
+{
+    HeatLocation  location = HeatBankMap::GetZ80Location (address, isPremium);
+    Landing       landing;
+
+
+
+    if (!IsOn() || !IsCounting())
+    {
+        return;
+    }
+
+    landing = CountZ80 (HeatKind::Read, location, false);
+
+    if (IsUnwritten (landing))
+    {
+        CountAlso (HeatKind::UnwrittenRead, location.index, landing);
+    }
+
+    RecordLast (false, location.index, landing, m_z80Instruction);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AccessHeatMap::OnZ80Write
+//
+//  On the bus, the byte that a write replaces can be in another bank than the
+//  byte that a read returns, so it is read here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AccessHeatMap::OnZ80Write (Word address, Byte previous, Byte value, bool isPremium)
+{
+    HeatLocation   location = HeatBankMap::GetZ80Location (address, isPremium);
+    const Byte   * cell     = nullptr;
+    Landing        landing;
+
+
+
+    if (!IsOn() || !IsCounting())
+    {
+        return;
+    }
+
+    cell    = isPremium ? &previous : m_bankMap.GetCell (location.index, true);
+    landing = CountZ80 (HeatKind::Write, location, true);
+
+    if (cell == nullptr || *cell != value)
+    {
+        CountAlso (HeatKind::ChangedWrite, location.index, landing);
+    }
+
+    SetWritten (landing);
+    RecordLast (true, location.index, landing, m_z80Instruction);
 }
 
 

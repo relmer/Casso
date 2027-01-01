@@ -180,7 +180,7 @@ namespace BreakpointVsLayoutTests
         TEST_METHOD (TheColumnsAreInThePanesOrder)
         {
             std::vector<std::wstring>  expected = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol",
-                                                    L"When hit", L"Function", L"File", L"Address", L"Data", L"Keep for", L"Bank" };
+                                                    L"When hit", L"Function", L"File", L"Address", L"Data", L"Keep for", L"Bank", L"CPU" };
             std::vector<std::wstring>  headings;
 
 
@@ -239,7 +239,11 @@ namespace BreakpointVsLayoutTests
 
             for (size_t i = 0; i < BreakpointColumns::kCount; i++)
             {
-                Assert::AreEqual (BreakpointColumns::GetDefaultShown()[i], window.GetBreakpointsPane().GetList()->IsColumnVisible (i),
+                bool  isExpected = BreakpointColumns::GetDefaultShown()[i] && (Column) i != Column::Cpu;
+
+
+
+                Assert::AreEqual (isExpected, window.GetBreakpointsPane().GetList()->IsColumnVisible (i),
                                   BreakpointColumns::GetHeading ((Column) i).c_str());
             }
         }

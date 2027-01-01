@@ -247,14 +247,15 @@ public:
     // restores both.
     TEST_METHOD (HidingTheDiskSectionMovesTheTapeSectionUp)
     {
-        DiskPage             page (L"Storage");
-        DxuiFocusManager     focus;
-        const DxuiLabel    * disks      = nullptr;
-        const DxuiLabel    * tape       = nullptr;
-        const DxuiDivider  * rule       = nullptr;
-        int                  diskTop    = 0;
-        int                  tapeTop    = 0;
-        int                  fullHeight = 0;
+        std::unique_ptr<DiskPage>    pageOwner  = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page       = *pageOwner;
+        DxuiFocusManager             focus;
+        const DxuiLabel            * disks      = nullptr;
+        const DxuiLabel            * tape       = nullptr;
+        const DxuiDivider          * rule       = nullptr;
+        int                          diskTop    = 0;
+        int                          tapeTop    = 0;
+        int                          fullHeight = 0;
 
 
 
@@ -301,13 +302,14 @@ public:
     // below the disk rows, and the rule is hidden.
     TEST_METHOD (HidingTheTapeSectionEndsThePageAfterTheDiskSection)
     {
-        DiskPage             page (L"Storage");
-        DxuiFocusManager     focus;
-        const DxuiLabel    * lastDisk = nullptr;
-        const DxuiLabel    * tape     = nullptr;
-        const DxuiDivider  * rule     = nullptr;
-        int                  resetTop = 0;
-        int                  tapeTop  = 0;
+        std::unique_ptr<DiskPage>    pageOwner  = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page       = *pageOwner;
+        DxuiFocusManager             focus;
+        const DxuiLabel            * lastDisk   = nullptr;
+        const DxuiLabel            * tape       = nullptr;
+        const DxuiDivider          * rule       = nullptr;
+        int                          resetTop   = 0;
+        int                          tapeTop    = 0;
 
 
 
