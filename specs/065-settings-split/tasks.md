@@ -118,7 +118,7 @@
 - [X] T060 Build Release x64 with `scripts/Build.ps1` and run Code Analysis. Fix every warning (one error remains, in `UnitTest/DebuggerTests/CallRecorderCostTests.cpp`. It is outside this feature and occurs only in Release, which CI does not analyze)
 - [X] T061 Add the `CHANGELOG.md` entries and update `README.md`'s feature text. Run `Check-Prose.ps1` on both and on each commit message
 - [X] T062 Mark the checked items in this file, record anything found during the walks in research.md, and commit `docs(settings): Update the changelog for the Settings split`
-- [ ] T063 After 065 is merged to master, post the closing comment below on GitHub issue relmer/Casso#149 and close the issue. The owner approves the comment first. Take the Keyboard tab out of it if spec 066 is not in the same merge
+- [X] T063 After 065 is merged to master, post the closing comment below on GitHub issue relmer/Casso#149 and close the issue. The owner approves the comment first. Take the Keyboard tab out of it if spec 066 is not in the same merge. **Done 2027-01-01.**
 
   > Settings is now two windows:
   >
