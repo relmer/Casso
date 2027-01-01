@@ -292,8 +292,9 @@ static const DebuggerWalkthroughTopics::Step  s_kPascalSteps[] =
       L"To follow a variable or a Pascal expression in any procedure, add it to Watches." },
 
     { DebuggerArea::PCode, L"P-code",
-      L"Apple's compiler turns Pascal into p-code, which its interpreter runs. This pane shows the procedure's p-code. The next "
-      L"instruction to run is highlighted. Press F9 on an instruction to set a breakpoint there.\n\n"
+      L"Apple's compiler turns Pascal into p-code, which its interpreter runs. This pane shows the procedure's p-code. The "
+      L"Comment column shows what each instruction does, so you don't need to know p-code.\n\n"
+      L"The next instruction to run is highlighted. Press F9 on an instruction to set a breakpoint there.\n\n"
       L"View > \"P-code\" > \"P-code 1\" opens it." },
 
     { DebuggerArea::PascalRegisters, L"Pascal registers",

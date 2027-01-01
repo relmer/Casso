@@ -491,7 +491,7 @@ HeatStrip::HeadingTip HeatStrip::GetPCodeHeadingTip()
 
 
 
-    tip.text = L"How often the instruction was run or changed in memory.\n"
+    tip.text = L"How often the instruction ran, or its bytes were written.\n"
                L"An instruction that hasn't run has no color.\n";
 
     AddScales ({ Kind::Run, Kind::Write }, tip);

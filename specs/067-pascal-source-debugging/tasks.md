@@ -255,7 +255,7 @@ written and mark it unapproved where it is added. T126 gets the approval.
 - [x] T134 Add the heat column of Pascal code in any bank: `HeatMapReader::ReadPascalColumns` (FR-049)
 - [x] T135 Add dragging the next instruction's arrow, "Set next statement", and the other P-code views: `PCodeGroup` (FR-049)
 - [x] T136 Use the monospace face in every list with symbols (035's FR-236)
-- [ ] T137 Get the owner's approval of the P-code pane's new text (contracts/user-facing.md), and remove the unapproved mark
+- [x] T137 Get the owner's approval of the P-code pane's new text (contracts/user-facing.md), and remove the unapproved mark
 
 ## Dependencies
 

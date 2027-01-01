@@ -3079,9 +3079,10 @@ BP PASCAL LOOPS.LST:21 IF (I > 3) AND (PLAYERS[I].NAME = 'ADA')
 ### Pascal panes
 
 **P-code** lists the instructions of the procedure selected on the call stack,
-with the next one marked. Each has a comment with what it does, such as `Push the
-address of PLAYERS`, so you don't need to know p-code. The next instruction also
-has the values it uses and its result, and an arrow to its target if it jumps.
+with the next one marked. The Comment column shows what each one does, such as
+`Push the address of PLAYERS`, so you don't need to know p-code. The next
+instruction also shows the values it uses and its result, and an arrow to its
+target if it jumps.
 The Pascal lines are above their instructions. The toolbar turns the comments,
 the source lines, and the heat column on and off. Drag the yellow arrow to another
 instruction to run that one next. View > "P-code" opens up to four views, each

@@ -67,36 +67,36 @@ const char * PCodeComments::FindText (PCodeOp op)
         { PCodeOp::Abr,  "Pop a real, push its absolute value" },
         { PCodeOp::Adi,  "Pop two integers, push their sum" },
         { PCodeOp::Adr,  "Pop two reals, push their sum" },
-        { PCodeOp::Land, "Pop two Booleans, push the first AND the second" },
-        { PCodeOp::Dif,  "Pop two sets, push the first without the members of the second" },
-        { PCodeOp::Dvi,  "Pop two integers, push the first DIV the second" },
-        { PCodeOp::Dvr,  "Pop two reals, push the first / the second" },
-        { PCodeOp::Chk,  "Pop a value and its limits, check it, push it again" },
+        { PCodeOp::Land, "Pop B, then A, push A AND B" },
+        { PCodeOp::Dif,  "Pop sets B, then A, push the members of A that aren't in B" },
+        { PCodeOp::Dvi,  "Pop B, then A, push A DIV B" },
+        { PCodeOp::Dvr,  "Pop B, then A, push A / B" },
+        { PCodeOp::Chk,  "Stop with an error if the value is outside its limits" },
         { PCodeOp::Flo,  "Convert the integer under the top real to a real" },
         { PCodeOp::Flt,  "Pop an integer, push it as a real" },
         { PCodeOp::Inn,  "Pop a value and a set, push TRUE if the value is in the set" },
         { PCodeOp::Int,  "Pop two sets, push the members in both" },
-        { PCodeOp::Lor,  "Pop two Booleans, push the first OR the second" },
-        { PCodeOp::Modi, "Pop two integers, push the first MOD the second" },
+        { PCodeOp::Lor,  "Pop B, then A, push A OR B" },
+        { PCodeOp::Modi, "Pop B, then A, push A MOD B" },
         { PCodeOp::Mpi,  "Pop two integers, push their product" },
         { PCodeOp::Mpr,  "Pop two reals, push their product" },
         { PCodeOp::Ngi,  "Pop an integer, push its negative" },
         { PCodeOp::Ngr,  "Pop a real, push its negative" },
-        { PCodeOp::Lnot, "Pop a Boolean, push NOT of it" },
-        { PCodeOp::Srs,  "Pop two values, push the set of the values from the first to the second" },
-        { PCodeOp::Sbi,  "Pop two integers, push the first minus the second" },
-        { PCodeOp::Sbr,  "Pop two reals, push the first minus the second" },
+        { PCodeOp::Lnot, "Pop a Boolean, push its opposite" },
+        { PCodeOp::Srs,  "Pop B, then A, push the set [A..B]" },
+        { PCodeOp::Sbi,  "Pop B, then A, push A - B" },
+        { PCodeOp::Sbr,  "Pop B, then A, push A - B" },
         { PCodeOp::Sgs,  "Pop a value, push the set with only that member" },
         { PCodeOp::Sqi,  "Pop an integer, push its square" },
         { PCodeOp::Sqr,  "Pop a real, push its square" },
         { PCodeOp::Sto,  "Pop an address and a value, store the value there" },
-        { PCodeOp::Ixs,  "Check that a string has the character at the index on top" },
+        { PCodeOp::Ixs,  "Stop with an error if the index is outside the string" },
         { PCodeOp::Uni,  "Pop two sets, push the members in either" },
         { PCodeOp::Ldcn, "Push NIL" },
         { PCodeOp::Lsa,  "Push the address of the string" },
         { PCodeOp::Lpa,  "Push the address of the characters" },
-        { PCodeOp::Ldp,  "Pop the place of a packed field, push the field" },
-        { PCodeOp::Stp,  "Pop the place of a packed field and a value, store the value there" },
+        { PCodeOp::Ldp,  "Pop a packed field's location, push its value" },
+        { PCodeOp::Stp,  "Pop a packed field's location and a value, store the value there" },
         { PCodeOp::Ldb,  "Pop an address and an index, push the byte there" },
         { PCodeOp::Stb,  "Pop an address, an index, and a byte, store the byte there" },
         { PCodeOp::Bpt,  "Breakpoint" },
@@ -125,9 +125,9 @@ const char * PCodeComments::FindStandardText (int procedure)
     switch ((PCodeStandard) procedure)
     {
         case PCodeStandard::Ioc:             return "Stop with an error if the last I/O failed";
-        case PCodeStandard::New:             return "NEW: make a dynamic variable";
-        case PCodeStandard::MoveLeft:        return "MOVELEFT: copy bytes, the first one first";
-        case PCodeStandard::MoveRight:       return "MOVERIGHT: copy bytes, the last one first";
+        case PCodeStandard::New:             return "NEW: allocate a variable on the heap";
+        case PCodeStandard::MoveLeft:        return "MOVELEFT: copy bytes, starting with the first";
+        case PCodeStandard::MoveRight:       return "MOVERIGHT: copy bytes, starting with the last";
         case PCodeStandard::Exit:            return "EXIT: return from a procedure";
         case PCodeStandard::UnitRead:        return "UNITREAD: read from a device";
         case PCodeStandard::UnitWrite:       return "UNITWRITE: write to a device";
@@ -195,10 +195,10 @@ std::string PCodeComments::DescribeVariable (const PCodeLine & line, PCodeOp op,
 
     if (identifier.empty())
     {
-        identifier = isLocal ? std::format ("local word {}", line.first)
-                   : isOuter ? std::format ("word {} of the procedure {} out", line.second, (line.first == 1) ? std::string ("1 level") : std::format ("{} levels", line.first))
-                   : isOther ? std::format ("global word {} of segment {}", line.second, line.first)
-                   :           std::format ("global word {}", line.first);
+        identifier = isLocal ? std::format ("word {}", line.first)
+                   : isOuter ? std::format ("word {} of the {}", line.second, (line.first == 1) ? std::string ("enclosing procedure") : std::format ("procedure {} levels out", line.first))
+                   : isOther ? std::format ("global {} of segment {}", line.second, line.first)
+                   :           std::format ("global {}", line.first);
     }
 
     return std::format ("{}{}", isStore ? "Pop into " : isAddress ? "Push the address of " : "Push ", identifier);
@@ -226,7 +226,7 @@ std::string PCodeComments::DescribeCall (const PCodeLine & line, PCodeOp op, int
 
     if (op == PCodeOp::Rnp || op == PCodeOp::Rbp)
     {
-        return (line.first == 0) ? std::string ("Return") : std::format ("Return, with {} of result", FormatWords (line.first));
+        return (line.first == 0) ? std::string ("Return") : std::format ("Return a result ({})", FormatWords (line.first));
     }
 
     if (op == PCodeOp::Csp)
@@ -272,7 +272,7 @@ std::string PCodeComments::DescribeJump (const PCodeLine & line, PCodeOp op)
         case PCodeOp::Fjp:  return std::format ("Pop a Boolean, jump to {} if it is FALSE", target);
         case PCodeOp::Efj:  return std::format ("Pop two integers, jump to {} if they are not equal", target);
         case PCodeOp::Nfj:  return std::format ("Pop two integers, jump to {} if they are equal", target);
-        case PCodeOp::Xjp:  return std::format ("CASE: pop a value, jump to the case for {} to {}, or go on", line.first, line.second);
+        case PCodeOp::Xjp:  return std::format ("CASE: pop a value, jump to its case ({} to {}), or continue if there isn't one", line.first, line.second);
         default:            return std::string();
     }
 }
@@ -285,38 +285,45 @@ std::string PCodeComments::DescribeJump (const PCodeLine & line, PCodeOp op)
 //
 //  PCodeComments::DescribeCompare
 //
+//  B is the value on top of the stack, and A is the one under it. Arrays are
+//  compared through their addresses.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string PCodeComments::DescribeCompare (const PCodeLine & line, PCodeOp op)
 {
-    static constexpr const char  * kTypes[] = { nullptr, "reals", "strings", "Booleans", "sets", "addresses of bytes", "addresses of words" };
-    constexpr int                  kSet     = 8;
-    bool                           isSet    = false;
-    const char                   * type     = "integers";
-    const char                   * relation = nullptr;
+    static constexpr const char  * kTypes[]  = { nullptr, "reals", "strings", "Booleans", "sets", "byte arrays", "word arrays" };
+    constexpr int                  kSet      = 8;
+    constexpr int                  kBytes    = 10;
+    bool                           isTyped   = op == PCodeOp::Equ || op == PCodeOp::Neq || op == PCodeOp::Les || op == PCodeOp::Leq || op == PCodeOp::Grt || op == PCodeOp::Geq;
+    bool                           isKnown   = (line.first & 1) == 0 && line.first > 0 && line.first / 2 < (int) std::size (kTypes);
+    bool                           isSet     = isTyped && line.first == kSet;
+    bool                           isArray   = isTyped && isKnown && line.first >= kBytes;
+    const char                   * type      = !isTyped ? "integers" : isKnown ? kTypes[line.first / 2] : "values";
+    const char                   * relation  = nullptr;
 
 
 
     switch (op)
     {
-        case PCodeOp::Equi:  case PCodeOp::Equ:  relation = "they are equal";                    break;
-        case PCodeOp::Neqi:  case PCodeOp::Neq:  relation = "they are not equal";                break;
-        case PCodeOp::Lesi:  case PCodeOp::Les:  relation = "the first is less";                 break;
-        case PCodeOp::Leqi:  case PCodeOp::Leq:  relation = "the first is less or equal";        break;
-        case PCodeOp::Grti:  case PCodeOp::Grt:  relation = "the first is greater";              break;
-        case PCodeOp::Geqi:  case PCodeOp::Geq:  relation = "the first is greater or equal";     break;
+        case PCodeOp::Equi:  case PCodeOp::Equ:  relation = "equal";                                       break;
+        case PCodeOp::Neqi:  case PCodeOp::Neq:  relation = "not equal";                                   break;
+        case PCodeOp::Lesi:  case PCodeOp::Les:  relation = "A < B";                                       break;
+        case PCodeOp::Leqi:  case PCodeOp::Leq:  relation = isSet ? "B has every member of A" : "A <= B";  break;
+        case PCodeOp::Grti:  case PCodeOp::Grt:  relation = "A > B";                                       break;
+        case PCodeOp::Geqi:  case PCodeOp::Geq:  relation = isSet ? "A has every member of B" : "A >= B";  break;
         default:                                 return std::string();
     }
 
-    if (op == PCodeOp::Equ || op == PCodeOp::Neq || op == PCodeOp::Les || op == PCodeOp::Leq || op == PCodeOp::Grt || op == PCodeOp::Geq)
+    if (op == PCodeOp::Equi || op == PCodeOp::Equ || op == PCodeOp::Neqi || op == PCodeOp::Neq)
     {
-        type  = ((line.first & 1) == 0 && line.first > 0 && line.first / 2 < (int) std::size (kTypes)) ? kTypes[line.first / 2] : "values";
-        isSet = line.first == kSet;
+        return isArray ? std::format ("Pop the addresses of two {}, push TRUE if the arrays are {}", type, relation)
+                       : std::format ("Pop two {}, push TRUE if they are {}", type, relation);
     }
 
-    relation = (isSet && op == PCodeOp::Leq) ? "the second has all of the first" : (isSet && op == PCodeOp::Geq) ? "the first has all of the second" : relation;
-
-    return std::format ("Pop two {}, push TRUE if {}", type, relation);
+    return isArray ? std::format ("Pop the addresses of {} B, then A, push TRUE if {}", type, relation)
+         : isSet   ? std::format ("Pop sets B, then A, push TRUE if {}", relation)
+         :           std::format ("Pop B, then A, push TRUE if {}", relation);
 }
 
 
@@ -367,14 +374,14 @@ std::string PCodeComments::DescribeMemory (const PCodeLine & line, PCodeOp op)
     switch (op)
     {
         case PCodeOp::Ind:  return (line.first == 0) ? std::string ("Pop an address, push the word there") : std::format ("Pop an address, push the word {} past it", FormatWords (line.first));
-        case PCodeOp::Inc:  return std::format ("Move the address on top up {}", FormatWords (line.first));
+        case PCodeOp::Inc:  return std::format ("Add {} to the address on top", FormatWords (line.first));
         case PCodeOp::Ixa:  return std::format ("Pop an array's address and an index, push the element's address ({} each)", FormatWords (line.first));
-        case PCodeOp::Ixp:  return std::format ("Pop a packed array's address and an index, push the element's place ({} to a word)", line.first);
+        case PCodeOp::Ixp:  return std::format ("Pop a packed array's address and an index, push the element's location ({} to a word)", line.first);
         case PCodeOp::Ldm:  return std::format ("Pop an address, push the {} there", FormatWords (line.first));
         case PCodeOp::Stm:  return std::format ("Pop an address and {}, store them there", FormatWords (line.first));
-        case PCodeOp::Mov:  return std::format ("Pop two addresses, copy {} from the second to the first", FormatWords (line.first));
-        case PCodeOp::Sas:  return std::format ("Pop two addresses, copy the second's string to the first (up to {} characters)", line.first);
-        case PCodeOp::Adj:  return std::format ("Make the set on top {} long", FormatWords (line.first));
+        case PCodeOp::Mov:  return std::format ("Pop the source and destination addresses, copy {}", FormatWords (line.first));
+        case PCodeOp::Sas:  return std::format ("Pop a string and an address, store the string there (up to {} characters)", line.first);
+        case PCodeOp::Adj:  return std::format ("Resize the set on top to {}", FormatWords (line.first));
         default:            return std::string();
     }
 }
