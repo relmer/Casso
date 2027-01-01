@@ -1482,7 +1482,7 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
             continue;
         }
 
-        if (IsOffCenterRead (track.stream, below, above) && GetSharedPart (track.stream, below, above) >= s_kBleedShare)
+        if (IsOffCenterRead (track.stream, below, above) && IsHalfTrackEdge (track.stream, below, above))
         {
             dropped.insert (track.position);
             erasedAll.insert (track.position);
@@ -1860,18 +1860,21 @@ std::string RawWriteStream::DescribeReason (const std::vector<int> & positions, 
 //
 //  RawWriteStream::GetSharedPart
 //
-//  The part of a stream's s_kChunkBytes-byte chunks found in either neighbor,
-//  each neighbor looked at around twice so a chunk that wraps is found.
+//  The part of a stream's s_kChunkBytes-byte chunks with minValues different
+//  bytes or more that is found in either neighbor, with outChunks how many
+//  there are. Each neighbor is looked at around twice so a chunk that wraps
+//  is found.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above)
+double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above, size_t minValues, size_t & outChunks)
 {
     std::vector<Byte>  turns[2];
-    size_t             chunks = 0;
-    size_t             found  = 0;
+    size_t             found = 0;
 
 
+
+    outChunks = 0;
 
     for (size_t i = 0; i < 2; i++)
     {
@@ -1890,16 +1893,48 @@ double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWr
         auto  last  = first + (ptrdiff_t) s_kChunkBytes;
         bool  hit   = false;
 
+        if (std::set<Byte> (first, last).size() < minValues)
+        {
+            continue;
+        }
+
         for (const std::vector<Byte> & turn : turns)
         {
             hit = hit || std::search (turn.begin(), turn.end(), first, last) != turn.end();
         }
 
-        chunks++;
+        outChunks++;
         found += hit ? 1 : 0;
     }
 
-    return chunks == 0 ? 0.0 : (double) found / (double) chunks;
+    return outChunks == 0 ? 0.0 : (double) found / (double) outChunks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsHalfTrackEdge
+//
+//  Most of a track of sync bytes is found in any other track with long runs
+//  of them, so its data is compared apart from them. Lode Runner's track 33
+//  is nine tenths sync bytes, and none of its data is in track 32.5. Over
+//  half of the data of Karateka's track 3 is in track 2.5.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsHalfTrackEdge (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above)
+{
+    size_t  chunks    = 0;
+    size_t  data      = 0;
+    double  share     = GetSharedPart (track, below, above, 1, chunks);
+    double  dataShare = GetSharedPart (track, below, above, s_kDataValues, data);
+
+
+
+    return share >= s_kBleedShare && (data < s_kMinDataChunks || dataShare >= s_kDataShare);
 }
 
 

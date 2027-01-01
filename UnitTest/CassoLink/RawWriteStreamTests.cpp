@@ -1616,6 +1616,44 @@ public:
     }
 
 
+    //  As Lode Runner's tracks 32.5 and 33: track 33 is mostly sync bytes, as
+    //  part of 32.5 is, and has a little data that isn't in 32.5. The image has
+    //  no separate read at 32.75. Track 33 isn't 32.5's edge, so both are written.
+    TEST_METHOD (DropOffCenterReads_WritesAMostlySyncTrackWithOtherData)
+    {
+        static constexpr size_t  s_kDataBytes[] = { 3500, 400 };
+
+        std::vector<RawWriteTrack>  tracks (2);
+        std::vector<RawWriteSkip>   skipped;
+        uint32_t                    seed = 1;
+
+
+
+        tracks[0].position = 130;
+        tracks[1].position = 132;
+
+        for (size_t i = 0; i < tracks.size(); i++)
+        {
+            tracks[i].stream.values.assign (6000, 0xFF);
+            tracks[i].stream.zeros.assign  (6000, 0);
+
+            for (size_t at = 0; at < s_kDataBytes[i]; at++)
+            {
+                seed                               = seed * 1103515245 + 12345;
+                tracks[i].stream.values[1000 + at] = (Byte) (0x96 | (seed >> 16));
+            }
+        }
+
+        RawWriteStream::DropOffCenterReads (tracks, skipped);
+
+        Assert::AreEqual ((size_t) 2, tracks.size());
+        Assert::AreEqual (130, tracks[0].position);
+        Assert::AreEqual (132, tracks[1].position);
+        Assert::IsFalse  (tracks[0].isErase || tracks[1].isErase);
+        Assert::IsTrue   (skipped.empty());
+    }
+
+
     //  The activity log's line for a track: its bits against the turn, what
     //  was added and dropped to fit, and the excess of one that wraps; and
     //  the positions not written, on one line.
