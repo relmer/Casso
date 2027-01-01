@@ -106,9 +106,9 @@ private:
     void               Write      (Kind kind, int number, Word address, Format format, std::vector<Word> words);
     void               SetNumbers ();
 
-    static bool         IsTrue     (Relation relation, int order);
-    static int          GetOrder   (const std::vector<Byte> & first, const std::vector<Byte> & second);
-    static Relation     GetRelation (PCodeOp op);
+    static bool      IsTrue      (Relation relation, int order);
+    static int       GetOrder    (const std::vector<Byte> & first, const std::vector<Byte> & second);
+    static Relation  GetRelation (PCodeOp op);
 
     const PascalView              & m_view;
     const std::vector<PCodeLine>  & m_lines;

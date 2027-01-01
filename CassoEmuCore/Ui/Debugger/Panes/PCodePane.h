@@ -73,9 +73,9 @@ public:
     void                            SelectRow      (int row);
 
     //  Whether the procedure in view is the one that is running.
-    bool                            IsAtRunningProcedure (const DebuggerViewSnapshot & snapshot) const;
-    bool                            HasProgram   () const { return m_visibility.HasProgram(); }
-    bool                            IsDragging   () const { return m_dragFrom >= 0; }
+    bool  IsAtRunningProcedure (const DebuggerViewSnapshot & snapshot) const;
+    bool  HasProgram           () const { return m_visibility.HasProgram(); }
+    bool  IsDragging           () const { return m_dragFrom >= 0; }
 
     //  The tip at a point of the window.
     bool                            TryGetTip    (POINT clientPx, DxuiTip & tip) const;

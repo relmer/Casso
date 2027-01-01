@@ -28,8 +28,8 @@ public:
     //  An arrow in a view, and the offset of the instruction at its other end.
     bool  GetArrow (int view, bool isJumpedFrom, BranchArrow::Input & input, int & goesTo, bool & isTaken) const;
 
-    void  Paint    (IDxuiPainter & painter) const;
-    bool  Click    (POINT pointPx);
+    void  Paint     (IDxuiPainter & painter) const;
+    bool  Click     (POINT pointPx);
     bool  TryGetTip (POINT clientPx, DxuiTip & tip) const;
 
     //  Whether the snapshot has an arrow to draw.
