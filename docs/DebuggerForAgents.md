@@ -180,12 +180,16 @@ takes the usual `mcpServers` setting:
 {
   "mcpServers": {
     "casso": {
-      "command": "C:\\Program Files\\Casso\\CassoCli.exe",
+      "command": "cassocli",
       "args": ["mcp"]
     }
   }
 }
 ```
+
+The installer puts `cassocli` on the PATH. For a copy from the zip file, or one you
+built, use the full path to `CassoCli.exe`, with each backslash doubled, such as
+`"C:\\Casso\\CassoCli.exe"`.
 
 The server connects to Casso through the debug channel only. The tools are
 for one Casso at a time: the one `launch` started or `attach` selected, else
@@ -319,7 +323,7 @@ To let the client work in a project folder:
 {
   "mcpServers": {
     "casso": {
-      "command": "C:\\Program Files\\Casso\\CassoCli.exe",
+      "command": "cassocli",
       "args": ["mcp", "--allow-path", "C:\\Work\\Game"]
     }
   }

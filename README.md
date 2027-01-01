@@ -10,7 +10,7 @@ Casso is your Apple II Swiss Army knife: emulator, debugger, 6502/65C02
 assembler, and disk manager, all in one Windows app, written in C++ with hardware-accelerated
 DirectX rendering and a multithreaded core.
 
-<h2 align="center">Take the tour at <a href="https://cassoemu.com">cassoemu.com</a></h2>
+<h2 align="center">Take the tour at <a href="https://cassoemu.com">CassoEmu.com</a></h2>
 
 <p align="center">Pick an Apple II and watch the whole desk change to match, from the 1977 ][ to the //c Plus.<br />Then download Casso and fire it up for real.</p>
 
@@ -100,6 +100,10 @@ _\<tardis noises\>vworp vworp vworp\</tardis noises\>_
 The debugger has arrived! It's a Christmas miracle! Hit F7 to check it out--it's
 bigger on the inside.
 
+And it didn't come alone--also in Santa's bag of toys: an Apple ///, CP/M, 3 MB
+of RAM for your //e, a test bench for your real disk drives, and an MCP server, so
+an AI assistant can do the typing.
+
 <p align="center"><img src="Assets/debugger-1-36.png" alt="Casso's debugger in the Skeuomorphic theme, stopped at a breakpoint in a demo that draws the sun and the moon crossing the sky. The Wayback Machine runs across the top, a strip of small screen pictures from morning through sunset to a crescent moon at night. The pointer is on the sunset, and a large preview shows a cassowary on a hill in front of the setting sun. Behind it are 6502 source with a heat column, the call stack, autos, registers, and a memory window. Below are the console listing the running loop and its breakpoint, the instruction trace, the heat map with the running code in yellow to red above the data it reads in blue, and the profiler's flame graph." width="100%" /><br /><sub>Hover over the Wayback Machine's history to see any moment of Christmas Past, then simply click to time travel to it.</sub></p>
 
 #### Go back in time
@@ -112,17 +116,17 @@ runs the program backward to a breakpoint. So put a breakpoint on the byte that'
 wrong, run backward, and stop right where it was written.
 
 The **Wayback Machine** across the top of the window is a filmstrip of the
-session. Click a picture, and the Apple is back at that moment: memory, disks,
-sound chips, and all. Change a byte there, press F5, and the program goes on
-from that point instead.
+session. Click a picture, and the machine is back at that moment: memory,
+disks, sound chips, everything. Change a byte there, press F5, and the program
+goes on from that point instead.
 
 #### See what your program is really doing
 
-**The heat map** shows all 64K at once, and lights up as the program runs: code in
-yellow to red, reads in blue, writes in purple. Watch a game draw, spot a busy
-loop, and find memory that was read before anything wrote it. Ctrl+Alt+click a
-byte to go back to the moment it was last written. The same colors run down the
-side of your source.
+**The heat map** shows all of memory at once, auxiliary memory included, and lights
+up as the program runs: code in yellow to red, reads in blue, writes in purple.
+Watch a game draw, spot a busy loop, and find memory that was read before anything
+wrote it. Ctrl+Alt+click a byte to go back to the moment it was last written. The
+same colors run down the side of your source.
 
 **The profiler** shows where the time goes, as a list of routines, a call tree, or
 a flame graph. It works on history, so you can profile the last ten seconds after
@@ -146,10 +150,15 @@ Add a condition, or have the breakpoint print a message and go on.
 
 #### Your language, your source
 
+Debug at the source level, with symbols: your labels, variables, comments, and
+line numbers, instead of a wall of hex.
+
 - **Assembly**: assemble with `-g` in as65, Merlin, or ca65, and step through your
-  source, comments and all.
+  source. The value of each operand is beside its line.
 - **Applesoft BASIC**: step by statement or line, watch variables change, and stop
   on the error before `ONERR` gets it.
+- **Business BASIC**: step by line and watch variables on the Apple ///, from
+  release 1.0 to 1.3.
 - **C**: build with llvm-mos and see your locals, structs, and pointers with their
   types. Programs from cc65 step by C line.
 
@@ -161,24 +170,109 @@ AppleWin's or GSSquared's. The windows work like Visual Studio's too: dock, floa
 tab, or auto-hide every pane. Casso saves your breakpoints, watches, and symbols
 for each disk and program, and restores them the next time you run it.
 
-`CassoCli debug` runs the same commands from a script, with no window. And
-`CassoCli mcp` lets an AI assistant do the driving: it can boot a disk, type,
-look at the screen, set breakpoints, and step.
-
 New to all this? The debugger offers a tour the first time you pause. Then try the
 [tutorials](docs/Debugger-Tutorial.md), and look things up in the
 [reference](docs/Debugger-Reference.md).
 
+#### Let an AI assistant drive
+
+`CassoCli mcp` is an MCP server, so an assistant such as Claude can use Casso by
+itself. It can boot a disk, type, look at the screen, set breakpoints, change
+memory, and run backward. Ask it why your program crashes, and then go make a
+sandwich. Every call it makes is listed in the debugger's console, in case you'd
+like to check its work.
+
+If you used the installer, this is the setup for most clients. Change the folder
+to the one with your disks and programs:
+
+```json
+{
+  "mcpServers": {
+    "casso": {
+      "command": "cassocli",
+      "args": ["mcp", "--allow-path", "C:\\Work\\Game"]
+    }
+  }
+}
+```
+
+An assistant needs your OK before it changes the past. Disk writes are real, so
+use copies of your disks. The [guide for AI
+assistants](docs/DebuggerForAgents.md) has the rest.
+
+Prefer your robots dumber? `CassoCli debug` runs debugger commands from a script,
+with no window, so you can test your program every time you build it.
+
+#### The Apple ///: some reassembly no longer required
+
+Apple shipped the /// without a fan, and the chips worked loose in their
+sockets. The official fix was to lift it a few inches and drop it on the desk.
+
+You can stop doing that. (Miss it? If there's interest, I'm happy to add the
+occasional random error, which you fix by picking up the 3D model and dropping it.)
+
+Casso now emulates the **Apple ///** and the **Apple ///
+Plus**, on a desk with a Monitor ///, up to four Disk /// drives, and a ProFile
+hard disk. That's 5 or 10 whole megabytes. They boot SOS disks and run Business
+BASIC.
+
+And if you're more of an Apple II person, so was everyone else. Click Emulation
+on the status bar, and the /// runs your Apple ][+ disks. The
+[Apple /// guide](docs/Apple3.md) has the details.
+
+<p align="center"><img src="Assets/apple3-1-36.png" alt="An Apple /// on the desk with a Monitor ///, a ProFile hard disk, and an external Disk ///. Business BASIC has a program listing and a color bar chart on the screen." width="70%" /><br /><sub>Business BASIC on an Apple ///. No lifting required.</sub></p>
+
+#### CP/M: A&gt; new way to run WordStar
+
+In 1980, Microsoft's first hardware product put a second processor in the Apple
+II, so it could run somebody else's software. Now you can add the **SoftCard** to a
+][, ][+, or //e, the **Premium SoftCard IIe** to a //e, or an Applied Engineering
+**Z-RAM** to a //c.
+
+Boot a CP/M disk, and there's your `A>`. WordStar and Turbo Pascal run, `^KD` and
+all. The debugger works on Z80 code too, because of course it does.
+
+<p align="center"><img src="Assets/cpm-1-36.png" alt="WordStar under CP/M on an Apple //e, with a few lines of text below its menu." width="70%" /><br /><sub>WordStar on a //e with a Premium SoftCard IIe</sub></p>
+
+#### RamWorks III: 3 MB ought to be enough for anybody
+
+Your //e can now have up to 3 MB in the auxiliary slot, or 48 times what it was
+born with. In 1986, that took a very serious credit card. Now it takes one click
+on the Slots tab.
+
+And if 3 MB turns out not to be enough, add the memory expansion card in another
+slot. It goes up to 8 MB, and a //e can have both, for a perfectly reasonable
+11 MB.
+
+#### Casso Drive Test: is it the disk or the drive?
+
+It's the drive. Unless it's the disk.
+
+The trouble with 40-year-old hardware is that it's 40 years old. So are the
+floppies. Things fail, and **Casso Drive Test** helps you find out which one did.
+Connect a real Apple II with CassoLink, and check a 5.25-inch drive's speed,
+stepper, and alignment, and how well it reads and writes. The speed updates live
+while you turn the adjustment screw, so you can put the strobe disk away.
+
+If it was the disk after all, the read test lists the files on the bad sectors,
+and a recovery scan saves what it can. Neither one writes to your disk. No
+hardware handy? Take the tour on an example computer.
+
+<p align="center"><img src="Assets/drive-test-1-36.png" alt="The Casso Drive Test page in Casso Explorer, with its tour open on the example computer." width="100%" /><br /><sub>The tour, on a computer that is always in alignment</sub></p>
+
 #### Meanwhile, back at the emulator
 
-**Pick up where you left off.** Casso saves the whole machine when you exit and
-resumes it at the next start, in the middle of a game if that's where you were.
-Save a state any time from the File menu. The disks go in the file with it, so you
-can send a friend the exact moment before the final boss.
+**Pick up where you left off.** Casso saves the whole machine when you exit or
+switch to another one, and resumes it when you come back. Leave a game on the //e,
+go do something on the ///, and come right back to it. You can also save a state
+from the File menu at any time. The disks go in the file with it, so you can send
+a friend the exact moment before the final boss.
 
-**Call a BBS.** Connect a Super Serial Card or a //c serial port to a
-Hayes-compatible modem that dials over the internet, a TCP connection, or a real
-COM port. `ATDT` works again.
+**Call a BBS, or anything else with a serial port.** `ATDT` works again, on a
+Hayes-compatible modem that dials over the internet and answers calls too. Or
+connect a real device to a COM port on your PC, another computer over TCP, or an
+ImageWriter II. It all works with a Super Serial Card, a //c's two ports, or the
+port on the ///. The [serial guide](docs/Serial.md) lists every connection.
 
 **ca65 and its linker.** `CassoCli` now assembles ca65 source, links it with cc65
 libraries, and builds libraries too. You can mix it with cc65's tools in one
@@ -187,14 +281,15 @@ build.
 **A faster CassoLink.** Disks go over the cable or the network sooner: writing a
 3.5-inch disk over an Uthernet II takes about a third of the time it did.
 
-**Your keys.** Change the menu shortcuts, and pick the PC keys for Open Apple and
-Closed Apple, on the new Keyboard tab in Settings. Everything about the emulated
-machine is now in a separate window, Machine configuration (Ctrl+Shift+,).
+**Customizable keyboard shortcuts.** They're on the new Keyboard tab in Settings.
+
+**A new Machine configuration window** (Ctrl+Shift+,) has all the settings for the
+emulated machine. If a setting isn't where you left it, look there.
 
 **Safer disks and truer hardware.** Writes to copy-protected and half tracks are
 saved even when the image format has no room for them. Casso now has double lo-res
-graphics, draws screens that switch video modes partway down, and passes the
-mb-audit Mockingboard tests.
+graphics, draws screens that switch video modes partway down, passes the mb-audit
+Mockingboard tests, and fixes some hi-res and double hi-res colors.
 
 <a id="v1-35"></a>
 ### [2026-12-25 · 1.35] Slots of fun
@@ -485,13 +580,6 @@ boot screen.
 whole: every nibble of every track, quarter tracks included, with the timing
 between them. It saves the disk as a WOZ image that boots in Casso the way the
 floppy boots on the Apple.
-
-**Is it the disk or the drive?** Casso Drive Test checks a real 5.25-inch drive's
-speed, stepper, and alignment, and how well it reads and writes. The speed updates
-live while you turn the adjustment screw. The read test checks a disk without
-writing to it and lists the files that have errors. A recovery scan saves what it can from a failing disk.
-Choose Drive Test under CassoLink to open it, or to take a tour on an example
-computer first.
 
 <p align="center"><img src="Assets/cassolink-1-33-drives.png" alt="Casso Explorer in the Dark theme, connected to a real Apple //c over a serial cable. The //c's two 5.25-inch drives are listed under CassoLink in the navigation pane: a DOS 3.3 disk in the internal drive and the CassoLink disk in drive 2. The DOS 3.3 disk is open, and HELLO, read from the Apple, is listed in the preview pane as Applesoft BASIC." width="100%" /><br /><sub>A real Apple //c's drives in the navigation pane, over a serial cable</sub></p>
 
