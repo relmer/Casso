@@ -93,7 +93,7 @@ The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
 
 <a id="v1-36"></a>
-### [Unreleased · 1.36] To the Wayback Machine, Sherman!
+### [2026-12-31 · 1.36] To the Wayback Machine, Sherman!
 
 _\<tardis noises\>vworp vworp vworp\</tardis noises\>_
 
