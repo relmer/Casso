@@ -162,6 +162,7 @@ private:
     std::vector<HeatMapOptions::Bank>            m_banks;
     bool                                         m_isPremiumZ80   = false;
     uint64_t                                     m_appliedSerial  = 0;
+    bool                                         m_isCleared      = false;
 
     //  The address box, its entry on the bar, and the last Go to it acted on.
     DxuiTextInput                              * m_box           = nullptr;

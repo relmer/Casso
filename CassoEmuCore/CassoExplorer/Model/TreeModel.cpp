@@ -2039,8 +2039,7 @@ std::vector<std::pair<std::wstring, bool>> TreeModel::ApplyChildChecks()
 //
 //  TreeModel::ListHostFolder
 //
-//  Subfolders first, then the disk images, each group in name order. Plain
-//  files are not nodes; they appear in the file list instead.
+//  Plain files are not nodes; they appear in the file list instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2048,9 +2047,6 @@ HRESULT TreeModel::ListHostFolder (bool underCasso, const std::wstring & path, s
 {
     HRESULT                       hr      = S_OK;
     std::vector<FileSystemEntry>  entries;
-    std::vector<TreeNode>         folders;
-    std::vector<TreeNode>         archives;
-    std::vector<TreeNode>         images;
     std::vector<HostFolderItem>   items;
     bool                          network = PathResolver::IsNetworkPath (path);
     bool                          fetched = false;
@@ -2077,58 +2073,84 @@ HRESULT TreeModel::ListHostFolder (bool underCasso, const std::wstring & path, s
 
     for (const HostFolderItem & item : items)
     {
-        TreeNode  node;
-
-        node.hidden = item.entry.isHidden;
-        node.label  = item.label;
-
-        if (item.kind == HostFolderItem::Kind::Folder)
+        if (item.kind != HostFolderItem::Kind::File)
         {
-            node.id        = GetHostItemId (underCasso, item);
-            node.kind      = TreeNode::Kind::HostFolder;
-            node.location  = Location::MakeHostFolder (item.path);
-            node.canExpand = GetFolderExpands (node.id, item);
-
-            folders.push_back (node);
-        }
-        else if (item.kind == HostFolderItem::Kind::Archive)
-        {
-            node.id        = GetHostItemId (underCasso, item);
-            node.kind      = TreeNode::Kind::ShellRoot;
-            node.location  = Location::MakeShellFolder (item.path, item.entry.name);
-            node.canExpand = true;
-            node.archive   = true;
-
-            archives.push_back (node);
-        }
-        else if (item.kind == HostFolderItem::Kind::Image)
-        {
-            node.id       = GetHostItemId (underCasso, item);
-            node.kind     = TreeNode::Kind::DiskImage;
-            node.location = Location::MakeDiskImage (item.path);
-
-            //  The image is read when it is expanded, not when its folder
-            //  is listed, so a folder of large images opens at once.
-            node.canExpand = true;
-
-            images.push_back (node);
+            outNodes.push_back (MakeHostNode (underCasso, item));
         }
     }
 
-    std::sort (folders.begin(), folders.end(), [] (const TreeNode & a, const TreeNode & b)
-               { return StrCmpLogicalW (a.label.c_str(), b.label.c_str()) < 0; });
-    std::sort (archives.begin(), archives.end(), [] (const TreeNode & a, const TreeNode & b)
-               { return StrCmpLogicalW (a.label.c_str(), b.label.c_str()) < 0; });
-    std::sort (images.begin(), images.end(), [] (const TreeNode & a, const TreeNode & b)
-               { return StrCmpLogicalW (a.label.c_str(), b.label.c_str()) < 0; });
-
-    //  Archives follow the folders, as in Explorer's pane.
-    outNodes.insert (outNodes.end(), folders.begin(), folders.end());
-    outNodes.insert (outNodes.end(), archives.begin(), archives.end());
-    outNodes.insert (outNodes.end(), images.begin(), images.end());
+    std::sort (outNodes.begin(), outNodes.end(), &TreeModel::IsHostNodeBefore);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::MakeHostNode
+//
+//  An image is read when it is expanded, not when its folder is listed, so a
+//  folder of large images opens at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TreeNode TreeModel::MakeHostNode (bool underCasso, const HostFolderItem & item)
+{
+    TreeNode  node;
+
+
+
+    node.id        = GetHostItemId (underCasso, item);
+    node.hidden    = item.entry.isHidden;
+    node.label     = item.label;
+    node.canExpand = true;
+
+    if (item.kind == HostFolderItem::Kind::Folder)
+    {
+        node.kind      = TreeNode::Kind::HostFolder;
+        node.location  = Location::MakeHostFolder (item.path);
+        node.canExpand = GetFolderExpands (node.id, item);
+    }
+    else if (item.kind == HostFolderItem::Kind::Archive)
+    {
+        node.kind     = TreeNode::Kind::ShellRoot;
+        node.location = Location::MakeShellFolder (item.path, item.entry.name);
+        node.archive  = true;
+    }
+    else
+    {
+        node.kind     = TreeNode::Kind::DiskImage;
+        node.location = Location::MakeDiskImage (item.path);
+    }
+
+    return node;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::IsHostNodeBefore
+//
+//  Archives follow the folders, as in File Explorer's navigation pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TreeModel::IsHostNodeBefore (const TreeNode & a, const TreeNode & b)
+{
+    auto  getGroup = [] (const TreeNode & node) { return (node.kind == TreeNode::Kind::HostFolder) ? 0 : node.archive ? 1 : 2; };
+    int   groupA   = getGroup (a);
+    int   groupB   = getGroup (b);
+
+
+
+    return (groupA != groupB) ? groupA < groupB : StrCmpLogicalW (a.label.c_str(), b.label.c_str()) < 0;
 }
 
 
@@ -2227,6 +2249,291 @@ bool TreeModel::IsHostListingCurrent (const std::wstring & id)
 
 Error:
     return current;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::FindNodeAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<TreeNode>::iterator TreeModel::FindNodeAt (std::vector<TreeNode> & nodes, const std::wstring & path)
+{
+    return std::find_if (nodes.begin(), nodes.end(), [&path] (const TreeNode & node)
+    {
+        return CompareStringOrdinal (node.location.path.c_str(), (int) node.location.path.size(), path.c_str(), (int) path.size(), TRUE) == CSTR_EQUAL;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::ApplyHostItem
+//
+//  A node that matches the item is left alone, with whatever was read about it.
+//  A closed subfolder modified since its check is checked again, so its expander
+//  appears or goes away once the check finishes.
+//
+//  Returns whether the nodes changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TreeModel::ApplyHostItem (bool underCasso, const HostFolderItem & item, std::vector<TreeNode> & inOutNodes)
+{
+    auto          found   = FindNodeAt (inOutNodes, item.path);
+    std::wstring  id      = GetHostItemId (underCasso, item);
+    bool          expands = false;
+    TreeNode      node;
+
+
+
+    if (item.kind == HostFolderItem::Kind::File)
+    {
+        if (found == inOutNodes.end())
+        {
+            return false;
+        }
+
+        inOutNodes.erase (found);
+        return true;
+    }
+
+    if (found != inOutNodes.end() && found->id == id)
+    {
+        if (item.kind == HostFolderItem::Kind::Folder && !m_children.contains (id))
+        {
+            m_childChecks.TryGet (item.path, item.entry.modifiedUnix, expands);
+        }
+
+        if (found->label == item.label && found->hidden == item.entry.isHidden)
+        {
+            return false;
+        }
+
+        node        = std::move (*found);
+        node.label  = item.label;
+        node.hidden = item.entry.isHidden;
+    }
+    else
+    {
+        node = MakeHostNode (underCasso, item);
+    }
+
+    if (found != inOutNodes.end())
+    {
+        inOutNodes.erase (found);
+    }
+
+    inOutNodes.insert (std::upper_bound (inOutNodes.begin(), inOutNodes.end(), node, &TreeModel::IsHostNodeBefore), node);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::UpdateHostListing
+//
+//  A folder listed through the shell, or under a connection, has children that
+//  aren't made here, so it is read again when a folder, an archive or a disk
+//  image in it comes or goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TreeModel::HostUpdate TreeModel::UpdateHostListing (const std::wstring & id, const FolderChanges & changes)
+{
+    HRESULT                      hr         = S_OK;
+    HostUpdate                   update     = HostUpdate::Unread;
+    auto                         cached     = m_children.find (id);
+    bool                         underCasso = id.rfind (kCassoRootId, 0) == 0;
+    bool                         thisPc     = id.rfind (kThisPcRootId, 0) == 0;
+    bool                         changed    = false;
+    bool                         isNewNode  = false;
+    std::wstring                 folder     = changes.GetDirectory();
+    std::vector<HostFolderItem>  items;
+    std::vector<std::wstring>    gone;
+
+
+
+    BAIL_OUT_IF (cached == m_children.end() || changes.IsUnknown(), S_OK);
+
+    //  The path in the id, so the ids made for new nodes match it in case.
+    if (underCasso || thisPc)
+    {
+        folder = id.substr (wcslen (underCasso ? kCassoRootId : kThisPcRootId));
+        BAIL_OUT_IF (folder.empty(), S_OK);
+    }
+
+    hr = m_hostFolders.ReadChanged (m_fs, folder, changes, items, gone);
+    CHR (hr);
+
+    for (const std::wstring & name : gone)
+    {
+        auto  found = FindNodeAt (cached->second, HostFolderReader::JoinPath (folder, name));
+
+        if (found == cached->second.end())
+        {
+            continue;
+        }
+
+        BAIL_OUT_IF (!underCasso && !thisPc, S_OK);
+
+        cached->second.erase (found);
+        changed = true;
+    }
+
+    for (const HostFolderItem & item : items)
+    {
+        if (underCasso || thisPc)
+        {
+            changed = ApplyHostItem (underCasso, item, cached->second) || changed;
+            continue;
+        }
+
+        isNewNode = item.kind != HostFolderItem::Kind::File && FindNodeAt (cached->second, item.path) == cached->second.end() && !changes.IsWrittenOnly (item.entry.name);
+        BAIL_OUT_IF (isNewNode, S_OK);
+    }
+
+    //  A folder opened before its check finished has no result from it, so its
+    //  expander comes from its children, as it does when the folder is listed.
+    for (TreeNode & node : cached->second)
+    {
+        auto  listed = m_children.find (node.id);
+
+        if (node.kind == TreeNode::Kind::HostFolder && listed != m_children.end())
+        {
+            node.canExpand = !listed->second.empty();
+        }
+    }
+
+    update = changed ? HostUpdate::Updated : HostUpdate::Current;
+
+Error:
+    return update;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::MoveId
+//
+//  A host folder's id is a root tag then its path. An image's, and a partition's
+//  or a directory's in one, has the path after a bar, and a partition group's
+//  after two.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HostPathMove::Effect TreeModel::MoveId (const HostPathMove & move, std::wstring & inOutId)
+{
+    HostPathMove::Effect  effect = HostPathMove::Effect::None;
+    size_t                start  = std::wstring::npos;
+    std::wstring          path;
+
+
+
+    if (inOutId.starts_with (kCassoRootId))
+    {
+        start = wcslen (kCassoRootId);
+    }
+    else if (inOutId.starts_with (kThisPcRootId))
+    {
+        start = wcslen (kThisPcRootId);
+    }
+    else if (inOutId.starts_with (kImagePrefix) || inOutId.starts_with (kDirectoryPrefix) || inOutId.starts_with (kPartitionPrefix) || inOutId.starts_with (kGroupPrefix))
+    {
+        start = inOutId.find (kSeparator);
+
+        if (start != std::wstring::npos && inOutId.starts_with (kGroupPrefix))
+        {
+            start = inOutId.find (kSeparator, start + 1);
+        }
+
+        start = (start != std::wstring::npos) ? start + 1 : start;
+    }
+
+    if (start == std::wstring::npos)
+    {
+        return effect;
+    }
+
+    path   = inOutId.substr (start);
+    effect = move.Apply (path);
+
+    if (effect == HostPathMove::Effect::Moved)
+    {
+        inOutId = inOutId.substr (0, start) + path;
+    }
+
+    return effect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::MoveHostItem
+//
+//  The nodes of an item that the renamed one replaced are dropped. Casso lists a
+//  known folder at the path in its settings, so when one is renamed, Casso's
+//  node is dropped too. Returns whether it was, so the caller can read it again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TreeModel::MoveHostItem (const HostPathMove & move)
+{
+    std::map<std::wstring, std::vector<TreeNode>>  moved;
+    bool                                           isKnown = false;
+
+
+
+    for (std::wstring folder : m_knownFolders)
+    {
+        isKnown = isKnown || move.Apply (folder) != HostPathMove::Effect::None;
+    }
+
+
+    for (auto & [id, nodes] : m_children)
+    {
+        std::wstring  key = id;
+
+        if (MoveId (move, key) == HostPathMove::Effect::Replaced || (isKnown && id == kCassoRootId))
+        {
+            continue;
+        }
+
+        std::erase_if (nodes, [&move] (TreeNode & node)
+        {
+            HostPathMove::Effect  effect = MoveId (move, node.id);
+
+            if (effect == HostPathMove::Effect::Moved)
+            {
+                move.Apply (node.location.path);
+            }
+
+            return effect == HostPathMove::Effect::Replaced;
+        });
+
+        moved[key] = std::move (nodes);
+    }
+
+    m_children = std::move (moved);
+
+    return isKnown;
 }
 
 

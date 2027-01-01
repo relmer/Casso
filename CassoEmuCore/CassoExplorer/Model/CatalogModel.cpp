@@ -642,7 +642,7 @@ bool CatalogModel::IsBefore (const CatalogRow & a, const CatalogRow & b, Column 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CatalogModel::Sort
+//  CatalogModel::IsRowBefore
 //
 //  Folders first, then the column's order. Descending, as File Explorer's is,
 //  the folders go last, except by type, where the folders' type sorts first
@@ -655,33 +655,46 @@ bool CatalogModel::IsBefore (const CatalogRow & a, const CatalogRow & b, Column 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+bool CatalogModel::IsRowBefore (const CatalogRow & a, const CatalogRow & b, Column column, bool descending)
+{
+    bool  shellByName = column == Column::Name && a.shellOrder > 0 && b.shellOrder > 0;
+
+
+
+    //  Folders and files are mixed, as File Explorer mixes them. Descending, as
+    //  File Explorer opens a search, is the most relevant first, with equal
+    //  ranks in the order found.
+    if (column == kRelevance && a.searchRank != b.searchRank)
+    {
+        return descending ? a.searchRank > b.searchRank : a.searchRank < b.searchRank;
+    }
+
+    if (column == kRelevance)
+    {
+        return descending ? a.sourceIndex < b.sourceIndex : a.sourceIndex > b.sourceIndex;
+    }
+
+    if (a.isDirectory != b.isDirectory && !shellByName)
+    {
+        return (descending && column != Column::Type) ? b.isDirectory : a.isDirectory;
+    }
+
+    return descending ? IsBefore (b, a, column, true) : IsBefore (a, b, column);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CatalogModel::Sort
+//
+////////////////////////////////////////////////////////////////////////////////
+
 void CatalogModel::Sort (std::vector<CatalogRow> & rows, Column column, bool descending)
 {
-    std::stable_sort (rows.begin(), rows.end(),
-                      [column, descending] (const CatalogRow & a, const CatalogRow & b)
-                      {
-                          bool  shellByName = column == Column::Name && a.shellOrder > 0 && b.shellOrder > 0;
-
-                          //  Folders and files are mixed, as File Explorer mixes them.
-                          //  Descending, as File Explorer opens a search, is the most
-                          //  relevant first, with equal ranks in the order found.
-                          if (column == kRelevance && a.searchRank != b.searchRank)
-                          {
-                              return descending ? a.searchRank > b.searchRank : a.searchRank < b.searchRank;
-                          }
-
-                          if (column == kRelevance)
-                          {
-                              return descending ? a.sourceIndex < b.sourceIndex : a.sourceIndex > b.sourceIndex;
-                          }
-
-                          if (a.isDirectory != b.isDirectory && !shellByName)
-                          {
-                              return (descending && column != Column::Type) ? b.isDirectory : a.isDirectory;
-                          }
-
-                          return descending ? IsBefore (b, a, column, true) : IsBefore (a, b, column);
-                      });
+    std::stable_sort (rows.begin(), rows.end(), [column, descending] (const CatalogRow & a, const CatalogRow & b) { return IsRowBefore (a, b, column, descending); });
 }
 
 

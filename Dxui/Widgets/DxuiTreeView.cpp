@@ -700,6 +700,86 @@ void DxuiTreeView::ReplaceRoots (std::vector<DxuiTreeNode> roots)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MapNodeIds
+//
+//  A divider has no id.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::MapNodeIds (std::vector<DxuiTreeNode> & nodes, const MapIdFn & map)
+{
+    std::erase_if (nodes, [&map] (DxuiTreeNode & node)
+    {
+        if (!node.id.empty())
+        {
+            node.id = map (node.id);
+
+            if (node.id.empty())
+            {
+                return true;
+            }
+        }
+
+        MapNodeIds (node.children, map);
+
+        return false;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MapIds
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::MapIds (const MapIdFn & map)
+{
+    RowIds                            ids   = GetRowIds();
+    auto                              mapId = [&map] (std::wstring & id) { id = id.empty() ? id : map (id); };
+    std::unordered_set<std::wstring>  marked;
+
+
+
+    MapNodeIds (m_nodes, map);
+
+    for (std::wstring & id : ids.highlight)
+    {
+        mapId (id);
+    }
+
+    mapId (ids.top);
+    mapId (ids.hover);
+    mapId (ids.pressed);
+    mapId (ids.lastClick);
+    mapId (m_openWhenFilled);
+    mapId (m_markAnchor);
+
+    for (const std::wstring & id : m_marked)
+    {
+        std::wstring  mapped = map (id);
+
+        if (!mapped.empty())
+        {
+            marked.insert (mapped);
+        }
+    }
+
+    m_marked = std::move (marked);
+
+    RebuildFlatRows();
+    RestoreRowIds (ids);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetRowIds
 //
 //  The rows the view keeps track of, by the nodes on them, since a change can

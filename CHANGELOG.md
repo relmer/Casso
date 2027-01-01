@@ -10,6 +10,55 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso Explorer
+
+- Preview Apple Pascal code files as p-code or decompiled to Pascal, and copy
+  them to a folder either way.
+
+#### Debugger
+
+- Debug Apple Pascal programs on Apple Pascal 1.0 to 1.3 and Apple /// Pascal
+  1.0 to 1.2. Set breakpoints on Pascal lines, step by line or by p-code
+  instruction, and see each variable's value and type. The compiler's listing
+  loads automatically from a disk in a drive.
+- Debug Pascal programs that have no listing, such as Wizardry. Casso
+  decompiles the p-code, and you can label procedures and variables as you work
+  out what they do.
+- Use Pascal expressions such as `HEAD^.NEXT^.COUNT > 10` in watches and
+  breakpoint conditions. Stop when a Pascal variable changes, or on an
+  execution error.
+- Profile by Pascal procedure.
+
+### Changed
+
+#### Casso Explorer
+
+- Update only the files and folders that changed when another program changes a
+  folder that is open, instead of reading the whole folder again.
+- Use far less CPU while other programs write files on the same drive.
+
+### Fixed
+
+#### Casso
+
+- Fix "access denied" when another program renames, moves, or deletes a folder
+  above a mounted disk image.
+- Stop Casso from using a full processor core while it's minimized.
+
+#### Casso Explorer
+
+- Fix "access denied" when another program renames, moves, or deletes a folder
+  above one that is open in Casso Explorer. Us again. Sorry again.
+
+#### Debugger
+
+- Update an open disk inspector when you move through history.
+- Stop coloring the debugger's heat map while its pane is closed.
+
+## [1.36.0] - 2026-12-31
+
+### Added
+
 #### Debugger
 
 - Add a debugger. ALL YOUR BUG ARE BELONG TO US. Press F7 to open it, and see the
@@ -29,17 +78,6 @@ Entries before versioning was introduced use dates only.
   arrays, and pointers with their types, and use C expressions such as
   `p->x == 11` in watches and conditions. Programs built with cc65 step by source
   line.
-- Debug Apple Pascal programs on Apple Pascal 1.0 to 1.3 and Apple /// Pascal
-  1.0 to 1.2. Set breakpoints on Pascal lines, step by line or by p-code
-  instruction, and see each variable's value and type. The compiler's listing
-  loads automatically from a disk in a drive.
-- Debug Pascal programs that have no listing, such as Wizardry. Casso
-  decompiles the p-code, and you can label procedures and variables as you work
-  out what they do.
-- Use Pascal expressions such as `HEAD^.NEXT^.COUNT > 10` in watches and
-  breakpoint conditions. Stop when a Pascal variable changes, or on an
-  execution error.
-- Profile by Pascal procedure.
 - See every address the program ran, read, or wrote on the heat map, with the
   same colors beside disassembly and source lines.
 - Profile any part of the history as routines, a call tree, or a flame graph.
@@ -126,8 +164,6 @@ Entries before versioning was introduced use dates only.
 - Label SOS disks in the file list and the preview.
 - Show "No reply" on a CassoLink Apple about a second after the PC stops
   replying. After about five seconds, the drive turns off.
-- Preview Apple Pascal code files as p-code or decompiled to Pascal, and copy
-  them to a folder either way.
 - Open a disk image's thumbnail at 100%. Press Space on the image, or click its
   picture in the preview.
 - Open context menus with the Menu key or Shift+F10, and move to the toolbar with

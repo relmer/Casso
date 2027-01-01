@@ -44,6 +44,38 @@ BrowserSelection::BrowserSelection (
 
 void BrowserSelection::SetSelectedRows (const std::vector<int> & rows)
 {
+    StoreSelection (rows);
+    m_source.UpdatePreviewAndStatus();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserSelection::MoveSelection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrowserSelection::MoveSelection (const std::vector<int> & rows)
+{
+    StoreSelection (rows);
+    m_source.UpdateSelectionStatus();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserSelection::StoreSelection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrowserSelection::StoreSelection (const std::vector<int> & rows)
+{
     std::vector<std::wstring>  names;
     std::set<std::wstring>     items;
 
@@ -71,8 +103,6 @@ void BrowserSelection::SetSelectedRows (const std::vector<int> & rows)
     {
         m_model.SetSelection (names);
     }
-
-    m_source.UpdatePreviewAndStatus();
 }
 
 
@@ -141,7 +171,7 @@ void BrowserSelection::GetRowKeys (std::vector<std::wstring> & outKeys) const
 
         size_t  occurrence = seen[row.name]++;
 
-        outKeys.push_back (std::to_wstring (occurrence) + L":" + row.name);
+        outKeys.push_back (MakeKey (row.name, occurrence));
     }
 }
 
@@ -177,7 +207,7 @@ std::wstring BrowserSelection::GetSelectionKey (size_t row) const
         occurrence += (other.name == m_rows[row].name && other.sourceIndex < m_rows[row].sourceIndex) ? 1 : 0;
     }
 
-    return std::to_wstring (occurrence) + L":" + m_rows[row].name;
+    return MakeKey (m_rows[row].name, occurrence);
 }
 
 

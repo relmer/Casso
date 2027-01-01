@@ -2478,6 +2478,10 @@ Error:
 //  holds, and puts the loaded kind and flux in. The bits themselves are
 //  swapped in by the caller, all tracks at once.
 //
+//  A changed track counts as a guest write, since a guest write is what the
+//  load put in or took out. The disk inspector copies a track again when its
+//  count changes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImage::CommitStateTrack (
@@ -2497,6 +2501,8 @@ void DiskImage::CommitStateTrack (
     {
         m_trackDirty[track] = true;
         m_dirty             = true;
+
+        CountGuestWrite (track);
     }
 
     //  The index tick can be the only difference. It is not in the file, so the

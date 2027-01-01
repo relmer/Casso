@@ -106,6 +106,67 @@ public:
     }
 
 
+    //  An open inspector copies a track again when its write count changes.
+    TEST_METHOD (MovingThroughHistoryChangesTheWriteCountsOfTheTracksItChanges)
+    {
+        Rig                                    rig    (Drive::Floppy525);
+        InspectorHostWithoutFiles              host   (rig.shell->GetCpuManager(), rig.shell->GetMachine());
+        int                                    drive  = host.GetDriveIndex (Rig::kFloppy525Bay, 0);
+        int                                    slot   = 0;
+        uint64_t                               before = 0;
+        std::shared_ptr<const DriveHeadState>  live;
+        std::shared_ptr<const DriveHeadState>  past;
+
+
+
+        host.SetHeadStateWanted (true);
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        ApplyEdit (rig);
+        rig.Run();
+
+        host.PublishStatus();
+        live = host.GetHeadState (drive);
+        slot = rig.GetStore().GetImage (Rig::kFloppy525Bay, 0)->ResolveWholeTrack (0);
+
+        rig.Seek (before);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+
+        host.PublishStatus();
+        past = host.GetHeadState (drive);
+
+        Assert::AreNotEqual (live->countsGeneration,  past->countsGeneration);
+        Assert::AreEqual    (live->recordWriteCounts.size(), past->recordWriteCounts.size());
+
+        for (int i = 0; i < (int) live->recordWriteCounts.size(); i++)
+        {
+            Assert::AreEqual (i != slot, live->recordWriteCounts[i] == past->recordWriteCounts[i], std::format (L"track record {}", i).c_str());
+        }
+    }
+
+
+    //  No frame runs while the machine is paused, and history is usually moved
+    //  through then.
+    TEST_METHOD (APausedMachinePublishesTheDrivesForTheInspector)
+    {
+        Rig                   rig   (Drive::HardDisk);
+        ShellInspectorHost  & host  = rig.shell->GetInspectorHostForTest();
+        int                   drive = host.GetDriveIndex (Rig::kFloppy525Bay, 0);
+
+
+
+        host.SetHeadStateWanted (true);
+        rig.shell->PublishInspectorWhilePaused();
+        Assert::IsNull (host.GetHeadState (drive).get(), L"a running machine's frames publish them");
+
+        rig.shell->GetCpuManager().SetPaused (true);
+        rig.shell->PublishInspectorWhilePaused();
+        Assert::IsNotNull (host.GetHeadState (drive).get());
+    }
+
+
 private:
 
     static void ApplyEdit (Rig & rig)

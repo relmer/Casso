@@ -220,7 +220,6 @@ HRESULT CassoExplorerBrowser::Refresh()
 
 
     m_list.rows.clear();
-    m_list.hostEntries.clear();
     m_list.rootChildren.clear();
     m_list.listing      = VolumeListing();
     m_list.kind         = VolumeKind::Unknown;
@@ -297,16 +296,7 @@ HRESULT CassoExplorerBrowser::Refresh()
 
     m_nameFilter.CaptureSource (location, m_rowScope != nullptr, m_list.rows.size());
 
-    if (!m_mountedImages.empty() && (location.kind == Location::Kind::HostFolder || (location.kind == Location::Kind::Root && location.path == TreeModel::kCassoRootId)))
-    {
-        for (CatalogRow & row : m_list.rows)
-        {
-            std::wstring  path  = !row.hostPath.empty() ? row.hostPath : BrowserRowPaths::JoinPath (location.path, row.name);
-            auto          found = row.isDirectory ? m_mountedImages.end() : m_mountedImages.find (CassoImagesListing::MakePathKey (path));
-
-            row.inDrive = (found != m_mountedImages.end()) ? found->second : std::wstring();
-        }
-    }
+    SetMountedDrives();
 
     if (m_nameFilter.IsFilterable())
     {
@@ -988,6 +978,175 @@ HRESULT CassoExplorerBrowser::Reload (bool keepSelection)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerBrowser::SetMountedDrives
+//
+//  Sets the drive of the running machine that each row's image is in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerBrowser::SetMountedDrives()
+{
+    Location  location = GetLocation();
+    bool      hasFiles = location.kind == Location::Kind::HostFolder || (location.kind == Location::Kind::Root && location.path == TreeModel::kCassoRootId);
+
+
+
+    if (m_mountedImages.empty() || !hasFiles)
+    {
+        return;
+    }
+
+    for (CatalogRow & row : m_list.rows)
+    {
+        std::wstring  path  = !row.hostPath.empty() ? row.hostPath : BrowserRowPaths::JoinPath (location.path, row.name);
+        auto          found = row.isDirectory ? m_mountedImages.end() : m_mountedImages.find (CassoImagesListing::MakePathKey (path));
+
+        row.inDrive = (found != m_mountedImages.end()) ? found->second : std::wstring();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::IsSameHostRow
+//
+//  Whether two rows for one file list it the same way. What is read about an
+//  image in the background isn't compared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerBrowser::IsSameHostRow (const CatalogRow & a, const CatalogRow & b)
+{
+    return a.name         == b.name
+        && a.label        == b.label
+        && a.typeText     == b.typeText
+        && a.sizeBytes    == b.sizeBytes
+        && a.modifiedUnix == b.modifiedUnix
+        && a.isDirectory  == b.isDirectory
+        && a.isDiskImage  == b.isDiskImage
+        && a.isArchive    == b.isArchive
+        && a.isHidden     == b.isHidden
+        && a.isCompressed == b.isCompressed
+        && a.isEncrypted  == b.isEncrypted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::UpdateHostRows
+//
+//  A picker's rows, and rows with a column filter, don't include every file in
+//  the folder, so those are read with Reload.
+//
+//  A row that changed has the same source index after it, and an added one has
+//  the next, since a sort finds the selected rows by it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CassoExplorerBrowser::RowUpdate CassoExplorerBrowser::UpdateHostRows (const FolderChanges & changes)
+{
+    HRESULT                                   hr        = S_OK;
+    RowUpdate                                 update    = RowUpdate::Unread;
+    Location                                  location  = GetLocation();
+    bool                                      canUpdate = location.kind == Location::Kind::HostFolder && !location.path.empty() && m_list.listError.empty()
+                                                          && !changes.IsUnknown() && !m_rowScope && !m_columnFilters.HasFilters();
+    std::vector<CatalogRow>                   rows;
+    std::vector<std::wstring>                 gone;
+    std::unordered_map<std::wstring, size_t>  byName;
+    std::unordered_set<std::wstring>          goneNames;
+    std::vector<bool>                         isSame;
+    size_t                                    next      = 0;
+    size_t                                    first     = 0;
+    size_t                                    removed   = 0;
+    bool                                      hasImage  = false;
+
+
+
+    BAIL_OUT_IF (!canUpdate, S_OK);
+
+    hr = m_loader.LoadChangedRows (location.path, changes, rows, gone);
+    CHR (hr);
+
+    m_model.InvalidateAllCatalogs();
+
+    for (const std::wstring & name : gone)
+    {
+        goneNames.insert (CassoImagesListing::MakePathKey (name));
+    }
+
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        byName[CassoImagesListing::MakePathKey (rows[i].name)] = i;
+        rows[i].sourceIndex = SIZE_MAX;
+    }
+
+    isSame.assign (rows.size(), false);
+
+    removed = std::erase_if (m_list.rows, [&] (const CatalogRow & row)
+    {
+        std::wstring  key   = CassoImagesListing::MakePathKey (row.name);
+        auto          found = byName.find (key);
+
+
+
+        next = (std::max) (next, row.sourceIndex + 1);
+
+        if (found == byName.end())
+        {
+            return goneNames.contains (key);
+        }
+
+        isSame[found->second]           = IsSameHostRow (row, rows[found->second]);
+        rows[found->second].sourceIndex = row.sourceIndex;
+
+        return !isSame[found->second];
+    });
+
+    first = m_list.rows.size();
+
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        if (isSame[i])
+        {
+            continue;
+        }
+
+        rows[i].sourceIndex = (rows[i].sourceIndex == SIZE_MAX) ? next++ : rows[i].sourceIndex;
+        hasImage            = hasImage || rows[i].isDiskImage;
+        m_list.rows.push_back (std::move (rows[i]));
+    }
+
+    update = (removed == 0 && first == m_list.rows.size()) ? RowUpdate::Current : RowUpdate::Updated;
+    BAIL_OUT_IF (update == RowUpdate::Current, S_OK);
+
+    m_list.selectedRows.clear();
+
+    if (hasImage)
+    {
+        QueueVolumeFacts (location.path);
+        SetMountedDrives();
+    }
+
+    m_columnFilters.MarkRowsLoaded();
+    m_rowOrder.PlaceRows (first);
+    m_cells.UpdateStatus();
+
+Error:
+    return update;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerBrowser::RefreshKeepingSelection
 //
 //  Lists the location again with the same rows selected, by key, for a
@@ -1128,6 +1287,73 @@ bool CassoExplorerBrowser::TryGetNodeLocation (const std::wstring & id, Location
     }
 
     return has;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::TryFollowRename
+//
+//  The disk is checked, since another file can have been made under the old name
+//  by the time the rename is read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerBrowser::TryFollowRename (const std::wstring & folder, const FolderChanges::Entry & entry, HostPathMove & outMove, bool & outReadCasso)
+{
+    HRESULT                          hr       = S_OK;
+    HostPathMove                     move     (folder, entry.oldName, entry.name);
+    FileSystemEntry                   found;
+    FileSystemEntry                   old;
+    bool                              isFound  = false;
+    bool                              isOld    = false;
+    bool                              isListed = false;
+    std::map<std::wstring, TreeNode>  nodes;
+
+
+
+    outReadCasso = false;
+
+    BAIL_OUT_IF (entry.oldName.empty() || entry.oldName == entry.name, S_OK);
+
+    hr = m_fs.FindEntry (folder, entry.name, found, isFound);
+    CHR (hr);
+
+    hr = m_fs.FindEntry (folder, entry.oldName, old, isOld);
+    CHR (hr);
+
+    isListed = isFound && (found.isFolder || HostFolderReader::IsSupportedImage (found.name)) && (!isOld || old.name == found.name);
+    BAIL_OUT_IF (!isListed, S_OK);
+
+    outReadCasso = m_tree.MoveHostItem (move);
+    outMove      = move;
+
+    for (auto & [id, node] : m_loader.GetNodes())
+    {
+        std::wstring          key    = id;
+        HostPathMove::Effect  effect = TreeModel::MoveId (move, key);
+
+        if (effect == HostPathMove::Effect::Replaced)
+        {
+            continue;
+        }
+
+        if (effect == HostPathMove::Effect::Moved)
+        {
+            node.id = key;
+            move.Apply (node.location.path);
+        }
+
+        nodes[key] = std::move (node);
+    }
+
+    m_loader.GetNodes() = std::move (nodes);
+
+Error:
+    return isListed;
 }
 
 

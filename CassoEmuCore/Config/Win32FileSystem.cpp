@@ -661,8 +661,6 @@ HRESULT Win32FileSystem::EnumerateAllEntries (
 //  ListEntries
 //
 //  Non-recursive listing of files AND sub-directories with metadata.
-//  modifiedUnix converts the FILETIME last-write stamp (100ns ticks since
-//  1601, converted to seconds) to Unix seconds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -671,14 +669,11 @@ HRESULT Win32FileSystem::ListEntries (
     bool                            includeHidden,
     std::vector<FileSystemEntry>  & outEntries)
 {
-    // FILETIME epoch (1601-01-01) to Unix epoch (1970-01-01), in seconds.
-    constexpr int64_t  kFiletimeToUnixSeconds  = 11644473600LL;
-    constexpr int64_t  kFiletimeTicksPerSecond = 10000000LL;
-    HRESULT            hr                      = S_OK;
-    HANDLE             hFind                   = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATAW   findData                = {};
-    std::wstring       pattern;
-    DWORD              err                     = 0;
+    HRESULT           hr       = S_OK;
+    HANDLE            hFind    = INVALID_HANDLE_VALUE;
+    WIN32_FIND_DATAW  findData = {};
+    std::wstring      pattern;
+    DWORD             err      = 0;
 
 
 
@@ -704,10 +699,6 @@ HRESULT Win32FileSystem::ListEntries (
 
     do
     {
-        FileSystemEntry  entry;
-        ULARGE_INTEGER   size  = {};
-        ULARGE_INTEGER   ticks = {};
-
         if (!includeHidden && (findData.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0)
         {
             continue;
@@ -721,26 +712,104 @@ HRESULT Win32FileSystem::ListEntries (
             continue;
         }
 
-        size.LowPart   = findData.nFileSizeLow;
-        size.HighPart  = findData.nFileSizeHigh;
-        ticks.LowPart  = findData.ftLastWriteTime.dwLowDateTime;
-        ticks.HighPart = findData.ftLastWriteTime.dwHighDateTime;
-
-        entry.name         = findData.cFileName;
-        entry.isFolder     = (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        entry.sizeBytes    = entry.isFolder ? 0 : size.QuadPart;
-        entry.modifiedUnix = (int64_t) (ticks.QuadPart / kFiletimeTicksPerSecond)
-                           - kFiletimeToUnixSeconds;
-        entry.isHidden     = (findData.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)     != 0;
-        entry.isSystem     = (findData.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)     != 0;
-        entry.isCompressed = (findData.dwFileAttributes & FILE_ATTRIBUTE_COMPRESSED) != 0;
-        entry.isEncrypted  = (findData.dwFileAttributes & FILE_ATTRIBUTE_ENCRYPTED)  != 0;
-        entry.isReadOnly   = (findData.dwFileAttributes & FILE_ATTRIBUTE_READONLY)   != 0;
-
-        outEntries.push_back (std::move (entry));
+        outEntries.push_back (MakeEntry (findData));
     }
     while (FindNextFileW (hFind, &findData));
 
+
+Error:
+    if (hFind != INVALID_HANDLE_VALUE)
+    {
+        FindClose (hFind);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeEntry
+//
+//  modifiedUnix converts the FILETIME last-write stamp (100ns ticks since
+//  1601, converted to seconds) to Unix seconds.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FileSystemEntry Win32FileSystem::MakeEntry (const WIN32_FIND_DATAW & findData)
+{
+    // FILETIME epoch (1601-01-01) to Unix epoch (1970-01-01), in seconds.
+    constexpr int64_t  kFiletimeToUnixSeconds  = 11644473600LL;
+    constexpr int64_t  kFiletimeTicksPerSecond = 10000000LL;
+    FileSystemEntry    entry;
+    ULARGE_INTEGER     size                    = {};
+    ULARGE_INTEGER     ticks                   = {};
+
+
+
+    size.LowPart   = findData.nFileSizeLow;
+    size.HighPart  = findData.nFileSizeHigh;
+    ticks.LowPart  = findData.ftLastWriteTime.dwLowDateTime;
+    ticks.HighPart = findData.ftLastWriteTime.dwHighDateTime;
+
+    entry.name         = findData.cFileName;
+    entry.isFolder     = (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    entry.sizeBytes    = entry.isFolder ? 0 : size.QuadPart;
+    entry.modifiedUnix = (int64_t) (ticks.QuadPart / kFiletimeTicksPerSecond)
+                       - kFiletimeToUnixSeconds;
+    entry.isHidden     = (findData.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)     != 0;
+    entry.isSystem     = (findData.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)     != 0;
+    entry.isCompressed = (findData.dwFileAttributes & FILE_ATTRIBUTE_COMPRESSED) != 0;
+    entry.isEncrypted  = (findData.dwFileAttributes & FILE_ATTRIBUTE_ENCRYPTED)  != 0;
+    entry.isReadOnly   = (findData.dwFileAttributes & FILE_ATTRIBUTE_READONLY)   != 0;
+
+    return entry;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32FileSystem::FindEntry (
+    const std::wstring  & directory,
+    const std::wstring  & name,
+    FileSystemEntry     & outEntry,
+    bool                & outFound)
+{
+    HRESULT           hr       = S_OK;
+    HANDLE            hFind    = INVALID_HANDLE_VALUE;
+    WIN32_FIND_DATAW  findData = {};
+    std::wstring      path     = (std::filesystem::path (directory) / name).wstring();
+    DWORD             err      = 0;
+
+
+
+    outEntry = FileSystemEntry();
+    outFound = false;
+
+    hFind = FindFirstFileW (path.c_str(), &findData);
+
+    if (hFind == INVALID_HANDLE_VALUE)
+    {
+        err = GetLastError();
+
+        CBRF (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND,
+              hr = HRESULT_FROM_WIN32 (err));
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    outEntry = MakeEntry (findData);
+    outFound = true;
 
 Error:
     if (hFind != INVALID_HANDLE_VALUE)

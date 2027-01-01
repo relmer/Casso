@@ -126,6 +126,8 @@ void FolderWatch::SetWatched (const std::vector<std::wstring> & directories)
 //  FolderWatch::ApplyWatches
 //
 //  The folders to watch, less the paused ones, compared with those watched.
+//  A paused folder that isn't watched yet waits for the pause to end, since a
+//  new watch can open it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -137,7 +139,10 @@ void FolderWatch::ApplyWatches()
 
 
 
-    std::copy_if (m_wanted.begin(), m_wanted.end(), std::back_inserter (wanted), [] (const std::wstring & directory) { return !IsPaused (directory); });
+    std::copy_if (m_wanted.begin(), m_wanted.end(), std::back_inserter (wanted), [this] (const std::wstring & directory)
+    {
+        return !IsPaused (directory) || (IsWatched (directory) && !m_watcher.HasOpenHandle (directory));
+    });
 
     //  Gone: watched before, not listed now.
     for (i = 0; i < m_watched.size(); i++)
@@ -160,13 +165,28 @@ void FolderWatch::ApplyWatches()
     //  the next call watches it if it can.
     for (const std::wstring & directory : wanted)
     {
-        bool  recorded = std::find (m_watched.begin(), m_watched.end(), directory) != m_watched.end();
+        bool  recorded = IsWatched (directory);
 
-        if (m_watcher.Watch (directory, [this] (const std::wstring & changed) { Record (changed); }) && !recorded)
+        if (m_watcher.Watch (directory, [this] (const std::wstring & changed, const std::vector<FolderChange> & changes) { Record (changed, changes); }) && !recorded)
         {
             m_watched.push_back (directory);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FolderWatch::IsWatched
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FolderWatch::IsWatched (const std::wstring & directory) const
+{
+    return std::find (m_watched.begin(), m_watched.end(), directory) != m_watched.end();
 }
 
 
@@ -257,7 +277,7 @@ void FolderWatch::RemovePause (const std::vector<std::wstring> & paths)
 
         for (const std::wstring & directory : watch->m_wanted)
         {
-            if (std::find (watch->m_watched.begin(), watch->m_watched.end(), directory) == watch->m_watched.end() && !IsPaused (directory))
+            if (!watch->IsWatched (directory) && !IsPaused (directory))
             {
                 resumed.push_back (directory);
             }
@@ -267,7 +287,7 @@ void FolderWatch::RemovePause (const std::vector<std::wstring> & paths)
 
         for (const std::wstring & directory : resumed)
         {
-            watch->Record (directory);
+            watch->Record (directory, { FolderChange() });
         }
     }
 }
@@ -280,16 +300,20 @@ void FolderWatch::RemovePause (const std::vector<std::wstring> & paths)
 //
 //  FolderWatch::Record
 //
-//  Runs on the watcher's thread: notes the directory and wakes the owner.
+//  Runs on the watcher's thread: notes the changes and wakes the owner.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void FolderWatch::Record (const std::wstring & directory)
+void FolderWatch::Record (const std::wstring & directory, const std::vector<FolderChange> & changes)
 {
     {
-        std::lock_guard<std::mutex>  held (m_lock);
+        std::lock_guard<std::mutex>  held  (m_lock);
+        auto                         found = m_changed.try_emplace (directory, directory).first;
 
-        m_changed.insert (directory);
+        for (const FolderChange & change : changes)
+        {
+            found->second.Merge (change);
+        }
     }
 
     if (m_onChanged)
@@ -308,9 +332,9 @@ void FolderWatch::Record (const std::wstring & directory)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool FolderWatch::TakeChanged (std::vector<std::wstring> & outDirectories)
+bool FolderWatch::TakeChanged (std::vector<FolderChanges> & outChanges)
 {
-    std::set<std::wstring>  taken;
+    std::map<std::wstring, FolderChanges>  taken;
 
 
 
@@ -320,9 +344,14 @@ bool FolderWatch::TakeChanged (std::vector<std::wstring> & outDirectories)
         taken.swap (m_changed);
     }
 
-    outDirectories.assign (taken.begin(), taken.end());
+    outChanges.clear();
 
-    return !outDirectories.empty();
+    for (auto & [directory, changes] : taken)
+    {
+        outChanges.push_back (std::move (changes));
+    }
+
+    return !outChanges.empty();
 }
 
 

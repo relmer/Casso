@@ -38,6 +38,7 @@ public:
         bool                   IsVolumeLocation() const override                                      { return isImage; }
         const VolumeListing  & GetListing() const override                                            { return listing; }
         void                   UpdatePreviewAndStatus() override                                      { updates++; }
+        void                   UpdateSelectionStatus() override                                       {}
 
         Location       location = Location::MakeHostFolder (L"C:\\Disks");
         bool           isImage  = false;
@@ -95,6 +96,26 @@ public:
         Assert::AreEqual ((size_t) 2, paths.size(), L"one not downloaded yet is downloaded there first");
         Assert::AreEqual (std::wstring (L"C:\\Stock\\DOS 3.3 System Master.dsk"), paths[1]);
         Assert::AreEqual (std::wstring (L"C:\\Stock\\ProDOS 2.4.3.po"), paths[0]);
+    }
+
+
+
+    TEST_METHOD (MoveSelection_DoesNotReadThePreviewAgain)
+    {
+        Rig  rig;
+
+
+
+        rig.AddRow (L"b");
+        rig.AddRow (L"c");
+        rig.selection.SetSelectedRows ({ 0 });
+        Assert::AreEqual (1, rig.source.updates);
+
+        rig.rows.insert (rig.rows.begin(), CatalogRow());
+        rig.selection.MoveSelection ({ 1 });
+
+        Assert::AreEqual (1, rig.source.updates);
+        Assert::IsTrue   (rig.selected == std::vector<int> { 1 });
     }
 
 

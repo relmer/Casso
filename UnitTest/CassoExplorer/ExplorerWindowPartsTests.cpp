@@ -595,6 +595,220 @@ public:
 
 
 
+    TEST_METHOD (AnImageWrittenOutside_IsReadAgainInTheTree)
+    {
+        Rig             rig;
+        std::wstring    image    = L"C:\\Disks\\prodos.po";
+        std::wstring    folderId = TreeModel::MakeDirectoryId (true, image, "SUBDIR");
+        DxuiTreeView  * tree     = nullptr;
+
+
+
+        rig.Seed ("CassoExplorer/prodos.po", image.c_str());
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks"));
+        rig.parts->treePane.ExpandNode (TreeModel::MakeImageId (true, image));
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+        Assert::IsTrue (tree->FindRowById (folderId) >= 0, L"the image's directory is in the tree");
+
+        rig.Seed ("CassoExplorer/dos33.dsk", image.c_str());
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Modified, L"prodos.po" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::IsTrue (tree->FindRowById (folderId) < 0, L"the image has other contents now");
+    }
+
+
+
+    TEST_METHOD (AFolderRenamedOutside_StaysOpenInTheTree)
+    {
+        Rig             rig;
+        std::wstring    disksId = TreeModel::MakeFolderId (true, L"C:\\Disks");
+        std::wstring    oldId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\Old");
+        std::wstring    newId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\New");
+        std::wstring    deepId  = TreeModel::MakeFolderId (true, L"C:\\Disks\\New\\Deeper");
+        DxuiTreeView  * tree    = nullptr;
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt", "x"));
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (disksId);
+        rig.parts->treePane.ExpandNode (oldId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks\\Old\\Deeper"));
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\New\\Deeper\\Deepest\\note.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt"));
+        rig.watcher.Fire (L"c:\\disks",             { { FolderChange::Kind::Renamed, L"New", L"Old" } });
+        rig.watcher.Fire (L"c:\\disks\\old",        { FolderChange() });
+        rig.watcher.Fire (L"c:\\disks\\old\\deeper", { FolderChange() });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+
+        Assert::IsTrue   (tree->FindNodeById (oldId) == nullptr);
+        Assert::IsTrue   (tree->FindNodeById (newId) != nullptr && tree->FindNodeById (newId)->expanded, L"The renamed folder is open");
+        Assert::AreEqual (std::wstring (L"New"), tree->FindNodeById (newId)->label);
+        Assert::IsTrue   (tree->FindNodeById (deepId) != nullptr && tree->FindNodeById (deepId)->expanded, L"So is the folder open inside it");
+        Assert::IsTrue   (std::find (rig.watcher.watched.begin(), rig.watcher.watched.end(), L"c:\\disks\\new\\deeper") != rig.watcher.watched.end(), L"It is watched at its new path");
+    }
+
+
+
+    //  The list is in a folder inside the renamed one, so it moves up to the
+    //  nearest folder that exists. A rename reported as a deletion and an
+    //  addition closes the folder in the tree.
+    TEST_METHOD (AFolderRenamedOutside_AboveTheOneListed_IsStillInTheTree)
+    {
+        for (bool isPaired : { true, false })
+        {
+            Rig             rig;
+            std::wstring    disksId = TreeModel::MakeFolderId (true, L"C:\\Disks");
+            std::wstring    oldId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\Old");
+            std::wstring    newId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\New");
+            DxuiTreeView  * tree   = nullptr;
+            bool            isGone = false;
+
+
+
+            AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt", "x"));
+            rig.Open();
+            rig.parts->folderSync.StartWatch();
+            rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+            rig.browser.GetTreeModel().SetDirectoryProbe ([&isGone] (const std::wstring & path) { return path.find (L"Old") == std::wstring::npos || !isGone; });
+            rig.browser.GetTreeModel().InvalidateAll();
+            rig.parts->treePane.RefreshTree();
+            rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+            rig.parts->treePane.ExpandNode (disksId);
+            rig.parts->treePane.ExpandNode (oldId);
+            rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks\\Old\\Deeper");
+            rig.parts->listPane.FillList();
+            rig.parts->folderSync.UpdateWatchedFolders();
+
+            isGone = true;
+            AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\New\\Deeper\\Deepest\\note.txt", "x"));
+            AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt"));
+
+            if (isPaired)
+            {
+                rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Renamed, L"New", L"Old" } });
+            }
+            else
+            {
+                rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Removed, L"Old" }, { FolderChange::Kind::Added, L"New" } });
+            }
+
+            rig.watcher.Fire (L"c:\\disks\\old",         { FolderChange() });
+            rig.watcher.Fire (L"c:\\disks\\old\\deeper", { FolderChange() });
+            rig.parts->folderSync.RefreshChangedFolders();
+
+            tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+
+            Assert::AreEqual (std::wstring (L"C:\\Disks"), rig.browser.GetLocation().path);
+            Assert::IsTrue   (tree->FindNodeById (oldId) == nullptr);
+            Assert::IsTrue   (tree->FindNodeById (newId) != nullptr);
+            Assert::AreEqual (isPaired, tree->FindNodeById (newId)->expanded);
+            Assert::IsTrue   (!tree->FindNodeById (newId)->childrenLoaded || !tree->FindNodeById (newId)->children.empty(), L"The renamed folder has an expander");
+        }
+    }
+
+
+
+    TEST_METHOD (FilesChangedOutside_LeaveTheSelectionOnTheSameFile)
+    {
+        Rig   rig;
+        int   reads       = 0;
+        auto  getSelected = [&rig] ()
+        {
+            const std::vector<int>  & rows = rig.browser.GetSelectedRows();
+
+            return rows.size() == 1 ? rig.browser.GetRows()[(size_t) rows[0]].name : std::wstring();
+        };
+
+
+
+        for (const wchar_t * name : { L"b.txt", L"m.txt", L"z.txt" })
+        {
+            AssertSucceeded (rig.fs.WriteAllText (std::wstring (L"C:\\Disks\\") + name, "x"));
+        }
+
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->listPane.SelectRowNamed (L"m.txt");
+        rig.parts->folderSync.UpdateWatchedFolders();
+        Assert::AreEqual (std::wstring (L"m.txt"), getSelected());
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\a.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\b.txt"));
+        reads = rig.fs.GetFullListingCount();
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Added, L"a.txt" }, { FolderChange::Kind::Removed, L"b.txt" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual (reads, rig.fs.GetFullListingCount(), L"The folder isn't read");
+        Assert::AreEqual ((size_t) 3, rig.browser.GetRows().size());
+        Assert::AreEqual (std::wstring (L"m.txt"), getSelected());
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\renamed.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\m.txt"));
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Renamed, L"renamed.txt", L"m.txt" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual (std::wstring (L"renamed.txt"), getSelected(), L"A renamed file stays selected");
+    }
+
+
+
+    //  Windows drops its record of the changes when there are too many, and the
+    //  folder is read again.
+    TEST_METHOD (LostChanges_ReadTheFolderAgainOnce)
+    {
+        Rig  rig;
+        int  reads = 0;
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\a.txt", "x"));
+
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\b.txt", "x"));
+        reads = rig.fs.GetFullListingCount();
+        rig.watcher.Fire (L"c:\\disks");
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual ((size_t) 2, rig.browser.GetRows().size());
+        Assert::IsTrue   (rig.fs.GetFullListingCount() > reads);
+
+        reads = rig.fs.GetFullListingCount();
+        rig.parts->folderSync.RefreshChangedFolders();
+        Assert::AreEqual (reads, rig.fs.GetFullListingCount(), L"The read doesn't cause another");
+    }
+
+
+
     TEST_METHOD (TreeSelect_MarksAnImageThatDoesNotOpen)
     {
         Rig                   rig;

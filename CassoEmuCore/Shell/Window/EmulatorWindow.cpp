@@ -1043,6 +1043,7 @@ int EmulatorShell::RunMessageLoop()
     int      exitCode        = 0;
     int64_t  drainDeadlineMs = 0;
     bool     quitting        = false;
+    bool     isPresented     = false;
 
     auto  nowMs = []() -> int64_t {
         return (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
@@ -1189,14 +1190,18 @@ int EmulatorShell::RunMessageLoop()
         // sound keep running while the user holds the title bar. When nothing
         // needs presenting, WaitForFrameOrMessage parks the thread until a frame
         // event or a message arrives instead of spin-sleeping.
-        if (!m_renderer->TryPresentUiFrame())
+        isPresented = m_renderer->TryPresentUiFrame();
+
+        if (!isPresented)
         {
             WaitForFrameOrMessage();
         }
-        else if (!m_updater->HasCheckStarted())
+
+        if ((isPresented || IsIconic (m_hwnd)) && !m_updater->HasCheckStarted())
         {
             // After the first frame is on screen, so the update check never
-            // stands between a launch and a picture.
+            // stands between a launch and a picture. A minimized window has
+            // no first frame to wait for.
             m_updater->StartAutomaticUpdateCheck();
             FileAssociations::StartInstallRegistration();
         }

@@ -4,6 +4,7 @@
 #include "Core/ThreadName.h"
 
 #include "Seams/Win32FolderWatcher.h"
+#include "Seams/Win32VolumeWatch.h"
 
 
 
@@ -42,6 +43,7 @@ bool Win32FolderWatcher::Watch (const std::wstring & directory, Callback callbac
 {
     HANDLE                         notification = INVALID_HANDLE_VALUE;
     std::shared_ptr<NetworkOpens>  network      = m_network;
+    bool                           isFull       = false;
 
 
 
@@ -53,14 +55,16 @@ bool Win32FolderWatcher::Watch (const std::wstring & directory, Callback callbac
             return true;
         }
 
-        if (m_folders.size() >= kMaxFolders)
-        {
-            return false;
-        }
+        isFull = m_folders.size() >= kMaxFolders;
     }
 
     if (PathResolver::IsNetworkPath (directory))
     {
+        if (isFull)
+        {
+            return false;
+        }
+
         {
             std::lock_guard<std::mutex>  held (network->lock);
 
@@ -98,6 +102,16 @@ bool Win32FolderWatcher::Watch (const std::wstring & directory, Callback callbac
         return true;
     }
 
+    if (TryWatchVolume (directory, callback))
+    {
+        return true;
+    }
+
+    if (isFull)
+    {
+        return false;
+    }
+
     notification = FindFirstChangeNotificationW (directory.c_str(), FALSE, s_kFilter);
 
     if (notification == INVALID_HANDLE_VALUE || notification == nullptr)
@@ -106,6 +120,90 @@ bool Win32FolderWatcher::Watch (const std::wstring & directory, Callback callbac
     }
 
     return AddFolder (directory, notification, std::move (callback));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32FolderWatcher::TryWatchVolume
+//
+//  A folder whose drive went away is watched again, for one plugged in again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32FolderWatcher::TryWatchVolume (const std::wstring & directory, const Callback & callback)
+{
+    std::wstring  folder;
+    std::wstring  root;
+    VolumeEntry   entry;
+    VolumeEntry   old;
+
+
+
+    {
+        std::lock_guard<std::mutex>  held  (m_lock);
+        auto                         found = m_volumes.find (directory);
+
+        if (found != m_volumes.end() && found->second.volume->IsAlive())
+        {
+            return true;
+        }
+
+        if (found != m_volumes.end())
+        {
+            old = std::move (found->second);
+            m_volumes.erase (found);
+        }
+    }
+
+    if (old.volume != nullptr)
+    {
+        old.volume->Remove (old.id);
+    }
+
+    if (!Win32VolumeWatch::TryFindRoot (directory, folder, root))
+    {
+        return false;
+    }
+
+    entry.volume = Win32VolumeWatch::Open (root);
+
+    if (entry.volume == nullptr)
+    {
+        return false;
+    }
+
+    entry.id = entry.volume->Add (folder, [directory, callback] (const std::vector<FolderChange> & changes) { callback (directory, changes); });
+
+    {
+        std::lock_guard<std::mutex>  held (m_lock);
+
+        m_volumes[directory] = std::move (entry);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32FolderWatcher::HasOpenHandle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32FolderWatcher::HasOpenHandle (const std::wstring & directory) const
+{
+    std::lock_guard<std::mutex>  held (m_lock);
+
+
+
+    return !m_volumes.contains (directory);
 }
 
 
@@ -159,6 +257,7 @@ void Win32FolderWatcher::Unwatch (const std::wstring & directory)
     std::unique_lock<std::mutex>  pending (m_network->lock);
     std::unique_lock<std::mutex>  held    (m_lock, std::defer_lock);
     auto                          found   = m_folders.end();
+    VolumeEntry                   volume;
 
 
 
@@ -167,6 +266,13 @@ void Win32FolderWatcher::Unwatch (const std::wstring & directory)
     pending.unlock();
 
     held.lock();
+
+    if (auto  watched = m_volumes.find (directory); watched != m_volumes.end())
+    {
+        volume = std::move (watched->second);
+        m_volumes.erase (watched);
+    }
+
     found = m_folders.find (directory);
 
     if (found != m_folders.end())
@@ -184,6 +290,12 @@ void Win32FolderWatcher::Unwatch (const std::wstring & directory)
     //  dropped first, has to finish before the caller can free what it calls
     //  into.
     m_called.wait (held, [this, &directory] () { return m_calling != directory; });
+    held.unlock();
+
+    if (volume.volume != nullptr)
+    {
+        volume.volume->Remove (volume.id);
+    }
 }
 
 
@@ -330,7 +442,7 @@ void Win32FolderWatcher::RunService()
 
             if (callback)
             {
-                callback (directory);
+                callback (directory, { FolderChange() });
             }
 
             {
@@ -387,7 +499,7 @@ void Win32FolderWatcher::DropUnusable (const std::vector<std::wstring> & directo
 
         if (callback)
         {
-            callback (directory);
+            callback (directory, { FolderChange() });
         }
 
         {
@@ -412,6 +524,13 @@ void Win32FolderWatcher::DropUnusable (const std::vector<std::wstring> & directo
 
 void Win32FolderWatcher::Stop()
 {
+    for (const auto & [directory, entry] : m_volumes)
+    {
+        entry.volume->Remove (entry.id);
+    }
+
+    m_volumes.clear();
+
     //  A network folder being opened has its handle closed by its own thread.
     {
         std::lock_guard<std::mutex>  held (m_network->lock);

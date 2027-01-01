@@ -144,6 +144,7 @@
     <ClCompile Include="CassoExplorer\Model\DiskImageCatalog.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskMessageText.cpp" />
     <ClCompile Include="CassoExplorer\Model\HostFolderReader.cpp" />
+    <ClCompile Include="CassoExplorer\Model\HostPathMove.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeChildChecks.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeImageNodes.cpp" />
     <ClCompile Include="Devices\Disk\AppleIIIBootSector.cpp" />
@@ -1342,10 +1343,13 @@
     <ClCompile Include="CassoExplorer\Model\GroupChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
     <ClCompile Include="CassoExplorer\Model\TypedPathHistory.cpp" />
+    <ClCompile Include="CassoExplorer\Model\FolderChanges.cpp" />
     <ClCompile Include="CassoExplorer\Model\FolderWatch.cpp" />
     <ClCompile Include="CassoExplorer\Model\FolderWatchPause.cpp" />
     <ClCompile Include="CassoExplorer\Model\RefreshAnchor.cpp" />
     <ClCompile Include="Seams\Win32FolderWatcher.cpp" />
+    <ClCompile Include="Seams\Win32VolumeWatch.cpp" />
+    <ClCompile Include="Core\FolderChangeRouter.cpp" />
     <ClCompile Include="CassoExplorer\Model\CatalogModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoImagesListing.cpp" />
     <ClCompile Include="CassoExplorer\Model\StockDisksListing.cpp" />
@@ -2564,6 +2568,7 @@
     <ClInclude Include="CassoExplorer\Model\DiskImageCatalog.h" />
     <ClInclude Include="CassoExplorer\Model\DiskMessageText.h" />
     <ClInclude Include="CassoExplorer\Model\HostFolderReader.h" />
+    <ClInclude Include="CassoExplorer\Model\HostPathMove.h" />
     <ClInclude Include="CassoExplorer\Model\TreeChildChecks.h" />
     <ClInclude Include="CassoExplorer\Model\TreeImageNodes.h" />
     <ClInclude Include="Devices\Disk\AppleIIIBootSector.h" />
@@ -3692,11 +3697,15 @@
     <ClInclude Include="CassoExplorer\Model\GroupChoices.h" />
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />
     <ClInclude Include="CassoExplorer\Model\TypedPathHistory.h" />
+    <ClInclude Include="CassoExplorer\Model\FolderChanges.h" />
     <ClInclude Include="CassoExplorer\Model\FolderWatch.h" />
     <ClInclude Include="CassoExplorer\Model\FolderWatchPause.h" />
     <ClInclude Include="CassoExplorer\Model\RefreshAnchor.h" />
     <ClInclude Include="CassoExplorer\Model\IFolderWatcher.h" />
     <ClInclude Include="Seams\Win32FolderWatcher.h" />
+    <ClInclude Include="Seams\Win32VolumeWatch.h" />
+    <ClInclude Include="Core\FolderChange.h" />
+    <ClInclude Include="Core\FolderChangeRouter.h" />
     <ClInclude Include="CassoExplorer\Model\CatalogModel.h" />
     <ClInclude Include="CassoExplorer\Model\CassoImagesListing.h" />
     <ClInclude Include="CassoExplorer\Model\StockDisksListing.h" />

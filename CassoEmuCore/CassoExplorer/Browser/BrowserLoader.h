@@ -60,6 +60,7 @@ public:
     void     ReloadAfterNavigation ();
     bool     IsOnMissingDrive      (const Location & location) const;
     HRESULT  LoadHostFolder        (const std::wstring & path);
+    HRESULT  LoadChangedRows       (const std::wstring & path, const FolderChanges & changes, std::vector<CatalogRow> & outRows, std::vector<std::wstring> & outGone);
     HRESULT  LoadRoot              (const std::wstring & id);
     HRESULT  LoadCassoImages       ();
     HRESULT  LoadRecycleBin        ();
@@ -116,6 +117,12 @@ private:
     std::unordered_map<std::wstring, ImageProblem>  m_imageProblems;
     std::unordered_map<std::wstring, ImageProblem>  m_unlistable;      // images with no catalog, by the file's time and size
     std::unordered_map<std::wstring, ImageProblem>  m_blockListable;   // block images whose volume opened, by the file's time and size
+
+    //  When Casso last loaded each image, by its path's key.
+    using LastLoads = std::unordered_map<std::wstring, int64_t>;
+
+    LastLoads   GetLastLoads () const;
+    CatalogRow  MakeHostRow  (const std::wstring & path, const HostFolderItem & item, const LastLoads & lastLoads, size_t index);
 
     Location  GetLocation      () const { return m_parts.model.HasTabs() ? m_parts.model.GetActiveTab().location : Location(); }
     bool      IsVolumeLocation () const { return m_parts.list.isImage || m_parts.list.isAppleDrive; }

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/FolderChanges.h"
 #include "CassoExplorer/Model/IFolderWatcher.h"
 
 
@@ -23,7 +24,8 @@
 //  THE BURST IS COLLAPSED HERE. Copying a hundred files reports a hundred
 //  changes, and each would otherwise be a re-read. A directory reported any
 //  number of times between one call to TakeChanged and the next comes back
-//  once, and the owner decides how long to wait before asking.
+//  once, with each changed entry once, and the owner decides how long to wait
+//  before asking.
 //
 //  CHANGES ARRIVE ON THE WATCHER'S THREAD, so nothing happens there but
 //  recording the directory and waking the owner. Everything else runs on the
@@ -55,10 +57,12 @@ public:
 
     //  The directories reported since this was last called, each once. False
     //  when nothing changed.
-    bool  TakeChanged (std::vector<std::wstring> & outDirectories);
+    bool  TakeChanged (std::vector<FolderChanges> & outChanges);
 
     //  Every window's watches at or below the paths closed, and opened again.
-    //  A path paused twice stays paused until both pauses are removed.
+    //  A path paused twice stays paused until both pauses are removed. A watch
+    //  with no open handle on the folder doesn't block a move, so it isn't
+    //  closed.
     static void  AddPause    (const std::vector<std::wstring> & paths);
     static void  RemovePause (const std::vector<std::wstring> & paths);
 
@@ -71,10 +75,11 @@ private:
     static std::wstring  Normalize (const std::wstring & directory);
 
     //  Runs on the watcher's thread: notes the directory and wakes the owner.
-    void  Record  (const std::wstring & directory);
+    void  Record  (const std::wstring & directory, const std::vector<FolderChange> & changes);
     void  StopAll ();
 
     static bool  IsPaused     (const std::wstring & directory);
+    bool         IsWatched    (const std::wstring & directory) const;
     void         ApplyWatches ();
 
     //  Every FolderWatch in the process, and the paths paused now. The lock
@@ -91,6 +96,6 @@ private:
 
     //  Guards the set below, which the watcher's thread writes and the owner's
     //  thread drains.
-    mutable std::mutex         m_lock;
-    std::set<std::wstring>     m_changed;
+    mutable std::mutex                     m_lock;
+    std::map<std::wstring, FolderChanges>  m_changed;
 };

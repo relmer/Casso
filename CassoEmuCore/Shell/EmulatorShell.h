@@ -1201,6 +1201,10 @@ protected:
     // Whether a command for the CPU thread is queued.
     bool         HasPendingCommandsForTest () { return m_cpuManager.HasPendingCommands(); }
 
+    // The part of the CPU thread's service pass for the disk inspector.
+    void                  PublishInspectorWhilePaused ();
+    ShellInspectorHost  & GetInspectorHostForTest     () { return m_inspectorHost; }
+
     // Replaces the test for unsaved edits in a disk inspector.
     std::function<bool ()>                                 m_inspectorEditsFn;
 
