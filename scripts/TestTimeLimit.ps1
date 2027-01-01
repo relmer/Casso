@@ -111,9 +111,9 @@ function Write-SlowTest {
 #  failed. Only a test that is over the limit in that run counts.
 #
 #  A list longer than MaxRerun fails without a second run. Load alone has put
-#  58 on it. The filter's length is limited too, because a Windows command line
-#  can't be longer than 32,767 characters, and RunTestShards.ps1 adds a class
-#  filter that can be as long as this one.
+#  58 on it. The filter's length is limited too, because RunTestShards.ps1 lists
+#  the tests with it, and a Windows command line can't be longer than 32,767
+#  characters.
 #
 function Test-UnitTestTimes {
     param([string]$ResultsCsv, [string]$BaselinePath, [double]$MaxSeconds, [hashtable]$DllLimits = @{}, [scriptblock]$RunAlone = $null, [int]$MaxRerun = 100)
