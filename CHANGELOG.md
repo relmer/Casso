@@ -23,6 +23,10 @@ Entries before versioning was introduced use dates only.
 - Fix "access denied" when another program renames, moves, or deletes a folder
   above a mounted disk image.
 - Stop Casso from using a full processor core while it's minimized.
+- Show the Apple ///'s internal drive's disk name over the drive rather than over
+  the chassis.
+- Hide the menu item for moving the floppy drives below the monitor on the
+  Apple ///. Its drives can't go there.
 
 #### Casso Explorer
 
