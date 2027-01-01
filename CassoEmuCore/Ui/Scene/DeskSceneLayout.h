@@ -424,7 +424,11 @@ public:
 
     // How far behind the bottom edge of the Apple ///'s sloped face its top
     // edge is, from scripts/modelgen/cad_apple3.py.
-    static constexpr float  kApple3FaceTopYMm      = 17.2f;
+    static constexpr float  kApple3FaceTopYMm      = 56.0f;
+
+    // That edge is a lip, this much higher than the top behind it, where the
+    // feet of a device on the machine are.
+    static constexpr float  kApple3LipMm           = 7.3f;
 
     // Desk space between the stack's right edge and the cassette recorder,
     // and how far the recorder's key end stands forward of the drives'
@@ -683,6 +687,7 @@ private:
                                      SceneBounds            & bounds,
                                      DeskSceneComposition   & out);
     static float    GetSetBackMm    (DeskDriveModel bottom);
+    static float    GetSeatDropMm   (DeskDriveModel bottom);
     static void     PlaceStack      (const DeskSceneMetrics & metrics,
                                      DeskDriveSpot            spot,
                                      bool                     everyExtra,

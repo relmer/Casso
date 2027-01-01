@@ -56,12 +56,12 @@ tolerance its source supports, about 1 to 3 mm.
 | Feet | 3 mm, by eye | TCD `fig06`, `fig13a` |
 | Construction | cast aluminum base, molded plastic cover | POG appendix D |
 | Depth of the upper body, front face to the back of the fins | 282.2 mm, measured; the fins start at 238.5 mm | SIDE |
-| Front face | from 44.8 mm above the desk to the top, leaning back 25 to 30 degrees (about 45 to 55 mm), measured. **The model has 10 degrees (17.2 mm)** | SIDE; PAT Fig. 4 |
-| Top, front edge | 5 to 9 mm higher than the rest of the top, sloping down over about 40 mm, measured. **The model's top is flat** | SIDE; PAT Fig. 4 |
+| Front face | from 44.8 mm above the desk to the top, leaning back 28 degrees, its top edge 56 mm back, measured | SIDE; PAT Fig. 4 |
+| Top, front edge | 7.3 mm higher than the rest of the top, sloping down to it over 28.5 mm, measured | SIDE; PAT Fig. 4 |
 | Cover's lower edge | slopes from the face down to 27.8 mm at 79.5 mm back, then level, measured | SIDE |
 | Keyboard section | 180 mm in front of the face, the rest of the documented depth; slope by eye | SIDE; TCD `fig02` |
-| Logo plates | 34.5 to 86 mm and 90.6 to 112 mm from the left, measured | photograph of the body beside a Disk ///, 0.32 mm per pixel |
-| Built-in drive | slot 137.8 mm wide, centered 313 mm from the left, measured; latch, recess and lamp as on the Disk /// | the same photograph |
+| Logo plates | 44.1 to 105.3 mm and 108.6 to 132.1 mm from the left, measured | photograph of the body beside a Disk ///, squared up by the face's corners |
+| Built-in drive | slot 137.8 mm wide, centered 362.5 mm from the left, measured; latch, recess and lamp as on the Disk /// | the same photograph |
 | Text interlace switch (Plus) | left side, about halfway back, just above the bottom of the cover | POG p. 16 |
 
 **The stated height and the photographs differ.** Apple's 4.8 inches is not
@@ -70,12 +70,10 @@ documented dimension, put the top 142 to 151 mm above the desk. The 4.8
 inches may be measured at another point of the case. The model uses the side
 photograph.
 
-**The model's front face is too upright.** The earlier reading of the side
-photograph was wrong, and the patent's side view has the same slope as the
-photograph. A correction moves `FACE_TOP_Y` in `cad_apple3.py`, the top's
-profile, the drive's place on the face, `DeskSceneLayout::kApple3FaceTopYMm`,
-the latch's pivot and the drive's click box. The ProFile and the monitor move
-back with the top edge. The owner deferred it on 2026-12-31.
+On top of the machine, the front of a ProFile or a monitor is at the face's top
+edge, as in photographs of real stacks. Their feet are on the level part of the
+top, behind the lip, and are tall enough that the case clears it. The ProFile's
+feet are 10 mm high, measured, and its documented 111.5 mm height includes them.
 
 The keyboard section is modeled, with every key and its legend.
 
@@ -129,7 +127,7 @@ flange, from a photograph of an Apple /// sold with a ProFile. Its center is
 | Front | power switch and contrast knob, right of the tube | MON p. 3 |
 | Back | hand grip, brightness, vertical hold, vertical size, RCA video input, power cord | MON p. 3 |
 | Front face | leans back 4 degrees, measured | photographs listed in the README |
-| Feet | four, each 16 by 17 mm and 11 mm high, 12 mm in from each side and 54 and 170 mm behind the front | as modeled, from MPAT's bottom view |
+| Feet | four, each 20 mm square and 7.5 mm high, 30 mm in from each side and 54 and 170 mm behind the front | measured, the photographs of the bottom and of the whole stack |
 | Case form | a front face tilted back, the tube and a control panel to its right behind one bezel, four feet, and a tapered tube housing at the rear | MPAT Fig. 2 to Fig. 6; WMC photographs |
 
 Phosphor: green (A3M0039). The catalog entry is `AppleMonitorIII`, default

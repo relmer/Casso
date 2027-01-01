@@ -655,7 +655,7 @@ public:
         AssertSucceeded (DeskSceneLayout::Compute (vp, 96, 2, metrics, comp));
 
         Assert::AreEqual (1, comp.extraCount);
-        Assert::AreEqual (114.0f, comp.monitorWorld[13], 0.01f, L"the monitor stands on the ProFile");
+        Assert::AreEqual (114.0f, comp.monitorWorld[13] + metrics.monitorMin[2], 0.01f, L"the monitor's feet are on the ProFile");
         Assert::IsTrue   (comp.driveWorld[1][13] > comp.driveWorld[0][13], L"drive 2 stands on drive 1");
         Assert::AreEqual (comp.driveWorld[0][12], comp.driveWorld[1][12], 0.01f, L"in one column");
         Assert::IsTrue   (comp.driveWorld[0][12] + metrics.driveMin[0] >= comp.extraWorld[0][12] + 439.0f, L"right of the ProFile");
@@ -749,8 +749,8 @@ public:
         }
         else if (model == DeskDriveModel::ProFile)
         {
-            lo[1] = -0.85f;
-            hi[0] = 438.91f;  hi[1] = 227.27f;  hi[2] = 111.51f;
+            lo[1] = -0.85f;   lo[2] = -10.0f;
+            hi[0] = 438.91f;  hi[1] = 227.27f;  hi[2] = 101.51f;
         }
         else if (model == DeskDriveModel::Sider)
         {

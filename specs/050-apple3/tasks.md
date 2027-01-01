@@ -268,7 +268,7 @@ reads the clock and both joystick ports.
 **Goal**: measured models and the stacked arrangement. Independent of
 Phases 3 to 11; can start after T001.
 
-- [x] T106 [US10] Measure every dimension in `contracts/desk-models.md` that is in no Apple document from photographs, as a fraction of a documented one, and mark it `measured`. The body's profile is from a nearly square-on side photograph, its back panel from a square-on rear one, and each model's README lists its images and scales. The body model's front face differs from the measurement; see the open items
+- [x] T106 [US10] Measure every dimension in `contracts/desk-models.md` that is in no Apple document from photographs, as a fraction of a documented one, and mark it `measured`. The body's profile is from a nearly square-on side photograph, its back panel from a square-on rear one, and each model's README lists its images and scales.
 - [x] T107 [P] [US10] Write `scripts/modelgen/cad_apple3.py` (body ending at the front of the upper body, drive bay with door, latch and lamp in the existing palette colors, back panel with every connector at its position, badge variants) and `Resources/Models/Apple3/README.md` with sources
 - [x] T108 [P] [US10] Write `scripts/modelgen/cad_monitor3.py` (case, spherical-sag glass, anti-glare mesh, controls, lamp, brand stamp) and `Resources/Models/Monitor3/README.md`
 - [x] T109 [P] [US10] Write `scripts/modelgen/cad_disk3.py` and `Resources/Models/Disk3/README.md`
@@ -430,9 +430,6 @@ says otherwise.
 Apple /// are commits on this branch until they are merged there.
 
 - `validation/feature-audit.md` lists what the audit left open.
-- The Apple /// model's front face leans back 10 degrees, and the real one 25
-  to 30. The correction is in `contracts/desk-models.md`, deferred by the owner
-  on 2026-12-31.
 - Dropping a disk on a drive in the 3D view hasn't been checked with a real
   mouse (T142).
 - The System Demo's DSK file, which the file listing and CassoLink tests use,

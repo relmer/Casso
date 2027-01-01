@@ -25,22 +25,27 @@ with their pages in `photo-sources.md` there.
 
 - **Width, 444.5 mm**, Apple's figure (Apple /// Plus Owner's Guide,
   appendix D).
-- **The profile** was read from the side photograph at 0.265 mm per pixel,
-  scaled by the whole machine's documented depth of 462.3 mm: the top 141.8
-  mm above the desk; the front face from 44.8 mm up at its bottom edge to
-  the top, its top edge 17.2 mm back, a lean of about 10 degrees; the
-  cover's lower edge sloping from the face down to 27.8 mm at 79.5 mm back,
-  then level to the fins at 238.5 mm; the fins' back face at 282.2 mm.
+- **The profile** was read from the side photograph. The camera was above the
+  machine and a little in front of it, so its position was solved from the
+  documented width and the whole machine's documented depth of 462.3 mm. The
+  front face goes from 44.8 mm above the desk, at its bottom edge, to 149.1
+  mm, 56 mm back, which is a lean of about 28 degrees. The design patent's side
+  view (Des. 268,584, figure 4) has the same slope to within about 5 degrees.
+  The top slopes down from the face's top edge to 141.8 mm at 84.5 mm back,
+  then is level. The cover's lower edge slopes from the face down to 27.8 mm
+  at 79.5 mm back, then is level to the fins at 238.5 mm. The fins' back face is
+  at 282.2 mm.
 - **The rear** was read from the rear photograph at 0.276 mm per pixel,
   scaled by the casting's width: the fins on a 12.7 mm pitch down to 30.5 mm
   above the desk; the slot openings 172.5 to 269 mm from the left as seen
   from behind and 42.8 to 125.6 mm high; the legs, the connector plate
   (34.5 to 285.7 mm) and the power plate (316 to 407 mm); and the connectors'
   centers, 11.9 mm above the desk.
-- **The face** was read from the front photograph at 0.32 mm per pixel. The
-  slot is 137.8 mm wide, the width the Disk /// is scaled from, centered at
-  313 mm from the left. The drive's latch, recess and lamp follow the Disk
-  ///'s, which has the same mechanism.
+- **The face** was read from the front photograph, squared up by the face's
+  four corners. The slot is 137.8 mm wide, the width the Disk /// is scaled
+  from, centered at 362.5 mm from the left. The logo plates are 44.1 to 105.3
+  mm and 108.6 to 132.1 mm from the left. The drive's latch, recess and lamp
+  are the Disk ///'s, which has the same mechanism, in a taller notch.
 - **The back panel's connectors** were placed from close-ups of the rear
   photograph at 0.083 mm per pixel; their dimensions come from the standards:
   - the floppy disk connector, the 26-position shrouded header modeled on

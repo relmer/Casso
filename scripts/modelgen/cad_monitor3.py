@@ -37,8 +37,8 @@ W          = 436.6
 TOP        = 269.9
 D          = 317.5
 
-FOOT_H     = 11.0
-TIP_Z      = 27.0         # the front face's bottom edge, at y = 0
+FOOT_H     = 7.5
+TIP_Z      = 21.0         # the front face's bottom edge, at y = 0
 SHELL_BOT  = 180.0        # the shell's back edge at the bottom and the top
 SHELL_TOP  = 165.0
 SHELL_BACK_Z = 264.0      # its top is lower at the back
@@ -172,7 +172,7 @@ m = Model()
 # --------------------------------------------------------------------- shell
 
 lean  = math.tan(math.radians(FACE_TILT_DEG))
-outer = side_profile([(0.0, TIP_Z), (7.0, 20.0), (47.0, FOOT_H), (SHELL_BOT, FOOT_H),
+outer = side_profile([(0.0, TIP_Z), (7.0, FOOT_H + 6.5), (47.0, FOOT_H), (SHELL_BOT, FOOT_H),
                       (SHELL_TOP + 0.6, TOP - 15.0), (SHELL_TOP - 8.0, SHELL_BACK_Z), ((TOP - TIP_Z) * lean, TOP)])
 outer = outer.edges(cq.selectors.BoxSelector((-1.0, (TOP - TIP_Z) * lean - 1.0, TOP - 1.0), (W + 1.0, (TOP - TIP_Z) * lean + 1.0, TOP + 1.0))).fillet(TOP_R)
 outer = outer.edges(cq.selectors.BoxSelector((-1.0, -1.0, TIP_Z - 1.0), (W + 1.0, 1.0, TIP_Z + 1.0))).fillet(3.0)
@@ -561,12 +561,13 @@ m.add("caution_label_print", on_back(ink(lines, CTRL_Y + 0.35)), INK, tolerance=
 
 # ---------------------------------------------------------------------- feet
 
-FEET_X = (12.0, W - 28.0)
+FOOT_W = 20.0
+FEET_X = (30.0, W - 30.0 - FOOT_W)
 FEET_Y = (54.0, 170.0)
 
 for i, fx in enumerate(FEET_X):
     for j, fy in enumerate(FEET_Y):
-        foot = box(fx, fy, 0.0, fx + 16.0, fy + 17.0, FOOT_H + 1.0).edges("|Z").fillet(1.5)
+        foot = box(fx, fy, 0.0, fx + FOOT_W, fy + FOOT_W, FOOT_H + 1.0).edges("|Z").fillet(1.5)
         m.add(f"foot_{i}{j}", foot, RUBBER)
 
 
