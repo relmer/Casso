@@ -1,6 +1,7 @@
 # User-Facing Contract: Pascal Source-Level Debugging
 
-The owner approved all text here on 2026-12-31.
+The owner approved all text here on 2026-12-31, except "P-code pane", which is
+**UNAPPROVED**.
 
 ## Panes
 
@@ -138,6 +139,128 @@ variable is `word <n>` in a procedure, `global <n>` in the program,
 `stack <n>` on the Pascal stack (0 is the top), or `$hhhh`. Its value is
 `<decimal> ($hhhh)`. Its Type cell is "Parameter", "Local", "Global", "Stack",
 or "Memory".
+
+## P-code pane
+
+**UNAPPROVED.** The columns are "Heat", "Offset", "Bytes", "P-code", "Operand",
+"Comment", and "Inputs and result". The toolbar is "P-code options", with "Show
+heat", "Show comments", and "Show source code".
+
+- View > "P-code" has "P-code 1" to "P-code 4".
+- The menu of an instruction has "Set next statement" and "Show next statement".
+- Tip of the Heat heading: "How often the instruction was run or changed in
+  memory. An instruction that hasn't run has no color."
+- Color key: "Where the next instruction jumps to", "Jump that will be taken",
+  "Jump that won't be taken".
+- Tips of the arrows: "This jump will be taken", "This jump won't be taken",
+  "This jump was taken".
+- Tip of a jump: "Offset <n>", and "Line <n>: <text>" under it.
+- Inputs: `<variable>=<value>`, `stack <n>=<value>`, `word <n>=<value>`,
+  `global <n>=<value>`. Result: the same, "jump to <n>", or "no jump".
+
+The comments, with `{}` for a number, an identifier, or a size:
+
+- ATAN: pop a real, push its arctangent
+- Breakpoint
+- CASE: pop a value, jump to the case for {} to {}, or go on
+- COS: pop a real, push its cosine
+- Call procedure {}
+- Call procedure {} of segment {}
+- Call standard procedure {}
+- Call {}
+- Case {}: go to {}
+- Check that a string has the character at the index on top
+- Convert the integer under the top real to a real
+- Do nothing
+- EXIT: return from a procedure
+- EXP: pop a real, push e to that power
+- Exit to the operating system
+- FILLCHAR: fill memory with a character
+- HALT: stop the program
+- IDSEARCH: look up a reserved word
+- IORESULT: push the result of the last I/O
+- Jump to {}
+- LN: pop a real, push its natural logarithm
+- LOG: pop a real, push its base 10 logarithm
+- Load a segment from the disk
+- MARK: save where the heap ends
+- MEMAVAIL: push the count of free words
+- MOVELEFT: copy bytes, the first one first
+- MOVERIGHT: copy bytes, the last one first
+- Make the set on top {} long
+- Move the address on top up {}
+- NEW: make a dynamic variable
+- PWROFTEN: pop an integer, push 10 to that power
+- Pop a Boolean, jump to {} if it is FALSE
+- Pop a Boolean, push NOT of it
+- Pop a packed array's address and an index, push the element's place ({} to a word)
+- Pop a real, push its absolute value
+- Pop a real, push its negative
+- Pop a real, push its square
+- Pop a value and a set, push TRUE if the value is in the set
+- Pop a value and its limits, check it, push it again
+- Pop a value, push the set with only that member
+- Pop an address and a value, store the value there
+- Pop an address and an index, push the byte there
+- Pop an address and {}, store them there
+- Pop an address, an index, and a byte, store the byte there
+- Pop an address, push the word there
+- Pop an address, push the word {} past it
+- Pop an address, push the {} there
+- Pop an array's address and an index, push the element's address ({} each)
+- Pop an integer, push it as a real
+- Pop an integer, push its absolute value
+- Pop an integer, push its negative
+- Pop an integer, push its square
+- Pop into 
+- Pop the place of a packed field and a value, store the value there
+- Pop the place of a packed field, push the field
+- Pop two Booleans, push the first AND the second
+- Pop two Booleans, push the first OR the second
+- Pop two addresses, copy the second's string to the first (up to {} characters)
+- Pop two addresses, copy {} from the second to the first
+- Pop two integers, jump to {} if they are equal
+- Pop two integers, jump to {} if they are not equal
+- Pop two integers, push the first DIV the second
+- Pop two integers, push the first MOD the second
+- Pop two integers, push the first minus the second
+- Pop two integers, push their product
+- Pop two integers, push their sum
+- Pop two reals, push the first / the second
+- Pop two reals, push the first minus the second
+- Pop two reals, push their product
+- Pop two reals, push their sum
+- Pop two sets, push the first without the members of the second
+- Pop two sets, push the members in both
+- Pop two sets, push the members in either
+- Pop two values, push the set of the values from the first to the second
+- Pop two {}, push TRUE if {}
+- Push 
+- Push NIL
+- Push a constant of {}
+- Push the address of 
+- Push the address of the characters
+- Push the address of the string
+- Push {:g}
+- Push {}
+- RELEASE: free the heap back to a mark
+- ROUND: pop a real, push the nearest integer
+- Release a segment's memory
+- Return
+- Return, with {} of result
+- SCAN: look for a character
+- SIN: pop a real, push its sine
+- SQRT: pop a real, push its square root
+- Stop with an error if the last I/O failed
+- TIME: read the clock
+- TREESEARCH: look up an identifier in a tree
+- TRUNC: pop a real, push its whole part
+- UNITBUSY: push TRUE if a device is busy
+- UNITCLEAR: reset a device
+- UNITREAD: read from a device
+- UNITSTATUS: get the status of a device
+- UNITWAIT: wait for a device
+- UNITWRITE: write to a device
 
 ## Casso Explorer
 

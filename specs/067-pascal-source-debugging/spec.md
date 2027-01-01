@@ -648,6 +648,21 @@ card's anchor and text on screen.
   tab at the same stop. With no code on screen the last choice stays, and a
   stop in none of the code on screen MUST list the instruction's rows. This
   replaces 035's rule that a C line's rows take the place of the instruction's.
+- **FR-047**: In the P-code pane, the next instruction's row MUST have the
+  values it uses and its result, as the disassembly has for a 6502 instruction.
+  A result that isn't worked out, such as a call's, MUST be left blank.
+- **FR-048**: Each row of the P-code pane MUST have a comment with what the
+  instruction does in plain words, with the variable's or procedure's
+  identifier when there is one. A toolbar button MUST turn the comments off,
+  and the pane's tips have them then.
+- **FR-049**: The P-code pane MUST have what the disassembly has: a row with
+  each Pascal line above its instructions, syntax colors, the heat column, an
+  arrow to where the next instruction jumps and a dotted one from the jump the
+  last step took, tips for operands, and a color key. Dragging the next
+  instruction's arrow to another instruction, or "Set next statement", MUST set
+  IPC. Up to four views can be open, and each after the first has its procedure
+  until another is selected in it. The toolbar MUST turn the source lines and the heat
+  column on and off.
 
 **Expressions and conditions**
 

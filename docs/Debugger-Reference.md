@@ -3079,7 +3079,13 @@ BP PASCAL LOOPS.LST:21 IF (I > 3) AND (PLAYERS[I].NAME = 'ADA')
 ### Pascal panes
 
 **P-code** lists the instructions of the procedure selected on the call stack,
-with the next one marked. Ctrl+K, G goes from a Pascal line to its p-code, and
+with the next one marked. Each has a comment with what it does, such as `Push the
+address of PLAYERS`, so you don't need to know p-code. The next instruction also
+has the values it uses and its result, and an arrow to its target if it jumps.
+The Pascal lines are above their instructions. The toolbar turns the comments,
+the source lines, and the heat column on and off. Drag the yellow arrow to another
+instruction to run that one next. View > "P-code" opens up to four views, each
+on a different procedure. Ctrl+K, G goes from a Pascal line to its p-code, and
 from an instruction to its line. **Pascal registers** has the Pascal
 interpreter's registers and position. **Pascal stack** has the intermediate
 values that p-code instructions work on. Double-click a value to

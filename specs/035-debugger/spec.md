@@ -3537,9 +3537,11 @@ either again.
   within the same item MUST NOT move it. A timed notice and a color tip
   stacked under an operand tip MUST be placed against their anchor (amended
   2026-10-14).
-- **FR-236**: Every list but the disassemblies (registers, stack, watches,
-  call stack, breakpoints, trace, heat map ranges, both event logs and the
-  diagnostics panes) and the tips of text MUST use the proportional face. A
+- **FR-236**: Every list but the device panels' (registers, stack, watches,
+  autos, locals, symbols, call stack, breakpoints, trace, heat map ranges, and
+  the logs) MUST be monospace, and the device panels' lists and the tips of text
+  MUST use the proportional face (amended 2027-01-01 by 067; only the code panes
+  were monospace before). A
   memory window's addresses MUST be proportional and its bytes monospace.
   The flags cell on the P register's row MUST be monospace, so its letters
   line up. The disassemblies, the source panes, the console and the tips of code or

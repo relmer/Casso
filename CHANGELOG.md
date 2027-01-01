@@ -28,6 +28,8 @@ Entries before versioning was introduced use dates only.
   breakpoint conditions. Stop when a Pascal variable changes, or on an
   execution error.
 - Profile by Pascal procedure.
+- See what each p-code instruction does, in plain English. Nobody has been fluent
+  in p-code since 1985.
 
 ### Changed
 
@@ -36,6 +38,8 @@ Entries before versioning was introduced use dates only.
 - Match the Autos pane to the code you're looking at: C or Pascal variables for
   source, registers and memory for disassembly, and the stack for p-code. Look at
   two at a time and you get both.
+- Use the fixed-width font in every pane with symbols or values, so they match the
+  code.
 
 #### Casso Explorer
 
