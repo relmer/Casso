@@ -479,7 +479,7 @@ incompatible with AddressSanitizer.
 
 **Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps. For a scenario run, it also extracts the CiderPress test files with `cp2.exe`, and copies the Sider drive images from `Downloads\Casso\TestDisks\Sider`. Without `cp2.exe`, the tests that read the extracted files fail. Without those images, the Sider install tests fail. The three tests that run the Sider installer take minutes each, so each has `OnDemand_` in its title and runs only when the filter contains `OnDemand`.
 
-**Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record it balances by test count. A filtered run does not replace the record.
+**Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record, as on CI, it uses the seconds per class in `scripts/TestTimes.csv`. A filtered run does not replace the record. To refresh `TestTimes.csv`, run the Debug unit tests while the PC isn't busy, then run `scripts/UpdateTestTimes.ps1`.
 
 **Cost and when to run it.** Measured 2026-11-30 on one machine, the unit
 suite in 12 shards:
