@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Fixed
+
+#### Casso
+
+- Stop Casso from using a full processor core while it's minimized.
+
+#### Debugger
+
+- Update an open disk inspector when you move through history.
+- Stop coloring the debugger's heat map while its pane is closed.
+
 ## [1.36.0] - 2026-12-31
 
 ### Added

@@ -145,6 +145,7 @@ public:
     const std::vector<Byte>                                & GetUnwrittenLevels () const { return m_unwritten; }
     const std::vector<Byte>                                & GetChangedLevels   () const { return m_changed; }
     const std::vector<Byte>                                & GetEditedLevels    () const { return m_edited; }
+    uint64_t                                                 GetBuildCount      () const { return m_buildCount; }
     bool                                                     HasCellColors      () const { return m_cells.size() == (size_t) kAddressCount; }
     uint16_t                                                 GetRegionAt        (Word address) const { return (m_regions.size() == (size_t) kAddressCount) ? m_regions[address] : (uint16_t) 0; }
 
@@ -192,6 +193,7 @@ private:
     std::vector<Byte>                                m_edited;
     std::vector<Byte>                                m_changed;
     std::vector<uint32_t>                            m_cells;
+    uint64_t                                         m_buildCount   = 0;
     Palette                                          m_palette;
     HeatMapOptions                                   m_options;
     std::vector<Byte>                                m_opcodes;
@@ -203,11 +205,11 @@ private:
     std::optional<Word>                              m_found;
     std::vector<Breakpoint>                          m_breakpoints;
     std::shared_ptr<const HeatMapSymbols>            m_symbols;
-    Bank                                             m_symbolsBank   = Bank::Cpu;
+    Bank                                             m_symbolsBank  = Bank::Cpu;
     std::vector<Byte>                                m_symbolMarks;
     std::vector<uint16_t>                            m_regions;
     MemoryRegionKeys::SlotCards                      m_slotCards;
     std::string                                      m_machineId;
     MemoryRegionKeys::Colors                         m_regionColors;
-    Bank                                             m_shownBank     = Bank::Cpu;
+    Bank                                             m_shownBank    = Bank::Cpu;
 };

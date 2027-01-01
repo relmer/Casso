@@ -667,6 +667,14 @@ struct DebuggerViewSnapshot
         std::vector<Byte>                       unwritten;
         std::vector<Byte>                       changed;
         std::vector<Byte>                       edited;
+
+        //  Whether the map was read for it, which it isn't while the map is
+        //  not on screen.
+        bool  IsRead() const
+        {
+            return serial != 0 || !execute.empty() || !read.empty() || !write.empty() || !opcodes.empty() || !instructions.empty() ||
+                   !values.empty() || !regions.empty() || !unwritten.empty() || !changed.empty() || !edited.empty();
+        }
     };
 
     HeatMapState                          heatMap;

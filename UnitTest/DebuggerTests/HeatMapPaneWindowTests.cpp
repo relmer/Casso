@@ -949,6 +949,48 @@ namespace HeatMapPaneWindowTests
 
 
 
+        //  The machine doesn't read its map while the pane is closed. Coloring
+        //  all the cells for each snapshot was a third of the window's time.
+        TEST_METHOD (WhileThePaneIsClosedTheCellsAreNotColoredAgain)
+        {
+            static constexpr Word                    kHot   = 0x0300;
+            CassoTheme                               theme  = CassoTheme::MakeSkeuomorphic();
+            HeatMapHost                              host;
+            HeatMapWindow                            window (theme, host);
+            HeatMapView                            * view   = nullptr;
+            std::unique_ptr<DebuggerViewSnapshot>    read   = std::make_unique<DebuggerViewSnapshot>();
+            std::unique_ptr<DebuggerViewSnapshot>    unread = std::make_unique<DebuggerViewSnapshot>();
+            uint32_t                                 hot    = 0;
+            uint32_t                                 cold   = 0;
+            uint64_t                                 builds = 0;
+
+
+
+            BuildShown (window);
+
+            read->heatMap.serial = 5;
+            read->heatMap.execute.assign ((size_t) HeatMapCells::kAddressCount, 0);
+            read->heatMap.execute[kHot] = 0xFF;
+
+            view = window.GetHeatMapPane().GetView();
+            window.GetHeatMapPane().Apply (*read);
+            hot = view->GetCellColor (kHot);
+
+            window.GetHeatMapPane().Apply (*unread);
+            cold   = view->GetCellColor (kHot);
+            builds = view->GetBuildCount();
+            Assert::AreNotEqual (hot, cold, L"cleared");
+
+            window.GetHeatMapPane().Apply (*unread);
+            window.GetHeatMapPane().Apply (*unread);
+            Assert::AreEqual (builds, view->GetBuildCount());
+
+            window.GetHeatMapPane().Apply (*read);
+            Assert::AreEqual (hot, view->GetCellColor (kHot), L"the last reading again, with the pane open");
+        }
+
+
+
         //  Tab goes through the pane in reading order: the toolbars' rows top
         //  to bottom, the address box after the buttons to its left, then the
         //  map, then the title bar.

@@ -1339,6 +1339,7 @@ void HeatMapPane::Apply (const DebuggerViewSnapshot & snapshot)
     const DebuggerViewSnapshot::HeatMapState  & state      = snapshot.heatMap;
     std::vector<HeatMapView::Breakpoint>        breakpoints;
     bool                                        isNewHover = state.hover != nullptr;
+    bool                                        isRead     = state.IsRead();
 
 
 
@@ -1374,10 +1375,12 @@ void HeatMapPane::Apply (const DebuggerViewSnapshot & snapshot)
 
     //  The machine reads its map only now and then while it runs, and the
     //  snapshots between have the same reading, whose cells are already
-    //  colored. A state no reading numbered is always new.
-    if (state.serial == 0 || state.serial != m_appliedSerial)
+    //  colored. A state no reading numbered is always new. With the map off
+    //  the screen there is no reading, and the cells are cleared once.
+    if (isRead ? (state.serial == 0 || state.serial != m_appliedSerial) : !m_isCleared)
     {
         m_appliedSerial = state.serial;
+        m_isCleared     = !isRead;
 
         m_view->SetOpcodes       (state.opcodes);
         m_view->SetInstructions  (state.instructions);
