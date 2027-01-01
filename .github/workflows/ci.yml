@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a branch cancels the jobs of the branch's earlier run, through
+# the `concurrency` group of each job. Two things are never canceled. `release`
+# has no group, so a push can't stop a release in the middle. The run of a
+# version bump has a group that no other run uses, so the release is built from
+# the version bump and not from a later commit. For the same reason, a version
+# bump doesn't cancel the run before it.
 jobs:
   # Full-tree style audit. The pre-push hook checks only the lines a push
   # adds; this is the backstop that keeps the swept-to-zero backlog at zero
@@ -21,6 +27,9 @@ jobs:
   # not surface as a mysterious build error.
   style:
     runs-on: windows-latest
+    concurrency:
+      group: ${{ github.workflow }}-style-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     timeout-minutes: 10
 
     steps:
@@ -42,6 +51,9 @@ jobs:
     name: build-and-test (${{ matrix.configuration }}, ${{ matrix.platform }}, ${{ matrix.projects }}${{ matrix.parts > 1 && format(', part {0} of {1}', matrix.part, matrix.parts) || '' }})
     runs-on: windows-latest
     timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-build-and-test-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       matrix:
         include:
@@ -225,6 +237,9 @@ jobs:
     name: asan (${{ matrix.project }}${{ matrix.parts > 1 && format(', part {0} of {1}', matrix.part, matrix.parts) || '' }})
     runs-on: windows-latest
     timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-asan-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       matrix:
         include:
@@ -288,6 +303,9 @@ jobs:
     name: analyze (${{ matrix.group }})
     runs-on: windows-latest
     timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-analyze-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       matrix:
         include:
@@ -323,6 +341,9 @@ jobs:
     name: build-arm64 (${{ matrix.configuration }}, ${{ matrix.projects }})
     runs-on: windows-latest
     timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-build-arm64-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       matrix:
         include:
