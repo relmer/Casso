@@ -65,7 +65,8 @@ public:
                       const std::string                      & scriptText,
                       DebugAttachResult                      & result);
 
-    //  One command request, the line escaped as JSON.
+    //  One command request, the line escaped as JSON. A budget of 0 is for a
+    //  line that starts no run, and the request has none.
     static std::string  BuildCommand (int64_t id, const std::string & line, const std::string & mode, uint64_t budget, bool overwrite = false, bool isLogged = true);
 
 private:

@@ -31,7 +31,12 @@ std::string DebugAttachRunner::BuildCommand (int64_t id, const std::string & lin
     members.emplace_back ("id",     JsonValue ((double) id));
     members.emplace_back ("line",   JsonValue (line));
     members.emplace_back ("mode",   JsonValue (mode));
-    members.emplace_back ("budget", JsonValue ((double) budget));
+
+    //  A budget of 0 is malformed to the server.
+    if (budget != 0)
+    {
+        members.emplace_back ("budget", JsonValue ((double) budget));
+    }
 
     //  Absent unless set, so a server built before the option reads the
     //  same request it always did.
