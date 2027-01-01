@@ -311,4 +311,46 @@ public:
 
         Assert::IsTrue (ThirteenSectorCodec::IsThirteenSector (image));
     }
+
+
+
+    //  A protected 16-sector disk, as captured: nonstandard whole tracks, and
+    //  13-sector entries for two of them and for the noise between tracks.
+    TEST_METHOD (IsThirteenSector_FewThirteenSectorEntries_IsFalse)
+    {
+        static constexpr int  kNoisePositions[] = { 23, 25, 26, 42, 46, 53, 67, 83, 90, 97 };
+
+
+
+        DiskImage    image;
+        FormatStamp  stamp;
+        WozMetadata  meta;
+        StampTrack   entry;
+
+
+
+        StampDiskFixtures::MakeSixteenSector (image);
+        ReplaceFirstNibble (image, k96, kD7);
+        meta = image.GetWozMetadata();
+
+        for (int track = 0; track < StampDiskFixtures::kTracks; track++)
+        {
+            entry.position = track * DiskImage::kQuarterTracksPerWholeTrack;
+            entry.encoding = (track == 6 || track == 11) ? StampEncoding::Thirteen : StampEncoding::Nonstandard;
+            stamp.tracks.push_back (entry);
+        }
+
+        for (int position : kNoisePositions)
+        {
+            entry.position = position;
+            entry.encoding = StampEncoding::Thirteen;
+            stamp.tracks.push_back (entry);
+        }
+
+        FormatStampChunk::SetStamp (meta, stamp);
+        image.SetWozMetadata (meta);
+
+        Assert::IsFalse (ThirteenSectorCodec::IsThirteenSector (image));
+        Assert::IsFalse (ThirteenSectorCodec::IsThirteenSectorBoot (image));
+    }
 };

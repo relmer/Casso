@@ -3,6 +3,7 @@
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
 #include "InspectorTrackBuilder.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -158,6 +159,47 @@ public:
         Assert::AreEqual (0, analysis.sectorsFound, L"its fields count toward neither found nor good");
         Assert::AreEqual (8, static_cast<int> (analysis.fields.size()), L"the fields are still listed");
         Assert::AreEqual (4, CountFindings (analysis, FindingKind::AddressChecksumFailed));
+    }
+
+
+
+    //  Weak bits that read as $AA nibbles after a 13-sector prologue pass as
+    //  an address field of zeros.
+    TEST_METHOD (NoiseThatReadsAsAnAddressOfZeros_IsNotASector)
+    {
+        InspectorTrackBuilder  noise;
+        InspectorTrackBuilder  sector;
+        TrackAnalysis          analysis;
+        SectorBytes            bytes      = {};
+        bool                   isThirteen = false;
+        int                    i          = 0;
+
+
+
+        noise.AppendAddressField (DiskFieldKind::Thirteen, 0, 0, 0);
+
+        for (i = 0; i < 6000; i++)
+        {
+            noise.AppendNibble (0x96);
+        }
+
+        analysis = Analyze (noise);
+
+        Assert::AreEqual (1, static_cast<int> (analysis.fields.size()));
+        Assert::IsTrue   (analysis.fields[0].isAddressChecksumGood);
+        Assert::IsTrue   (analysis.trackClass == TrackClass::Nonstandard);
+        Assert::AreEqual (0, analysis.sectorsFound);
+        Assert::IsFalse  (ThirteenSectorCodec::TryReadBootTrack (*noise.MakeBitCopy(), isThirteen));
+
+        sector.AppendSync         (48);
+        sector.AppendAddressField (DiskFieldKind::Thirteen, 0, 0, 0);
+        sector.AppendSync         (6);
+        sector.AppendDataField    (DiskFieldKind::Thirteen, bytes);
+        sector.AppendSync         (20);
+
+        Assert::IsTrue (Analyze (sector, 0).trackClass == TrackClass::Thirteen, L"with a data field, it is a sector");
+        Assert::IsTrue (ThirteenSectorCodec::TryReadBootTrack (*sector.MakeBitCopy(), isThirteen));
+        Assert::IsTrue (isThirteen);
     }
 
 

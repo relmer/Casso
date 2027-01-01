@@ -788,7 +788,7 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
 
         for (const LocatedField & f : track->fields)
         {
-            if (f.role == FieldRole::Address && f.kind != DiskFieldKind::Rw18 && f.isAddressChecksumGood)
+            if (f.role == FieldRole::Address && f.kind != DiskFieldKind::Rw18 && f.isAddressChecksumGood && !f.IsNoiseAddress())
             {
                 volumes[f.volume]++;
             }

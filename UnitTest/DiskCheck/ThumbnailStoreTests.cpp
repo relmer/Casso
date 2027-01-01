@@ -272,12 +272,35 @@ public:
         record.version = ThumbnailRecord::kVersion;
         Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"The current boot check's result");
 
-        record.version = ThumbnailRecord::kVersion - 1;
+        record.version = ThumbnailRecord::kVersionNoZ80s + 1;
         Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"From before the Premium SoftCard IIe");
 
         record.version = ThumbnailRecord::kVersionNoZ80s - 1;
         record.reason.clear();
         Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"An older boot check's");
+    }
+
+    //  An earlier boot check could boot a protected 16-sector disk as a
+    //  13-sector one, which left the result unclear.
+    TEST_METHOD (AnUnclearResult_FromAnEarlierCheck_IsNotCurrent)
+    {
+        ThumbnailRecord  record;
+
+
+
+        for (int version : { ThumbnailRecord::kVersionNoZ80s, ThumbnailRecord::kVersionNoiseThirteen })
+        {
+            record.version = version;
+            record.verdict = "unclear";
+            Assert::IsFalse (ThumbnailStore::IsCurrent (record, false));
+
+            record.verdict = "booted";
+            Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false));
+        }
+
+        record.version = ThumbnailRecord::kVersion;
+        record.verdict = "unclear";
+        Assert::IsTrue (ThumbnailStore::IsCurrent (record, false));
     }
 
     //  Removing the thumbnail the user set from an image with no booted one

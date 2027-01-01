@@ -81,6 +81,11 @@ struct LocatedField
     vector<int>                                     invalidBody;
 
     std::span<const Byte>  GetSectorBytes() const { return wideBytes.empty() ? std::span<const Byte> (data.bytes) : std::span<const Byte> (wideBytes); }
+
+    //  Random bits often decode as a run of $AA nibbles. After an address
+    //  prologue, those are volume, track, sector and checksum 0, which is a
+    //  good checksum. Valid once the fields are paired.
+    bool  IsNoiseAddress() const { return role == FieldRole::Address && (volume | track | sector | checksumStored) == 0 && pairedField < 0; }
 };
 
 

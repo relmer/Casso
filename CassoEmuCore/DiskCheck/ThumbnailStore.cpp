@@ -3,6 +3,7 @@
 #include "DiskCheck/ThumbnailStore.h"
 
 #include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendManifest.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
 #include "Core/JsonWriter.h"
@@ -322,13 +323,16 @@ bool ThumbnailStore::IsHashName (const std::wstring & file)
 //
 //  An Apple /// disk that wasn't tested has an outdated record, from before
 //  the boot check had the machine. Only those images are booted again, where
-//  a new ThumbnailRecord::kVersion would boot every image again.
+//  a new ThumbnailRecord::kVersion would boot every image again. An unclear
+//  result can be a protected 16-sector disk that was booted as 13-sector.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ThumbnailStore::IsCurrent (const ThumbnailRecord & record, bool isUserSet)
 {
-    bool  isSameResult = record.version == ThumbnailRecord::kVersionNoZ80s && record.reason != BootProbe::kpszNoZ80Before;
+    bool  isUnclear    = record.verdict == FullSendManifest::kBootUnclear;
+    bool  isBeforeZ80s = record.version == ThumbnailRecord::kVersionNoZ80s && record.reason != BootProbe::kpszNoZ80Before;
+    bool  isSameResult = !isUnclear && (isBeforeZ80s || record.version == ThumbnailRecord::kVersionNoiseThirteen);
     bool  isApple3     = record.reason == BootProbe::kpszNoApple3;
 
 
