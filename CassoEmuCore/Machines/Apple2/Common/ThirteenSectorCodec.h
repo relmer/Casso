@@ -81,24 +81,25 @@ public:
     static void     CollectSectorWrites  (const vector<Byte> & priorSectors, const vector<Byte> & editedSectors, vector<SectorWrite> & outWrites);
 
 private:
-    static FieldMarks  MakeMarks         ();
-    static void        AddMark           (vector<DiskMarkPattern> & ioMarks, const DiskMarkPattern & mark);
-    static FieldMarks  MakeStampedMarks  (const TrackMarks & marks);
-    static void        LocateTrack       (const DiskImage & image, int track, const FieldMarks & marks, vector<LocatedField> & outFields);
-    static void        TakeSectors       (const vector<LocatedField>  &  fields,
-                                          int                            track,
-                                          Word                           skip,
-                                          Word                        &  ioCoverage,
-                                          bool                        &  ioDuplicated,
-                                          int                         &  ioAddresses,
-                                          vector<Byte>                &  outSectors);
-    static bool        IsGoodSector      (const vector<LocatedField> & fields, const LocatedField & address);
-    static bool        IsUnwrittenSector (const LocatedField & address);
-    static bool        IsStampedThirteen (const DiskImage & image);
-    static bool        HasOtherData      (const DiskImage & image, int track, const FieldMarks & marks);
-    static bool        HasDataInGap      (const FramedTrack & framed, const vector<LocatedField> & fields, const LocatedField & address);
-    static void        AppendNibble      (vector<Byte> & bits, size_t & bitOffset, Byte nibble);
-    static void        AppendSync        (vector<Byte> & bits, size_t & bitOffset, int count);
-    static void        AppendMark        (vector<Byte> & bits, size_t & bitOffset, const DiskMarkPattern & mark);
-    static void        AppendSector      (vector<Byte> & bits, size_t & bitOffset, Byte volume, Byte track, Byte sector, std::span<const Byte> bytes);
+    static FieldMarks  MakeMarks          ();
+    static void        AddMark            (vector<DiskMarkPattern> & ioMarks, const DiskMarkPattern & mark);
+    static FieldMarks  MakeStampedMarks   (const TrackMarks & marks);
+    static void        LocateTrack        (const DiskImage & image, int track, const FieldMarks & marks, vector<LocatedField> & outFields);
+    static void        TakeSectors        (const vector<LocatedField>  &  fields,
+                                           int                            track,
+                                           Word                           skip,
+                                           Word                        &  ioCoverage,
+                                           bool                        &  ioDuplicated,
+                                           int                         &  ioAddresses,
+                                           vector<Byte>                &  outSectors);
+    static bool        IsGoodSector       (const vector<LocatedField> & fields, const LocatedField & address);
+    static bool        IsUnwrittenSector  (const LocatedField & address);
+    static void        CountAddressFields (const vector<LocatedField> & fields, int & ioThirteen, int & ioSixteen);
+    static bool        IsStampedThirteen  (const DiskImage & image);
+    static bool        HasOtherData       (const DiskImage & image, int track, const FieldMarks & marks);
+    static bool        HasDataInGap       (const FramedTrack & framed, const vector<LocatedField> & fields, const LocatedField & address);
+    static void        AppendNibble       (vector<Byte> & bits, size_t & bitOffset, Byte nibble);
+    static void        AppendSync         (vector<Byte> & bits, size_t & bitOffset, int count);
+    static void        AppendMark         (vector<Byte> & bits, size_t & bitOffset, const DiskMarkPattern & mark);
+    static void        AppendSector       (vector<Byte> & bits, size_t & bitOffset, Byte volume, Byte track, Byte sector, std::span<const Byte> bytes);
 };

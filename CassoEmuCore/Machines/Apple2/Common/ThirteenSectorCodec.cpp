@@ -184,19 +184,36 @@ bool ThirteenSectorCodec::IsThirteenSector (const DiskImage & image)
 
         LocateTrack (image, track, marks, fields);
 
-        for (const LocatedField & f : fields)
-        {
-            if (f.role == FieldRole::Address && f.isAddressChecksumGood)
-            {
-                thirteen += (f.kind == DiskFieldKind::Thirteen) ? 1 : 0;
-                sixteen  += (f.kind == DiskFieldKind::Sixteen)  ? 1 : 0;
-            }
-        }
+        CountAddressFields (fields, thirteen, sixteen);
     }
 
     //  With no address field the standard marks match, the format stamp's
     //  encodings settle it.
     return (thirteen + sixteen > 0) ? thirteen > sixteen : IsStampedThirteen (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::CountAddressFields
+//
+//  Adds the track's good address fields of each format to the counts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ThirteenSectorCodec::CountAddressFields (const vector<LocatedField> & fields, int & ioThirteen, int & ioSixteen)
+{
+    for (const LocatedField & f : fields)
+    {
+        if (f.role == FieldRole::Address && f.isAddressChecksumGood && !f.IsNoiseAddress())
+        {
+            ioThirteen += (f.kind == DiskFieldKind::Thirteen) ? 1 : 0;
+            ioSixteen  += (f.kind == DiskFieldKind::Sixteen)  ? 1 : 0;
+        }
+    }
 }
 
 
@@ -293,14 +310,7 @@ bool ThirteenSectorCodec::TryReadBootTrack (const TrackCopy & track, bool & outI
     LatchFramer::Frame (track, framed);
     FieldLocator::Locate (framed, MakeMarks(), fields);
 
-    for (const LocatedField & f : fields)
-    {
-        if (f.role == FieldRole::Address && f.isAddressChecksumGood)
-        {
-            thirteen += (f.kind == DiskFieldKind::Thirteen) ? 1 : 0;
-            sixteen  += (f.kind == DiskFieldKind::Sixteen)  ? 1 : 0;
-        }
-    }
+    CountAddressFields (fields, thirteen, sixteen);
 
     outIsThirteen = thirteen > 0 && sixteen == 0;
 

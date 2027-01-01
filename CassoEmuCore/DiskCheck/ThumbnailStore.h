@@ -31,8 +31,9 @@
 
 struct ThumbnailRecord
 {
-    static constexpr int  kVersion       = 4;
-    static constexpr int  kVersionNoZ80s = 2;     // the last boot check with no machine that has a Z80 card
+    static constexpr int  kVersion              = 5;
+    static constexpr int  kVersionNoZ80s        = 2;     // the last boot check with no machine that has a Z80 card
+    static constexpr int  kVersionNoiseThirteen = 4;     // the last one that could boot a protected disk as 13-sector
 
     std::string  verdict;
     std::string  machine;
@@ -122,9 +123,9 @@ public:
     //  thumbnail is written only by the process that has it in view.
     static bool     IsUserChange (const std::filesystem::path & file);
 
-    //  Whether a record is from the current boot check, or from the one
-    //  before it with a result that hasn't changed: any but that of a disk
-    //  for a Z80 card. A thumbnail the user set has no boot result, so its
+    //  Whether a record is from the current boot check, or from an earlier
+    //  one with a result that hasn't changed: any but an unclear one, or that
+    //  of a disk for a Z80 card. A thumbnail the user set has no boot result, so its
     //  record is always current.
     static bool     IsCurrent    (const ThumbnailRecord & record, bool isUserSet);
 
