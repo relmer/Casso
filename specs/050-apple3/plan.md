@@ -43,8 +43,7 @@ debugger's history on; Apple II emulation speed does not change (SC-011)
 
 **Constraints**: written from Apple's documents, with existing emulators consulted only for
 facts the documents lack and no code copied (research R1); no
-Apple software committed; every new UI string approved by the owner; merges
-from `035-debugger` only
+Apple software committed; every new UI string approved by the owner
 
 **Scale/Scope**: two machines, about a dozen new devices and video modes, a
 debugger-wide address migration, twelve device panels, a second BASIC
@@ -172,7 +171,7 @@ checked.
 9. **Business BASIC debugging**.
 10. **Models and the desk arrangement** (independent; can start after
     stage 1).
-11. **ProFile**, after a merge from `035-debugger` that includes 048.
+11. **ProFile**, after a merge that includes 048.
 12. **Merge gate**, `CHANGELOG.md` and `README.md`, with the owner's
     approval of the user-facing text.
 
@@ -183,7 +182,7 @@ checked.
 | A hardware fact is wrong or missing | Every row of the hardware map is checked against Apple's documents, the PROM equations or the schematics; each device is built only from checked rows. The refresh states are the one open timing row, set by calibration against Apple's averages (SC-005) |
 | Model dimensions are missing from Apple's documents | Measured from photographs scaled by a documented dimension, each listed in the model's README with its tolerance (SC-010) |
 | The debugger address migration touches several hundred sites | Implicit conversion from `Word`, staged, with the Apple II tests as the check at each step |
-| Renames on master arrive in this branch through 035 | Merge from `035-debugger` early and often, per `CLAUDE.md` |
+| Renames on master arrive in this branch through its parent | Merge from the parent branch early and often, per `CLAUDE.md` |
 | Business BASIC internals are undocumented | Worked out by observing the interpreter in Casso; each release identified by signature; unknown releases reported |
 | MAME's Apple /// may itself be wrong for a mode | A difference is checked against the documents before either side is changed |
 | 048 is merged into the branch late | The ProFile is the last stage, and the default slot is empty until then |
