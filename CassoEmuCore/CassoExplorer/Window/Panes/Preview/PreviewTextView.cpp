@@ -346,7 +346,8 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
 //  A legend takes as many columns as fit with each entry whole: one an entry,
 //  then one fewer until its rows fit, and one column when none does. Its
 //  columns are apart from the table's, so only the legends are laid out here,
-//  and the caller sets the whole document's rows after.
+//  and the caller sets the whole document's rows after. The legends alone may
+//  fit without the document's scrollbar, so its width is left out for them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -355,6 +356,7 @@ int PreviewTextView::FindLegendColumns (const PreviewContent & preview, const So
     PreviewContent  legends;
     int             columns = entries;
     bool            fits    = false;
+    bool            hasBar  = m_text->GetScroll().IsScrollbarVisible();
 
 
 
@@ -366,7 +368,7 @@ int PreviewTextView::FindLegendColumns (const PreviewContent & preview, const So
         m_text->SetRows (PreviewText::BuildTextRows (legends, m_context.prefs.lineAddresses, colors, TableForm::Cards, nullptr, columns));
         m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
 
-        fits    = m_text->DoColumnsFit();
+        fits    = m_text->DoColumnsFit (hasBar);
         columns = fits ? columns : columns - 1;
     }
 

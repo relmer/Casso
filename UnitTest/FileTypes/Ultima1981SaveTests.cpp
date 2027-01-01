@@ -150,7 +150,7 @@ public:
         }
 
         Assert::IsTrue (text.find (L"Ultima (1981)") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Dwarf thief") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"Dwarf Thief") != std::wstring::npos);
         Assert::IsTrue (text.find (L"The Lands of the Feudal Lords") != std::wstring::npos);
     }
 

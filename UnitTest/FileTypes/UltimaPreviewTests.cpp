@@ -103,7 +103,9 @@ public:
     }
 
 
-    //  Another value that the game can have in the field.
+    //  Another value that the game can have in the field. The count
+    //  of a weapon or an armor in the preview is without the equipped one, so
+    //  it is changed by two.
     static int64_t GetOtherValue (const UltimaField & field, int64_t value)
     {
         switch (field.id)
@@ -111,6 +113,8 @@ public:
             case Id::Status:    return L'P';
             case Id::QuestItem: return field.encoding == UltimaField::Encoding::Mask ? field.mask : 1;
             case Id::Equipment: return Ultima5Items::GetEquipmentChoices (field.index).back();
+            case Id::Weapon:
+            case Id::Armor:     return value + 2;
             default:            return value == 0 ? 1 : value - 1;
         }
     }
@@ -209,17 +213,16 @@ public:
         text                          = GetText (disk);
 
         AssertHas (text, L"In the party");
-        AssertHas (text, L"ROB   Elf paladin, male, level 1");
-        AssertHas (text, L"Status Good   Hit points 123 / 150   Magic points 2");
-        AssertHas (text, L"Experience 30   Food 35   Gold 55");
+        AssertHas (text, L"ROB   Male Elf Paladin, level 1");
+        AssertHas (text, L"Status Good   Hit points 123/150");
         AssertHas (text, L"Strength 20   Dexterity 15   Intelligence 5   Wisdom 10");
-        AssertHas (text, L"Torches 5   Gems 0   Keys 0   Powders 0");
+        AssertHas (text, L"Magic 2   Gold 55   Exp 30   Food 35   Torches 5   Gems 0   Keys 0   Powders 0");
         AssertHas (text, L"Equipped\tBow, Leather");
-        AssertHas (text, L"Weapons\tDagger (3), Bow");
-        AssertHas (text, L"Armor\tNone");
+        AssertHas (text, L"Carried\tDagger \x00D7" L"3");
         AssertHas (text, L"Marks\tFire");
         AssertHas (text, L"Cards\tLove");
         AssertHas (text, L"Not in the party");
+        Assert::IsTrue (text.find (L"Cards") < text.find (L"Equipped") && text.find (L"Equipped") < text.find (L"Carried"));
         Assert::IsTrue (text.find (L"In the party") < text.find (L"MANDI") && text.find (L"MANDI") < text.find (L"Not in the party"));
         Assert::IsTrue (text.find (L"Not in the party") < text.find (L"LOKIL"));
     }
@@ -241,18 +244,18 @@ public:
         roster[Ultima4Save::kReagentsAt]    = 0x12;
         text                                = GetText (Ultima4DiskBuilder::MakeDisk (roster, 1));
 
-        AssertHas (text, L"JAMES   Bard, male, level 3");
-        AssertHas (text, L"Status Good   Hit points 300 / 300   Magic points 16");
-        AssertHas (text, L"Experience 240");
+        AssertHas (text, L"JAMES   Male Bard, level 3");
+        AssertHas (text, L"Status Good   Hit points 300/300");
+        AssertHas (text, L"Magic 16   Exp 240");
         AssertHas (text, L"Strength 21   Dexterity 26   Intelligence 16");
         AssertHas (text, L"Equipped\tSling, Cloth");
         AssertHas (text, L"Party");
-        AssertHas (text, L"Food 299   Gold 0   Torches 0   Gems 0   Keys 0   Sextants 0");
+        AssertHas (text, L"Gold 0   Food 299   Torches 0   Gems 0   Keys 0   Sextants 0");
         AssertHas (text, L"Virtues\tHonesty Avatar   Compassion 51   Valor 52   Justice 53   Sacrifice 54   Honor 55   Spirituality 56   Humility 57");
-        AssertHas (text, std::format (L"Reagents\t{} (12)", Ultima4Save::GetReagentNames()[0]).c_str());
+        AssertHas (text, std::format (L"Reagents\t{} \x00D7" L"12", Ultima4Save::GetReagentNames()[0]).c_str());
         AssertHas (text, std::format (L"Stones\t{}", Ultima4Save::GetStoneNames()[0]).c_str());
         AssertHas (text, std::format (L"Quest items\t{} (used), {}", Ultima4Save::GetQuestItemNames()[Ultima4Save::kSkull], Ultima4Save::GetQuestFlagNames()[0]).c_str());
-        AssertHas (text, L"Runes\tNone");
+        Assert::IsTrue (text.find (L"Runes") == std::wstring::npos, L"A list with no items has no line");
     }
 
 
@@ -266,13 +269,14 @@ public:
         roster[Ultima5Save::kGrappleAt] = 0xFF;
         text                            = GetText (Ultima5DiskBuilder::MakeDisk (roster));
 
-        AssertHas (text, L"CASSO   Avatar, male, level 3");
-        AssertHas (text, L"Status Good   Hit points 120 / 240   Magic points 7");
+        AssertHas (text, L"CASSO   Male Avatar, level 3");
+        AssertHas (text, L"Status Good   Hit points 120/240");
         AssertHas (text, L"Strength 21   Dexterity 19   Intelligence 15");
         AssertHas (text, L"Equipped\tNone");
-        AssertHas (text, L"Food 234   Gold 660   Torches 0   Gems 0   Keys 0");
+        AssertHas (text, L"Gold 660   Food 234   Torches 0   Gems 0   Keys 0");
         AssertHas (text, L"Items\tGrapple");
-        AssertHas (text, L"Scrolls\tNone");
+        Assert::IsTrue (text.find (L"Scrolls") == std::wstring::npos, L"A list with no items has no line");
+        Assert::IsTrue (text.find (L"Carried") == std::wstring::npos, L"The party has the items");
         Assert::IsTrue (text.find (L"Not in the party") < text.find (L"IOLO"));
     }
 
@@ -291,10 +295,65 @@ public:
             Assert::IsTrue (text.find (L"Status") == std::wstring::npos);
         }
 
-        AssertHas (second, L"Casso   Dwarf thief, female, level 1");
+        AssertHas (second, L"Casso   Female Dwarf Thief, level 1");
         AssertHas (second, L"Strength 25   Agility 25   Stamina 17   Charisma 10   Wisdom 13   Intelligence 15");
-        AssertHas (third,  L"CASSO   Dwarf thief, female, level 0");
+        AssertHas (third,  L"CASSO   Female Dwarf Thief, level 0");
         AssertHas (third,  L"Strength 25   Agility 25   Stamina 18   Charisma 22   Wisdom 10   Intelligence 15");
+    }
+
+
+    //  The fields under the heading are the Wizardry previews' status line,
+    //  and the items are in the text color, with no bold.
+    TEST_METHOD (EachCharacter_HasTheStyleOfTheWizardryPreviews)
+    {
+        for (const std::vector<Byte> & disk : MakeDisks())
+        {
+            std::vector<Paragraph>  paragraphs;
+            size_t                  characters = 0;
+
+
+
+            UltimaPreview::AddCharacters (disk, paragraphs);
+
+            for (const Paragraph & paragraph : paragraphs)
+            {
+                if (paragraph.table == nullptr || paragraph.table->headings[0] != L"Name")
+                {
+                    continue;
+                }
+
+                const RecordTable  & table = *paragraph.table;
+
+                Assert::AreEqual (std::wstring (L"Level"), table.headings[1]);
+
+                for (size_t i = 0; i < table.headings.size(); i++)
+                {
+                    bool  isField = table.headings[i] == L"Status" || table.headings[i] == L"Hit points";
+
+                    Assert::AreEqual (!isField, table.notInFields.contains (i), table.headings[i].c_str());
+                }
+
+                for (const RecordTable::Record & record : table.records)
+                {
+                    bool  hasEquipped = false;
+
+                    for (const Paragraph & detail : record.details)
+                    {
+                        if (detail.runs.size() > 1 && detail.runs[1].text == L"\t")
+                        {
+                            Assert::IsFalse (detail.runs[2].bold, detail.runs[0].text.c_str());
+                            Assert::IsTrue  (detail.runs[2].color == RunColor::Text, detail.runs[0].text.c_str());
+                            hasEquipped = hasEquipped || detail.runs[0].text == L"Equipped";
+                        }
+                    }
+
+                    Assert::IsTrue (hasEquipped);
+                    characters++;
+                }
+            }
+
+            Assert::IsTrue (characters > 0);
+        }
     }
 
 

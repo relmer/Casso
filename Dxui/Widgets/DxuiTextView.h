@@ -112,7 +112,7 @@ public:
     //  cell at its natural width, so no cell wraps: false for a table that
     //  doesn't fit. A row with canWrap isn't checked. True before the text is
     //  measured.
-    bool  DoColumnsFit () const;
+    bool  DoColumnsFit (bool hasScrollbar = false) const;
 
     //  Whether every row with a shorter form fits the view on one line.
     bool  DoLongRowsFit () const;

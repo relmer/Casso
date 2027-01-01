@@ -107,7 +107,7 @@ A user previews an Ultima III, IV, or V disk in a pane of medium width. Today th
 **Acceptance Scenarios**:
 
 1. **Given** an Ultima III disk in a pane of any width, **When** it is previewed, **Then** each attribute's value is beside its label, as "Str 1   Dex 2   Int 3   Wis 4".
-2. **Given** a pane too narrow for a table, **When** a character is displayed, **Then** the first line has the name in bold, then the race, class, sex, and level in the style of the Wizardry previews.
+2. **Given** a pane too narrow for a table, **When** a character is displayed, **Then** the first line has the name in bold, then the sex, race, class, and level in the style of the Wizardry previews.
 3. **Given** a character's list of weapons, **When** it is longer than the pane, **Then** it wraps between two items, under its first item.
 4. **Given** the virtues of Ultima IV in a narrow pane, **When** they are displayed, **Then** each virtue has its value beside it, in bold.
 
@@ -272,8 +272,8 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 #### Preview
 
 - **FR-039**: At every width, the preview of every game in scope MUST have each attribute's value beside its label. The attributes MUST be on one line per character, with full labels when they fit and three-letter labels when they don't. When the six attributes of Ultima I and II don't fit on one line with three-letter labels, they MUST wrap to a second line, with each label on the same line as its value.
-- **FR-040**: Below the width of a table, each character MUST start with a line of the name in bold, then the race, class, sex, and level in italics, where the game has them.
-- **FR-041**: Under that line, each detail MUST have a label with no colon, and its value in bold in the next column. A list MUST have commas between its items, MUST wrap between two items, and MUST wrap under the first item. When only two fields fit on a line, the value MUST be on the line under its label, indented one stop. A heading or a line of attributes that needs two lines MUST be split into lines of about the same width.
+- **FR-040**: Below the width of a table, each character MUST start with a line of the name in bold, then the sex, race, class, and level in italics, where the game has them. At every width, the order, the columns, and the style of a character MUST match the Wizardry previews.
+- **FR-041**: Under that line, each list MUST have a label with no colon, and its items in the next column in the text color, not in bold. A list MUST have commas between its items, MUST wrap between two items, and MUST wrap under the first item. When only two fields fit on a line, the value MUST be on the line under its label, indented one stop. A heading or a line of attributes that needs two lines MUST be split into lines of about the same width.
 - **FR-042**: Weapons, armor, items, and other text from the game MUST be in mixed case. A character's name in the editor MUST be in mixed case, with a Roman numeral in capitals. A name with a lowercase letter MUST be displayed as it is on the disk.
 - **FR-043**: Every field the editor can change MUST be in the preview, so an edit can be confirmed there. This includes the fields that the previews don't have today: Ultima I's experience, Ultima III's marks and party stores, Ultima IV's food, gold, reagents, stones, runes, and items, and Ultima V's equipment and stores.
 - **FR-044**: The changes to each preview MUST be limited to the characters, the party, and the stores. The position line, the map, and the legend are out of scope.

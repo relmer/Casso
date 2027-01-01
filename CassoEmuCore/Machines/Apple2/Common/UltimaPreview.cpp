@@ -17,23 +17,42 @@
 
 const UltimaPreview::List  UltimaPreview::s_kLists[] =
 {
-    { L"Weapons",           Id::Weapon,      Id::Weapon      },
-    { L"Armor",             Id::Armor,       Id::Armor       },
-    { L"Rings and amulets", Id::Jewelry,     Id::Jewelry     },
-    { L"Spells",            Id::Spell,       Id::Spell       },
-    { L"Reagents",          Id::Reagent,     Id::Reagent     },
-    { L"Mixtures",          Id::Mixture,     Id::Mixture     },
-    { L"Scrolls",           Id::Scroll,      Id::Scroll      },
-    { L"Potions",           Id::Potion,      Id::Potion      },
-    { L"Gems",              Id::Gem,         Id::Gem         },
-    { L"Items",             Id::Item,        Id::Item        },
-    { L"Special items",     Id::SpecialItem, Id::SpecialItem },
-    { L"Vehicles",          Id::Vehicle,     Id::Vehicle     },
-    { L"Marks",             Id::Mark,        Id::Mark        },
-    { L"Cards",             Id::Card,        Id::Card        },
-    { L"Stones",            Id::Stone,       Id::Stone       },
-    { L"Runes",             Id::Rune,        Id::Rune        },
-    { L"Quest items",       Id::QuestItem,   Id::QuestFlag   },
+    { L"Weapons",           { Id::Weapon }                                                         },
+    { L"Armor",             { Id::Armor }                                                          },
+    { L"Rings and amulets", { Id::Jewelry }                                                        },
+    { L"Spells",            { Id::Spell }                                                          },
+    { L"Reagents",          { Id::Reagent }                                                        },
+    { L"Mixtures",          { Id::Mixture }                                                        },
+    { L"Scrolls",           { Id::Scroll }                                                         },
+    { L"Potions",           { Id::Potion }                                                         },
+    { L"Gems",              { Id::Gem }                                                            },
+    { L"Items",             { Id::Item }                                                           },
+    { L"Special items",     { Id::SpecialItem }                                                    },
+    { L"Vehicles",          { Id::Vehicle }                                                        },
+    { L"Stones",            { Id::Stone }                                                          },
+    { L"Runes",             { Id::Rune }                                                           },
+    { L"Quest items",       { Id::QuestItem, Id::QuestFlag }                                       },
+};
+
+
+//  Before the items, as Wizardry's awards are.
+const UltimaPreview::List  UltimaPreview::s_kHonors[] =
+{
+    { L"Marks",             { Id::Mark }                                                           },
+    { L"Cards",             { Id::Card }                                                           },
+};
+
+
+const UltimaPreview::List  UltimaPreview::s_kCarried =
+{
+    L"Carried", { Id::Weapon, Id::Armor, Id::Jewelry, Id::Gem, Id::Item, Id::SpecialItem }
+};
+
+
+const UltimaPreview::List  UltimaPreview::s_kNotCarried[] =
+{
+    { L"Spells",            { Id::Spell }                                                          },
+    { L"Vehicles",          { Id::Vehicle }                                                        },
 };
 
 
@@ -246,39 +265,38 @@ RunColor UltimaPreview::GetHealthColor (int64_t hitPoints, int64_t most)
 //
 //  UltimaPreview::GetColumns
 //
-//  The name and what is in the italics after it, then on one line of a card,
-//  the status, hit points, and magic points, and on the next, the
-//  experience, food, and gold.
+//  In the order of the Wizardry previews: the name and the columns of the
+//  heading, then the status and hit points, then the magic points, gold,
+//  experience, and food.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<UltimaPreview::Column> UltimaPreview::GetColumns (Game game, const UltimaSavedGame::Character & character, std::span<const Value> values)
 {
-    constexpr int           kSecondLine = 2;
-    RunColor                nameColor   = IsDead (game, values) ? RunColor::Bad : RunColor::Text;
-    std::optional<int>      level       = GetLevel (game, values);
-    std::optional<int64_t>  status      = Find (values, Id::Status);
-    int64_t                 left        = Find (values, Id::HitPointsLeft).value_or (0);
-    std::optional<int64_t>  most        = Find (values, Id::HitPointsMost);
-    std::optional<int64_t>  magic       = Find (values, Id::MagicPoints);
+    RunColor                nameColor = IsDead (game, values) ? RunColor::Bad : RunColor::Text;
+    std::optional<int>      level     = GetLevel (game, values);
+    std::optional<int64_t>  status    = Find (values, Id::Status);
+    int64_t                 left      = Find (values, Id::HitPointsLeft).value_or (0);
+    std::optional<int64_t>  most      = Find (values, Id::HitPointsMost);
+    std::optional<int64_t>  magic     = Find (values, Id::MagicPoints);
     std::vector<Column>     columns;
 
 
 
-    columns.push_back ({ L"Name", L"Name", Run { character.name, true, false, false, nameColor }, 0 });
+    columns.push_back ({ L"Name", L"Name", Run { character.name, true, false, false, nameColor }, Column::Line::Heading });
+
+    if (level.has_value())
+    {
+        columns.push_back ({ L"Level", L"Level", Run { std::format (L"{}", *level) }, Column::Line::Heading });
+    }
 
     for (auto [label, text] : { std::pair (L"Race", character.raceName), std::pair (L"Class", character.className), std::pair (L"Sex", character.sexName) })
     {
         if (!text.empty())
         {
             text[0] = (wchar_t) towupper (text[0]);
-            columns.push_back ({ label, label, Run { text, false, true, false, RunColor::Muted }, 0 });
+            columns.push_back ({ label, label, Run { text, false, true, false, RunColor::Muted }, Column::Line::Heading });
         }
-    }
-
-    if (level.has_value())
-    {
-        columns.push_back ({ L"Level", L"Level", Run { std::format (L"{}", *level) }, 0 });
     }
 
     if (status.has_value())
@@ -286,19 +304,21 @@ std::vector<UltimaPreview::Column> UltimaPreview::GetColumns (Game game, const U
         columns.push_back ({ L"Status", L"Status", Run { GetStatusName (game, (wchar_t) *status), true, false, false, *status == L'G' ? RunColor::Good : RunColor::Bad } });
     }
 
-    columns.push_back ({ L"Hit points", L"HP", most.has_value() ? Run { NumberFormat::FormatInteger (left) + L" / " + NumberFormat::FormatInteger (*most), true, false, false, GetHealthColor (left, *most) }
+    columns.push_back ({ L"Hit points", L"HP", most.has_value() ? Run { NumberFormat::FormatInteger (left) + L"/" + NumberFormat::FormatInteger (*most), true, false, false, GetHealthColor (left, *most) }
                                                                : Run { NumberFormat::FormatInteger (left) } });
 
     if (magic.has_value())
     {
-        columns.push_back ({ L"Magic points", L"MP", Run { NumberFormat::FormatInteger (*magic) } });
+        columns.push_back ({ L"Magic points", L"Magic", Run { NumberFormat::FormatInteger (*magic) }, Column::Line::Gold });
     }
 
-    for (const Value & value : values)
+    for (Id id : { Id::Gold, Id::Experience, Id::Food })
     {
-        if (value.field.id == Id::Experience || value.field.id == Id::Food || value.field.id == Id::Gold)
+        auto  found = std::ranges::find_if (values, [id] (const Value & value) { return value.field.id == id; });
+
+        if (found != values.end())
         {
-            columns.push_back ({ value.field.label, value.field.id == Id::Experience ? L"Exp" : value.field.label, Run { NumberFormat::FormatInteger (value.number) }, kSecondLine });
+            columns.push_back ({ found->field.label, id == Id::Experience ? L"Exp" : found->field.label, Run { NumberFormat::FormatInteger (found->number) }, Column::Line::Gold });
         }
     }
 
@@ -441,8 +461,8 @@ std::vector<std::wstring> UltimaPreview::GetEquipped (Game game, std::span<const
 //
 //  UltimaPreview::GetItemText
 //
-//  The name, and the count of an item with more than one, as "Dagger (3)".
-//  Empty for an item with a count of 0.
+//  The name, and the count of an item with more than one, as "Dagger ×3".
+//  The space in it doesn't break. Empty for an item with a count of 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -462,7 +482,7 @@ std::wstring UltimaPreview::GetItemText (const Value & value)
         return text + (Ultima4Save::IsQuestItemUsed (value.field.index, value.number) ? L" (used)" : L"");
     }
 
-    return value.number > 1 ? std::format (L"{} ({})", text, NumberFormat::FormatInteger (value.number)) : text;
+    return value.number > 1 ? std::format (L"{}{}{}{}", text, s_kchNoBreakSpace, s_kpszMultiplyX, NumberFormat::FormatInteger (value.number)) : text;
 }
 
 
@@ -497,28 +517,25 @@ std::wstring UltimaPreview::Join (std::span<const std::wstring> items)
 //
 //  UltimaPreview::MakeHeading
 //
-//  As "GOLF   Elf wizard, female, level 5".
+//  As "GOLF   Female Elf Wizard, level 5", in the words' order of the
+//  Wizardry previews.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<Run> UltimaPreview::MakeHeading (std::span<const Column> columns)
 {
     std::wstring  text;
-    std::wstring  word;
 
 
 
-    for (const Column & column : columns)
+    for (const wchar_t * label : { L"Sex", L"Race", L"Class", L"Level" })
     {
-        if (column.line == 0 && column.label == L"Level")
+        auto  found = std::ranges::find_if (columns, [label] (const Column & column) { return column.label == label; });
+
+        if (found != columns.end())
         {
-            text += L", level " + column.value.text;
-        }
-        else if (column.line == 0 && column.label != L"Name")
-        {
-            word    = column.value.text;
-            word[0] = text.empty() ? word[0] : (wchar_t) towlower (word[0]);
-            text   += (text.empty() ? L"" : column.label == L"Class" ? L" " : L", ") + word;
+            text += (found->label == L"Level") ? L", level " : text.empty() ? L"" : L" ";
+            text += found->value.text;
         }
     }
 
@@ -578,6 +595,45 @@ Paragraph UltimaPreview::MakePairs (std::span<const Column> columns)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaPreview::MakeGoldLine
+//
+//  The magic points, gold, experience, and food, then the counts. A table has
+//  the first ones in columns, so they and the gap after them are the runs it
+//  omits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Paragraph UltimaPreview::MakeGoldLine (std::span<const Column> columns, std::span<const Column> counters)
+{
+    std::vector<Column>  cells;
+    Paragraph            line;
+    Paragraph            counts = MakePairs (counters);
+
+
+
+    std::ranges::copy_if (columns, std::back_inserter (cells), [] (const Column & column) { return column.line == Column::Line::Gold; });
+
+    line      = MakePairs (cells);
+    line.runs = std::move (line.shortRuns);
+    line.shortRuns.clear();
+
+    if (!line.runs.empty() && !counts.runs.empty())
+    {
+        line.runs.push_back (Run { L"   " });
+    }
+
+    line.cellRuns = (int) line.runs.size();
+    line.runs.insert (line.runs.end(), counts.runs.begin(), counts.runs.end());
+
+    return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaPreview::AddDetail
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -588,8 +644,38 @@ void UltimaPreview::AddDetail (const wchar_t * label, const std::wstring & text,
 
 
 
-    paragraph.runs = { Run { label, false, false, false, RunColor::Muted }, Run { L"\t" }, Run { text, true, false, false, RunColor::Keyword } };
+    paragraph.runs = { Run { label, false, false, false, RunColor::Muted }, Run { L"\t" }, Run { text } };
     ioDetails.push_back (std::move (paragraph));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaPreview::GetListed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> UltimaPreview::GetListed (const List & list, std::span<const Value> values)
+{
+    std::vector<std::wstring>  items;
+
+
+
+    for (const Value & value : values)
+    {
+        bool          isListed = std::ranges::contains (list.ids, value.field.id) && !IsCounter (values, value.field.id);
+        std::wstring  text     = isListed ? GetItemText (value) : std::wstring();
+
+        if (!text.empty())
+        {
+            items.push_back (text);
+        }
+    }
+
+    return items;
 }
 
 
@@ -600,29 +686,17 @@ void UltimaPreview::AddDetail (const wchar_t * label, const std::wstring & text,
 //
 //  UltimaPreview::AddLists
 //
+//  A list with no items has no line.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void UltimaPreview::AddLists (std::span<const Value> values, std::vector<Paragraph> & ioDetails)
+void UltimaPreview::AddLists (std::span<const List> lists, std::span<const Value> values, std::vector<Paragraph> & ioDetails)
 {
-    for (const List & list : s_kLists)
+    for (const List & list : lists)
     {
-        std::vector<std::wstring>  items;
-        bool                       isInGame = false;
+        std::vector<std::wstring>  items = GetListed (list, values);
 
-        for (const Value & value : values)
-        {
-            bool          isListed = (value.field.id == list.first || value.field.id == list.second) && !IsCounter (values, value.field.id);
-            std::wstring  text     = isListed ? GetItemText (value) : std::wstring();
-
-            isInGame = isInGame || isListed;
-
-            if (!text.empty())
-            {
-                items.push_back (text);
-            }
-        }
-
-        if (isInGame)
+        if (!items.empty())
         {
             AddDetail (list.pszLabel, Join (items), ioDetails);
         }
@@ -635,17 +709,55 @@ void UltimaPreview::AddLists (std::span<const Value> values, std::vector<Paragra
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaPreview::GetCarried
+//
+//  The values without the equipped weapon and armor, in the games whose
+//  counts include them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<UltimaPreview::Value> UltimaPreview::GetCarried (Game game, std::span<const Value> values)
+{
+    std::vector<Value>  carried (values.begin(), values.end());
+    int64_t             weapon = Find (values, Id::EquippedWeapon).value_or (0);
+    int64_t             armor  = Find (values, Id::EquippedArmor).value_or (0);
+
+
+
+    for (Value & value : carried)
+    {
+        bool  isEquipped = (value.field.id == Id::Weapon && value.field.index == weapon) || (value.field.id == Id::Armor && value.field.index == armor);
+
+        if (isEquipped && value.number > 0 && UltimaRules::IsEquippedCounted (game))
+        {
+            value.number--;
+        }
+    }
+
+    return carried;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaPreview::AddCharacter
+//
+//  The same lines in the same order as a character of the Wizardry previews:
+//  the heading, the status and hit points, the attributes, the gold, the
+//  honors, and the items.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaPreview::AddCharacter (const UltimaSavedGame & save, const UltimaSavedGame::Character & character, RecordTable & ioTable)
 {
-    std::vector<Value>    values     = ReadValues (save, character.places, UltimaField::Scope::Character);
-    std::vector<Column>   columns    = GetColumns (save.GetGame(), character, values);
-    std::vector<Column>   counters   = GetCounters (values);
-    int                   lines      = 0;
-    RecordTable::Record   record;
+    std::vector<Value>   values  = ReadValues (save, character.places, UltimaField::Scope::Character);
+    std::vector<Value>   carried = GetCarried (save.GetGame(), values);
+    std::vector<Column>  columns = GetColumns (save.GetGame(), character, values);
+    std::vector<Column>  health;
+    RecordTable::Record  record;
 
 
 
@@ -655,34 +767,32 @@ void UltimaPreview::AddCharacter (const UltimaSavedGame & save, const UltimaSave
     {
         ioTable.headings.push_back (columns[i].label);
         record.cells.push_back (columns[i].value);
-        lines = (std::max) (lines, columns[i].line);
 
-        if (columns[i].line == 0)
+        if (columns[i].line == Column::Line::Health)
+        {
+            health.push_back (columns[i]);
+        }
+        else
         {
             ioTable.notInFields.insert (i);
         }
     }
 
     record.heading = MakeHeading (columns);
-    record.card.push_back (Paragraph { .runs = record.heading });
+    record.card    = { Paragraph { .runs = record.heading }, MakePairs (health) };
 
-    for (int line = 1; line <= lines; line++)
-    {
-        std::vector<Column>  onLine;
+    record.details.push_back (MakePairs    (GetAttributes (values)));
+    record.details.push_back (MakeGoldLine (columns, GetCounters (values)));
 
-        std::ranges::copy_if (columns, std::back_inserter (onLine), [line] (const Column & column) { return column.line == line; });
-        record.card.push_back (MakePairs (onLine));
-    }
-
-    record.details.push_back (MakePairs (GetAttributes (values)));
-
-    if (!counters.empty())
-    {
-        record.details.push_back (MakePairs (counters));
-    }
-
+    AddLists  (s_kHonors, values, record.details);
     AddDetail (L"Equipped", Join (GetEquipped (save.GetGame(), values)), record.details);
-    AddLists  (values, record.details);
+
+    if (CountFields (values, Id::Weapon) > 0)
+    {
+        AddDetail (s_kCarried.pszLabel, Join (GetListed (s_kCarried, carried)), record.details);
+    }
+
+    AddLists (s_kNotCarried, values, record.details);
     ioTable.records.push_back (std::move (record));
 }
 
@@ -694,7 +804,7 @@ void UltimaPreview::AddCharacter (const UltimaSavedGame & save, const UltimaSave
 //
 //  UltimaPreview::AddParty
 //
-//  The food, the gold, and the other counts are the columns of a table, and
+//  The gold, the food, and the other counts are the columns of a table, and
 //  one line in a narrower view.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -711,11 +821,13 @@ void UltimaPreview::AddParty (const UltimaSavedGame & save, std::vector<Paragrap
 
 
 
-    for (const Value & value : values)
+    for (Id id : { Id::Gold, Id::Food })
     {
-        if (value.field.id == Id::Food || value.field.id == Id::Gold)
+        auto  found = std::ranges::find_if (values, [id] (const Value & value) { return value.field.id == id; });
+
+        if (found != values.end())
         {
-            columns.push_back ({ value.field.label, value.field.label, Run { NumberFormat::FormatInteger (value.number) } });
+            columns.push_back ({ found->field.label, found->field.label, Run { NumberFormat::FormatInteger (found->number) } });
         }
     }
 
@@ -736,7 +848,7 @@ void UltimaPreview::AddParty (const UltimaSavedGame & save, std::vector<Paragrap
     line           = MakePairs (columns);
     record.heading = line.runs;
     record.card.push_back (std::move (line));
-    AddLists (values, record.details);
+    AddLists (s_kLists, values, record.details);
 
     if (!virtues.empty())
     {

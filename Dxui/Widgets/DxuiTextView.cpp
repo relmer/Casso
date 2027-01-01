@@ -414,11 +414,13 @@ void DxuiTextView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 //
 //  DxuiTextView::DoColumnsFit
 //
+//  Beside the scrollbar when the rows need one, or when hasScrollbar is true.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiTextView::DoColumnsFit() const
+bool DxuiTextView::DoColumnsFit (bool hasScrollbar) const
 {
-    return m_layout.DoColumnsFit ((float) GetTextColumns (m_scroll.IsScrollbarVisible()) * m_layout.GetCellAdvance());
+    return m_layout.DoColumnsFit ((float) GetTextColumns (hasScrollbar || m_scroll.IsScrollbarVisible()) * m_layout.GetCellAdvance());
 }
 
 

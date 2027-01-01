@@ -625,7 +625,7 @@ bool DxuiTextLayout::IsWrappedAtSpaces (std::span<const Line> lines) const
 //  The last space to end a line at in the characters of the last cell from
 //  `from` to `end`, or npos for none. In a list, that is the space after a
 //  comma, so an item isn't split, unless the line would be less than half
-//  full.
+//  full and the item after the comma is too long for a line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -634,6 +634,8 @@ size_t DxuiTextLayout::FindBreak (const Row & row, int from, int end)
     const std::wstring &  text  = row.cells.back();
     size_t                space = text.rfind (L' ', (size_t) (end - 1));
     size_t                comma = std::wstring::npos;
+    size_t                after = 0;
+    bool                  fits  = false;
 
 
 
@@ -642,7 +644,13 @@ size_t DxuiTextLayout::FindBreak (const Row & row, int from, int end)
         comma = text.rfind (L", ", (size_t) (end - 2));
     }
 
-    if (comma != std::wstring::npos && (int) comma + 1 >= from + (end - from) / 2)
+    if (comma != std::wstring::npos && (int) comma >= from)
+    {
+        after = (std::min) (text.find (L", ", comma + 1), text.size());
+        fits  = (int) (after - comma) - 1 <= end - from;
+    }
+
+    if (comma != std::wstring::npos && (fits || (int) comma + 1 >= from + (end - from) / 2))
     {
         return comma + 1;
     }

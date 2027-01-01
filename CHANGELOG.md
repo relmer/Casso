@@ -24,6 +24,7 @@ Entries before versioning was introduced use dates only.
 - Fix the capital S after an apostrophe in the names of disks, as in King'S Quest.
 - Fix the Home and End keys in drop-down lists.
 - Fix the delay before the preview of a saved game with many characters.
+- Fix items split between two lines in the Wizardry previews.
 - Disable editing for a WOZ or 2IMG image that is marked write-protected.
 
 #### CassoCli

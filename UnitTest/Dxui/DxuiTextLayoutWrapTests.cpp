@@ -56,6 +56,16 @@ public:
     }
 
 
+    //  Though the line before it is less than half full.
+    TEST_METHOD (AListItemThatFitsOnALine_IsNotSplit)
+    {
+        DxuiTextLayout::Row  row { { L"Axe, Breast Plate +1, Cloth" } };
+
+        row.isList = true;
+        Assert::IsTrue (Wrap (row, 18) == std::vector<std::wstring> ({ L"Axe, ", L"Breast Plate +1, ", L"Cloth" }));
+    }
+
+
     TEST_METHOD (AListItemLongerThanALine_WrapsBetweenWords)
     {
         DxuiTextLayout::Row  row { { L"Axe, a sword of the longest name" } };

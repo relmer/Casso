@@ -775,13 +775,13 @@ public:
 
         Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
         Assert::IsTrue (HasLine (file, L"Saved game, the party in Sosaria (column 45, row 18)"));
-        Assert::IsTrue (HasLine (file, L"Lisa   Fuzzy thief, female, level 1"));
-        Assert::IsTrue (HasLine (file, L"Status Dead   Hit points 0 / 100   Magic points 0"));
-        Assert::IsTrue (HasLine (file, L"Mike   Elf paladin, male, level 1"));
+        Assert::IsTrue (HasLine (file, L"Lisa   Female Fuzzy Thief, level 1"));
+        Assert::IsTrue (HasLine (file, L"Status Dead   Hit points 0/100"));
+        Assert::IsTrue (HasLine (file, L"Mike   Male Elf Paladin, level 1"));
         Assert::IsTrue (HasLine (file, L"Equipped\t2-handed sword, Leather"));
-        Assert::IsTrue (HasLine (file, L"LOKIL   Bobbit cleric, male, level 6"));
-        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 555 / 555   Magic points 30"));
-        Assert::IsTrue (HasLine (file, L"Experience 555   Food 954   Gold 392"));
+        Assert::IsTrue (HasLine (file, L"LOKIL   Male Bobbit Cleric, level 6"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 555/555"));
+        Assert::IsTrue (HasLineStarting (file, L"Magic 30   Gold 392   Exp 555   Food 954   Torches "));
         Assert::IsTrue (HasLine (file, L"Equipped\t+4 bow, Leather"));
     }
 
@@ -801,7 +801,7 @@ public:
 
         Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
         Assert::IsTrue (HasLine (file, L"Saved game, the party in Sosaria (column 6, row 13)"));
-        Assert::IsTrue (HasLine (file, L"Experience 30   Food 1234   Gold 55"));
+        Assert::IsTrue (HasLineStarting (file, L"Magic 2   Gold 55   Exp 30   Food 1,234   Torches "));
     }
 
 
@@ -820,15 +820,15 @@ public:
         }
 
         Assert::IsTrue (HasLine (file, L"Ultima IV: Quest of the Avatar"));
-        Assert::IsTrue (HasLine (file, L"SIR RAMBO   Paladin, male, level 8"));
-        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 632 / 800   Magic points 32"));
+        Assert::IsTrue (HasLine (file, L"SIR RAMBO   Male Paladin, level 8"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 632/800"));
         Assert::IsTrue (HasLine (file, L"Strength 50   Dexterity 49   Intelligence 32"));
-        Assert::IsTrue (HasLine (file, L"Experience 9999"));
+        Assert::IsTrue (HasLine (file, L"Magic 32   Exp 9,999"));
         Assert::IsTrue (HasLine (file, L"Equipped\tMagic axe, Plate mail"));
-        Assert::IsTrue (HasLine (file, L"SHAMINO   Ranger, male, level 6"));
-        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 600 / 600   Magic points 31"));
-        Assert::IsTrue (HasLine (file, L"IOLO   Bard, male, level 7"));
-        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 700 / 700   Magic points 42"));
+        Assert::IsTrue (HasLine (file, L"SHAMINO   Male Ranger, level 6"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 600/600"));
+        Assert::IsTrue (HasLine (file, L"IOLO   Male Bard, level 7"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 700/700"));
     }
 
 
@@ -847,9 +847,9 @@ public:
 
         static const Save  s_kSaves[] =
         {
-            { "ultima4-c-owner.dsk", L"JAMES   Bard, male, level 3", L"Status Good   Hit points 300 / 300   Magic points 16", L"Saved game, the party in Britannia (column 86, row 107)" },
-            { "ultima4-072.dsk",     nullptr,                          L"Status Good   Hit points 539 / 800   Magic points 75", L"Saved game, the party in Britannia (column 233, row 229)" },
-            { "ultima4-498.dsk",     L"ERIK   Bard, male, level 8",  L"Status Good   Hit points 522 / 800   Magic points 50", L"Saved game, the party in Britannia (column 86, row 109)" },
+            { "ultima4-c-owner.dsk", L"JAMES   Male Bard, level 3", L"Status Good   Hit points 300/300", L"Saved game, the party in Britannia (column 86, row 107)" },
+            { "ultima4-072.dsk",     nullptr,                          L"Status Good   Hit points 539/800", L"Saved game, the party in Britannia (column 233, row 229)" },
+            { "ultima4-498.dsk",     L"ERIK   Male Bard, level 8",  L"Status Good   Hit points 522/800", L"Saved game, the party in Britannia (column 86, row 109)" },
         };
 
 
@@ -881,17 +881,17 @@ public:
         const Save  kSaves[] =
         {
             { "ultima1981-player.woz",
-              { L"Ultima (1981)", L"CASSO   Dwarf thief, level 1", L"Hit points 100", L"Experience 1   Food 96   Gold 100",
-                L"Strength 25   Agility 25   Stamina 18   Charisma 12   Wisdom 10   Intelligence 15", L"Equipped\tDagger, Leather armor", L"Weapons\tDagger (2)" } },
+              { L"Ultima (1981)", L"CASSO   Dwarf Thief, level 1", L"Hit points 100", L"Gold 100   Exp 1   Food 96",
+                L"Strength 25   Agility 25   Stamina 18   Charisma 12   Wisdom 10   Intelligence 15", L"Equipped\tDagger, Leather armor", L"Carried\tDagger" } },
             { "ultima1-player.dsk",
-              { L"Ultima I: The Beginning", L"Casso   Dwarf thief, female, level 1", L"Hit points 150", L"Experience 0   Food 200   Coin 100",
-                L"Strength 25   Agility 25   Stamina 17   Charisma 10   Wisdom 13   Intelligence 15", L"Equipped\tDagger, Leather armor", L"Vehicles\tNone" } },
+              { L"Ultima I: The Beginning", L"Casso   Female Dwarf Thief, level 1", L"Hit points 150", L"Coin 100   Exp 0   Food 200",
+                L"Strength 25   Agility 25   Stamina 17   Charisma 10   Wisdom 13   Intelligence 15", L"Equipped\tDagger, Leather armor" } },
             { "ultima2-player.dsk",
-              { L"Ultima II: Revenge of the Enchantress", L"CASSO   Dwarf thief, female, level 0", L"Hit points 400", L"Experience 0   Food 399   Gold 400",
-                L"Strength 25   Agility 25   Stamina 18   Charisma 22   Wisdom 10   Intelligence 15", L"Torches 0   Keys 0   Tools 0", L"Equipped\tNone" } },
+              { L"Ultima II: Revenge of the Enchantress", L"CASSO   Female Dwarf Thief, level 0", L"Hit points 400", L"Gold 400   Exp 0   Food 399   Torches 0   Keys 0   Tools 0",
+                L"Strength 25   Agility 25   Stamina 18   Charisma 22   Wisdom 10   Intelligence 15", L"Equipped\tNone", L"Carried\tNone" } },
             { "ultima5-britannia.woz",
-              { L"Ultima V: Warriors of Destiny", L"Iolo   Bard, male, level 3", L"Status Good   Hit points 90 / 90   Magic points 8", L"Experience 200",
-                L"Strength 19   Dexterity 21   Intelligence 17", L"Not in the party", L"Jaana   Mage, female, level 2" } },
+              { L"Ultima V: Warriors of Destiny", L"Iolo   Male Bard, level 3", L"Status Good   Hit points 90/90", L"Magic 8   Exp 200",
+                L"Strength 19   Dexterity 21   Intelligence 17", L"Not in the party", L"Jaana   Female Mage, level 2" } },
         };
 
 

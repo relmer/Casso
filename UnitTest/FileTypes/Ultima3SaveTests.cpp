@@ -268,7 +268,7 @@ public:
         Assert::AreEqual ((size_t) 1, CountOf (text, L"ROB"),   L"a member's roster slot isn't listed again");
         Assert::AreEqual ((size_t) 1, CountOf (text, L"MANDI"), L"a member's roster slot isn't listed again");
         Assert::AreEqual ((size_t) 1, CountOf (text, L"LOKIL"));
-        Assert::IsTrue (text.find (L"Elf paladin, male") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"Male Elf Paladin") != std::wstring::npos);
     }
 
 

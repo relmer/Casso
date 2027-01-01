@@ -130,8 +130,8 @@ public:
         text = GetText (decoded);
 
         Assert::IsTrue (text.find (L"CASSO") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Avatar, male") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Bard, male") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"Male Avatar") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"Male Bard") != std::wstring::npos);
         Assert::IsTrue (text.find (L"on 4-7-139 at 9:05") != std::wstring::npos);
     }
 

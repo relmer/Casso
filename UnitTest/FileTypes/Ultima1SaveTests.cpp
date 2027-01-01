@@ -79,7 +79,7 @@ public:
         }
 
         Assert::IsTrue (text.find (L"Ultima I: The Beginning") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Dwarf thief, female") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"Female Dwarf Thief") != std::wstring::npos);
         Assert::IsTrue (text.find (L"column 39, row 33") != std::wstring::npos);
     }
 
