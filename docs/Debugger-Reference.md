@@ -1620,8 +1620,24 @@ the command each one ran and its reply.
 in [Debugger-Commands.md](Debugger-Commands.md). The console's `W` is
 AppleWin's address watch, and `W EXPR text` is the typed form.
 
-The Autos pane, a tab beside Watches and Locals, shows what the instruction at
-the PC and the one just run touch, with a blank ID column. The Watches pane
+The Autos pane, a tab beside Watches and Locals, lists what the code at the
+stop uses, with a blank ID column. Its rows match the code that's on screen:
+
+| On screen | Autos lists |
+|---|---|
+| Disassembly | The registers, flags, and memory that the 6502 or Z80 instruction at the PC and the one just run touch |
+| C or Pascal source | The [C](#c-watches-and-locals) or [Pascal](#pascal-panes) line's variables |
+| P-code | What the [p-code instruction](#pascal-panes) uses |
+| A BASIC program | The [BASIC](#basic-in-the-window) statement's variables |
+
+With more than one of them on screen, Autos lists the rows of each, and a
+variable that two of them use once. A disassembly view with **Show source code**
+on counts as C source too. Switch tabs and the rows switch with them. When all
+the code is behind other tabs, Autos goes by the code you last had on screen.
+When the stop isn't in any code on screen, such as a ROM routine called from the
+C source in front, Autos lists the registers, flags, and memory.
+
+The Watches pane
 shows an ID column with the watch's number for a watch, and ZPn for a
 zero-page pointer. What is typed in the add row is watched as what it is,
 resolved once: a register's value, the word at an address or a symbol
@@ -2537,7 +2553,7 @@ when a BASIC line breakpoint is set.
   `BASICOUT`. With heat on, its **Heat** column colors each line by how often
   it ran; see [heat columns](#heat-columns).
 - **Autos** lists the variables while the machine is stopped in a running
-  program: the ones the statement being run uses, then the ones the statement
+  program and the program pane is on screen: the ones the statement being run uses, then the ones the statement
   just run used, so a step past `I = I + 1` lists I there too. An array
   element is listed as the statement writes it: `S(I)` shows the element for
   the current value of I. An element that doesn't exist yet, or whose
@@ -2738,8 +2754,8 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   `'x' has no member 'm'`, or `can't read memory at $hhhh`. A struct's members
   are read one at a time, so one member can have no value while the others
   have values.
-- In a C function with line info, the Autos pane's rows are C
-  variables rather than registers and addresses: everything the current source
+- In a C function with line info, and with its source on screen, the Autos
+  pane lists C variables: everything the current source
   line reads or writes, in the order the line has it. They are parameters,
   locals and globals, and each member expression such as `p->x`, `p.y` or `a[2]`
   is a row after its variable. A variable that has members, such as
@@ -2755,8 +2771,7 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   red, opened rows included, and no row is in italics. The text is read as C: names in
   comments and string literals, and called functions, are not rows. The
   statement above is the nearest line above with code; a brace in the first
-  column ends the search, so a function's first statement has no statement above. A stop
-  that is not in a C function with line info shows the register and address rows.
+  column ends the search, so a function's first statement has no statement above.
 - Typing a C expression in the add row adds a C watch, with the expression's
   type in the Type column. Its rows are read again at every stop, against the
   selected frame; a global is always in scope.
@@ -3077,6 +3092,14 @@ selected procedure's parameters and variables. Expand a record, an array, a set,
 or a pointer for its parts. A `VAR` parameter has the value of the variable that
 was passed. A pointer that is `NIL` or outside the heap has that
 in place of a value.
+
+With the Pascal source on screen, **Autos** lists the variables the line uses and,
+in red, the ones the last line you stopped at assigned. With the P-code pane on
+screen, it lists what the next instruction uses: the variable it reads or writes,
+and the values it takes from the Pascal stack, as `stack 0` for the top one. What
+the instruction before it wrote is in red. A variable with no declaration, as
+in a program with no listing, is `word 5` in a procedure or `global 5` in the
+program. A variable in a unit's data isn't listed for an instruction.
 
 A bookmark added on a Pascal line or a p-code instruction is at the address of
 its code. Going to it opens the source at the line while the segment is there.

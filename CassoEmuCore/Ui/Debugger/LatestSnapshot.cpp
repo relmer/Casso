@@ -63,11 +63,14 @@ void LatestSnapshot::UpdateStopChanges()
         }
     }
 
-    for (const DebuggerViewSnapshot::CAutoWatch & watch : m_snapshot->cAutoWatches)
+    for (const std::vector<DebuggerViewSnapshot::CAutoWatch> * autos : { &m_snapshot->cAutoWatches, &m_snapshot->pcodeAutoWatches })
     {
-        for (const CWatchRow & row : watch.rows)
+        for (const DebuggerViewSnapshot::CAutoWatch & watch : *autos)
         {
-            values["CA:" + row.path] = row.value;
+            for (const CWatchRow & row : watch.rows)
+            {
+                values["CA:" + row.path] = row.value;
+            }
         }
     }
 

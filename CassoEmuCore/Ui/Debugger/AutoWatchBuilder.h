@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Ui/Debugger/InstructionTouches.h"
+#include "Ui/Debugger/PascalAutoWatches.h"
 #include "Ui/Debugger/Z80InstructionTouches.h"
 
 class DebugSession;
@@ -16,9 +17,10 @@ class DebugSession;
 //
 //  The automatic watches of a stopped machine: what the instruction at the
 //  PC touches and, after a step, what the instruction that just ran touched.
-//  In a C function with line info they are the variables and members the
-//  current source line reads or writes, and what the statement above it in
-//  the source assigned.
+//  At a line of C or Pascal, also the variables and members the line reads
+//  or writes, and what the line before it assigned; and in a Pascal program, what
+//  its p-code instruction touches. The Autos pane lists the ones of the code on
+//  screen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,10 +36,11 @@ public:
     void  BuildCWatches    (DebugSession & session, size_t frame, DebuggerViewSnapshot & snapshot) const;
 
     //  After BuildCWatches: when the selected frame is a C function with line
-    //  info, replaces the automatic watches with the variables and members of
-    //  its source line, and what the statement above it assigned.
-    void  BuildCAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
-    void  BuildPascalWatches(DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    //  info, the variables and members of its source line, and what the
+    //  statement above it assigned.
+    void  BuildCAutoWatches      (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildPascalWatches     (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildPascalAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const { m_pascal.Build (session, snapshot); }
 
     //  A variable, or a member expression of one, in a line of C: `p`, `p->x`, `a[2]`. `root`
     //  is the variable it starts with, and `start` and `end` are its place in
@@ -135,7 +138,8 @@ private:
         std::vector<Reference>  previousAssigned;
     };
 
-    mutable LastCStop  m_lastCStop;
+    mutable LastCStop          m_lastCStop;
+    mutable PascalAutoWatches  m_pascal;
 
     static void  ScanReferences          (const std::string & text, size_t from, size_t to, std::vector<Reference> & references);
     static bool  TryGetPreviousStatement (const DebugSession & session, int file, int line, std::string & text);

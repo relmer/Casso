@@ -31,6 +31,12 @@ Entries before versioning was introduced use dates only.
 
 ### Changed
 
+#### Debugger
+
+- Match the Autos pane to the code you're looking at: C or Pascal variables for
+  source, registers and memory for disassembly, and the stack for p-code. Look at
+  two at a time and you get both.
+
 #### Casso Explorer
 
 - Update only the files and folders that changed when another program changes a

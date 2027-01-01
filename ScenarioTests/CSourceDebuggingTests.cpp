@@ -1392,9 +1392,9 @@ public:
 
 
 
-            for (const DebuggerViewSnapshot::AutoWatchLine & line : snapshot->autoWatches)
+            for (const DebuggerViewSnapshot::CAutoWatch & watch : snapshot->cAutoWatches)
             {
-                text += std::format ("{}{}={} ", line.isPrevious ? "*" : "", line.label, line.value);
+                text += std::format ("{}{}={} ", watch.isPrevious ? "*" : "", watch.key, watch.rows[0].value);
             }
 
             return text;
@@ -1534,11 +1534,11 @@ public:
         GetAutoLabelsAt (s, 109);
 
         snapshot = s.GetSnapshot();
-        Assert::AreEqual ((size_t) 3, snapshot->autoWatches.size(), L"col, gGrid and the element");
-        Assert::AreEqual (std::string ("col"),   snapshot->autoWatches[0].label);
-        Assert::AreEqual (std::string ("gGrid"), snapshot->autoWatches[1].label);
-        Assert::AreEqual (std::string ("gGrid[0][0]"), snapshot->autoWatches[2].label, L"the element of the first pass, r and col as they were then");
-        Assert::IsTrue   (snapshot->autoWatches[1].isPrevious && snapshot->autoWatches[2].isPrevious && !snapshot->autoWatches[0].isPrevious);
+        Assert::AreEqual ((size_t) 3, snapshot->cAutoWatches.size(), L"col, gGrid and the element");
+        Assert::AreEqual (std::string ("col"),   snapshot->cAutoWatches[0].key);
+        Assert::AreEqual (std::string ("gGrid"), snapshot->cAutoWatches[1].key);
+        Assert::AreEqual (std::string ("gGrid[0][0]"), snapshot->cAutoWatches[2].key, L"the element of the first pass, r and col as they were then");
+        Assert::IsTrue   (snapshot->cAutoWatches[1].isPrevious && snapshot->cAutoWatches[2].isPrevious && !snapshot->cAutoWatches[0].isPrevious);
         Assert::IsTrue ((std::set<std::string> { "gGrid", "gGrid[0]", "gGrid[0][0]" }) == snapshot->cAutoWatches[1].assignedPaths);
         Assert::IsTrue ((std::set<std::string> { "gGrid[0][0]" }) == snapshot->cAutoWatches[2].assignedPaths);
     }

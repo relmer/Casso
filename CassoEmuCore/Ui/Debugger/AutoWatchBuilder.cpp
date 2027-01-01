@@ -279,9 +279,7 @@ void AutoWatchBuilder::BuildPascalWatches (DebugSession & session, DebuggerViewS
 //  the order they appear, each member expression after its variable. Then,
 //  marked previous, what the statement above the line in the source assigned:
 //  for an element or member, the variable it is in, with the rows down to it
-//  marked. The assembly rows are replaced, as the instruction's registers and
-//  addresses are not what a C line is about. A stop that is not in a C
-//  function with line info has the assembly rows.
+//  marked. A stop that is not in a C function with line info has none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -293,7 +291,6 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
     std::vector<Reference>                             assigned;
     std::set<std::string>                              listed;
     std::vector<DebuggerViewSnapshot::CAutoWatch>      autos;
-    std::vector<DebuggerViewSnapshot::AutoWatchLine>   lines;
     const CFrame                                     * pFrame         = nullptr;
     CWatchFrame                                        watchFrame;
     bool                                               isSameFunction = false;
@@ -390,7 +387,8 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
         return;
     }
 
-    watchFrame = CFrameUnwinder::GetWatchFrame (*pFrame);
+    watchFrame              = CFrameUnwinder::GetWatchFrame (*pFrame);
+    snapshot.isAtSourceLine = true;
 
     if (session.GetFiles().TryGetSourceText (pFrame->file, (int) pFrame->line, text))
     {
@@ -453,21 +451,7 @@ void AutoWatchBuilder::BuildCAutoWatches (DebugSession & session, DebuggerViewSn
         }
     }
 
-    for (const DebuggerViewSnapshot::CAutoWatch & watch : autos)
-    {
-        DebuggerViewSnapshot::AutoWatchLine  line;
-
-
-
-        line.key        = "C:" + watch.key;
-        line.label      = watch.key;
-        line.value      = watch.rows[0].value;
-        line.isPrevious = watch.isPrevious;
-        lines.push_back (std::move (line));
-    }
-
-    snapshot.autoWatches   = std::move (lines);
-    snapshot.cAutoWatches  = std::move (autos);
+    snapshot.cAutoWatches = std::move (autos);
 }
 
 

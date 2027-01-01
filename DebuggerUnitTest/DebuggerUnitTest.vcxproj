@@ -565,6 +565,9 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalSourceMapTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalStopMonitorTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalStructurerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalAutoWatchTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalLineReferencesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeTouchesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTokenizerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTypeInferenceTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTypeTests.cpp" />

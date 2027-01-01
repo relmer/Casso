@@ -232,6 +232,7 @@
     <ClCompile Include="Debugger\DebugFileWriter.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalBreakSpec.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalListingCheck.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalLineReferences.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalListingLines.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalListingReader.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalSourceMap.cpp" />
@@ -459,6 +460,7 @@
     <ClInclude Include="Debugger\DebugFileWriter.h" />
     <ClInclude Include="Debugger\Pascal\PascalBreakSpec.h" />
     <ClInclude Include="Debugger\Pascal\PascalListingCheck.h" />
+    <ClInclude Include="Debugger\Pascal\PascalLineReferences.h" />
     <ClInclude Include="Debugger\Pascal\PascalListingLines.h" />
     <ClInclude Include="Debugger\Pascal\PascalListingReader.h" />
     <ClInclude Include="Debugger\Pascal\PascalSourceMap.h" />

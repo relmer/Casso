@@ -131,6 +131,14 @@ Reasons for a procedure not decompiled: `its p-code was changed after it was
 compiled`, `its p-code is damaged or encrypted`, `it was built with another compiler`,
 `it has an instruction pattern Casso doesn't recognize`.
 
+## Autos pane
+
+With the P-code pane on screen, the Name cell of a word with no declared
+variable is `word <n>` in a procedure, `global <n>` in the program,
+`stack <n>` on the Pascal stack (0 is the top), or `$hhhh`. Its value is
+`<decimal> ($hhhh)`. Its Type cell is "Parameter", "Local", "Global", "Stack",
+or "Memory".
+
 ## Casso Explorer
 
 A code file's preview gets a choice between "P-code" and "Pascal" on its

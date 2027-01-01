@@ -638,6 +638,16 @@ card's anchor and text on screen.
   Text that is not a value of the variable's type MUST NOT be written.
 - **FR-045**: Resting the pointer on a variable in the source view at a stop
   MUST show its value in a tip.
+- **FR-046**: The Autos pane MUST list what the code on screen uses at the
+  stop: a source line's variables with a C or Pascal source on screen, a p-code
+  instruction's variable and stack values with the P-code pane, a BASIC
+  statement's variables with the BASIC program, and a 6502 or Z80 instruction's
+  registers, flags, and memory with a disassembly view. With several of them on
+  screen it MUST list the rows of each, and a variable once. A disassembly view
+  with its source code shown counts as both. The rows MUST follow a change of
+  tab at the same stop. With no code on screen the last choice stays, and a
+  stop in none of the code on screen MUST list the instruction's rows. This
+  replaces 035's rule that a C line's rows take the place of the instruction's.
 
 **Expressions and conditions**
 

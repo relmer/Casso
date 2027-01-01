@@ -288,6 +288,10 @@ protected:
     bool                       IsHeatMapRecording   () const { return m_isHeatMapRecording; }
     void                       SyncHeatMapRecording ();
 
+    //  Finds the kinds of code on screen, and lists the Autos pane's rows again
+    //  when they changed.
+    void                       SyncCodeOnScreen     ();
+
     //  Whether any heat column is on.
     bool                       IsAnyHeatColumnOn    () const;
 
@@ -344,6 +348,7 @@ protected:
     IDxuiControl            * GetPaneContentForTest  (const std::wstring & pane) const { return GetPaneContent (pane); }
     IDebuggerPane           * FindPaneForTest        (const std::wstring & pane) const { return FindPane (pane); }
     void                      FocusPaneForTest       (const std::wstring & pane)       { FocusPane (pane); }
+    const CodeOnScreen      & GetCodeOnScreenForTest () const { return m_codeOnScreen; }
     const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
 
     Cc65NoticeInfobar    * GetCc65NoticeForTest   () const { return m_cc65Notice.get(); }
@@ -1002,6 +1007,7 @@ private:
     void                  MarkPaneTab             (const std::wstring & pane) override;
     DxuiToolbar::Entry    GetFindEntry            (const std::wstring & pane) override { return MakeFindEntry (pane); }
     void                  SaveOpenViews           () override { KeepOpenViews(); }
+    const CodeOnScreen  & GetCodeOnScreen         () const override { return m_codeOnScreen; }
     bool                  IsCodeHeatOn            () const override;
     bool                  IsSourceHeatOn          () const override;
     bool                  IsSourceLineNumbersOn   () const override;
@@ -1046,6 +1052,7 @@ private:
     MemoryFileDialog::Fields                m_loadFileFields;
     MemoryFileDialog::Fields                m_saveFileFields;
     bool                                    m_showSourceCode = true;
+    CodeOnScreen                            m_codeOnScreen;
 
     //  The fixed panes closed from their close buttons, which the View menu
     //  shows again where the layout still keeps them, and a pane the View

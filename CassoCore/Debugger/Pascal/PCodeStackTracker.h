@@ -39,6 +39,15 @@ public:
     int   GetWords  () const;
     void  PushWords (int words) { Push (words); }
 
+    //  A word with a known value, as of a stopped machine. An instruction that
+    //  takes a set or a long integer takes the words its count is for.
+    void  PushValue (Word value) { Push (1, value); }
+
+    //  The words the last instruction popped, and those it pushed, absent for a
+    //  set or a long integer it made.
+    int                 GetPopped () const { return m_popped; }
+    std::optional<int>  GetPushed () const { return m_pushed; }
+
     //  False once an instruction took more than the stack had, or a call to a
     //  procedure that isn't in the table was run.
     bool  IsExact () const { return m_isExact; }
@@ -66,4 +75,6 @@ private:
     int                       m_segment = 0;
     std::vector<Item>         m_items;
     bool                      m_isExact = true;
+    int                       m_popped  = 0;
+    std::optional<int>        m_pushed  = 0;
 };

@@ -332,6 +332,31 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CodeOnScreen
+//
+//  The kinds of code the window has on screen, none of them before any has been.
+//  With every code view behind another tab, they are the last ones that were.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct CodeOnScreen
+{
+    bool  isSource              = false;     // a source document
+    bool  isBasic               = false;     // the BASIC program
+    bool  isPCode               = false;
+    bool  isDisassembly         = false;
+    bool  isSourceInDisassembly = false;     // a disassembly view with Show source code on
+
+    bool  IsNone     () const { return *this == CodeOnScreen(); }
+    bool  operator== (const CodeOnScreen & other) const = default;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IPaneViews
 //
 //  The window's settings for its views.
@@ -347,6 +372,9 @@ public:
     //  whether the views the window reopens at startup have yet to settle.
     virtual void  SaveOpenViews    () = 0;
     virtual bool  IsRestoringViews () const = 0;
+
+    //  The code whose automatic watches the Autos pane lists.
+    virtual const CodeOnScreen & GetCodeOnScreen () const = 0;
 
     //  Sends the machine again whether to record the heat map's accesses;
     //  and whether the disassembly views' heat column is on, which the other

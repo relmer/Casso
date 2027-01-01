@@ -121,6 +121,9 @@ private:
     static bool                      IsInRom          (Word pc);
     void                             ApplyLocalRows   (const DebuggerViewSnapshot & snapshot);
     void                             ApplyAutoRows    (const DebuggerViewSnapshot & snapshot);
+    void                             AddBasicAutos    (const DebuggerViewSnapshot & snapshot, const std::vector<BasicAutoWatches::Row> & autos, std::vector<DxuiEditableGrid::GridRow> & rows);
+    void                             AddExpressions   (const std::vector<DebuggerViewSnapshot::CAutoWatch> & autos, std::set<std::string> & ioListed, std::vector<DxuiEditableGrid::GridRow> & rows);
+    void                             AddTouchedRows   (const DebuggerViewSnapshot & snapshot, std::vector<DxuiEditableGrid::GridRow> & rows);
     void                             AddPascalWords   (const DebuggerViewSnapshot & snapshot, std::vector<DxuiEditableGrid::GridRow> & rows);
     void                             ApplyBasicRows   (const DebuggerViewSnapshot & snapshot);
     std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
@@ -195,6 +198,7 @@ private:
     IPaneFocus                    & m_paneFocus;
     IPaneCommands                 & m_paneCommands;
     IPaneDialogs                  & m_paneDialogs;
+    IPaneViews                    & m_paneViews;
     MemoryWindowGroup             & m_memory;
     const LatestSnapshot          & m_latest;
     const DebuggerPaneLook        & m_look;

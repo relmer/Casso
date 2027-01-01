@@ -35,6 +35,7 @@ void PCodeStackTracker::Push (int words, std::optional<int> constant)
     if (words > 0)
     {
         m_items.push_back ({ words, constant, false });
+        m_pushed = m_pushed.has_value() ? std::optional<int> (*m_pushed + words) : std::nullopt;
     }
 }
 
@@ -51,6 +52,7 @@ void PCodeStackTracker::Push (int words, std::optional<int> constant)
 void PCodeStackTracker::PushSet()
 {
     m_items.push_back ({ 0, std::nullopt, true });
+    m_pushed = std::nullopt;
 }
 
 
@@ -70,6 +72,8 @@ void PCodeStackTracker::Pop (int words)
         Item & top = m_items.back();
 
 
+
+        m_popped += (std::min) (top.words, words);
 
         if (top.isSet || top.words <= words)
         {
@@ -286,6 +290,9 @@ void PCodeStackTracker::Run (const PCodeLine & line)
     PCodeOp  op = (PCodeOp) line.opcode;
 
 
+
+    m_popped = 0;
+    m_pushed = 0;
 
     if (line.isCase)
     {

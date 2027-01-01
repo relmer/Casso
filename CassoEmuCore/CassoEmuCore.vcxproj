@@ -290,6 +290,7 @@
     <ClCompile Include="Ui\Debugger\MemoryWindowViews.cpp" />
     <ClCompile Include="Ui\Debugger\OpenViewsText.cpp" />
     <ClCompile Include="Ui\Debugger\PascalHistory.cpp" />
+    <ClCompile Include="Ui\Debugger\PascalAutoWatches.cpp" />
     <ClCompile Include="Ui\Debugger\PascalLabelChoices.cpp" />
     <ClCompile Include="Ui\Debugger\PascalLabelDialog.cpp" />
     <ClCompile Include="Ui\Debugger\PascalNoticeInfobar.cpp" />
@@ -554,6 +555,7 @@
     <ClCompile Include="Debugger\Pascal\PascalTargetMemory.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalReplyText.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalTips.cpp" />
+    <ClCompile Include="Debugger\Pascal\PCodeTouches.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalViewBuilder.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalWatchContext.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalWatchRows.cpp" />
@@ -2746,6 +2748,7 @@
     <ClInclude Include="Ui\Debugger\MemoryWindowViews.h" />
     <ClInclude Include="Ui\Debugger\OpenViewsText.h" />
     <ClInclude Include="Ui\Debugger\PascalHistory.h" />
+    <ClInclude Include="Ui\Debugger\PascalAutoWatches.h" />
     <ClInclude Include="Ui\Debugger\PascalLabelChoices.h" />
     <ClInclude Include="Ui\Debugger\PascalLabelDialog.h" />
     <ClInclude Include="Ui\Debugger\PascalNoticeInfobar.h" />
@@ -3020,6 +3023,7 @@
     <ClInclude Include="Debugger\Pascal\PascalTargetMemory.h" />
     <ClInclude Include="Debugger\Pascal\PascalReplyText.h" />
     <ClInclude Include="Debugger\Pascal\PascalTips.h" />
+    <ClInclude Include="Debugger\Pascal\PCodeTouches.h" />
     <ClInclude Include="Debugger\Pascal\PascalView.h" />
     <ClInclude Include="Debugger\Pascal\PascalViewBuilder.h" />
     <ClInclude Include="Debugger\Pascal\PascalWatchContext.h" />

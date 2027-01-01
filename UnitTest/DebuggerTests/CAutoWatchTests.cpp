@@ -88,9 +88,9 @@ namespace DebuggerTests
 
 
 
-                for (const DebuggerViewSnapshot::AutoWatchLine & line : snapshot.autoWatches)
+                for (const DebuggerViewSnapshot::CAutoWatch & watch : snapshot.cAutoWatches)
                 {
-                    text += std::format ("{}{}={} ", line.isPrevious ? "*" : "", line.label, line.value);
+                    text += std::format ("{}{}={} ", watch.isPrevious ? "*" : "", watch.key, watch.rows[0].value);
                 }
 
                 return text;
@@ -376,22 +376,29 @@ namespace DebuggerTests
         }
 
 
-        //  A stop outside a C function with line info keeps the assembly rows.
-        TEST_METHOD (AStopOutsideCCodeKeepsTheAssemblyRows)
+        //  A stop outside a C function with line info has no C rows, and one in
+        //  a function has the instruction's too.
+        TEST_METHOD (AStopOutsideCCodeHasNoCRows)
         {
             Rig  rig;
 
 
 
             rig.Stop (kLine, { { "i", "2" } });
+            Assert::IsTrue   (rig.snapshot.isAtSourceLine);
+            Assert::AreEqual (std::string ("R:A"), rig.snapshot.autoWatches.front().key);
+
+            rig.snapshot.isAtSourceLine = false;
             rig.snapshot.cFrames.clear();
-            rig.snapshot.autoWatches = { { "R:A", "A", "00" } };
+            rig.snapshot.cAutoWatches.clear();
             rig.builder.BuildCAutoWatches (rig.handlers.session, rig.snapshot);
 
-            Assert::AreEqual (std::string ("A=00 "), rig.GetText());
+            Assert::IsFalse  (rig.snapshot.isAtSourceLine);
+            Assert::AreEqual (std::string(), rig.GetText());
 
             rig.Stop (0, { { "i", "2" } });
-            Assert::AreEqual (std::string ("A=00 "), rig.GetText(), L"a frame with no line");
+            Assert::IsFalse  (rig.snapshot.isAtSourceLine, L"a frame with no line");
+            Assert::AreEqual (std::string(), rig.GetText());
         }
 
 

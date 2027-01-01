@@ -1136,6 +1136,7 @@ void DebuggerWindow::RefreshFrame (int64_t now)
     }
 
     SyncHeatMapRecording();
+    SyncCodeOnScreen();
 
     //  Focus moves by click, key and command alike, so the group the user is
     //  working in is found once a frame rather than at each of them.
@@ -1571,6 +1572,8 @@ void DebuggerWindow::ApplySnapshot()
             SetFocusedControl (shown->GetMainControl());
         }
     }
+
+    SyncCodeOnScreen();
 }
 
 

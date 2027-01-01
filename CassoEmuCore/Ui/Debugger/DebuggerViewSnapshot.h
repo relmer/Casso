@@ -243,7 +243,7 @@ struct DebuggerViewSnapshot
         std::optional<Word>  memory;
     };
 
-    //  A C stop's Auto row: an expression the source line reads or writes, or
+    //  An Auto row of a stop in C or Pascal: an expression the source line reads or writes, or
     //  the previous statement wrote, with the rows under it for a struct,
     //  array or pointer. `key` is the expression. `assignedPaths` has the path
     //  of each row from the variable down to what the previous statement
@@ -625,11 +625,19 @@ struct DebuggerViewSnapshot
     bool                                  isProfiling = false;
     std::vector<DataBlockEntry>           dataBlocks;
     std::vector<StepFilterEntry>          stepFilters;
+
+    //  What the instruction at the PC touches, and the one before it.
     std::vector<AutoWatchLine>            autoWatches;
 
-    //  In a C function with line info, the rows of autoWatches with their
-    //  members.
+    //  With the selected frame at a line of C or Pascal, the line's variables and
+    //  what the line before it assigned.
+    bool                                  isAtSourceLine = false;
     std::vector<CAutoWatch>               cAutoWatches;
+
+    //  With the selected frame in p-code, what its instruction touches, and what
+    //  the one before it wrote and pushed.
+    bool                                  isAtPCode = false;
+    std::vector<CAutoWatch>               pcodeAutoWatches;
 
     //  While the PC is in C code with llvm-mos debug info: the frame's
     //  parameters and locals with their members, elements, and targets, and

@@ -103,6 +103,9 @@ public:
     using DebuggerWindow::OnMappedCommand;
     using DebuggerWindow::OnMouse;
     using DebuggerWindow::FocusPaneForTest;
+    using DebuggerWindow::GetCodeOnScreenForTest;
+    using DebuggerWindow::SyncCodeOnScreen;
+    using DebuggerWindow::ClosePane;
     using DebuggerWindow::GetFocused;
     using DebuggerWindow::GetPascalNoticeForTest;
     using DebuggerWindow::GetSourceGroup;

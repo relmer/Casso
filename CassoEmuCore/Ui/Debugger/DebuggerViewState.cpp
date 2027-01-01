@@ -279,9 +279,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     if (isPaused && !isZ80)
     {
-        m_autoWatches.BuildCWatches      (session, m_cFrame, snapshot);
-        m_autoWatches.BuildPascalWatches (session, snapshot);
-        m_autoWatches.BuildCAutoWatches  (session, snapshot);
+        m_autoWatches.BuildCWatches          (session, m_cFrame, snapshot);
+        m_autoWatches.BuildPascalWatches     (session, snapshot);
+        m_autoWatches.BuildCAutoWatches      (session, snapshot);
+        m_autoWatches.BuildPascalAutoWatches (session, snapshot);
     }
 
     BuildSource     (session, snapshot);

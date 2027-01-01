@@ -6,6 +6,7 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/DisassemblyViews.h"
 #include "Ui/Debugger/Panes/LocalsPane.h"
 
 #include "CppUnitTest.h"
@@ -85,6 +86,10 @@ namespace WatchesPaneCRowsTests
         using DebuggerWindow::GetWatchesPane;
         using DebuggerWindow::FindPaneForTest;
         using DebuggerWindow::TakeSnapshot;
+        using DebuggerWindow::FocusPaneForTest;
+        using DebuggerWindow::ClosePane;
+        using DebuggerWindow::SyncCodeOnScreen;
+        using DebuggerWindow::GetCodeGroup;
 
         //  The Autos pane is the front tab by default, so the pane under test
         //  comes forward.
@@ -397,10 +402,11 @@ namespace WatchesPaneCRowsTests
             plain.key  = "count";
             plain.rows = { MakeRow ("count", "unsigned int", "7", 0, false) };
 
-            line.key   = "C:p";
-            line.label = "p";
-            rig.snapshot->autoWatches  = { line };
-            rig.snapshot->cAutoWatches = { base, plain };
+            line.key   = "R:A";
+            line.label = "A";
+            rig.snapshot->autoWatches    = { line };
+            rig.snapshot->isAtSourceLine = true;
+            rig.snapshot->cAutoWatches   = { base, plain };
             rig.Apply();
 
             autos = static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos));
@@ -412,6 +418,58 @@ namespace WatchesPaneCRowsTests
             Assert::AreEqual (std::wstring (L"count"), grid->GetCellsOfRow (1)[(size_t) kAutosNameCell].text);
             Assert::AreNotEqual (grid->GetCellsOfRow (1)[(size_t) kAutosValueCell].argb, grid->GetCellsOfRow (0)[(size_t) kAutosValueCell].argb, L"p is red");
             Assert::IsTrue      (grid->GetCellsOfRow (0)[(size_t) kAutosNameCell].weight != DxuiFontWeight::Italic, L"no italics");
+        }
+
+
+        //  With Show source code on, a disassembly view has the C lines among the
+        //  instructions, so the pane lists both; with it off, the instruction's only.
+        TEST_METHOD (ADisassemblyWithItsSourceListsBothKindsOfAutoRows)
+        {
+            Rig                                  rig;
+            DebuggerViewSnapshot::AutoWatchLine  line;
+            DebuggerViewSnapshot::CAutoWatch     watch;
+            auto                                 getNames = [&rig]
+            {
+                DxuiEditableGrid  * grid = static_cast<DxuiEditableGrid *> (static_cast<WatchesPane *> (rig.window.FindPaneForTest (DebuggerLayout::kAutos))->GetList());
+                std::wstring        names;
+
+
+
+                for (int row = 0; row < grid->GetRowCount(); row++)
+                {
+                    names += grid->GetCellsOfRow (row)[(size_t) kAutosNameCell].text + L" ";
+                }
+
+                return names;
+            };
+
+
+
+            line.key   = "R:A";
+            line.label = "A";
+            watch.key  = "count";
+            watch.rows = { MakeRow ("count", "unsigned int", "7", 0, false) };
+
+            rig.snapshot->source.emplace();
+            rig.snapshot->autoWatches    = { line };
+            rig.snapshot->isAtSourceLine = true;
+            rig.snapshot->cAutoWatches   = { watch };
+            rig.Apply();
+            rig.window.ClosePane        (DebuggerLayout::GetSourcePaneId (0));
+            rig.window.FocusPaneForTest (DebuggerLayout::GetCodePaneId (0));
+
+            if (!rig.window.GetCodeGroup().IsSourceShown())
+            {
+                rig.window.GetCodeGroup().ToggleOption (DisassemblyOptions::Option::Source);
+            }
+
+            rig.window.Layout (RECT { 0, 0, kPaneWidth, kPaneHeight }, rig.scaler);
+            rig.window.SyncCodeOnScreen();
+            Assert::AreEqual (std::wstring (L"count A "), getNames());
+
+            rig.window.GetCodeGroup().ToggleOption (DisassemblyOptions::Option::Source);
+            rig.window.SyncCodeOnScreen();
+            Assert::AreEqual (std::wstring (L"A "), getNames());
         }
 
 

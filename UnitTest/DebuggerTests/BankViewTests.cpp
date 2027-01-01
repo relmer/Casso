@@ -67,13 +67,14 @@ namespace BankViewTests
     //  session over a capture of it, as the window's panes are built.
     struct CaptureRig
     {
-        TestMachine                        machine  { "Apple3" };
-        MachineDebugTarget                 live     { machine };
-        std::shared_ptr<DebugViewCapture>  capture  = std::make_shared<DebugViewCapture>();
-        CapturedDebugTarget                captured;
-        RecordingNotificationSink          sink;
-        DebugSession                       session  { captured, sink, RunState::Paused };
-        DebuggerViewState                  view;
+        TestMachine                         machine   { "Apple3" };
+        MachineDebugTarget                  live      { machine };
+        std::shared_ptr<DebugViewCapture>   capture   = std::make_shared<DebugViewCapture>();
+        CapturedDebugTarget                 captured;
+        RecordingNotificationSink           sink;
+        DebugSession                        session   { captured, sink, RunState::Paused };
+        std::unique_ptr<DebuggerViewState>  viewState = std::make_unique<DebuggerViewState>();     // too large for the stack
+        DebuggerViewState                 & view      = *viewState;
 
         CaptureRig()
         {

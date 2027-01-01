@@ -883,6 +883,8 @@ void WalkthroughSamples::AddC (DebuggerViewSnapshot & snapshot)
     snapshot.cLocals      = { player, x, y, dx, score, steps, step, coin };
     snapshot.cFrame       = 0;
     snapshot.cFrames      = { MakeFrame ("MovePlayer", 0x219C, m_cSource->line), MakeFrame ("main", 0x21F2, FindLine (s_kpszCText, s_kpszCCall)) };
+    snapshot.isAtSourceLine   = true;
+    snapshot.isAtPCode        = false;
     snapshot.cAutoWatches = { { points.path, { points }, false, {} },
                               { player.path, { player, x, y, dx, score }, false, {} },
                               { coin.path,   { coin },   true,  { coin.path } } };

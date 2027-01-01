@@ -225,18 +225,141 @@ bool PascalWatchContext::TryFindVariable (const std::string & identifier, Pascal
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalWatchContext::TryGetPlace
+//  PascalWatchContext::TryGetFrame
 //
 //  The frame of a procedure this one is declared in is a static link away for
 //  each level. The program's variables are where BASE points.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+bool PascalWatchContext::TryGetFrame (const PascalScope & scope, Word & outMp, std::string & outError) const
+{
+    Word  mp   = m_frame->frame.mp;
+    Word  link = 0;
+
+
+
+    for (int at = m_scope; !scope.isGlobal && &m_declarations->scopes[(size_t) at] != &scope; at = m_declarations->scopes[(size_t) at].parent)
+    {
+        if (m_declarations->scopes[(size_t) at].parent < 0 || !TryReadWord ((Word) (mp + PascalMachine::kStaticLink), link) || link <= mp)
+        {
+            outError = std::format ("{} is not active.", scope.identifier);
+            return false;
+        }
+
+        mp = link;
+    }
+
+    outMp = scope.isGlobal ? m_view.registers.base : mp;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalWatchContext::IsIn
+//
+//  A parameter that is an address, or that was copied from one, has the word with
+//  the address too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalWatchContext::IsIn (const PascalScope & scope, const PascalVariable & variable, Word address) const
+{
+    PascalPlace  place;
+    std::string  error;
+    int          size  = m_declarations->types.Get (variable.type).size * kWordBytes;
+    int          words = variable.isByReference ? kWordBytes : size;     // what the frame has of it
+    Word         mp    = 0;
+    int          at    = 0;
+
+
+
+    if (!variable.isPlaced || !TryGetFrame (scope, mp, error))
+    {
+        return false;
+    }
+
+    at = address - mp - PascalMachine::kFirstWord;
+
+    if (at >= variable.offset * kWordBytes && at < variable.offset * kWordBytes + words)
+    {
+        return true;
+    }
+
+    if (variable.source > 0 && at / kWordBytes == variable.source)
+    {
+        return true;
+    }
+
+    return TryGetPlace ({ &scope, &variable }, place, error) && address >= place.address && address < place.address + size;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalWatchContext::FindIdentifierAt
+//
+//  The innermost procedure's variables are first, so the address of a variable
+//  that a VAR parameter refers to is the parameter's. A variable with its
+//  identifier declared again in between can't be used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalWatchContext::FindIdentifierAt (Word address) const
+{
+    std::vector<int>  scopes;
+
+
+
+    for (int at = m_scope; at >= 0; at = m_declarations->scopes[(size_t) at].parent)
+    {
+        scopes.push_back (at);
+    }
+
+    if (m_declarations != nullptr && m_scope >= 0)
+    {
+        scopes.insert (scopes.end(), m_declarations->extraScopes.begin(), m_declarations->extraScopes.end());
+    }
+
+    for (int each : scopes)
+    {
+        const PascalScope  & scope = m_declarations->scopes[(size_t) each];
+
+        for (const PascalVariable & variable : scope.variables)
+        {
+            std::optional<PascalDeclarations::Found>  found = IsIn (scope, variable, address) ? m_declarations->FindVariable (m_scope, variable.identifier) : std::nullopt;
+
+            if (found.has_value() && found->variable == &variable)
+            {
+                return variable.identifier;
+            }
+        }
+    }
+
+    return std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalWatchContext::TryGetPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
 bool PascalWatchContext::TryGetPlace (const PascalDeclarations::Found & found, PascalPlace & outPlace, std::string & outError) const
 {
     const PascalVariable  & variable = *found.variable;
-    Word                    mp       = m_frame->frame.mp;
-    Word                    link     = 0;
+    Word                    mp       = 0;
     bool                    isCopy   = false;
 
 
@@ -247,18 +370,11 @@ bool PascalWatchContext::TryGetPlace (const PascalDeclarations::Found & found, P
         return false;
     }
 
-    for (int at = m_scope; !found.scope->isGlobal && &m_declarations->scopes[(size_t) at] != found.scope; at = m_declarations->scopes[(size_t) at].parent)
+    if (!TryGetFrame (*found.scope, mp, outError))
     {
-        if (m_declarations->scopes[(size_t) at].parent < 0 || !TryReadWord ((Word) (mp + PascalMachine::kStaticLink), link) || link <= mp)
-        {
-            outError = std::format ("{} is not active.", found.scope->identifier);
-            return false;
-        }
-
-        mp = link;
+        return false;
     }
 
-    mp               = found.scope->isGlobal ? m_view.registers.base : mp;
     outPlace         = {};
     outPlace.type    = variable.type;
     outPlace.address = (Word) (mp + PascalMachine::kFirstWord + variable.offset * kWordBytes);

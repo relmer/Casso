@@ -56,6 +56,7 @@ WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & m
     m_paneFocus (parts.focus),
     m_paneCommands (parts.commands),
     m_paneDialogs (parts.dialogs),
+    m_paneViews (parts.views),
     m_memory (memory),
     m_latest (parts.latest),
     m_look (parts.look),
@@ -570,21 +571,27 @@ std::set<std::string> WatchesPane::GetOtherLabels (const DebuggerViewSnapshot & 
 //
 //  WatchesPane::ApplyAutoRows
 //
-//  The Autos pane: what the BASIC statement being run uses, what the
-//  instruction at the PC and the one just executed touch, and in C code the
-//  variables the source line mentions.
+//  The rows of each kind of code on screen that the machine is stopped in: the
+//  variables of a BASIC statement or of a source line, what a p-code
+//  instruction touches, and what the processor's touches. A disassembly view with
+//  its source lines lists a C line's variables too; the one of a Pascal program
+//  is of the interpreter, which has no source lines. Stopped in none of the code
+//  on screen, as in a ROM routine with a source file in front, the pane lists what
+//  the processor's instruction touches.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
 {
-    const StopChanges                     & changes     = m_latest.GetStopChanges();
-    uint32_t                                changed     = m_look.GetTextColors().changed;
     std::vector<DxuiEditableGrid::GridRow>  rows;
-    bool                                    isInProgram = BasicWatches::IsStoppedInProgram (snapshot.basic);
-    bool                                    isInBasic   = isInProgram && IsInRom (snapshot.pc);
-    std::vector<BasicAutoWatches::Row>      basicAutos  = isInBasic ? m_basicAutos.Update (*snapshot.basic, snapshot.cycles) : std::vector<BasicAutoWatches::Row>();
-    std::set<std::string>                   otherLabels = GetOtherLabels (snapshot);
+    const CodeOnScreen                    & code          = m_paneViews.GetCodeOnScreen();
+    bool                                    isInBasic     = BasicWatches::IsStoppedInProgram (snapshot.basic) && IsInRom (snapshot.pc);
+    bool                                    isMixed       = code.isSourceInDisassembly && !snapshot.isAtPCode;
+    bool                                    isBasicShown  = isInBasic               && (code.isBasic  || code.IsNone());
+    bool                                    isSourceShown = snapshot.isAtSourceLine && (code.isSource || code.IsNone() || isMixed);
+    bool                                    isPCodeShown  = snapshot.isAtPCode      && code.isPCode;
+    std::vector<BasicAutoWatches::Row>      basicAutos    = isInBasic ? m_basicAutos.Update (*snapshot.basic, snapshot.cycles) : std::vector<BasicAutoWatches::Row>();
+    std::set<std::string>                   listed;
 
 
 
@@ -592,10 +599,54 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
     m_cRows.clear();
     m_cKeys.clear();
 
-    //  The variables the BASIC statement being run uses, and those the one
-    //  before it used, ahead of the instruction's: in a program, they are
-    //  what the line is doing.
-    for (const BasicAutoWatches::Row & used : basicAutos)
+    if (isBasicShown)
+    {
+        AddBasicAutos (snapshot, basicAutos, rows);
+    }
+
+    if (isSourceShown)
+    {
+        AddExpressions (snapshot.cAutoWatches, listed, rows);
+    }
+
+    if (isPCodeShown)
+    {
+        AddExpressions (snapshot.pcodeAutoWatches, listed, rows);
+    }
+
+    if (code.isDisassembly || !(isBasicShown || isSourceShown || isPCodeShown))
+    {
+        AddTouchedRows (snapshot, rows);
+    }
+
+    AddExpanderSlots (rows);
+    RemoveIdCells    (rows);
+
+    m_grid->SetGridRows (std::move (rows));
+    DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddBasicAutos
+//
+//  The variables the BASIC statement being run uses, and those the one before it
+//  used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddBasicAutos (const DebuggerViewSnapshot & snapshot, const std::vector<BasicAutoWatches::Row> & autos, std::vector<DxuiEditableGrid::GridRow> & rows)
+{
+    uint32_t               changed     = m_look.GetTextColors().changed;
+    std::set<std::string>  otherLabels = GetOtherLabels (snapshot);
+
+
+
+    for (const BasicAutoWatches::Row & used : autos)
     {
         DxuiListView::Cell  name  = BasicWatches::MakeNameCell (used.item.name, otherLabels);
         DxuiListView::Cell  value = { TextEncoding::NarrowToWide (used.item.value) };
@@ -609,50 +660,77 @@ void WatchesPane::ApplyAutoRows (const DebuggerViewSnapshot & snapshot)
         rows.push_back ({ { MakeIdCell (L""), name, value, MakeTypeCell (L"BASIC") }, {}, true });
         m_rows.push_back ({ RowKind::BasicItem, 0 });
     }
+}
 
-    if (!snapshot.cAutoWatches.empty())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddExpressions
+//
+//  A struct, union, array or pointer starts closed, with what is in it under it
+//  once opened, as in Locals. The rows down to what the previous statement
+//  assigned are red. A variable that the source line and the p-code instruction
+//  both use is listed once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddExpressions (const std::vector<DebuggerViewSnapshot::CAutoWatch> & autos, std::set<std::string> & ioListed, std::vector<DxuiEditableGrid::GridRow> & rows)
+{
+    for (const DebuggerViewSnapshot::CAutoWatch & watch : autos)
     {
-        for (const DebuggerViewSnapshot::CAutoWatch & watch : snapshot.cAutoWatches)
+        if (ioListed.insert (watch.key).second)
         {
-            //  A struct, union, array or pointer starts closed, with what is in
-            //  it under it once opened, as in Locals. The rows down to what the
-            //  previous statement assigned are red.
             AddCRows (watch.rows, 0, "A:", rows, &watch.assignedPaths);
         }
     }
-    else if (!snapshot.autoWatches.empty())
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddTouchedRows
+//
+//  The registers, flags, and memory an instruction touches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddTouchedRows (const DebuggerViewSnapshot & snapshot, std::vector<DxuiEditableGrid::GridRow> & rows)
+{
+    const StopChanges  & changes = m_latest.GetStopChanges();
+    uint32_t             changed = m_look.GetTextColors().changed;
+
+
+
+    for (size_t i = 0; i < snapshot.autoWatches.size(); i++)
     {
-        for (size_t i = 0; i < snapshot.autoWatches.size(); i++)
+        const DebuggerViewSnapshot::AutoWatchLine & line  = snapshot.autoWatches[i];
+        DxuiListView::Cell                          name  = { TextEncoding::NarrowToWide (line.label) };
+        DxuiListView::Cell                          value = { TextEncoding::NarrowToWide (line.value) };
+
+        //  A memory watch's symbol and address in the colors the code
+        //  pane draws them in.
+        if (line.key.starts_with ("M:"))
         {
-            const DebuggerViewSnapshot::AutoWatchLine & line  = snapshot.autoWatches[i];
-            DxuiListView::Cell                          name  = { TextEncoding::NarrowToWide (line.label) };
-            DxuiListView::Cell                          value = { TextEncoding::NarrowToWide (line.value) };
-
-            //  A memory watch's symbol and address in the colors the code
-            //  pane draws them in.
-            if (line.key.starts_with ("M:"))
-            {
-                name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_look.GetTextColors());
-            }
-
-            if (changes.IsChanged ("A:" + line.key))
-            {
-                value.argb = changed;
-                value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
-            }
-
-            //  What the instruction touches is not the user's to change, so
-            //  only the value edits.
-            rows.push_back ({ { MakeIdCell (L""), name, value, MakeTypeCell (GetAutoType (line.key, line.label)) }, {}, false, { true, true, false, true } });
-            m_rows.push_back ({ RowKind::Automatic, (int) i });
+            name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_look.GetTextColors());
         }
+
+        if (changes.IsChanged ("A:" + line.key))
+        {
+            value.argb = changed;
+            value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
+        }
+
+        //  What the instruction touches is not the user's to change, so
+        //  only the value edits.
+        rows.push_back ({ { MakeIdCell (L""), name, value, MakeTypeCell (GetAutoType (line.key, line.label)) }, {}, false, { true, true, false, true } });
+        m_rows.push_back ({ RowKind::Automatic, (int) i });
     }
-
-    AddExpanderSlots (rows);
-    RemoveIdCells    (rows);
-
-    m_grid->SetGridRows (std::move (rows));
-    DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
 }
 
 

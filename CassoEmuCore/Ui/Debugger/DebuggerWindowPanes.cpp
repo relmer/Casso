@@ -780,6 +780,59 @@ void DebuggerWindow::ApplyCodeView (int view)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::SyncCodeOnScreen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::SyncCodeOnScreen()
+{
+    IDebuggerPane  * autos      = FindPane (DebuggerLayout::kAutos);
+    CodeOnScreen     found;
+    auto             isOnScreen = [this] (const std::wstring & pane)
+    {
+        IDebuggerPane  * each    = FindPane (pane);
+        IDxuiControl   * content = (each != nullptr && IsPaneShown (pane)) ? each->GetContent() : nullptr;
+
+
+
+        return content != nullptr && content->IsVisible();
+    };
+
+
+
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
+    {
+        found.isSource = found.isSource || isOnScreen (DebuggerLayout::GetSourcePaneId (slot));
+    }
+
+    for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
+    {
+        found.isDisassembly = found.isDisassembly || isOnScreen (DebuggerLayout::GetCodePaneId (view));
+    }
+
+    found.isBasic               = isOnScreen (DebuggerLayout::kBasicProgram);
+    found.isPCode               = isOnScreen (DebuggerLayout::kPCode);
+    found.isSourceInDisassembly = found.isDisassembly && m_code->IsSourceShown();
+
+    if (found.IsNone() || found == m_codeOnScreen)
+    {
+        return;
+    }
+
+    m_codeOnScreen = found;
+
+    if (autos != nullptr && m_latest.Get() != nullptr)
+    {
+        autos->Apply (*m_latest.Get());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::IsCodeHeatOn
 //
 ////////////////////////////////////////////////////////////////////////////////

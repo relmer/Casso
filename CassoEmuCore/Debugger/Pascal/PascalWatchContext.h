@@ -70,6 +70,11 @@ public:
     bool  TryFindVariable (const std::string & identifier, PascalPlace & outPlace, std::string & outError) const override;
     bool  TryGetPlace     (const PascalDeclarations::Found & found, PascalPlace & outPlace, std::string & outError) const;
 
+    //  The identifier of the variable with an address in it, or of the VAR
+    //  parameter whose word has the address. Empty for an address in none that a
+    //  statement of the procedure can use.
+    std::string  FindIdentifierAt (Word address) const;
+
     //  What a pointer is to.
     bool  TryDeref    (const PascalPlace & pointer, PascalPlace & outPlace, std::string & outError) const override;
 
@@ -81,6 +86,8 @@ private:
     static constexpr int  kWordBytes = 2;
 
     bool  TryPeek      (Word address, Byte & outValue) const;
+    bool  TryGetFrame  (const PascalScope & scope, Word & outMp, std::string & outError) const;
+    bool  IsIn         (const PascalScope & scope, const PascalVariable & variable, Word address) const;
     bool  IsBeforeCopy (const PascalVariable & variable) const;
 
     const PascalView                         & m_view;
