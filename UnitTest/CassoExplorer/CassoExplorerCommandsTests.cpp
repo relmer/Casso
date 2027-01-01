@@ -208,6 +208,26 @@ public:
 
 
 
+    //  The monitor button's icon and tooltip depend on its checked state.
+    TEST_METHOD (MonitorButton_IsCheckedInColor)
+    {
+        CassoExplorerCommands::Handlers  handlers;
+        bool                             isColor = false;
+
+
+
+        handlers.isChecked = [&isColor] (int id) { return id == CassoExplorerCommands::kPictureMonitor && isColor; };
+
+        CassoExplorerCommands  commands (handlers);
+
+        Assert::IsFalse (commands.Find (CassoExplorerCommands::kPictureMonitor)->IsChecked());
+
+        isColor = true;
+        Assert::IsTrue (commands.Find (CassoExplorerCommands::kPictureMonitor)->IsChecked());
+    }
+
+
+
     //  Each preview bar has its own commands: a listing's address toggle, the
     //  hex view's Disassemble, Go to and search, or a double hi-res picture's two forms,
     //  which are a choice of one, and Save as PNG, which any other picture has alone.

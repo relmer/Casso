@@ -488,7 +488,7 @@ private:
         { kAddLink,           Menu::Count, L"Add a CassoLink connection...", nullptr, false },
         { kSavePicture,       Menu::Count, L"&Save picture as...", nullptr,     false },
         { kPictureCrt,        Menu::Count, L"CRT effect",          nullptr,     true  },
-        { kPictureMonitor,    Menu::Count, L"Monitor",             nullptr,     false },
+        { kPictureMonitor,    Menu::Count, L"Monitor",             nullptr,     true  },
         { kGetFonts,          Menu::Count, L"Get fonts",           nullptr,     false },
         { kEditWozMetadata,   Menu::Count, L"&Edit metadata...",   nullptr,     false },
         { kEditCharacters,    Menu::Count, L"&Edit characters...", nullptr,     false },

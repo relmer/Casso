@@ -32,6 +32,8 @@ Entries before versioning was introduced use dates only.
 
 - Fix "access denied" when another program renames, moves, or deletes a folder
   above one that is open in Casso Explorer. Us again. Sorry again.
+- Fix the picture preview's Color button having the monochrome icon and tooltip
+  while the picture is in color.
 
 #### Debugger
 
