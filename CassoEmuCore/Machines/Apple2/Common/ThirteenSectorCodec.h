@@ -94,6 +94,7 @@ private:
                                           vector<Byte>                &  outSectors);
     static bool        IsGoodSector      (const vector<LocatedField> & fields, const LocatedField & address);
     static bool        IsUnwrittenSector (const LocatedField & address);
+    static bool        IsStampedThirteen (const DiskImage & image);
     static bool        HasOtherData      (const DiskImage & image, int track, const FieldMarks & marks);
     static bool        HasDataInGap      (const FramedTrack & framed, const vector<LocatedField> & fields, const LocatedField & address);
     static void        AppendNibble      (vector<Byte> & bits, size_t & bitOffset, Byte nibble);
