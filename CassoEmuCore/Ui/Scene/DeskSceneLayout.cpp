@@ -1660,6 +1660,11 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         monitorLiftMm += metrics.extras[index].max[2] - metrics.extras[index].min[2];
     }
 
+    if (!under.empty())
+    {
+        monitorLiftMm -= GetSeatDropMm (metrics.extras[under.front()].model) + metrics.monitorMin[2];
+    }
+
     MakeDeviceWorld (-monitorCx, monitorLiftMm, 0.0f, 1.0f, out.monitorWorld);
 
     // Drives: a forward row on the ground plane -- toward the viewer, so
@@ -1749,15 +1754,15 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
 
     // The devices under the monitor, centered on it. The bottom one's front is
     // in the drives' front plane, and one on top of it has its front at the
-    // top of the bottom one's face. The bottom one is on the desk like every
-    // drive there, its feet below its model's z 0.
+    // top of the bottom one's face. The bottom one's feet are on the desk.
     for (int index : under)
     {
         const DeskExtraMetrics  & extra = metrics.extras[index];
         float                     back  = (index == under.front()) ? 0.0f : GetSetBackMm (metrics.extras[under.front()].model);
         float                     tx    = -(extra.min[0] + extra.max[0]) * 0.5f;
         float                     tz    = forwardMm - metrics.driveFrontY - back;
-        float                     ty    = (index == under.front()) ? 0.0f : underTopMm - extra.min[2];
+        float                     drop  = (under.size() > 1 && index == under[1]) ? GetSeatDropMm (metrics.extras[under.front()].model) : 0.0f;
+        float                     ty    = underTopMm - drop - extra.min[2];
         float                     lo[3] = { extra.min[0] + tx, extra.min[2] + ty, tz - extra.max[1] };
         float                     hi[3] = { extra.max[0] + tx, extra.max[2] + ty, tz - extra.min[1] };
 
@@ -2139,6 +2144,24 @@ bool DeskSceneLayout::HasLabelsUnderDesk (const DeskSceneMetrics & metrics, int 
 float DeskSceneLayout::GetSetBackMm (DeskDriveModel bottom)
 {
     return (bottom == DeskDriveModel::Apple3Body) ? kApple3FaceTopYMm : 0.0f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::GetSeatDropMm
+//
+//  How far below a device's highest point the feet of what is on top of it
+//  are. Only the Apple /// has a lip at the front of its top.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DeskSceneLayout::GetSeatDropMm (DeskDriveModel bottom)
+{
+    return (bottom == DeskDriveModel::Apple3Body) ? kApple3LipMm : 0.0f;
 }
 
 

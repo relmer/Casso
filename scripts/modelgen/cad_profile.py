@@ -4,7 +4,9 @@ interface card. X right, Y back, Z up; front face at y = 0.
 
 THE DIMENSIONS are Apple's: 17.28 in wide, 4.39 in high, 8.81 in deep
 (apple3.org technote 1128, and the Computer History Museum's catalog entry
-102681317 at 17 1/4 x 4 1/2 x 9 in).
+102681317 at 17 1/4 x 4 1/2 x 9 in). The height includes the feet: in the
+photograph of the back, the case alone is about 100 mm high. The bottom of the
+case is at z = 0 and the feet are below it.
 
 MODELED FROM PHOTOGRAPHS, for the owner's review (T108):
 
@@ -42,8 +44,8 @@ MODELED FROM PHOTOGRAPHS, for the owner's review (T108):
 
   SIDES. The seam, and a group of vent slots low at the back of each side.
 
-  BOTTOM. Six rubber feet, three across the front and three across the back
-  (the Powerhouse record).
+  BOTTOM. Tapered black rubber feet, three across the front and two at the
+  back, where the photographs have them.
 
 Sub-mesh identity is by part NAME and color: `lamp` is the ready lamp in the
 drive-lamp color; `front_anchor` is the front plane the scene lines devices
@@ -60,7 +62,8 @@ from cad_badge import badge, badge_ink
 from cad_iec import c14, c14_cut
 
 INCH        = 25.4
-W, D, H     = 17.28 * INCH, 8.81 * INCH, 4.39 * INCH
+FOOT_H      = 10.0
+W, D, H     = 17.28 * INCH, 8.81 * INCH, 4.39 * INCH - FOOT_H
 CORNER_ANG  = 0.14
 FRONT_R     = H * 0.14
 CHAMFER     = 5.0
@@ -509,14 +512,14 @@ m.add("front_anchor",
 
 # ---------------------------------------------------------------- underside
 
-FOOT_R, FOOT_H = 7.0, 3.0
+FOOT_TOP_R, FOOT_BOT_R = 8.5, 7.0
+FRONT_FOOT_Y           = 37.0
+BACK_FOOT_Y            = D * 0.88
 
-for fx in (W * 0.07, W * 0.50, W * 0.93):
-    for fy in (D * 0.12, D * 0.88):
-        m.add(f"foot_{fx:.0f}_{fy:.0f}",
-              cq.Workplane("XY").cylinder(FOOT_H, FOOT_R, centered=(True, True, False))
-                .translate((fx, fy, -FOOT_H)),
-              RUBBER)
+for fx, fy in ((44.0, FRONT_FOOT_Y), (246.0, FRONT_FOOT_Y), (380.0, FRONT_FOOT_Y), (47.0, BACK_FOOT_Y), (395.0, BACK_FOOT_Y)):
+    m.add(f"foot_{fx:.0f}_{fy:.0f}",
+          cq.Workplane("XY").add(cq.Solid.makeCone(FOOT_BOT_R, FOOT_TOP_R, FOOT_H)).translate((fx, fy, -FOOT_H)),
+          RUBBER)
 
 
 if __name__ == "__main__":

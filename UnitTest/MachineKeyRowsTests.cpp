@@ -61,7 +61,7 @@ public:
 
         Assert::AreEqual ((size_t) 5, rows.size());
         Assert::AreEqual (std::wstring (L"Alpha Lock"),                           FindAppleKey (rows, L"Caps Lock"));
-        Assert::AreEqual (std::wstring (L"Keypad 0-9, period and minus"),         FindAppleKey (rows, L"Numeric keypad"));
+        Assert::AreEqual (std::wstring (L"Keypad 0-9, period, minus, and Enter"), FindAppleKey (rows, L"Numeric keypad"));
         Assert::AreEqual (std::wstring (L"Keypad comma"),                         FindAppleKey (rows, L"Keypad +"));
         Assert::AreEqual (std::wstring (L"Left arrow, backspace on an Apple II"), FindAppleKey (rows, L"Backspace"));
         Assert::AreEqual (std::wstring (L"Joystick, in joystick mode"),           FindAppleKey (rows, L"Arrow keys"));

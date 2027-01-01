@@ -34,10 +34,10 @@ MARK_THICK     = 0.15
 
 # The front face and its second plate, as in cad_apple3.py.
 FACE_BOT_Z     = 44.8
-FACE_TILT_DEG  = math.degrees(math.atan2(17.2, 141.8 - FACE_BOT_Z))
-SLASHES_X      = 90.6 + 3.8
-MARK_FOOT      = 13.4 + 7.7
-MARK_K         = 1.0 / 30.0
+FACE_TILT_DEG  = math.degrees(math.atan2(56.0, 149.1 - FACE_BOT_Z))
+SLASHES_X      = 108.6 + 3.75
+MARK_FOOT      = 19.9 + 8.2
+MARK_K         = 1.2 / 30.0
 
 BROWN    = (0.300, 0.250, 0.200)
 GREEN    = (0.560, 0.760, 0.330)

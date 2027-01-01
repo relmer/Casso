@@ -29,6 +29,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | approved 2026-12-30 |
 | Download list description of the emulation disk | Apple II Emulation disk for the Apple /// | approved 2026-12-30 |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
+| Keyboard page, the Apple ///'s numeric keypad row (it was "Keypad 0-9, period and minus") | Keypad 0-9, period, minus, and Enter | approved 2026-12-31 |
 | Desk page | ProFile placement | approved 2026-11-18 |
 | Desk page options | On the computer, To the side, Hidden | approved 2026-11-18 |
 
@@ -38,7 +39,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 |---|---|---|
 | Disk menus, drop targets | Drive 3, Drive 4 | approved 2026-11-18 |
 | Disk menu, drive 4 rows | Insert drive &4..., E&ject drive 4, Write-pr&otect disk 4, Salva&ge readable sectors..., Inspect disk 4..., Save screenshot as disk 4's th&umbnail | approved 2026-11-18 |
-| Disk menu access keys | On the Apple ///, the drive 3 rows (shared with the //c Plus) use the drive 1 rows' keys W, l, d and m | open question |
+| Disk menu access keys | On the Apple ///, the drive 3 rows (shared with the //c Plus) have the drive 1 rows' keys W, l, d and m. Each drive's rows are in a submenu of the drive, so no menu has the same key twice | as built |
 | Command line help | --disk3: Insert this image into drive 3, on an Apple /// with that drive. --disk4: the same for drive 4. | approved 2026-11-18 |
 | Drive tips | Built-in drive | approved 2026-11-18 |
 | Desk drive tips | Built-in drive; Disk ///, drive 2 (3, 4) | approved 2026-11-18 |

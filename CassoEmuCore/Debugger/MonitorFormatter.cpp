@@ -93,7 +93,7 @@ void MonitorFormatter::FormatMemory (const MemoryData & data, Lines & lines)
 {
     for (const MemoryRow & row : data.rows)
     {
-        std::string  text = std::format ("{}{:04X}-", DebugProcessorText::GetPrefix (data.processor, '/'), row.address);
+        std::string  text = std::format ("{}{}{:04X}-", DebugProcessorText::GetPrefix (data.processor, '/'), data.GetAddressPrefix ('/'), row.address);
 
 
 

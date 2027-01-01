@@ -7,8 +7,8 @@ MODELED FROM PHOTOGRAPHS. Resources/Models/Apple3/README.md has the list of
 them and the measurements taken from each.
 
 The body is a cream molded cover on a brown cast base. The cover's sides are
-flat, its top is flat with a shallow inset panel, and its front face leans
-back about 10 degrees. Below the face, the cover's lower edge slopes down to
+flat, and its front face leans back about 28 degrees. The top is flat with a
+shallow inset panel, and rises to a lip at the front. Below the face, the cover's lower edge slopes down to
 the base. The face has the logo plates at the lower left and the built-in
 drive at the right: the slot in a beveled channel, the latch in its notch
 and the busy lamp in the finger recess below it. The rear is a finned brown
@@ -31,24 +31,26 @@ import cad_wordmark
 
 # ---------------------------------------------------------------- dimensions
 #
-# The profile is from a3-side-right-rr3483512.jpg at 0.265 mm per pixel,
-# scaled by the whole machine's documented depth of 462.3 mm. Heights are
-# from the desk; depths from the bottom of the front face.
+# The profile is from a3-side-right-rr3483512.jpg, with the camera's position
+# solved from the machine's documented width and depth. Heights are from the
+# desk; depths from the bottom of the front face.
 W          = 444.5
 FOOT_H     = 3.0
 TOP        = 141.8
 
 FACE_BOT_Z = 44.8         # the face's bottom edge, at y = 0
-FACE_TOP_Y = 17.2         # how far back the face's top edge is
+FACE_TOP_Y = 56.0         # how far back the face's top edge is
+LIP_TOP    = 149.1        # the face's top edge, higher than the top behind it
+LIP_END_Y  = 84.5         # where the slope down from it ends
 KINK_Y     = 79.5         # where the cover's lower edge stops sloping
 KINK_Z     = 27.8
 COVER_END  = 238.5        # the cover's back, where the fins start
 COVER_BOT  = 28.4         # the cover's lower edge at its back
 D          = 282.2        # the fins' back face
 
-COVER_ROLL_R = 14.0       # the face into the top
+COVER_ROLL_R = 5.0        # the face into the top
 COVER_LIP_R  = 4.0        # the face's bottom edge
-COVER_SIDE_R = 9.0        # the top, the face and the lower edge into the sides
+COVER_SIDE_R = 6.0        # the top, the face and the lower edge into the sides
 FIN_TOP_R    = 8.0        # the fins' top edge, back and sides
 
 # The keyboard section in front of the face, from the same side photograph:
@@ -66,35 +68,36 @@ KEY_PITCH  = 19.05
 KEY_CAP    = 17.5
 KEY_H      = 9.0
 
-FACE_TILT  = math.atan2(FACE_TOP_Y, TOP - FACE_BOT_Z)
-FACE_LEN   = math.hypot(FACE_TOP_Y, TOP - FACE_BOT_Z)
+FACE_TILT  = math.atan2(FACE_TOP_Y, LIP_TOP - FACE_BOT_Z)
+FACE_LEN   = math.hypot(FACE_TOP_Y, LIP_TOP - FACE_BOT_Z)
 
 PANEL_X0, PANEL_X1 = 30.0, W - 30.0
-PANEL_Y0, PANEL_Y1 = 60.0, 225.0
+PANEL_Y0, PANEL_Y1 = 108.5, 225.0
 PANEL_DEEP         = 0.8
 
-# The face's features, from disk3-beside-a3-front-rr3483512.jpg at 0.32 mm
-# per pixel. `x` is from the left as seen from the front; `v` is up the face
+# The face's features, from disk3-beside-a3-front-rr3483512.jpg, squared up
+# by the face's four corners. `x` is from the left as seen from the front; `v` is up the face
 # from its bottom edge.
 SLOT_W             = 137.8                  # the Disk /// is scaled from this slot
-SLOT_X0            = 313.0 - SLOT_W * 0.5
-SLOT_V0, SLOT_V1   = 47.4, 51.9
-CHANNEL_X0, CHANNEL_X1 = SLOT_X0 - 7.5, SLOT_X0 + SLOT_W + 7.5
-CHANNEL_V0, CHANNEL_V1 = 45.0, 54.5
+DRIVE_X            = 362.5                  # the middle of the slot and the latch
+SLOT_X0            = DRIVE_X - SLOT_W * 0.5
+SLOT_V0, SLOT_V1   = 52.6, 57.9
+CHANNEL_X0, CHANNEL_X1 = SLOT_X0 - 0.4, SLOT_X0 + SLOT_W + 0.4
+CHANNEL_V0, CHANNEL_V1 = SLOT_V0 - 0.3, SLOT_V1 + 0.3
 CHANNEL_D          = 1.2
 BEVEL_R            = 1.2                    # where a channel's bevel meets the face
-NOTCH_X0, NOTCH_X1 = 292.0, 334.0
-NOTCH_V0, NOTCH_V1 = 16.7, 85.1
+NOTCH_X0, NOTCH_X1 = DRIVE_X - 21.0, DRIVE_X + 21.0
+NOTCH_V0, NOTCH_V1 = 22.7, 98.3
 NOTCH_D            = 14.0
-LATCH_X0, LATCH_X1 = 293.5, 332.5
-LATCH_V1           = 83.5
-TAB_V0, TAB_V1     = 40.1, 51.8
+LATCH_X0, LATCH_X1 = DRIVE_X - 19.5, DRIVE_X + 19.5
+LATCH_V1           = 97.0
+TAB_V0, TAB_V1     = 47.8, 63.0
 TAB_PROUD          = 3.0
-LAMP_X, LAMP_V     = 313.0, 26.0
-LAMP_W, LAMP_H     = 5.0, 3.6
-PLATE1_X0, PLATE1_X1 = 34.5, 86.0
-PLATE2_X0, PLATE2_X1 = 90.6, 112.0
-PLATE_V0, PLATE_V1   = 13.4, 36.7
+LAMP_X, LAMP_V     = DRIVE_X - 1.8, 37.9
+LAMP_W, LAMP_H     = 6.3, 4.2
+PLATE1_X0, PLATE1_X1 = 44.1, 105.3
+PLATE2_X0, PLATE2_X1 = 108.6, 132.1
+PLATE_V0, PLATE_V1   = 19.9, 44.4
 
 # The rear, from a3plus-back.jpg at 0.276 mm per pixel. `u` is from the left
 # as seen from behind, `z` from the desk.
@@ -504,17 +507,17 @@ m.add("power_led", on_keyboard(power_led), LED_GLOW)
 # --------------------------------------------------------------------- cover
 
 cover = profile([(0.0, FACE_BOT_Z), (KINK_Y, KINK_Z), (COVER_END, COVER_BOT),
-                 (COVER_END, TOP), (FACE_TOP_Y, TOP)])
+                 (COVER_END, TOP), (LIP_END_Y, TOP), (FACE_TOP_Y, LIP_TOP)])
 
 # The molding has no sharp edges: the face rolls into the top, and the top
 # and the face roll into the sides. The back edge, against the fins, is left
 # square.
-cover = cover.edges("|X").edges(cq.selectors.BoxSelector((-1.0, FACE_TOP_Y - 1.0, TOP - 1.0), (W + 1.0, FACE_TOP_Y + 1.0, TOP + 1.0))).fillet(COVER_ROLL_R)
+cover = cover.edges("|X").edges(cq.selectors.BoxSelector((-1.0, FACE_TOP_Y - 1.0, LIP_TOP - 1.0), (W + 1.0, FACE_TOP_Y + 1.0, LIP_TOP + 1.0))).fillet(COVER_ROLL_R)
 cover = cover.edges("|X").edges(cq.selectors.BoxSelector((-1.0, -1.0, FACE_BOT_Z - 1.0), (W + 1.0, 1.0, FACE_BOT_Z + 1.0))).fillet(COVER_LIP_R)
-cover = cover.faces("<X or >X").edges(cq.selectors.BoxSelector((-1.0, -5.0, -1.0), (W + 1.0, COVER_END - 0.5, TOP + 1.0))).fillet(COVER_SIDE_R)
+cover = cover.faces("<X or >X").edges(cq.selectors.BoxSelector((-1.0, -5.0, -1.0), (W + 1.0, COVER_END - 0.5, LIP_TOP + 1.0))).fillet(COVER_SIDE_R)
 cover = cover.cut(box(PANEL_X0, PANEL_Y0, TOP - PANEL_DEEP, PANEL_X1, PANEL_Y1, TOP + 1.0).edges("|Z").fillet(4.0))
 cover = cover.cut(face_pocket(CHANNEL_X0, CHANNEL_X1, CHANNEL_V0, CHANNEL_V1, CHANNEL_D))
-cover = cover.cut(face_pocket(NOTCH_X0, NOTCH_X1, NOTCH_V0, NOTCH_V1, CHANNEL_D))
+cover = cover.cut(face_pocket(NOTCH_X0, NOTCH_X1, NOTCH_V0, SLOT_V1, CHANNEL_D))
 cover = cover.cut(face_box(SLOT_X0, SLOT_V0, SLOT_X0 + SLOT_W, SLOT_V1, -5.0, 20.0))
 cover = cover.cut(face_box(NOTCH_X0, NOTCH_V0, NOTCH_X1, NOTCH_V1, -5.0, NOTCH_D))
 
@@ -546,24 +549,24 @@ m.add("logo_plate", face_box(PLATE1_X0, PLATE_V0, PLATE1_X1, PLATE_V1, -0.4, 0.5
 m.add("model_plate", face_box(PLATE2_X0, PLATE_V0, PLATE2_X1, PLATE_V1, -0.4, 0.5), BROWN)
 
 badge_parts = Model()
-badge(badge_parts, PLATE1_X0 + 3.0, PLATE_V0 + 2.5, PLATE_V1 - PLATE_V0 - 5.0, y=-0.7)
+badge(badge_parts, PLATE1_X0 + 3.2, PLATE_V0 + 2.5, PLATE_V1 - PLATE_V0 - 5.0, y=-0.7)
 
 # "apple" to the right of the silhouette and "///" on the second plate, raised
-# from the plates in light gray. Sizes and places are from the plates in
-# commons\a3plus.jpg: the feet of both are 7.7 mm up from the plates' lower
+# from the plates in light gray. Their places are from the front
+# photograph: the feet of both are 8.2 mm up from the plates' lower
 # edges, and the slashes are as high as the l.
-MARK_K     = 1.0 / 30.0
-MARK_FOOT  = PLATE_V0 + 7.7
+MARK_K     = 1.2 / 30.0
+MARK_FOOT  = PLATE_V0 + 8.2
 MARK_THICK = 0.6
 MARK_Y     = -0.4 - 0.4
 
-m.add("logo_word", on_face(cad_wordmark.apple(MARK_K, MARK_THICK).translate((PLATE1_X0 + 15.7, MARK_Y, MARK_FOOT))),
+m.add("logo_word", on_face(cad_wordmark.apple(MARK_K, MARK_THICK).translate((PLATE1_X0 + 19.2, MARK_Y, MARK_FOOT))),
       SILVER, tolerance=0.05)
 
 for part in badge_parts.parts:
     m.add(part.name, on_face(part.solid), part.color)
 
-SLASHES_X = PLATE2_X0 + 3.8
+SLASHES_X = PLATE2_X0 + 3.75
 # Nearly flush, since cad_apple3_switch.py's badge for the Plus goes over the
 # lower ends of two of them.
 m.add("model_mark", on_face(cad_wordmark.slashes(MARK_K, MARK_THICK).translate((SLASHES_X, -0.55, MARK_FOOT))),

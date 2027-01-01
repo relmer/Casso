@@ -468,6 +468,12 @@ Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & r
         inner.space = isZ80 ? DebugMemorySpace::kpszZ80 : command.space;
         reply       = ExecuteInSpace (inner, reply);
         SetDataProcessor (reply, processor);
+
+        //  The rows a deposit or a fill prints are in the bank it wrote.
+        if (auto * memory = std::get_if<MemoryData> (&reply.data); memory != nullptr && !isPlain)
+        {
+            memory->space = command.space;
+        }
     }
     else if (command.space.empty() || isMain || (isPlain && (isRun || isWriteFind || IsRegisterVerb (command.verb) || IsBreakpointVerb (command.verb) || IsSymbolVerb (command.verb) || isMark)))
     {

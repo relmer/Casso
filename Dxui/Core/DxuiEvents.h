@@ -89,4 +89,5 @@ struct DxuiKeyEvent
     bool              shift      = false;
     bool              ctrl       = false;
     bool              alt        = false;
+    bool              extended   = false; // Down only: the keypad's Enter has it, and Return doesn't
 };

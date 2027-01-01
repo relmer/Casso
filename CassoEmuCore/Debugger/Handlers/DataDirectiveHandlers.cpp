@@ -492,7 +492,7 @@ void DataDirectiveHandlers::List (DebugSession & session, const DebugCommand & c
         return;
     }
 
-    first = m_list.Begin (session, command, data);
+    first = m_list.Begin (session, command, data.space);
     last  = command.hasA2 ? std::min (command.a2, m_list.GetLast()) : m_list.GetLast();
     next  = Disassemble (session, first, last, count, data);
     m_list.End (session, next);

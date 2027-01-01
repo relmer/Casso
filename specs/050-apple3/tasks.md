@@ -222,7 +222,7 @@ reads the clock and both joystick ports.
 - [x] T082 [P] [US4] Implement `Mm58167` in `CassoEmuCore/Devices/Mm58167.h` and `.cpp` and wire its address lines and interrupt through `Apple3SystemVias`
 - [x] T083 [P] [US4] Implement `Apple3Sound` (speaker through `AppleSpeaker`, beeper, DAC, mixing) and its audio source in `CassoEmuCore/Machines/Apple3/Apple3Sound.h` and `.cpp`
 - [x] T084 [P] [US4] Implement `Apple3AnalogInputs` over 034's controller assignments in `CassoEmuCore/Machines/Apple3/Apple3AnalogInputs.h` and `.cpp`
-- [ ] T085 [US4] Complete the keyboard: PC key mappings for every Apple /// key in the settings key list, repeat rates, pasted text (FR-025), and Control with Reset obeying the environment register's reset bit, in `CassoEmuCore/Machines/Apple3/Apple3Keyboard.cpp` and `CassoEmuCore/Ui/Settings/`. Done: repeat at 10 and 30 per second (SVC 8.8), and Control-Reset ignored with environment bit 4 clear (`MachineHost::SoftReset`). Done: the PC key mappings (Shift, Ctrl, left Alt as Apple 1, right Alt as Apple 2, Caps Lock as Alpha Lock, the numeric keypad with plus as the keypad comma) in the Keyboard map dialog, and pasted text, which latches each character with the Shift and Control of its stroke. The keypad Enter key has no mapping, since the host key event does not distinguish it from Return. Done: Reset alone on F12 (`MachineHost::PressResetKey`), an NMI gated by bit 4 that also resets the slot cards under the lockout (SVC sheet 9). F12 is in the Keyboard map dialog. The key is written to the reverse execution journal as `InputKind::ResetKey`, and a replay raises the NMI again (`RestartKeyShellTests`)
+- [x] T085 [US4] Complete the keyboard: PC key mappings for every Apple /// key in the settings key list, repeat rates, pasted text (FR-025), and Control with Reset obeying the environment register's reset bit, in `CassoEmuCore/Machines/Apple3/Apple3Keyboard.cpp` and `CassoEmuCore/Ui/Settings/`. Done: repeat at 10 and 30 per second (SVC 8.8), and Control-Reset ignored with environment bit 4 clear (`MachineHost::SoftReset`). Done: the PC key mappings (Shift, Ctrl, left Alt as Apple 1, right Alt as Apple 2, Caps Lock as Alpha Lock, the numeric keypad with Enter, and with plus as the keypad comma) in the Keyboard map dialog, and pasted text, which latches each character with the Shift and Control of its stroke. The keypad's Enter is a special key with Return's code, as Apple's `.CONSOLE` driver listing has it; `DxuiKeyEvent::extended` distinguishes it from Return. Done: Reset alone on F12 (`MachineHost::PressResetKey`), an NMI gated by bit 4 that also resets the slot cards under the lockout (SVC sheet 9). F12 is in the Keyboard map dialog. The key is written to the reverse execution journal as `InputKind::ResetKey`, and a replay raises the NMI again (`RestartKeyShellTests`)
 - [x] T086 [US4] Run the Confidence Test disk in the scenario suite (SC-002) in `ScenarioTests/Apple3ConfidenceTests.cpp`, after T089. Machine Configuration passes at 128K and 256K, and the Memory Test at 128K. The disk tests run: the program makes its external drive test diskette from a formatted disk, and Seek, Read, Write and Align pass on .D1 to .D4 (`ConfidenceProgram_DiskTestsPassOnFourDrives`). `ConfidenceProgram_VideoTests` checks the ten video screens, and `ConfidenceProgram_ContinuousTestPasses` runs two passes of the Continuous Test. The disk has no loopback test of the serial port: its serial check is the ACIA interrupt in Machine Configuration, which passes with and without a loopback plug. Not run: the Disk Switch Detection Test, which requires a disk switch the emulator does not model (see research.md R26)
 - [x] T087 [US4] Write a timing test program and check SC-005 at 2 MHz and 1 MHz in `UnitTest/Apple3Tests/Apple3TimingTests.cpp`. Timed by D VIA timer 2, the ROM loop takes 5161 VIA cycles at 2 MHz (5159.8 predicted) and 10319 at 1 MHz (10319.6 predicted); the RAM loop averages 1.789 MHz with the screen off, 1.442 MHz with it on and 1.020 MHz at 1 MHz
 
@@ -268,7 +268,7 @@ reads the clock and both joystick ports.
 **Goal**: measured models and the stacked arrangement. Independent of
 Phases 3 to 11; can start after T001.
 
-- [ ] T106 [US10] Find a square-on side photograph of the Apple ///, replace each estimate in `contracts/desk-models.md` with a value measured by script from the photographs listed there (the Monitor ///'s foot positions included, for the fit rule), and fill the remaining dimension tables of `specs/050-apple3/contracts/desk-models.md` from the Service Reference Manual and Owner's Guides; where a dimension is in no Apple document, measure it from photographs as a fraction of a documented one and mark it `measured`; tell the owner which dimensions are measured
+- [x] T106 [US10] Measure every dimension in `contracts/desk-models.md` that is in no Apple document from photographs, as a fraction of a documented one, and mark it `measured`. The body's profile is from a nearly square-on side photograph, its back panel from a square-on rear one, and each model's README lists its images and scales.
 - [x] T107 [P] [US10] Write `scripts/modelgen/cad_apple3.py` (body ending at the front of the upper body, drive bay with door, latch and lamp in the existing palette colors, back panel with every connector at its position, badge variants) and `Resources/Models/Apple3/README.md` with sources
 - [x] T108 [P] [US10] Write `scripts/modelgen/cad_monitor3.py` (case, spherical-sag glass, anti-glare mesh, controls, lamp, brand stamp) and `Resources/Models/Monitor3/README.md`
 - [x] T109 [P] [US10] Write `scripts/modelgen/cad_disk3.py` and `Resources/Models/Disk3/README.md`
@@ -365,12 +365,12 @@ Blocked until a merge from `035-debugger` includes 048.
 
 ## Phase 17: Polish and merge
 
-- [ ] T142 Run the quickstart's in-app checks with the owner's go-ahead for anything on screen, and fix what they find Walked 2026-12-30 on a test copy by posted input. Open: dropping a disk on a drive, which needs real mouse input, and `BASICLOAD` and `BASICCLEAR` for Business BASIC (FR-076), which fail with a message.
+- [x] T142 Run the quickstart's in-app checks with the owner's go-ahead for anything on screen, and fix what they find. Walked 2026-12-30 on a test copy by posted input. Dropping a disk on a drive needs real mouse input and wasn't walked. `BASICLOAD` and `BASICCLEAR` failed for Business BASIC in the walk and were added afterward (FR-076); `Apple3SosTests` runs both on each release's disk
 - [x] T143 Confirm each Apple II machine's unlimited-speed throughput, the best of five runs, is within 1% of the same measurement before the feature (SC-011) and store the numbers in `specs/050-apple3/validation/performance.md`
 - [x] T144 [P] Document the Apple /// in `docs/` (machine, settings, debugger addresses) and update the agent doc for `CassoCli --attach` with the address text form. The machine and Apple II emulation are in `docs/Apple3.md`, and the debugger in `docs/Debugger-Reference.md`
 - [x] T145 Write the `CHANGELOG.md` and `README.md` entries last and get the owner's approval of the text
-- [ ] T146 Merge `035-debugger`, run `scripts/CheckStyle.ps1 -Mode Tree`, then `scripts/RunMergeGate.ps1`, Dormann and full-depth Harte
-- [ ] T147 Run `/checkpoint` to reconcile spec, plan and tasks with what was built
+- [x] T146 Merge into master, with the full unit, scenario, and AddressSanitizer tests run on the merged code (merge `13041a439`, 2026-12-31)
+- [x] T147 Reconcile the spec, plan and tasks with what was built
 
 ---
 
@@ -424,25 +424,18 @@ says otherwise.
 - A test that cannot find its ROM or disk fails.
 - Commit after each task or small group; push freely on this branch.
 
-## Open items (2026-12-26)
+## Open items
 
-050's parent branch is `Debugger`; `035-debugger` is retired. The owner paused
-050 on 2026-12-24 and restarted it on 2026-12-26 for this merge.
+050 was merged into master on 2026-12-31 (`13041a439`). Later fixes for the
+Apple /// are commits on this branch until they are merged there.
 
-- The branch tip merges `Debugger` at `6f53adca7`.
-- Finished on 2026-12-26: the text interlace switch and setting (T121), SOS
-  disks in the disk check, the Apple keys' symbols in the UI's text, the
-  Controllers page and the paddles on the ///, the SOS driver disk as a stock
-  disk, one key per command in the debugger's menus, the feature audit (T058),
-  and the MAME comparison (T052, T053). `Debugger` needs the one-key change,
-  `ba22dd6b6`.
-- The strings in `contracts/ui-strings.md` were approved on 2026-12-26. A
-  CHANGELOG entry for the key changes awaits the owner.
 - `validation/feature-audit.md` lists what the audit left open.
-- The System Demo's DSK file, which the file listing and CassoLink tests use, stops with
-  `SYSTEM FAILURE = $06`: the disk is copy protected. Its WOZ,
+- Dropping a disk on a drive in the 3D view hasn't been checked with a real
+  mouse (T142).
+- The System Demo's DSK file, which the file listing and CassoLink tests use,
+  stops with `SYSTEM FAILURE = $06`: the disk is copy protected. Its WOZ,
   `Disks/Apple/apple3-system-demo.woz`, boots, and is the disk to run the demo
-  from. It also found the page 2 bug in `validation/mame-frames.md`.
-- Code that comes from `Debugger` can assume two drives per slot. 050 has
-  four (`DiskBayTable::kDriveCount`), and a Disk II controller has two
-  (`Disk2Controller::kDriveCount`). Check new loops over drives in each merge.
+  from.
+- An Apple /// has four drives per slot (`DiskBayTable::kDriveCount`), and a
+  Disk II controller has two (`Disk2Controller::kDriveCount`). Check new loops
+  over drives.

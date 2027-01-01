@@ -53,7 +53,7 @@ disk list.
 | Open Apple | Left Alt |
 | Closed Apple | Right Alt |
 | Alpha Lock | Caps Lock |
-| Keypad digits, period and minus | The same keys on the numeric keypad |
+| Keypad digits, period, minus, and Enter | The same keys on the numeric keypad |
 | Keypad comma | Keypad + |
 | Control-Reset | Ctrl+F12 |
 | Reset | F12 |
@@ -71,7 +71,8 @@ Control-Reset restarts the machine from drive 1. Reset alone sends the
 processor an interrupt that a program can use or turn off. Ctrl+Alt+R reboots
 the machine.
 
-The keypad's Enter key works as Return.
+Most programs use the keypad's Enter as Return. The System Utilities select a
+file with it.
 
 ## Joysticks
 

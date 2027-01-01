@@ -1,10 +1,10 @@
 # Feature Specification: Apple /// Machine
 
-**Feature Branch**: `050-Apple-III` (cut from `035-debugger`; merges to master after 033 and 035)
+**Feature Branch**: `050-Apple-III` (merged to master 2026-12-31)
 
 **Created**: 2026-11-17
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Owner request, 2026-11-17: emulate the Apple /// as a machine type in
 Casso. The CPU's extended addressing, banked memory, the two 6522 VIAs, the
@@ -37,7 +37,7 @@ Related work on other branches, none of it an Apple /// emulator:
 - 047 (on 035) attaches a 6551 port to a COM port, to TCP and to a modem. The
   Apple ///'s port gets those attachments when 047 merges.
 
-The branch is cut from `035-debugger` because the debugger work is a large
+The branch was cut from `035-debugger` because the debugger work is a large
 part of the feature: every debugger pane written for a 64K Apple II address
 space has to work with banks, a moved zero page and a moved stack.
 
@@ -848,8 +848,8 @@ and check that the mark moves.
 - **FR-058**: The skeuomorphic theme MUST have a 3D model of the Apple ///'s
   main body with the built-in drive in its bay, built to the dimensions in
   Apple's documents and, where they state none, to dimensions measured from
-  photographs scaled by a documented dimension. The model MUST end at the
-  front of the upper body; the sloped keyboard section MUST NOT be modeled.
+  photographs scaled by a documented dimension. The keyboard section MUST be
+  modeled, with every key and its legend (owner decision, 2026-11-22).
 - **FR-059**: The back panel MUST be modeled with every connector and opening
   of the real one, each at its measured position and with its real form: the
   power switch and power inlet, the black and white video jack, the color

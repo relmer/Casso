@@ -114,5 +114,4 @@ Check:
 scripts\RunMergeGate.ps1
 ```
 
-Run once, right before the merge to master, after the last merge from
-`035-debugger`.
+Run once, right before a merge to master.

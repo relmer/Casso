@@ -132,11 +132,11 @@ Apple3Keyboard::Stroke Apple3Keyboard::GetStrokeForChar (Byte asciiChar)
 //  GetStrokeForKeypadVk
 //
 //  A keypad key sends its character's code with bit 7 set, the special keys'
-//  bit.
+//  bit. Enter has Return's character, and the bit is clear for Return.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Apple3Keyboard::Stroke Apple3Keyboard::GetStrokeForKeypadVk (WPARAM vk)
+Apple3Keyboard::Stroke Apple3Keyboard::GetStrokeForKeypadVk (WPARAM vk, bool isExtended)
 {
     Byte    c      = 0;
     Stroke  stroke;
@@ -158,6 +158,10 @@ Apple3Keyboard::Stroke Apple3Keyboard::GetStrokeForKeypadVk (WPARAM vk)
     else if (vk == VK_ADD)
     {
         c = ',';
+    }
+    else if (vk == VK_RETURN && isExtended)
+    {
+        c = s_kReturn;
     }
 
     if (c != 0)

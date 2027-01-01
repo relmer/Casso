@@ -71,8 +71,8 @@ Apple /// with a ProFile on top (Trinity College Dublin's collection) are
 the source instead. Scaled by the ProFile's documented size, the rear body
 is about 150 mm tall, so Apple's stated 4.8 inches is not the rear height.
 The back panel's layout and labels are measured from the same photographs.
-A square-on side photograph has not been found yet. Details are in
-`contracts/desk-models.md`.
+The body's profile is from a nearly square-on side photograph. Details are
+in `contracts/desk-models.md`.
 
 **Not yet read**: the Apple /// Owner's Guide (page images), the schematics,
 the Service Reference Manual's chapters 7, 11 to 17, and its assembly
@@ -591,15 +591,11 @@ existing forward row.
 
 **Dimensions known so far**: Apple's specification sheet lists the whole
 machine as 17.5 in wide, 18.2 in deep and 4.8 in high (444.5 by 462.3 by
-122.0 mm), keyboard included. The upper body's depth, the drive bay, every
-back panel connector position and the Monitor ///'s dimensions are not yet
-sourced; Computer History Museum catalog entries for the monitor disagree
-with each other. See `contracts/desk-models.md`.
-
-**To do**: find the Service Reference Manual's mechanical drawings; where a
-dimension is in no Apple document, measure it from photographs as a fraction
-of a documented dimension, as `cad_monitor2.py` does, and list it in the
-model's README as measured.
+122.0 mm), keyboard included. The Monitor ///'s dimensions are in its manual.
+The dimensions in no Apple document (the upper body, the drive bay, the back
+panel, and the Disk ///) are measured from photographs as a fraction of a
+documented dimension. They are in `contracts/desk-models.md`, and each
+model's README lists its images and scales.
 
 ## R21. Comparing frames with MAME
 

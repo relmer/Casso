@@ -487,6 +487,116 @@ namespace DebuggerTests
         }
 
 
+        static Reply RunFormatted (MemoryRig & rig, const std::string & line, CommandMode mode)
+        {
+            Reply  reply = rig.session.ExecuteLine (line, mode);
+
+
+
+            rig.session.FormatReply (reply, mode);
+            return reply;
+        }
+
+
+        TEST_METHOD (Dump_ListsABankInEachMode)
+        {
+            struct Mode
+            {
+                CommandMode  mode;
+                const char * line;
+                const char * start;
+            };
+
+            static const Mode  s_kModes[] =
+            {
+                { CommandMode::AppleWin,  "D bank2:3000",          "BANK2:3000: "  },
+                { CommandMode::WinDbg,    "db BANK2:3000",         "BANK2:3000  "  },
+                { CommandMode::WinDbg,    "dw BANK2:3000",         "BANK2:3000  "  },
+                { CommandMode::WinDbg,    "da BANK2:3000",         "BANK2:3000  "  },
+                { CommandMode::Monitor,   "BANK2/3000",            "BANK2/3000- "  },
+                { CommandMode::GSSquared, "BANK2/3000",            "BANK2/3000: "  },
+                { CommandMode::GSSquared, "BANK2/3000.301F",       "BANK2/3000: "  },
+                { CommandMode::AppleWin,  "D 3000",                "3000: "        },
+                { CommandMode::GSSquared, "3000",                  "00/3000: "     },
+            };
+
+
+
+            for (const Mode & each : s_kModes)
+            {
+                MemoryRig        rig;
+                MonitorHandlers  monitor;
+                Reply            reply;
+
+
+
+                rig.session.AddHandler (&monitor);
+                ListApple3Spaces (rig.target);
+
+                reply = RunFormatted (rig, each.line, each.mode);
+                Assert::IsFalse  (reply.text.empty(), TextEncoding::NarrowToWide (each.line).c_str());
+                AssertStartsWith (reply.text[0], each.start);
+            }
+        }
+
+
+        TEST_METHOD (Dump_WithNoAddressContinuesInTheBank_UntilItsEnd)
+        {
+            MemoryRig  rig;
+            Reply      reply;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            (void) rig.session.ExecuteLine ("D BANK2:3000", CommandMode::AppleWin);
+            rig.target.spaceSelections.clear();
+
+            reply = RunFormatted (rig, "D", CommandMode::AppleWin);
+            AssertStartsWith (reply.text.at (0), "BANK2:3040: ");
+            Assert::AreEqual (std::string ("BANK2"), rig.target.spaceSelections.at (0));
+            Assert::IsTrue   (rig.target.spaceSelections.back().empty(), L"the target is back in the current view");
+
+            reply = RunFormatted (rig, "D BANK2:9FF0", CommandMode::AppleWin);
+            Assert::AreEqual ((size_t) 2, reply.text.size());
+            AssertStartsWith (reply.text[1], "BANK2:9FF8: ");
+
+            reply = RunFormatted (rig, "D", CommandMode::AppleWin);
+            AssertStartsWith (reply.text.at (0), "A000: ");
+        }
+
+
+        TEST_METHOD (Dump_JsonHasTheBank)
+        {
+            MemoryRig  rig;
+            Reply      reply;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            reply = rig.session.ExecuteLine ("D BANK2:3000", CommandMode::AppleWin);
+            Assert::IsTrue (ReplyJson::WriteReply (reply, std::nullopt).find ("\"space\":\"BANK2\"") != std::string::npos);
+
+            reply = rig.session.ExecuteLine ("D 3000", CommandMode::AppleWin);
+            Assert::IsTrue (ReplyJson::WriteReply (reply, std::nullopt).find ("\"space\"") == std::string::npos, L"the current view has none");
+        }
+
+
+        TEST_METHOD (Enter_PrintsTheBankItWrote)
+        {
+            MemoryRig  rig;
+            Reply      reply;
+
+
+
+            ListApple3Spaces (rig.target);
+
+            reply = RunFormatted (rig, "MEB BANK2:3000 12 34", CommandMode::AppleWin);
+            AssertStartsWith (reply.text.at (0), "BANK2:3000: 12 34");
+        }
+
+
         TEST_METHOD (AppleII_ABankIsAnIllegalAddress)
         {
             BreakRig  rig;

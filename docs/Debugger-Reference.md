@@ -1544,8 +1544,9 @@ Monitor's examine, list, deposit, verify, `R` and `W`. `MAIN` and `AUX` cover
 `$0000-$BFFF`. With a RamWorks, the `AUX` prefixes are for the bank selected
 with `$C073`. Its number is on the MMU panel.
 
-`U AUX:0800` disassembles aux RAM. Each line starts with the word, `U` without
-an address continues in the same memory, and the listing stops at the end of it.
+`U AUX:0800` disassembles aux RAM, and `D AUX:0800` dumps it. Each line starts
+with the word, `U` or `D` without an address continues in the same memory, and
+the listing stops at the end of it.
 
 On a machine with a language card, `LC1:` and `LC2:` choose its RAM at
 `$D000-$FFFF` with bank 1 or bank 2 at `$D000-$DFFF`, whichever is switched

@@ -309,7 +309,7 @@ void WinDbgFormatter::FormatBytes (const MemoryData & data, Lines & lines)
         }
 
         hex.resize (kHexWidth, ' ');
-        lines.push_back (std::format ("{}{:04x}  {}  {}", DebugProcessorText::GetPrefix (data.processor), (Word) (address + line), hex, ascii));
+        lines.push_back (std::format ("{}{}{:04x}  {}  {}", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), (Word) (address + line), hex, ascii));
     }
 }
 
@@ -336,7 +336,7 @@ void WinDbgFormatter::FormatUnits (const MemoryData & data, size_t unit, Lines &
 
     for (size_t line = 0; line + unit <= bytes.size(); line += kBytesPerLine)
     {
-        std::string  text = std::format ("{}{:04x} ", DebugProcessorText::GetPrefix (data.processor), (Word) (address + line));
+        std::string  text = std::format ("{}{}{:04x} ", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), (Word) (address + line));
 
 
 
@@ -398,7 +398,7 @@ void WinDbgFormatter::FormatString (const MemoryData & data, Lines & lines)
         text += (ch >= kFirstPrint && ch <= kLastPrint) ? (char) ch : '.';
     }
 
-    lines.push_back (std::format ("{}{:04x}  \"{}\"", DebugProcessorText::GetPrefix (data.processor), address, text));
+    lines.push_back (std::format ("{}{}{:04x}  \"{}\"", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), address, text));
 }
 
 

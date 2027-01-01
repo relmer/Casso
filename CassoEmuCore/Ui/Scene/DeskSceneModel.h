@@ -291,12 +291,12 @@ public:
     static constexpr float  kDisk3DoorOpenRad  = 1.644f;
 
     // The Apple ///'s built-in drive has the Disk ///'s latch in a taller
-    // notch, on a face that leans back about 10 degrees. Solved the same way
-    // along that face: the tab's bottom edge is 40.1 mm up it and the notch's
-    // top 85.1, so the pole is 62.6 mm up it and 14 mm in (cad_apple3.py).
-    static constexpr float  kApple3DoorPoleY   = 24.71f;
-    static constexpr float  kApple3DoorPoleZ   = 104.0f;
-    static constexpr float  kApple3DoorOpenRad = 1.847f;
+    // notch, on a face that leans back about 28 degrees. Solved the same way
+    // along that face: the tab's bottom edge is 47.8 mm up it and the notch's
+    // top 98.3, so the pole is 73.05 mm up it and 14 mm in (cad_apple3.py).
+    static constexpr float  kApple3DoorPoleY   = 46.89f;
+    static constexpr float  kApple3DoorPoleZ   = 102.54f;
+    static constexpr float  kApple3DoorOpenRad = 1.957f;
 
     // THE //c's LATCH DOES NOT TURN AT ALL. It travels: in toward the rear of
     // the drive, then straight up. No tilt, no pivot, no arc.

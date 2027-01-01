@@ -123,13 +123,13 @@ void GSSquaredFormatter::FormatMemory (const MemoryData & data, bool isExamine, 
 
     if (bytes.size() == 1 && isExamine)
     {
-        lines.push_back (FormatAddress (first, data.processor) + (bytes[0].has_value() ? std::format (": {:02X}", *bytes[0]) : std::string (": ??")));
+        lines.push_back (FormatRowAddress (data, first) + (bytes[0].has_value() ? std::format (": {:02X}", *bytes[0]) : std::string (": ??")));
         return;
     }
 
     for (size_t start = 0; start < bytes.size(); start += kBytesPerLine)
     {
-        std::string  hex  = FormatAddress ((Word) (first + start), data.processor) + ": ";
+        std::string  hex  = FormatRowAddress (data, (Word) (first + start)) + ": ";
         std::string  text;
         Byte         low  = 0;
 
@@ -153,6 +153,24 @@ void GSSquaredFormatter::FormatMemory (const MemoryData & data, bool isExamine, 
     }
 
     lines.push_back (std::string());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GSSquaredFormatter::FormatRowAddress
+//
+//  A dump of a bank has the bank's word in place of GSSquared's `00` bank, as
+//  `BANK2/3000`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string GSSquaredFormatter::FormatRowAddress (const MemoryData & data, Word address)
+{
+    return data.space.empty() ? FormatAddress (address, data.processor) : std::format ("{}{:04X}", data.GetAddressPrefix ('/'), address);
 }
 
 

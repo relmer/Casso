@@ -417,13 +417,13 @@ bool ShellInput::HandleViewportKey (const DxuiKeyEvent & ev)
 
         // The Apple ///'s keypad keys send their own codes, bit 7 set, so the
         // character Windows makes from the key is swallowed.
-        if (m_machine.GetApple3() != nullptr && Apple3Keyboard::GetStrokeForKeypadVk (vk).isValid)
+        if (m_machine.GetApple3() != nullptr && Apple3Keyboard::GetStrokeForKeypadVk (vk, ev.extended).isValid)
         {
             m_host.SwallowNextChar();
 
             if (!ev.repeat)
             {
-                m_machine.GetApple3()->GetKeyboard().PressStroke (Apple3Keyboard::GetStrokeForKeypadVk (vk));
+                m_machine.GetApple3()->GetKeyboard().PressStroke (Apple3Keyboard::GetStrokeForKeypadVk (vk, ev.extended));
             }
         }
 
