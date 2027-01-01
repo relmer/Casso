@@ -29,7 +29,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | approved 2026-12-30 |
 | Download list description of the emulation disk | Apple II Emulation disk for the Apple /// | approved 2026-12-30 |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
-| Keyboard page, the Apple ///'s numeric keypad row (it was "Keypad 0-9, period and minus") | Keypad 0-9, period, minus, and Enter | awaiting approval |
+| Keyboard page, the Apple ///'s numeric keypad row (it was "Keypad 0-9, period and minus") | Keypad 0-9, period, minus, and Enter | approved 2026-12-31 |
 | Desk page | ProFile placement | approved 2026-11-18 |
 | Desk page options | On the computer, To the side, Hidden | approved 2026-11-18 |
 
