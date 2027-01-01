@@ -48,7 +48,7 @@ public:
 
         std::filesystem::create_directories (dir, ec);
 
-        isWatched = watcher.Watch (dir.wstring(), [&] (const std::wstring &)
+        isWatched = watcher.Watch (dir.wstring(), [&] (const std::wstring &, const std::vector<FolderChange> &)
         {
             SetEvent (entered);
             WaitForSingleObject (release, INFINITE);

@@ -488,6 +488,30 @@ void ExplorerTreePane::ReloadChildren (const std::wstring & id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTreePane::MoveNodes
+//
+//  The nodes of a renamed folder take their new ids in place, so the folders
+//  open in it stay open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerTreePane::MoveNodes (const HostPathMove & move)
+{
+    m_tree->MapIds ([&move] (const std::wstring & id)
+    {
+        std::wstring          mapped = id;
+        HostPathMove::Effect  effect = TreeModel::MoveId (move, mapped);
+
+        return (effect == HostPathMove::Effect::Replaced) ? std::wstring() : mapped;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTreePane::ExpandRowForDrop
 //
 //  A collapsed node a drag has rested on opens, as in File Explorer's

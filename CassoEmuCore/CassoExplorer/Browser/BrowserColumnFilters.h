@@ -29,6 +29,7 @@ public:
     const std::vector<RowGrouping::Group>   & GetFilterChoices (RowGrouping::Field field) const;
     bool                                      IsFiltering      (RowGrouping::Field field) const { return m_filters.contains (field); }
     bool                                      IsFilterChecked  (RowGrouping::Field field, const std::wstring & label) const;
+    bool                                      HasFilters       () const { return !m_filters.empty(); }
     void                                      ToggleFilter     (RowGrouping::Field field, const std::wstring & label);
     void                                      ClearFilter      (RowGrouping::Field field);
 

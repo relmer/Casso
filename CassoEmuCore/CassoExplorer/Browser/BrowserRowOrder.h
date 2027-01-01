@@ -39,6 +39,11 @@ public:
     //  Orders the rows by the active tab's sort and grouping.
     void  SortRows ();
 
+    //  The same for rows in order but for those from `first` on, which were
+    //  just added. Sorted by a column and not grouped, the added rows are
+    //  merged into place, and the others aren't sorted again.
+    void  PlaceRows (size_t first);
+
     //  The same column again reverses the order; a new column starts
     //  ascending. The selection follows its rows through the reorder.
     void  SortByColumn    (int column);

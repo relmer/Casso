@@ -8,11 +8,26 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Changed
+
+#### Casso Explorer
+
+- Update only the files and folders that changed when another program changes a
+  folder that is open, instead of reading the whole folder again.
+- Use far less CPU while other programs write files on the same drive.
+
 ### Fixed
 
 #### Casso
 
+- Fix "access denied" when another program renames, moves, or deletes a folder
+  above a mounted disk image.
 - Stop Casso from using a full processor core while it's minimized.
+
+#### Casso Explorer
+
+- Fix "access denied" when another program renames, moves, or deletes a folder
+  above one that is open in Casso Explorer. Us again. Sorry again.
 
 #### Debugger
 

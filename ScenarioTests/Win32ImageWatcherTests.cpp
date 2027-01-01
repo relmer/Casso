@@ -152,6 +152,55 @@ public:
 
 
 
+    //  A disk in a folder is mounted, and another program renames a folder
+    //  above it and back. The rename has no record for the disk itself, so each
+    //  file in the folder is reported.
+    TEST_METHOD (AFolderAboveAWatchedOneCanBeRenamed)
+    {
+        ScratchDirectory         scratch;
+        Win32ImageWatcher        watcher;
+        std::mutex               mutex;
+        std::condition_variable  signal;
+        std::error_code          error;
+        bool                     isReported = false;
+        fs::path                 parent     = scratch.path / L"parent";
+        fs::path                 renamed    = scratch.path / L"renamed";
+        fs::path                 folder     = parent / L"disks";
+        fs::path                 target     = folder / L"work.dsk";
+
+
+
+        fs::create_directories (folder, error);
+        CommitAtomically (target, 0x11);
+
+        Assert::IsTrue (watcher.Watch (folder.string(), [&] (const std::string & path)
+        {
+            std::lock_guard<std::mutex>  guard (mutex);
+
+            isReported = isReported || MountedImageState::IsSamePath (path, target.string());
+            signal.notify_all();
+        }));
+
+        fs::rename (parent, renamed, error);
+        Assert::IsFalse ((bool) error, L"A watch doesn't block a rename above it");
+
+        fs::rename (renamed, parent, error);
+        Assert::IsFalse ((bool) error);
+
+        {
+            std::unique_lock<std::mutex>  guard (mutex);
+
+            Assert::IsTrue (signal.wait_for (guard, std::chrono::milliseconds (kWaitMs), [&] { return isReported; }));
+        }
+
+        watcher.Unwatch (folder.string());
+
+        fs::remove_all (parent, error);
+        Assert::IsFalse ((bool) error);
+    }
+
+
+
     TEST_METHOD (ADirectoryThatIsNotThereCannotBeWatched)
     {
         Win32ImageWatcher  watcher;

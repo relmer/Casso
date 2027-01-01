@@ -30,4 +30,5 @@ public:
     virtual bool                   IsVolumeLocation             () const                                     = 0;
     virtual const VolumeListing  & GetListing                   () const                                     = 0;
     virtual void                   UpdatePreviewAndStatus       ()                                           = 0;
+    virtual void                   UpdateSelectionStatus        ()                                           = 0;
 };

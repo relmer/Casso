@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
+#include "CassoExplorer/Model/HostPathMove.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
 
 struct ExplorerContext;
@@ -70,6 +71,7 @@ public:
     void                              RefreshTree          ();
     void                              RefreshTreeIcons     ();
     void                              ReloadChildren       (const std::wstring & id);
+    void                              MoveNodes            (const HostPathMove & move);
     void                              ApplyChildChecks     ();
     void                              ExpandNode           (const std::wstring & id) { m_tree->SetRowExpanded (m_tree->FindRowById (id), true); }
     void                              SetActivityPulse     (float pulse) { m_tree->SetActivityPulse (pulse); }

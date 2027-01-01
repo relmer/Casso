@@ -45,6 +45,10 @@ public:
                                   std::vector<FileSystemEntry> & outEntries) override;
     HRESULT EnumerateAllEntries  (const std::wstring           & directory,
                                   std::vector<FileSystemEntry> & outEntries) override;
+    HRESULT FindEntry            (const std::wstring & directory,
+                                  const std::wstring & name,
+                                  FileSystemEntry    & outEntry,
+                                  bool               & outFound) override;
     HRESULT GetReadOnlyAttribute (const std::wstring & path,
                                   bool               & outReadOnly) override;
     HRESULT SetReadOnlyAttribute (const std::wstring & path,
@@ -68,4 +72,6 @@ private:
     static HRESULT  ListEntries (const std::wstring           & directory,
                                  bool                           includeHidden,
                                  std::vector<FileSystemEntry> & outEntries);
+
+    static FileSystemEntry  MakeEntry (const WIN32_FIND_DATAW & findData);
 };

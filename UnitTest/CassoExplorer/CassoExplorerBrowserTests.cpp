@@ -1602,6 +1602,111 @@ public:
     }
 
 
+    static FolderChanges MakeChanges (std::initializer_list<FolderChange> changes)
+    {
+        FolderChanges  merged (L"c:\\disks");
+
+        for (const FolderChange & change : changes)
+        {
+            merged.Merge (change);
+        }
+
+        return merged;
+    }
+
+
+    static std::vector<std::wstring> GetRowNames (const CassoExplorerBrowser & browser)
+    {
+        std::vector<std::wstring>  names;
+
+        for (const CatalogRow & row : browser.GetRows())
+        {
+            names.push_back (row.name + L" " + std::to_wstring (row.sizeBytes));
+        }
+
+        return names;
+    }
+
+
+    //  An add, a delete, a write and a rename in one burst, in each order the
+    //  list can have.
+    TEST_METHOD (UpdateHostRows_GivesTheRowsAFullReadDoes)
+    {
+        for (CatalogModel::Column column : { CatalogModel::Column::Name, CatalogModel::Column::Modified, CatalogModel::Column::Type, CatalogModel::Column::Size })
+        {
+            for (RowGrouping::Field group : { RowGrouping::Field::None, RowGrouping::Field::Type, RowGrouping::Field::Size })
+            {
+                for (bool descending : { false, true })
+                {
+                    Host                       host;
+                    std::wstring               folder = host.OpenDisksFolder();
+                    std::vector<std::wstring>  updated;
+                    size_t                     groups = 0;
+                    int                        reads  = 0;
+
+                    AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\gone.txt",      "gone"));
+                    AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\old.txt",       "renamed"));
+                    AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\Sub\\file.txt", "x"));
+                    AssertSucceeded (host.browser.SelectTreeNode (folder));
+                    host.browser.GetRowOrder().SetSortAndGroup (column, descending, group, descending);
+
+                    AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\added.log",     "a new file"));
+                    AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\New\\file.txt", "x"));
+                    AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\readme.txt",    "longer than it was"));
+                    AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\renamed.txt",   "renamed"));
+                    AssertSucceeded (host.fs.Delete       (L"C:\\Disks\\old.txt"));
+                    AssertSucceeded (host.fs.Delete       (L"C:\\Disks\\gone.txt"));
+
+                    reads = host.fs.GetFullListingCount();
+
+                    Assert::IsTrue   (host.browser.UpdateHostRows (MakeChanges ({ { FolderChange::Kind::Added,    L"added.log"  },
+                                                                                  { FolderChange::Kind::Added,    L"New"        },
+                                                                                  { FolderChange::Kind::Modified, L"readme.txt" },
+                                                                                  { FolderChange::Kind::Renamed,  L"renamed.txt", L"old.txt" },
+                                                                                  { FolderChange::Kind::Removed,  L"gone.txt"   } })) == CassoExplorerBrowser::RowUpdate::Updated);
+                    Assert::AreEqual (reads, host.fs.GetFullListingCount(), L"The folder isn't read");
+
+                    updated = GetRowNames (host.browser);
+                    groups  = host.browser.GetRowOrder().GetListGroups().size();
+
+                    AssertSucceeded  (host.browser.Reload (false));
+                    Assert::IsTrue   (updated == GetRowNames (host.browser), L"The rows match a full read, in order");
+                    Assert::AreEqual (host.browser.GetRowOrder().GetListGroups().size(), groups);
+                }
+            }
+        }
+    }
+
+
+    TEST_METHOD (UpdateHostRows_ChangesNothingForAFileThatIsTheSame)
+    {
+        Host  host;
+
+        AssertSucceeded (host.browser.SelectTreeNode (host.OpenDisksFolder()));
+        host.browser.GetSelection().SetSelectedRows ({ FindRow (host.browser, L"readme.txt") });
+
+        Assert::IsTrue   (host.browser.UpdateHostRows (MakeChanges ({ { FolderChange::Kind::Modified, L"readme.txt" }, { FolderChange::Kind::Removed, L"never listed" } })) == CassoExplorerBrowser::RowUpdate::Current);
+        Assert::AreEqual ((size_t) 1, host.browser.GetSelectedRows().size());
+    }
+
+
+    TEST_METHOD (UpdateHostRows_LeavesWhatItCannotUpdateToReload)
+    {
+        Host           host;
+        FolderChanges  changes = MakeChanges ({ { FolderChange::Kind::Added, L"added.log" } });
+        std::wstring   folder  = host.OpenDisksFolder();
+
+        AssertSucceeded (host.browser.SelectTreeNode (host.FindChildId (folder, L"dos33.dsk")));
+        Assert::IsTrue  (host.browser.UpdateHostRows (changes) == CassoExplorerBrowser::RowUpdate::Unread, L"An image's rows aren't the folder's");
+
+        AssertSucceeded (host.browser.SelectTreeNode (folder));
+        Assert::IsTrue  (host.browser.UpdateHostRows (MakeChanges ({ FolderChange() })) == CassoExplorerBrowser::RowUpdate::Unread);
+
+        host.browser.SetRowScope ([] (const CatalogRow &) { return true; });
+        Assert::IsTrue  (host.browser.UpdateHostRows (changes) == CassoExplorerBrowser::RowUpdate::Unread, L"A picker lists some of the files");
+    }
+
+
     TEST_METHOD (Reload_KeepsTheSelectionByName)
     {
         Host          host;

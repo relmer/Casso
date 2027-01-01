@@ -50,7 +50,6 @@ struct BrowserListState
     bool                          writeProtected  = false;
     std::wstring                  listError;
     Location                      shellParent;               // where Up goes from the shell folder listed; none at the top
-    std::vector<FileSystemEntry>  hostEntries;
     std::vector<TreeNode>         rootChildren;
     BrowserStatus                 status;
 };
