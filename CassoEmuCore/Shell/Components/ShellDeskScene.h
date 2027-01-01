@@ -311,6 +311,7 @@ public:
     // Whether a client point lies on the front face of a desk drive (or an
     // extra drive), with that face turned toward the camera.
     bool            IsOverDriveFront (const DeskSceneComposition & comp, bool isExtra, int index, int xPx, int yPx) const;
+    bool            TryGetExtraFront (const DeskSceneComposition & comp, int index, float outMin[3], float outMax[3], float outWorld[16]) const;
 
     // Whichever of those two holds the recorder the pointer can reach: the
     // strip while it is up in fullscreen, the desk otherwise.

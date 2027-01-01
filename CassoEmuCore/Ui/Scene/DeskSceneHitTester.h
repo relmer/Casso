@@ -106,6 +106,19 @@ public:
                                     float                        screenX,
                                     float                        screenY);
 
+    // How far up that drive's front its disk's name goes: a little below the
+    // slot, and below the activity light.
+    static constexpr float  kApple3DriveLabelHeightFrac = 0.20f;
+
+    // That drive's front as a flat face, as a stacked drive's front is, in
+    // axes of X right, Y into the case, and Z up the slope. The face is the
+    // y = 0 side of the box, and `outWorld` places it in the scene for an
+    // Apple /// at `world`.
+    static void  GetApple3DriveFront (const float world[16],
+                                      float       outWorld[16],
+                                      float       outMin[3],
+                                      float       outMax[3]);
+
 private:
     // Slab test; reports the entry distance so drives can compete on
     // nearest-hit.
