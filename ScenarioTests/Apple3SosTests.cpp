@@ -6,6 +6,7 @@
 #include "EmuTests/GuestSession.h"
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
+#include "UiTests/InMemoryFileSystem.h"
 #include "Video/MachineFrameRenderer.h"
 #include "Machines/Apple3/Apple2EmulationImage.h"
 #include "Machines/Apple3/Apple3Screen.h"
@@ -17,6 +18,9 @@
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/BreakpointTable.h"
+#include "Debugger/DebugSession.h"
+#include "Debugger/Handlers/MemoryHandlers.h"
+#include "Debugger/IDebugNotificationSink.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/Project/ProgramStartMonitor.h"
 #include "Core/MachineConfig.h"
@@ -103,6 +107,12 @@ public:
     static void CheckScreenHas (TestMachine & machine, const std::string & text)
     {
         Assert::IsTrue (Guest::GetScreenText (machine).find (text) != std::string::npos, Guest::GetScreenLine (machine).c_str());
+    }
+
+
+    static void CheckScreenLacks (TestMachine & machine, const std::string & text)
+    {
+        Assert::IsTrue (Guest::GetScreenText (machine).find (text) == std::string::npos, Guest::GetScreenLine (machine).c_str());
     }
 
 
@@ -1046,6 +1056,63 @@ public:
     }
 
 
+    //  BASICLOAD replaces a typed program with a listing that runs, and
+    //  BASICCLEAR deletes the program and the variables. A line typed after
+    //  each one runs, so the interpreter's pointers are good.
+    static void CheckCommands (TestMachine & machine)
+    {
+        MachineDebugTarget         target   (machine);
+        NullDebugNotificationSink  sink;
+        DebugSession               session  (target, sink, RunState::Paused);
+        MemoryHandlers             handlers;
+        InMemoryFileSystem         files;
+        Reply                      reply;
+
+
+
+        session.AddHandler (&handlers);
+        session.GetHostFiles().SetFileSystem (&files);
+        AssertSucceeded (files.WriteAllText (L"C:\\Work\\prog.bas", "10 A$=\"BY COMMAND\":B=6*7\n20 PRINT A$;\" \";B\n"));
+
+        Guest::RunCommand (machine, "10 PRINT \"TYPED\"");
+        reply = session.ExecuteLine ("BASICLOAD \"C:\\Work\\prog.bas\"");
+        Assert::IsTrue    (reply.status == CommandStatus::Ok, TextEncoding::Utf8ToWide (reply.error.detail).c_str());
+
+        Guest::RunCommand (machine, "HOME");
+        Guest::RunCommand (machine, "LIST");
+        CheckScreenHas    (machine, "20 ");
+        CheckScreenLacks  (machine, "TYPED");
+        Guest::RunCommand (machine, "RUN");
+        CheckScreenHas    (machine, "BY COMMAND 42");
+
+        Guest::RunCommand (machine, "30 PRINT \"ADDED\"");
+        Guest::RunCommand (machine, "RUN");
+        CheckScreenHas    (machine, "ADDED");
+
+        reply = session.ExecuteLine ("BASICCLEAR");
+        Assert::IsTrue    (reply.status == CommandStatus::Ok, TextEncoding::Utf8ToWide (reply.error.detail).c_str());
+
+        Guest::RunCommand (machine, "HOME");
+        Guest::RunCommand (machine, "LIST");
+        CheckScreenLacks  (machine, "COMMAND");
+        Guest::RunCommand (machine, "PRINT \"B IS \";B");
+        CheckScreenHas    (machine, "B IS 0");
+        Guest::RunCommand (machine, "10 PRINT 3*5;\" AFTER\"");
+        Guest::RunCommand (machine, "RUN");
+        CheckScreenHas    (machine, "15 AFTER");
+    }
+
+
+    TEST_METHOD (BusinessBasic_LoadsAndClearsByCommand)
+    {
+        Basic128K  basic;
+
+
+
+        CheckCommands (basic.machine);
+    }
+
+
     TEST_METHOD (BusinessBasic_StoresLinesAsTheTokenizerDoes)
     {
         Basic128K  basic;
@@ -1112,8 +1179,8 @@ public:
     }
 
 
-    //  The same two checks on the disks of the other releases. NEW clears the
-    //  first check's program.
+    //  The same checks on the disks of the other releases. NEW clears the
+    //  program of the check before.
     static void CheckRelease (const char * disk, BusinessBasicRelease::Version version)
     {
         TestMachine  machine ("Apple3", TestMachine::Video::Timed, Configure128K);
@@ -1123,6 +1190,8 @@ public:
         BootRelease       (machine, disk);
         CheckDebugging    (machine);
         Guest::RunCommand (machine, "");
+        Guest::RunCommand (machine, "NEW");
+        CheckCommands     (machine);
         Guest::RunCommand (machine, "NEW");
         CheckTokenizer    (machine, version);
     }
