@@ -590,6 +590,7 @@ bool ShellRenderer::TryPresentUiFrame()
     bool     didPresent                = false;
     bool     framebufferDirtyThisFrame = false;
     bool     badgeMoved                = false;
+    bool     isMinimized               = IsIconic (m_shell.m_hwnd) != FALSE;
     uint32_t driveSig                  = 0;
     std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
 
@@ -623,16 +624,7 @@ bool ShellRenderer::TryPresentUiFrame()
         m_shell.m_chrome->ReflowChromeForChangeBand();
     }
 
-    // Copy latest framebuffer under lock, then present with vsync
-    {
-        lock_guard<mutex> lock (m_framebufferMutex);
-
-        if (m_framebufferReady)
-        {
-            m_framebufferReady                 = false;
-            framebufferDirtyThisFrame = true;
-        }
-    }
+    framebufferDirtyThisFrame = TakePublishedFrame (isMinimized);
 
     // / FR-038. Push the latest CRT params (brightness slider,
     // scanlines/bloom/color-bleed toggles + magnitudes) to the
@@ -910,7 +902,7 @@ bool ShellRenderer::TryPresentUiFrame()
     // into it live as the guest prints (non-destructive snapshot).
     m_shell.m_printer->UpdatePrinterPreview();
 
-    didPresent = m_d3dRenderer.NeedsPresent (framebufferDirtyThisFrame);
+    didPresent = IsPresentDue (isMinimized, framebufferDirtyThisFrame);
 
 
     if (didPresent)
@@ -925,6 +917,48 @@ bool ShellRenderer::TryPresentUiFrame()
     }
 
     return didPresent;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::TakePublishedFrame
+//
+//  Whether the CPU thread published a frame since the last one drawn. A
+//  minimized window draws nothing, so the frame is drawn when the window is
+//  back. An identical frame isn't published again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellRenderer::TakePublishedFrame (bool isMinimized)
+{
+    lock_guard<mutex>  lock (m_framebufferMutex);
+
+
+
+    return !isMinimized && std::exchange (m_framebufferReady, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::IsPresentDue
+//
+//  Never while the window is minimized. Nothing is drawn then, so a redraw that
+//  is due stays due, and the message loop would go around again at once without
+//  waiting for the screen: a full core.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellRenderer::IsPresentDue (bool isMinimized, bool isFrameNew) const
+{
+    return !isMinimized && m_d3dRenderer.NeedsPresent (isFrameNew);
 }
 
 

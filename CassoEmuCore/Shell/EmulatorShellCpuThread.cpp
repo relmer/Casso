@@ -960,6 +960,28 @@ void EmulatorShell::ServiceCpuThread()
     m_machine.GetDiskStore().DrainIo();
 
     (void) m_disks->GetManager()->PublishDriveStatus (m_cpuManager.IsPaused());
+    PublishInspectorWhilePaused();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PublishInspectorWhilePaused
+//
+//  The disk inspector's drive state while the machine is paused. No frame
+//  publishes it then, and moving through history can change the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::PublishInspectorWhilePaused()
+{
+    if (m_cpuManager.IsPaused())
+    {
+        m_inspectorHost.PublishStatus();
+    }
 }
 
 

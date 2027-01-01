@@ -103,9 +103,11 @@ namespace RewoundShellRig
 
     struct RigShell : public EmulatorShell
     {
+        using EmulatorShell::GetInspectorHostForTest;
         using EmulatorShell::HasPendingCommandsForTest;
         using EmulatorShell::m_inspectorEditsFn;
         using EmulatorShell::m_inspectorEnableFn;
+        using EmulatorShell::PublishInspectorWhilePaused;
         using EmulatorShell::RequestExitForTest;
         using EmulatorShell::SetMainWindowForTest;
 

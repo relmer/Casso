@@ -223,7 +223,8 @@ public:
     void             ClearDirtyIfSaved   ();
 
     //  Nibbles the guest loaded into the write latch over each record since
-    //  the disk was inserted or reloaded; a save leaves them.
+    //  the disk was inserted or reloaded; a save leaves them. Loading a saved
+    //  state adds one to each record it changes.
     void             CountGuestWrite     (int slot);
     uint64_t         GetGuestWriteCount  (int slot) const;
 

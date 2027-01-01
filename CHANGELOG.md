@@ -22,11 +22,17 @@ Entries before versioning was introduced use dates only.
 
 - Fix "access denied" when another program renames, moves, or deletes a folder
   above a mounted disk image.
+- Stop Casso from using a full processor core while it's minimized.
 
 #### Casso Explorer
 
 - Fix "access denied" when another program renames, moves, or deletes a folder
   above one that is open in Casso Explorer. Us again. Sorry again.
+
+#### Debugger
+
+- Update an open disk inspector when you move through history.
+- Stop coloring the debugger's heat map while its pane is closed.
 
 ## [1.36.0] - 2026-12-31
 

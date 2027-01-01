@@ -338,6 +338,7 @@ void HeatMapCells::BuildCells()
     hasSymbols = m_symbolMarks.size() == kCount;
 
     m_cells.resize (kCount);
+    m_buildCount++;
 
     for (size_t address = 0; address < kCount; address++)
     {

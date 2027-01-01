@@ -304,6 +304,9 @@ public:
     const std::vector<uint32_t> &  GetPixels    ()                   { return m_frame.GetPixels (m_visible); }
     uint32_t                       GetCellColor (Word address) const { return m_cells.GetCellColor (address); }
 
+    //  Times every address has been colored.
+    uint64_t                       GetBuildCount () const { return m_cells.GetBuildCount(); }
+
     //  The map's area within the pane: the part of the rows in view, without
     //  the scrollbar; and an address's cell within the pane, as scrolled.
     RECT                 GetMapRect  () const { return m_grid.GetMapRect(); }

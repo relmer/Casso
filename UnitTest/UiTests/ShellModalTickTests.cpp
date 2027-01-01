@@ -43,4 +43,27 @@ public:
         outputW = renderer.GetCrtParams().outputW;
         Assert::AreEqual (kMarker, outputW);
     }
+
+
+    //  Nothing is drawn in a minimized window, so a redraw that is due stays
+    //  due. The message loop waits only after a pass that presents nothing.
+    TEST_METHOD (AMinimizedWindow_PresentsNothingUntilItIsBack)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        ShellRenderer                 & renderer = shell->GetRenderer();
+
+
+
+        renderer.GetD3D().MarkRedrawNeeded();
+        Assert::IsTrue  (renderer.IsPresentDue (false, false), L"a redraw is due");
+        Assert::IsFalse (renderer.IsPresentDue (true,  false));
+        Assert::IsFalse (renderer.IsPresentDue (true,  true));
+
+        renderer.GetUiFramebuffer().assign (1, 0);
+        renderer.PublishFramebuffer();
+
+        Assert::IsFalse (renderer.TakePublishedFrame (true));
+        Assert::IsTrue  (renderer.TakePublishedFrame (false), L"the frame is drawn when the window is back");
+        Assert::IsFalse (renderer.TakePublishedFrame (false));
+    }
 };

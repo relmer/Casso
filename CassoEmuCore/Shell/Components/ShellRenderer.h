@@ -92,6 +92,9 @@ public:
     // only supplies this per-frame work.
     bool TryPresentUiFrame();
 
+    bool  TakePublishedFrame (bool isMinimized);
+    bool  IsPresentDue       (bool isMinimized, bool isFrameNew) const;
+
     void RenderFramebuffer();
 
     // Take a screenshot in the user's configured mode: copy it to the
