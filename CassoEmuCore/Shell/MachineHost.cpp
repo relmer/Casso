@@ -415,6 +415,51 @@ void MachineHost::ResetMemoryBus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::RemoveDevices
+//
+//  Removes the whole machine before another is built in this host. Each
+//  builder creates only the parts its machine has, so a part missed here
+//  would be in the new machine, with pointers to deleted devices, and in the
+//  new machine's saved state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::RemoveDevices()
+{
+    // The devices have IRQ source tokens, so the tokens are reclaimed first.
+    // The next machine registers from a fresh pool.
+    m_parts.interruptController.ResetSources();
+
+    // The recorder outlives the machine, and it stops while the old CPU's
+    // cycle count is valid. The tape stays inserted.
+    m_tape.Stop();
+
+    SetCpu     (nullptr);
+    SetMouse   (nullptr);
+    SetJoyport (nullptr);
+
+    // The //c ROM bank has references to the language card and the MMU, so it
+    // is deleted before them.
+    SetApple2cRomBank  (nullptr);
+    SetAccelerator     (nullptr);
+    SetZRam            (nullptr);
+    SetPremiumSoftCard (nullptr);
+    DetachSerialPorts();
+
+    m_parts.ownedDevices.clear();
+    m_parts.videoModes.clear();
+    ResetMemoryBus();
+    m_parts.refs = {};
+    SetMmu    (nullptr);
+    SetApple3 (nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::GetPendingPrintDir
 //
 ////////////////////////////////////////////////////////////////////////////////

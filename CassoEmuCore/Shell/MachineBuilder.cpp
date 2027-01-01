@@ -70,6 +70,7 @@
 #include "Machines/Apple2/Apple2eGs/Apple2eGs.h"
 #include "Machines/Apple2/Apple2eGs/GsIoPage.h"
 #include "Machines/Apple2/Apple2gs/FpiClock.h"
+#include "Devices/RomGeneration.h"
 #include "Devices/Scc8530.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Devices/Floppy35/LironCard.h"
@@ -127,6 +128,10 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     //  built, and this is where it is built.
     ComponentRegistry::RegisterBuiltinDevices (m_host.GetRegistry());
     m_host.GetStorage().GetBlockMediaProblems().clear();
+
+    //  The Apple /// has no ROM device to change the count, and the host can
+    //  have the ROM identity of the machine it had before.
+    RomGeneration::Bump();
 
     //  The serial attachments report again as they are made.
     m_host.GetSerialLinkReports().Clear();

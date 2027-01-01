@@ -153,6 +153,7 @@ public:
 
     void     RemountDisks           ();
     void     MountCommandLineDisks  (const DrivePaths & paths);
+    void     SaveDrivePaths         ();
 
     // The slot 6 drives the machine has.
     int      GetDriveCount          ();

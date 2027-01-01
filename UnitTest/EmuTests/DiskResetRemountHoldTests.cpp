@@ -126,6 +126,48 @@ public:
     }
 
 
+    //  A resumed state puts its disks in the drives after the switch mounted
+    //  the other machine's, which saved the other machine's paths.
+    TEST_METHOD (TheDisksInTheDrivesAreSavedForTheNextLaunch)
+    {
+        static constexpr const wchar_t *  kOther  = L"C:\\work\\other.nib";
+        static constexpr int              kDrive1 = 0;
+        static constexpr int              kDrive2 = 1;
+
+        TestMachine         machine ("Apple2e");
+        auto                shell   = std::make_unique<Shell>();
+        DiskImageStore    & store   = machine.GetDiskStore();
+        std::wstring        first;
+        std::wstring        second;
+
+
+
+        shell->machineName = L"Apple2e";
+        AddMachineDefault (*shell);
+
+        for (int drive : { kDrive1, kDrive2 })
+        {
+            AssertSucceeded (DiskSettings::WriteSavedDiskPath (shell->config, shell->fs, s_kRemountSlot, drive, shell->machineName, kOther), L"WriteSavedDiskPath");
+        }
+
+        AssertSucceeded (store.MountFromBytes (s_kRemountSlot, kDrive1, "C:\\work\\state.nib", DiskFormat::Nib, MakeImage()), L"MountFromBytes");
+
+        {
+            DiskManager  manager (machine, store, shell->audioSources, shell->audio, shell->widgets,
+                                  shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
+                                  shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
+
+            manager.SaveDrivePaths();
+        }
+
+        AssertSucceeded (DiskSettings::ReadSavedDiskPath (shell->config, shell->fs, s_kRemountSlot, kDrive1, shell->machineName, first),  L"drive 1's saved path");
+        AssertSucceeded (DiskSettings::ReadSavedDiskPath (shell->config, shell->fs, s_kRemountSlot, kDrive2, shell->machineName, second), L"drive 2's saved path");
+
+        Assert::AreEqual (std::wstring (L"C:\\work\\state.nib"), first, L"drive 1's disk is the one in the drive");
+        Assert::AreEqual (std::wstring(), second, L"and drive 2 is empty");
+    }
+
+
     //  A disk inserted by a relative path is saved for the next launch by its
     //  full path. A saved relative path is resolved against the program's
     //  folder. The report has both paths: the requested one for the reply to

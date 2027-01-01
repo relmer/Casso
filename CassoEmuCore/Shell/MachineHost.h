@@ -143,6 +143,7 @@ public:
 
     //  Replaces the memory bus with an empty one for a machine switch.
     void  ResetMemoryBus    ();
+    void  RemoveDevices     ();
 
     VideoScanner        &  GetVideoScanner()       noexcept { return m_parts.videoScanner; }
     const VideoScanner  &  GetVideoScanner() const noexcept { return m_parts.videoScanner; }

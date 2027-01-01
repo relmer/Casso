@@ -19,6 +19,7 @@
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellPrinter.h"
+#include "Shell/Components/ShellRenderer.h"
 #include "../AssetBootstrap.h"
 #include "Config/DiskSettings.h"
 #include "../resource.h"
@@ -430,28 +431,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         // re-registers fresh ones for the new machine).
         m_shell.m_audio->GetMockingboardMixer().UnregisterAllSources();
 
-        // Reclaim IRQ source tokens before the devices that hold them are
-        // destroyed; the rebuilt machine re-registers from a fresh pool.
-        m_shell.m_machine.GetInterruptController().ResetSources();
-
-        // The recorder outlives the machine; stop it while the old CPU's
-        // cycle count is still valid. The tape stays inserted.
-        m_shell.m_machine.GetTape().Stop();
-
-        m_shell.m_machine.SetCpu (nullptr);
-        // The //c ROM-bank coordinator holds references into the language card
-        // (owned) + MMU; drop it before those owners are torn down.
-        m_shell.m_machine.SetApple2cRomBank (nullptr);
-        m_shell.m_machine.SetAccelerator (nullptr);
-        m_shell.m_machine.SetZRam (nullptr);
-        m_shell.m_machine.SetPremiumSoftCard (nullptr);
-        m_shell.m_machine.DetachSerialPorts();
-        m_shell.m_machine.GetOwnedDevices().clear();
-        m_shell.m_machine.GetVideoModes().clear();
-        m_shell.m_machine.ResetMemoryBus();
-        m_shell.m_machine.GetRefs()      = {};
-        m_shell.m_machine.SetMmu (nullptr);
-        m_shell.m_machine.SetApple3 (nullptr);
+        m_shell.m_machine.RemoveDevices();
 
         // Initialize with new config
         m_shell.m_machine.SetCurrentMachineName (machineName);
@@ -569,6 +549,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // The new machine's history starts here, built, power cycled and with
     // its disks in.
     m_shell.m_debugger->GetHistory().StartRecording();
+
+    // A paused machine doesn't draw, so without this the old machine's picture
+    // would be on the screen until it is resumed.
+    if (m_shell.m_cpuManager.IsPaused())
+    {
+        m_shell.m_renderer->RenderFramebuffer();
+        m_shell.m_renderer->PublishFramebuffer();
+    }
 
     // Same rule as the color mode: a machine with no saved speed gets the
     // default, never the outgoing machine's.

@@ -33,6 +33,7 @@
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
+#include "Shell/DiskManager.h"
 
 
 
@@ -1291,6 +1292,11 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
 
     hr = ResumeMachineState (contents, error);
     CHR (hr);
+
+    if (m_disks->GetManager() != nullptr)
+    {
+        m_disks->GetManager()->SaveDrivePaths();
+    }
 
     speaker = m_machine.GetRefs().speaker;
 
