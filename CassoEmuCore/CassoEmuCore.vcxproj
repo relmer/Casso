@@ -144,6 +144,7 @@
     <ClCompile Include="CassoExplorer\Model\DiskImageCatalog.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskMessageText.cpp" />
     <ClCompile Include="CassoExplorer\Model\HostFolderReader.cpp" />
+    <ClCompile Include="CassoExplorer\Model\HostPathMove.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeChildChecks.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeImageNodes.cpp" />
     <ClCompile Include="Devices\Disk\AppleIIIBootSector.cpp" />
@@ -2527,6 +2528,7 @@
     <ClInclude Include="CassoExplorer\Model\DiskImageCatalog.h" />
     <ClInclude Include="CassoExplorer\Model\DiskMessageText.h" />
     <ClInclude Include="CassoExplorer\Model\HostFolderReader.h" />
+    <ClInclude Include="CassoExplorer\Model\HostPathMove.h" />
     <ClInclude Include="CassoExplorer\Model\TreeChildChecks.h" />
     <ClInclude Include="CassoExplorer\Model\TreeImageNodes.h" />
     <ClInclude Include="Devices\Disk\AppleIIIBootSector.h" />

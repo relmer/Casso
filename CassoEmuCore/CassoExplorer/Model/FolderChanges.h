@@ -43,6 +43,15 @@ public:
     //  There are no entries then.
     bool  IsUnknown () const { return m_isUnknown; }
 
+    //  Whether the entry changed, or might have.
+    bool  IsAffected (const std::wstring & name) const;
+
+    //  Whether the entry was written and nothing else.
+    bool  IsWrittenOnly (const std::wstring & name) const;
+
+    //  The folder's path after a rename of it or of a folder above it.
+    void  SetDirectory (const std::wstring & directory) { m_directory = directory; }
+
     //  Past this many, one read of the folder costs less than a look at each.
     static constexpr size_t  kMaxEntries = 256;
 

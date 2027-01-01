@@ -90,7 +90,13 @@ void ExplorerFolderSync::RefreshAfterHostChange (const std::wstring & select)
 
 void ExplorerFolderSync::RefreshTreeFolder (const std::wstring & folder)
 {
-    if (RefreshOpenTreeFolders ({ folder }))
+    FolderChanges  changes (folder);
+
+
+
+    changes.Merge (FolderChange());
+
+    if (RefreshOpenTreeFolders ({ changes }))
     {
         UpdateWatchedFolders();
     }
@@ -970,21 +976,75 @@ bool ExplorerFolderSync::IsShownFolderIn (const std::vector<std::wstring> & fold
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerFolderSync::RefreshOpenTreeFolders
+//  ExplorerFolderSync::FollowRenames
 //
-//  Reads again, in place, what the tree shows under each open node the changed
-//  folders hold: a folder's subfolders, or a disk image's. A folder whose
-//  subfolders, archives and images match the tree's is passed over, since a
-//  file written in it changes nothing the tree shows. Returns whether any
-//  node was read again.
+//  The tree's nodes for what was renamed take their new ids, so a renamed folder
+//  stays open. A change reported inside it is for its old path, and is moved to
+//  the new one. Returns whether the tree has a renamed node.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerFolderSync::RefreshOpenTreeFolders (const std::vector<std::wstring> & folders)
+bool ExplorerFolderSync::FollowRenames (std::vector<FolderChanges> & inOutChanges)
 {
-    std::vector<std::wstring>  stale;
-    int                        row      = 0;
-    bool                       reloaded = false;
+    HostPathMove  move;
+    bool          readCasso = false;
+    bool          isMoved   = false;
+
+
+
+    for (size_t i = 0; i < inOutChanges.size(); i++)
+    {
+        for (const FolderChanges::Entry & entry : inOutChanges[i].GetEntries())
+        {
+            if (!m_context.browser.TryFollowRename (inOutChanges[i].GetDirectory(), entry, move, readCasso))
+            {
+                continue;
+            }
+
+            isMoved = true;
+            m_context.treePane.MoveNodes (move);
+
+            if (readCasso)
+            {
+                m_context.treePane.ReloadChildren (TreeModel::kCassoRootId);
+            }
+
+            for (FolderChanges & other : inOutChanges)
+            {
+                std::wstring  directory = other.GetDirectory();
+
+                if (move.Apply (directory) == HostPathMove::Effect::Moved)
+                {
+                    other.SetDirectory (directory);
+                }
+            }
+        }
+    }
+
+    return isMoved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerFolderSync::RefreshOpenTreeFolders
+//
+//  Updates the children of each tree node that the changes are in: a folder's
+//  subfolders, or a disk image's directories. A file written in a folder doesn't
+//  change the folder's nodes, and an image is read again only when the image
+//  itself changed. Returns whether any node's children changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerFolderSync::RefreshOpenTreeFolders (const std::vector<FolderChanges> & changes)
+{
+    std::vector<std::pair<std::wstring, const FolderChanges *>>  stale;
+    TreeModel                                                  & model    = m_context.browser.GetTreeModel();
+    int                                                          row      = 0;
+    bool                                                         reloaded = false;
 
 
 
@@ -999,25 +1059,45 @@ bool ExplorerFolderSync::RefreshOpenTreeFolders (const std::vector<std::wstring>
             && m_context.browser.TryGetNodeLocation (node->id, at) && !at.path.empty()
             && (node->expanded || at.kind == Location::Kind::HostFolder))
         {
-            std::wstring  holder = (at.kind == Location::Kind::HostFolder) ? at.path : BrowserRowPaths::GetParentFolder (at.path);
+            bool          isFolder = at.kind == Location::Kind::HostFolder;
+            std::wstring  file     = at.path.substr (0, at.path.find (L'|'));
+            std::wstring  holder   = isFolder ? at.path : BrowserRowPaths::GetParentFolder (at.path);
 
-            if (std::any_of (folders.begin(), folders.end(), [&] (const std::wstring & folder) { return IsSameFolder (folder, holder); }))
+            for (const FolderChanges & folder : changes)
             {
-                stale.push_back (node->id);
+                if (IsSameFolder (folder.GetDirectory(), holder) && (isFolder || folder.IsAffected (TreeModel::GetLeaf (file))))
+                {
+                    stale.emplace_back (node->id, &folder);
+                }
             }
         }
     }
 
     //  In row order, so a parent goes first; a node its parent's change took
     //  away has no row by the time its turn comes, and is passed over.
-    for (const std::wstring & id : stale)
+    for (const auto & [id, folder] : stale)
     {
-        if (m_context.treePane.HasNode (id) && !m_context.browser.GetTreeModel().IsHostListingCurrent (id))
+        TreeModel::HostUpdate  update = TreeModel::HostUpdate::Current;
+
+        if (!m_context.treePane.HasNode (id))
         {
-            m_context.browser.GetTreeModel().Invalidate (id);
-            m_context.treePane.ReloadChildren (id);
-            reloaded = true;
+            continue;
         }
+
+        update = model.UpdateHostListing (id, *folder);
+
+        if (update == TreeModel::HostUpdate::Current || (update == TreeModel::HostUpdate::Unread && model.IsHostListingCurrent (id)))
+        {
+            continue;
+        }
+
+        if (update == TreeModel::HostUpdate::Unread)
+        {
+            model.Invalidate (id);
+        }
+
+        m_context.treePane.ReloadChildren (id);
+        reloaded = true;
     }
 
     return reloaded;
@@ -1048,6 +1128,7 @@ void ExplorerFolderSync::RefreshChangedFolders()
     std::vector<std::wstring>   keys;
     RefreshAnchor::Before       before;
     RefreshAnchor::After        after;
+    bool                        isMoved = false;
 
 
 
@@ -1069,17 +1150,19 @@ void ExplorerFolderSync::RefreshChangedFolders()
         return;
     }
 
+    ReloadKnownFoldersIfChanged();
+    RefreshQuickAccessIfChanged();
+
+    isMoved = FollowRenames (changes);
+
     for (const FolderChanges & folder : changes)
     {
         changed.push_back (folder.GetDirectory());
     }
 
-    ReloadKnownFoldersIfChanged();
-    RefreshQuickAccessIfChanged();
-
     //  A folder written to often -- a disk image Casso has mounted, say --
     //  must not cost the tree or the list anything when neither shows it.
-    if (RefreshOpenTreeFolders (changed))
+    if (RefreshOpenTreeFolders (changes) || isMoved)
     {
         UpdateWatchedFolders();
     }

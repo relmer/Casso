@@ -1136,6 +1136,73 @@ bool CassoExplorerBrowser::TryGetNodeLocation (const std::wstring & id, Location
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerBrowser::TryFollowRename
+//
+//  The disk is checked, since another file can have been made under the old name
+//  by the time the rename is read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerBrowser::TryFollowRename (const std::wstring & folder, const FolderChanges::Entry & entry, HostPathMove & outMove, bool & outReadCasso)
+{
+    HRESULT                          hr       = S_OK;
+    HostPathMove                     move     (folder, entry.oldName, entry.name);
+    FileSystemEntry                   found;
+    FileSystemEntry                   old;
+    bool                              isFound  = false;
+    bool                              isOld    = false;
+    bool                              isListed = false;
+    std::map<std::wstring, TreeNode>  nodes;
+
+
+
+    outReadCasso = false;
+
+    BAIL_OUT_IF (entry.oldName.empty() || entry.oldName == entry.name, S_OK);
+
+    hr = m_fs.FindEntry (folder, entry.name, found, isFound);
+    CHR (hr);
+
+    hr = m_fs.FindEntry (folder, entry.oldName, old, isOld);
+    CHR (hr);
+
+    isListed = isFound && (found.isFolder || HostFolderReader::IsSupportedImage (found.name)) && (!isOld || old.name == found.name);
+    BAIL_OUT_IF (!isListed, S_OK);
+
+    outReadCasso = m_tree.MoveHostItem (move);
+    outMove      = move;
+
+    for (auto & [id, node] : m_loader.GetNodes())
+    {
+        std::wstring          key    = id;
+        HostPathMove::Effect  effect = TreeModel::MoveId (move, key);
+
+        if (effect == HostPathMove::Effect::Replaced)
+        {
+            continue;
+        }
+
+        if (effect == HostPathMove::Effect::Moved)
+        {
+            node.id = key;
+            move.Apply (node.location.path);
+        }
+
+        nodes[key] = std::move (node);
+    }
+
+    m_loader.GetNodes() = std::move (nodes);
+
+Error:
+    return isListed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerBrowser::ApplyChildChecks
 //
 ////////////////////////////////////////////////////////////////////////////////

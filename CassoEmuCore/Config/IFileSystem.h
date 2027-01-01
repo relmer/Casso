@@ -120,6 +120,36 @@ public:
         return EnumerateEntries (directory, outEntries);
     }
 
+    // One entry of a directory, as EnumerateAllEntries lists it. `outFound` is
+    // false, and the result S_OK, when the directory has no such entry. The
+    // default finds it in the full listing.
+    virtual HRESULT FindEntry            (const std::wstring & directory,
+                                          const std::wstring & name,
+                                          FileSystemEntry    & outEntry,
+                                          bool               & outFound)
+    {
+        HRESULT                       hr = S_OK;
+        std::vector<FileSystemEntry>  entries;
+
+
+
+        outEntry = FileSystemEntry();
+        outFound = false;
+
+        hr = EnumerateAllEntries (directory, entries);
+
+        for (const FileSystemEntry & entry : entries)
+        {
+            if (!outFound && _wcsicmp (entry.name.c_str(), name.c_str()) == 0)
+            {
+                outEntry = entry;
+                outFound = true;
+            }
+        }
+
+        return hr;
+    }
+
     // The file's read-only attribute (drives the write-protect toggle for
     // sector-image formats).
     // Get fails if the file does not exist; Set preserves every other

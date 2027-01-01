@@ -117,3 +117,38 @@ void FolderChanges::Merge (const FolderChange & change)
         SetUnknown();
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FolderChanges::IsAffected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FolderChanges::IsAffected (const std::wstring & name) const
+{
+    return m_isUnknown
+           || std::any_of (m_entries.begin(), m_entries.end(), [&name] (const Entry & entry) { return IsSameName (entry.name, name); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FolderChanges::IsWrittenOnly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FolderChanges::IsWrittenOnly (const std::wstring & name) const
+{
+    auto  found = std::find_if (m_entries.begin(), m_entries.end(), [&name] (const Entry & entry) { return IsSameName (entry.name, name); });
+
+
+
+    return found != m_entries.end() && found->isWrittenOnly;
+}

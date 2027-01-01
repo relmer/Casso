@@ -176,6 +176,7 @@
     <ClCompile Include="CSourceDebuggingTests.cpp" />
     <ClCompile Include="BootRuleHarnessTests.cpp" />
     <ClCompile Include="BootScoreTests.cpp" />
+    <ClCompile Include="Win32FindEntryTests.cpp" />
     <ClCompile Include="Win32VolumeWatchTests.cpp" />
     <ClCompile Include="ThumbnailStoreFileTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />

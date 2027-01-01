@@ -824,6 +824,26 @@ public:
     }
 
 
+    TEST_METHOD (MapIds_LeavesWhatIsOpenAndHighlightedInPlace)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+
+        roots.push_back (MakeFolder (L"a", { MakeFolder (L"a1", { MakeFolder (L"a1x") }, true), MakeFolder (L"a2") }, true));
+        roots.push_back (MakeFolder (L"b"));
+
+        tv.SetRect      (RECT { 0, 0, 200, 400 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (roots));
+        tv.HighlightRow (tv.FindRowById (L"a1x"));
+
+        tv.MapIds ([] (const std::wstring & id) { return id == L"a2" ? std::wstring() : id.starts_with (L"a1") ? L"new" + id.substr (2) : id; });
+
+        Assert::IsTrue   (std::vector<std::wstring> { L"a", L"new", L"newx", L"b" } == RowIds (tv), L"A node with an empty new id is removed");
+        Assert::AreEqual (std::wstring (L"newx"), tv.GetHighlightedId());
+    }
+
+
     TEST_METHOD (ReplaceChildren_MovesTheHighlightToTheParentOfANodeThatWent)
     {
         DxuiTreeView               tv;

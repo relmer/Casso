@@ -224,6 +224,13 @@ public:
     bool  ReplaceChildren (const std::wstring & id, std::vector<DxuiTreeNode> children);
     void  ReplaceRoots    (std::vector<DxuiTreeNode> roots);
 
+    //  Changes the ids of nodes, such as when the folder a node is for was
+    //  renamed. What is open, the highlight and the rows on screen are the
+    //  same after it. `map` returns each node's new id, or an empty one to
+    //  remove the node.
+    using MapIdFn = std::function<std::wstring (const std::wstring & id)>;
+    void  MapIds          (const MapIdFn & map);
+
     int                   FindRowById      (const std::wstring & id) const;
     std::wstring          GetHighlightedId () const;
     const DxuiTreeNode *  FindNodeById     (const std::wstring & id) const;
@@ -455,6 +462,7 @@ private:
     void          RestoreRowIds    (const RowIds & ids);
     std::wstring  GetRowId         (int flatRow) const;
 
+    static void  MapNodeIds   (std::vector<DxuiTreeNode> & nodes, const MapIdFn & map);
     static void  MergeNodes   (std::vector<DxuiTreeNode> & current, std::vector<DxuiTreeNode> fresh);
     void         ToggleRow    (int flatRow);
     int          SkipDividers (int flatRow, int step) const;

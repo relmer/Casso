@@ -123,6 +123,21 @@ public:
 
 
 
+    TEST_METHOD (IsAffected_FindsAnEntryInAnyCase_AndIsTrueWhenUnknown)
+    {
+        FolderChanges  merged = Merge ({ { Kind::Modified, L"a.dsk" }, { Kind::Renamed, L"c.dsk", L"b.dsk" } });
+
+        Assert::IsTrue  (merged.IsAffected (L"A.DSK"));
+        Assert::IsTrue  (merged.IsAffected (L"b.dsk"));
+        Assert::IsTrue  (merged.IsAffected (L"c.dsk"));
+        Assert::IsFalse (merged.IsAffected (L"other.dsk"));
+
+        merged.Merge (FolderChange());
+        Assert::IsTrue  (merged.IsAffected (L"other.dsk"));
+    }
+
+
+
     TEST_METHOD (TooManyEntries_AreUnknown)
     {
         FolderChanges  merged (L"c:\\disks");

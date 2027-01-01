@@ -113,6 +113,12 @@ public:
     bool  TryGetNodeLocation (const std::wstring & id, Location & outLocation) const;
     bool  TryGetTreeNode     (const std::wstring & id, DxuiTreeNode & outNode) const;
 
+    //  Follows a file or folder that another program renamed, so an open folder
+    //  stays open in the tree. `outMove` has the paths, for the tree's rows, and
+    //  `outReadCasso` is true when Casso's node has to be read again. False for
+    //  an item the tree doesn't list, or one that isn't renamed on the disk.
+    bool  TryFollowRename    (const std::wstring & folder, const FolderChanges::Entry & entry, HostPathMove & outMove, bool & outReadCasso);
+
     //  The tree folders whose subfolder checks finished: each id, and whether
     //  it expands.
     std::vector<std::pair<std::wstring, bool>>  ApplyChildChecks ();

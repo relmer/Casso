@@ -595,6 +595,48 @@ public:
 
 
 
+    TEST_METHOD (AFolderRenamedOutside_StaysOpenInTheTree)
+    {
+        Rig             rig;
+        std::wstring    disksId = TreeModel::MakeFolderId (true, L"C:\\Disks");
+        std::wstring    oldId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\Old");
+        std::wstring    newId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\New");
+        std::wstring    deepId  = TreeModel::MakeFolderId (true, L"C:\\Disks\\New\\Deeper");
+        DxuiTreeView  * tree    = nullptr;
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt", "x"));
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (disksId);
+        rig.parts->treePane.ExpandNode (oldId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks\\Old\\Deeper"));
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\New\\Deeper\\Deepest\\note.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt"));
+        rig.watcher.Fire (L"c:\\disks",             { { FolderChange::Kind::Renamed, L"New", L"Old" } });
+        rig.watcher.Fire (L"c:\\disks\\old",        { FolderChange() });
+        rig.watcher.Fire (L"c:\\disks\\old\\deeper", { FolderChange() });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+
+        Assert::IsTrue   (tree->FindNodeById (oldId) == nullptr);
+        Assert::IsTrue   (tree->FindNodeById (newId) != nullptr && tree->FindNodeById (newId)->expanded, L"The renamed folder is open");
+        Assert::AreEqual (std::wstring (L"New"), tree->FindNodeById (newId)->label);
+        Assert::IsTrue   (tree->FindNodeById (deepId) != nullptr && tree->FindNodeById (deepId)->expanded, L"So is the folder open inside it");
+        Assert::IsTrue   (std::find (rig.watcher.watched.begin(), rig.watcher.watched.end(), L"c:\\disks\\new\\deeper") != rig.watcher.watched.end(), L"It is watched at its new path");
+    }
+
+
+
     TEST_METHOD (TreeSelect_MarksAnImageThatDoesNotOpen)
     {
         Rig                   rig;
