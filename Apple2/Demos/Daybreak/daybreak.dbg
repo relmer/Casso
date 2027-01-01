@@ -1,7 +1,7 @@
 version	major=2,minor=0
 info	csym=0,file=2,lib=0,line=1780,mod=1,scope=1,seg=1,span=1780,sym=124,type=0
-file	id=0,name="daybreak.a65",size=16084,mtime=0x6B361ED1,mod=0,sha1="48be95e316a0e7e366480b6517b3fff0f24e1c93"
-file	id=1,name="daybreak.inc",size=102439,mtime=0x6B361ED2,mod=0,sha1="6a298e6a7ae3cd4d96b1158f5fc36ae1f4afd094"
+file	id=0,name="daybreak.a65",size=16718,mtime=0x6B36B541,mod=0,sha1="48be95e316a0e7e366480b6517b3fff0f24e1c93"
+file	id=1,name="daybreak.inc",size=102439,mtime=0x6B3707BC,mod=0,sha1="6a298e6a7ae3cd4d96b1158f5fc36ae1f4afd094"
 mod	id=0,name="daybreak",file=0
 seg	id=0,name="CODE",start=0x6000,size=0x51E8,addrsize=absolute,type=rw
 span	id=0,seg=0,start=0,size=1
