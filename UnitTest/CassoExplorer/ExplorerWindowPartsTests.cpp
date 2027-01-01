@@ -595,6 +595,39 @@ public:
 
 
 
+    TEST_METHOD (AnImageWrittenOutside_IsReadAgainInTheTree)
+    {
+        Rig             rig;
+        std::wstring    image    = L"C:\\Disks\\prodos.po";
+        std::wstring    folderId = TreeModel::MakeDirectoryId (true, image, "SUBDIR");
+        DxuiTreeView  * tree     = nullptr;
+
+
+
+        rig.Seed ("CassoExplorer/prodos.po", image.c_str());
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks"));
+        rig.parts->treePane.ExpandNode (TreeModel::MakeImageId (true, image));
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+        Assert::IsTrue (tree->FindRowById (folderId) >= 0, L"the image's directory is in the tree");
+
+        rig.Seed ("CassoExplorer/dos33.dsk", image.c_str());
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Modified, L"prodos.po" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::IsTrue (tree->FindRowById (folderId) < 0, L"the image has other contents now");
+    }
+
+
+
     TEST_METHOD (AFolderRenamedOutside_StaysOpenInTheTree)
     {
         Rig             rig;

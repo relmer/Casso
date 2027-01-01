@@ -135,6 +135,24 @@ public:
 
 
 
+    TEST_METHOD (PlaceRows_SortsRowsThatWereOutOfOrder)
+    {
+        Rig  rig;
+
+
+
+        rig.AddRow (L"f");
+        rig.AddRow (L"d");
+        rig.AddRow (L"b");
+
+        rig.AddRow (L"a");
+        rig.order.PlaceRows (3);
+
+        Assert::AreEqual (std::wstring (L"a b d f "), rig.GetRowText());
+    }
+
+
+
     TEST_METHOD (SortByColumn_UnknownColumn_LeavesTheSort)
     {
         Rig  rig;

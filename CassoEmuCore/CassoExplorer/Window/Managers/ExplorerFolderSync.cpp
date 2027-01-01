@@ -1075,24 +1075,28 @@ bool ExplorerFolderSync::RefreshOpenTreeFolders (const std::vector<FolderChanges
             {
                 if (IsSameFolder (folder.GetDirectory(), holder) && (isFolder || folder.IsAffected (TreeModel::GetLeaf (file))))
                 {
-                    stale.emplace_back (node->id, &folder);
+                    stale.emplace_back (node->id, isFolder ? &folder : nullptr);
                 }
             }
         }
     }
 
     //  In row order, so a parent goes first; a node its parent's change took
-    //  away has no row by the time its turn comes, and is passed over.
+    //  away has no row by the time its turn comes, and is passed over. An image
+    //  or an archive that changed has no folder here, and is read again.
     for (const auto & [id, folder] : stale)
     {
-        TreeModel::HostUpdate  update = TreeModel::HostUpdate::Current;
+        TreeModel::HostUpdate  update = TreeModel::HostUpdate::Unread;
 
         if (!m_context.treePane.HasNode (id))
         {
             continue;
         }
 
-        update = model.UpdateHostListing (id, *folder);
+        if (folder != nullptr)
+        {
+            update = model.UpdateHostListing (id, *folder);
+        }
 
         if (update == TreeModel::HostUpdate::Current || (update == TreeModel::HostUpdate::Unread && model.IsHostListingCurrent (id)))
         {

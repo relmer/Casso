@@ -141,12 +141,16 @@ void BrowserRowOrder::SortRows()
 //
 //  BrowserRowOrder::PlaceRows
 //
+//  What is read about an image in the background can change the order of rows
+//  already listed, and a merge needs them in order, so they are checked first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BrowserRowOrder::PlaceRows (size_t first)
 {
     CatalogModel::Column  column     = CatalogModel::Column::Name;
     bool                  descending = false;
+    bool                  canMerge   = false;
     auto                  isBefore   = [&column, &descending] (const CatalogRow & a, const CatalogRow & b) { return CatalogModel::IsRowBefore (a, b, column, descending); };
 
 
@@ -159,7 +163,10 @@ void BrowserRowOrder::PlaceRows (size_t first)
     column     = m_model.GetActiveTab().sortColumn;
     descending = m_model.GetActiveTab().sortDescending;
 
-    if (m_listing.IsHomeLocation() || m_model.GetActiveTab().groupBy != RowGrouping::Field::None || column == CatalogModel::kRelevance || (size_t) column >= CatalogModel::kColumnCount)
+    canMerge   = !m_listing.IsHomeLocation() && m_model.GetActiveTab().groupBy == RowGrouping::Field::None && column != CatalogModel::kRelevance && (size_t) column < CatalogModel::kColumnCount;
+    canMerge   = canMerge && first <= m_rows.size() && std::is_sorted (m_rows.begin(), m_rows.begin() + first, isBefore);
+
+    if (!canMerge)
     {
         SortRows();
         return;
