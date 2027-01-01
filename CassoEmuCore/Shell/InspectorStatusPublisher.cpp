@@ -205,8 +205,10 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
 
     if (image != nullptr)
     {
-        state.writeProtect = image->GetWriteProtectInfo();
-        state.saveCount    = image->GetSaveCount();
+        state.writeProtect     = image->GetWriteProtectInfo();
+        state.saveCount        = image->GetSaveCount();
+        state.layoutGeneration = image->GetLayoutGeneration();
+        state.trackGenerations = image->GetTrackGenerations();
 
         for (slot = 0; slot < image->GetTrackCount(); slot++)
         {

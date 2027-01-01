@@ -32,6 +32,7 @@ Entries before versioning was introduced use dates only.
 #### Debugger
 
 - Update an open disk inspector when you move through history.
+- Update an open disk inspector when a program writes a half track.
 - Stop coloring the debugger's heat map while its pane is closed.
 - Use much less processor time while the debugger is open.
 - Stop repainting an open disk inspector while its drive is idle.

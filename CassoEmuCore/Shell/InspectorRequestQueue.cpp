@@ -504,6 +504,13 @@ InspectorReply InspectorRequestQueue::Answer (uint64_t id, const InspectorReques
         {
             reply.tracks.push_back (TrackCopy::MakeFromImage (*image, s));
         }
+
+        for (slot = request.trackCount; slot < image->GetTrackCount(); slot++)
+        {
+            reply.tracks.push_back (TrackCopy::MakeFromImage (*image, slot));
+        }
+
+        reply.layout = QuarterTrackMap::MakeFromImage (*image);
     }
     else if (request.kind == InspectorRequestKind::SaveCopy)
     {
