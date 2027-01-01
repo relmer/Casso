@@ -146,6 +146,7 @@ private:
     static bool                        IsWordOfMode              (CommandMode mode, const std::string & name);
     static bool                        IsHexWord                 (const std::string & name);
     static std::string                 GetShownSyntax            (CommandMode mode, const CassoCommandReference::Entry & entry);
+    static void                        AppendForms               (CommandMode mode, const std::string & word, std::vector<std::string> & lines);
     static std::string                 GetModesThatRun           (const std::string & name);
     static std::vector<std::string>    BuildListing              (CommandMode mode, const std::function<bool (const Row &)> & keep);
     static const char                * GetSectionWord            (HelpCategory category);

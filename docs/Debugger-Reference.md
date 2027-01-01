@@ -2844,8 +2844,7 @@ A program can have a listing for each unit it was compiled from. Each listing
 is compared with the program's code, line by line. One that is from another
 version of the program isn't used, and an infobar has the reason.
 
-**Decompiled Pascal** is what Casso makes from the p-code when no listing has
-the procedure. It has the program's loops, branches, `CASE` statements, and
+**Decompiled Pascal** comes from the p-code when no listing has the procedure. It has the program's loops, branches, `CASE` statements, and
 expressions, with made-up identifiers: `PROC2` is procedure 2, and `L3` is the
 word 3 of its variables. Its lines have breakpoints, steps, and variables as
 a listing's have. With a listing loaded, **Show decompiled Pascal** on a line's
@@ -2855,7 +2854,7 @@ A procedure is listed as p-code, with the reason, when:
 
 - its p-code was changed after it was compiled;
 - its p-code is damaged or encrypted;
-- another compiler wrote it, such as Apple FORTRAN's or Apple Pilot's;
+- it was built with another compiler, such as Apple FORTRAN's or Apple Pilot's;
 - it has an instruction pattern Casso doesn't recognize.
 
 An assembly procedure is listed as 6502 instructions.
@@ -2912,8 +2911,9 @@ BP PASCAL LOOPS.LST:21 IF (I > 3) AND (PLAYERS[I].NAME = 'ADA')
 
 **P-code** lists the instructions of the procedure selected on the call stack,
 with the next one marked. Ctrl+K, G goes from a Pascal line to its p-code, and
-from an instruction to its line. **Pascal registers** has the p-machine's registers and
-position, and **Pascal stack** its evaluation stack. Double-click a value to
+from an instruction to its line. **Pascal registers** has the Pascal
+interpreter's registers and position. **Pascal stack** has the intermediate
+values that p-code instructions work on. Double-click a value to
 change it. The three open when a Pascal program is in memory, and are in the
 View menu then. A pane you close stays closed until the next program.
 
@@ -2950,7 +2950,7 @@ value stops the machine once, with the reason.
 | `PASCAL` | prints the interpreter's version, and the current segment, procedure, offset, and line |
 | `PASCAL LISTING <path>` | loads a listing |
 | `PASCAL SEGMENTS` | lists the segments in memory, each with its code file |
-| `PASCAL REGISTERS`, `PASCAL STACK` | print the p-machine's registers and its evaluation stack |
+| `PASCAL REGISTERS`, `PASCAL STACK` | print the interpreter's registers and its stack |
 | `PASCAL VARIABLES [<frame>]` | lists the variables of a procedure on the call stack, 0 for the innermost |
 | `PASCAL SET <variable> <value>` | changes a variable, a register, or with `PASCAL STACK <index> <value>` a stack word |
 | `PASCAL STEP 6502\|PCODE\|LINE` | sets the step unit |

@@ -415,7 +415,7 @@ bool PascalExpressionParser::ParseFactor (PascalSyntax & outSyntax)
 
     if (hasNone || IsReserved (token) || token.kind == PascalToken::Kind::Symbol)
     {
-        return Fail (hasNone ? std::string ("A value is missing") : std::format ("There is {} in place of a value", token.text));
+        return Fail (hasNone ? std::string ("A value is missing") : std::format ("Expected a value, but found {}", token.text));
     }
 
     if (token.kind == PascalToken::Kind::Number)
@@ -657,7 +657,7 @@ bool PascalExpressionParser::ParseNumber (PascalSyntax & outSyntax)
 
         if (text.size() > (size_t) PascalTypes::kMaxLongDigits)
         {
-            return Fail (std::format ("There is a number of more than {} digits", PascalTypes::kMaxLongDigits));
+            return Fail (std::format ("A number has more than {} digits", PascalTypes::kMaxLongDigits));
         }
 
         constant.kind = PascalConstant::Kind::LongInteger;

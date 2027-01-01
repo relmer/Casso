@@ -117,7 +117,7 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
     else if (!word.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], DECOMPILE [segment procedure or file], LABEL [target identifier : type], UNLABEL target, VARIABLES [frame], REGISTERS, STACK [index value], SET register or variable value, STEP 6502, PCODE or LINE, or PROFILE PROCEDURES or 6502.");
+                        "There is no PASCAL command with that name. HELP PASCAL lists them.");
         return;
     }
 
@@ -507,7 +507,7 @@ void PascalHandlers::SetStepUnit (DebugSession & session, const Tokens & tokens,
 
     if (word != "6502" && word != "PCODE" && word != "LINE")
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "PASCAL STEP takes 6502, PCODE or LINE.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "PASCAL STEP takes 6502, PCODE, or LINE.");
         return;
     }
 
@@ -541,7 +541,7 @@ void PascalHandlers::Write (DebugSession & session, const DebugCommand & command
     if (tokens.size() < kArguments || (isStack && tokens.size() > kArguments))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        isStack ? "PASCAL STACK takes a word's index, 0 for the top, and its new value." : "PASCAL SET takes a variable, or a register, IPC, SP, MP, BASE, SEG, JTAB, NP or KP, and its new value.");
+                        isStack ? "PASCAL STACK takes a word's index, 0 for the top, and its new value." : "PASCAL SET takes a variable, or a register, IPC, SP, MP, BASE, SEG, JTAB, NP, or KP, and its new value.");
         return;
     }
 
@@ -784,7 +784,7 @@ void PascalHandlers::SetStackWord (DebugSession & session, const Tokens & tokens
 
     if (!session.GetPascal().GetMachine().TrySetStackWord ((size_t) index, value))
     {
-        reply.SetError (CommandStatus::Error, "not written", std::format ("The evaluation stack has no word {}.", index));
+        reply.SetError (CommandStatus::Error, "not written", std::format ("The Pascal stack has no word {}.", index));
         return;
     }
 

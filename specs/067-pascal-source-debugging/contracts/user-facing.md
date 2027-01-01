@@ -1,6 +1,6 @@
 # User-Facing Contract: Pascal Source-Level Debugging
 
-All text here is proposed and unapproved until the owner approves it.
+The owner approved all text here on 2026-12-31.
 
 ## Panes
 
@@ -9,7 +9,7 @@ All text here is proposed and unapproved until the owner approves it.
 | Source (035's) | the listing, or decompiled Pascal, with the marker and breakpoints |
 | P-code | the running procedure's p-code, marker on the next instruction |
 | Pascal registers | IPC, SP, MP, BASE, SEG, JTAB, NP, KP, and the current segment, procedure, and offset |
-| Pascal stack | the evaluation stack's words, newest first |
+| Pascal stack | the intermediate values p-code instructions work on, newest first |
 | Call stack, Locals, Watches, Breakpoints, Profiler (035's) | Pascal frames, variables, breakpoints, and procedures |
 
 Every pane is keyboard accessible and uses standard Dxui list controls.
@@ -26,7 +26,7 @@ instruction", "P-code instruction", "Source line".
 | `pascal` | reports the interpreter version, and the current segment, procedure, offset, and line |
 | `pascal listing <path>` | loads a listing from a host file |
 | `pascal segments` | lists loaded segments, each with its code file |
-| `pascal registers`, `pascal stack` | print the p-machine's registers and the evaluation stack |
+| `pascal registers`, `pascal stack` | print the interpreter's registers and its stack |
 | `pascal variables [frame]` | lists the variables of a frame's procedure, 0 for the innermost |
 | `pascal set <variable> <value>` | changes a variable, in the format its type is listed in; `:=` before the value is optional |
 | `pascal set <register> <value>`, `pascal stack <index> <value>` | change a register or a stack word |
@@ -41,7 +41,7 @@ instruction", "P-code instruction", "Source line".
 | `bp pascal change <expression> [at <segment>.<procedure>] [in <hash>]` | stops at the line after one that changes a variable, a field, or an array element; `at` and `in` are the procedure that declares the variable, which a breakpoint gets when it is set |
 | `bp pascal error [number]` | stops on an execution error |
 
-`help` lists each. Replies follow 035's reply lines and JSON. A label's
+`help pascal` lists each form. Replies follow 035's reply lines and JSON. A label's
 `<target>` is a procedure, a variable word, or a record field, by the
 decompiler's identifier or the label it has: `PROC2`, `<segment>.<procedure>`,
 `PROC2.L3`, or `PROC2.L3.F1`. `VOLUME:FILE/` before it is a program that isn't
@@ -73,7 +73,7 @@ SOS disk in a folder is `<VOLUME>:<FOLDER>/<FILE>`.
 
 "Label <identifier>..." on the menus of the source view, the P-code pane,
 Locals, and the Call stack pane opens the "Pascal label" dialog, as Ctrl+K, L
-does. The dialog has "Label" (what on the line to label), "Identifier", and
+does. The dialog has "Item" (what on the line to label), "Name", and
 "Type", which a procedure doesn't have. Its buttons are "OK", "Remove label",
 and "Cancel". A program with a listing has nothing to label.
 
@@ -116,19 +116,19 @@ The `pascal` tool has `show`: `where` (the default), `segments`, `registers`,
 | Listing found on disk | infobar: `Using the listing <NAME> from the disk.` |
 | Procedure not decompiled | first line of the procedure's view: `Casso can't show this procedure as Pascal: <reason>.` |
 | Pointer that can't be followed | `The pointer is NIL.` or `$<address> is outside the heap.` |
-| Variable that isn't there | `<PROCEDURE> has no variable <NAME> in scope.` or `No listing has the variables of this procedure.` |
+| Variable that isn't there | `There is no variable <NAME> that <PROCEDURE> can use.` or `No listing has the variables of this procedure.` |
 | Index out of range | `The index <n> is outside <low>..<high>.` |
 | Condition that isn't BOOLEAN | `The condition is <type>, not BOOLEAN.` |
-| Operator and types that don't fit | `<operator> isn't for <type> and <type>.` |
+| Operator and types that don't fit | `Can't use <operator> with <type> and <type>.` |
 | `AND` or `OR` of numbers | `AND needs BOOLEAN values. Put each comparison in parentheses.` |
 | Expression with a syntax error | `A value is missing at column <n>.`, `] is missing at column <n>.`, and the like |
 | Variable that changed | `<expression> changed from <old> to <new>, stopped at <FILE> line <n>, <PROCEDURE>` |
 | Step into a 6502 procedure | `Stopped at the start of <PROCEDURE>, a 6502 procedure called at <position>` |
-| Unit's variable with no known place | `<variable> is a unit's variable, and Casso can't find where the program has it.` |
+| Unit's variable with no known place | `Can't find the address of <variable>, a variable in a unit.` |
 | Execution error | `Execution error <n>: <Apple's message> at <position>` |
 
 Reasons for a procedure not decompiled: `its p-code was changed after it was
-compiled`, `its p-code is damaged or encrypted`, `another compiler wrote it`,
+compiled`, `its p-code is damaged or encrypted`, `it was built with another compiler`,
 `it has an instruction pattern Casso doesn't recognize`.
 
 ## Casso Explorer
@@ -143,7 +143,7 @@ With the profile of a Pascal program, the Profiler's bar has a choice between
 "Pascal procedures" and "6502 routines". A procedure is listed by its identifier,
 or as `<segment> procedure <n>`. Its double-click opens its source. The tip of
 "Top level" is `Top level: the cycles in code outside any Pascal procedure, such
-as the boot ROM or a program that isn't Pascal's.` In JSON, `by` is `procedures`
+as the boot ROM or a non-Pascal program.` In JSON, `by` is `procedures`
 or `6502`, and a procedure's `address` is null and it has `segment`, `procedure`,
 and `segmentHash`.
 
@@ -156,4 +156,4 @@ Casso includes as a listing and compiled p-code. The sample is put in the
 panes and does not run, so no Apple Pascal disk is needed. The cards are
 "Debugging Apple Pascal", "Stepping in Pascal", "Procedures and functions",
 "Locals", "P-code", "Pascal registers", and "Pascal stack". Their text is in
-`DebuggerWalkthroughTopics.cpp`, marked as not approved.
+`DebuggerWalkthroughTopics.cpp`.

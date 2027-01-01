@@ -30,8 +30,8 @@ void PascalLabelDialog::OnCreate()
     }
 
     m_error.SetTextRole       (DxuiTextRole::Error);
-    m_choiceLabel.SetText     (L"Label");
-    m_identifierLabel.SetText (L"Identifier");
+    m_choiceLabel.SetText     (L"Item");
+    m_identifierLabel.SetText (L"Name");
     m_typeLabel.SetText       (L"Type");
 
     for (const PascalLabelChoice & choice : m_choices.GetAll())

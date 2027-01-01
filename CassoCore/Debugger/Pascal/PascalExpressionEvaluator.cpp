@@ -31,7 +31,7 @@ bool PascalExpressionEvaluator::Fail (const std::string & reason)
 
 bool PascalExpressionEvaluator::FailTypes (PascalOperator op, const PascalValue & left, const PascalValue & right)
 {
-    return Fail (std::format ("{} isn't for {} and {}.", PascalOperators::GetText (op), left.GetTypeText (GetTypes()), right.GetTypeText (GetTypes())));
+    return Fail (std::format ("Can't use {} with {} and {}.", PascalOperators::GetText (op), left.GetTypeText (GetTypes()), right.GetTypeText (GetTypes())));
 }
 
 
@@ -851,7 +851,7 @@ bool PascalExpressionEvaluator::EvaluateCall (const PascalSyntax & syntax, Pasca
             break;
     }
 
-    return isFit || Fail (std::format ("{} isn't for {}.", syntax.identifier, argument.GetTypeText (GetTypes())));
+    return isFit || Fail (std::format ("Can't use {} with {}.", syntax.identifier, argument.GetTypeText (GetTypes())));
 }
 
 

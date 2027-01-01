@@ -270,22 +270,21 @@ static const DebuggerWalkthroughTopics::Step  s_kCSteps[] =
       L"each pair of them. RS0 is the soft stack pointer." },
 };
 
-//  Not approved yet: the text of every Pascal step.
 static const DebuggerWalkthroughTopics::Step  s_kPascalSteps[] =
 {
     { DebuggerArea::Source, L"Debugging Apple Pascal",
-      L"Shows the Pascal program, with the line that runs next highlighted. With the compiler's listing, it's the source as it was "
-      L"written. Without one, Casso makes the Pascal from the program's p-code.\n\n"
+      L"Shows your Pascal program. The next line to run is highlighted. If you have the compiler's listing, you see the original "
+      L"source. Without one, Casso decompiles the program's p-code.\n\n"
       L"A listing on a disk in a drive is found automatically. Drop any other listing on the debugger to use it. Press F9 on a line, "
-      L"or double-click it, to stop there." },
+      L"or double-click it, to set a breakpoint there." },
 
     { DebuggerArea::StepBy, L"Stepping in Pascal",
-      L"Click in the source to step by line of Pascal, in the P-code pane to step by p-code instruction, or in the disassembly to "
-      L"step through Apple's interpreter. The \"Step by\" item on the status bar switches between them too." },
+      L"Click in the source to step by line, in the P-code pane to step by p-code instruction, or in the disassembly to step through "
+      L"Apple's interpreter. You can also click \"Step by\" on the status bar to switch between them." },
 
     { DebuggerArea::CallStack, L"Procedures and functions",
-      L"The procedures and functions in progress, newest first, with the line each one is at. Double-click one to see its line, and "
-      L"its variables in Locals." },
+      L"Shows the active procedures and functions, newest first, and the current line in each. Double-click one to go to its line and "
+      L"see its variables in Locals." },
 
     { DebuggerArea::Locals, L"Locals",
       L"Shows the procedure's parameters and variables. Open a record, an array, a set, or a pointer to see what's in it, and "
@@ -293,17 +292,17 @@ static const DebuggerWalkthroughTopics::Step  s_kPascalSteps[] =
       L"To follow a variable or a Pascal expression in any procedure, add it to Watches." },
 
     { DebuggerArea::PCode, L"P-code",
-      L"Apple's compiler turns Pascal into p-code, which its interpreter runs. This pane lists the procedure's p-code, with the "
-      L"instruction that runs next highlighted. Press F9 on an instruction to stop there.\n\n"
+      L"Apple's compiler turns Pascal into p-code, which its interpreter runs. This pane shows the procedure's p-code. The next "
+      L"instruction to run is highlighted. Press F9 on an instruction to set a breakpoint there.\n\n"
       L"View > \"P-code\" opens it." },
 
     { DebuggerArea::PascalRegisters, L"Pascal registers",
-      L"Shows the p-machine's registers. IPC is the address of the next p-code instruction, and MP and BASE are where the "
-      L"procedure's and the program's variables are. Double-click a value to change it." },
+      L"Shows the Pascal interpreter's registers. IPC is the address of the next p-code instruction. MP points to the procedure's "
+      L"variables, and BASE to the program's. Double-click a value to change it." },
 
     { DebuggerArea::PascalStack, L"Pascal stack",
-      L"Shows the values the line has computed so far and not used yet, newest first. Most p-code instructions take their operands "
-      L"from here and put their result back." },
+      L"Shows the intermediate values p-code instructions work on, newest first. Most instructions take their operands from here and "
+      L"put their result back." },
 };
 
 static const DebuggerWalkthroughTopics::Step  s_kHeatMapSteps[] =

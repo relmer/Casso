@@ -35,7 +35,7 @@ AppleWin commands:
     TF [ON|OFF] [file] [V]    Turn tracing to a file on or off, or with ON or OFF set it; V adds the video position
   Breakpoints
     BP addr[,len|:last]|file:line|PASCAL place [IF expr]
-                              Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr or ERROR [n]
+                              Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr, or ERROR [n]
     BPA addr[,len|:last]      Set an execution breakpoint and a data breakpoint
     BPBASIC line [IF expr]    Stop as a BASIC line begins
     BPBASICVAR name [IF expr]
@@ -291,8 +291,7 @@ Casso commands:
     BASICSAVE file            Save the BASIC program in memory to a text file as a listing
     BASICSTACK                List the BASIC program's active GOSUB returns and FOR loops
     BASICVARS                 List the BASIC program's variables and arrays with their values
-    PASCAL [LISTING path|SEGMENTS|PCODE [seg proc]|DECOMPILE [seg proc or file]|LABEL [target identifier : type]|UNLABEL target|VARIABLES [frame]|REGISTERS|STACK [n value]|SET name value|STEP unit]
-                              Show where a Pascal program is, its segments, p-code, variables, registers or stack; load a compiler's listing; label a procedure, variable or field; change a variable, register or stack word; or step by 6502 or p-code instruction or line
+    PASCAL [cmd ...]          Show where a Pascal program is; cmd is LISTING, SEGMENTS, REGISTERS, STACK, VARIABLES, SET, STEP, PROFILE, PCODE, DECOMPILE, LABEL, or UNLABEL; HELP PASCAL lists each form
     SRC [ON|PCODE|OFF|CLEAR]  Show the source line at PC, step by source line or p-code instruction, or unload the debug file
   Display and panels
     PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
@@ -389,7 +388,7 @@ Casso commands:
     /TF [ON|OFF] [file] [V]   Turn tracing to a file on or off, or with ON or OFF set it; V adds the video position
   Breakpoints
     /BP addr[,len|:last]|file:line|PASCAL place [IF expr]
-                              Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr or ERROR [n]
+                              Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr, or ERROR [n]
     /BPA addr[,len|:last]     Set an execution breakpoint and a data breakpoint
     /BPBASIC line [IF expr]   Stop as a BASIC line begins
     /BPBASICVAR name [IF expr]
@@ -533,8 +532,7 @@ Casso commands:
     /BASICSAVE file           Save the BASIC program in memory to a text file as a listing
     /BASICSTACK               List the BASIC program's active GOSUB returns and FOR loops
     /BASICVARS                List the BASIC program's variables and arrays with their values
-    /PASCAL [LISTING path|SEGMENTS|PCODE [seg proc]|DECOMPILE [seg proc or file]|LABEL [target identifier : type]|UNLABEL target|VARIABLES [frame]|REGISTERS|STACK [n value]|SET name value|STEP unit]
-                              Show where a Pascal program is, its segments, p-code, variables, registers or stack; load a compiler's listing; label a procedure, variable or field; change a variable, register or stack word; or step by 6502 or p-code instruction or line
+    /PASCAL [cmd ...]         Show where a Pascal program is; cmd is LISTING, SEGMENTS, REGISTERS, STACK, VARIABLES, SET, STEP, PROFILE, PCODE, DECOMPILE, LABEL, or UNLABEL; HELP PASCAL lists each form
     /SRC [ON|PCODE|OFF|CLEAR]
                               Show the source line at PC, step by source line or p-code instruction, or unload the debug file
     /SYM [name|addr|name=addr|! name|cmd]
@@ -818,8 +816,7 @@ Casso commands:
     BASICSAVE file            Save the BASIC program in memory to a text file as a listing
     BASICSTACK                List the BASIC program's active GOSUB returns and FOR loops
     BASICVARS                 List the BASIC program's variables and arrays with their values
-    PASCAL [LISTING path|SEGMENTS|PCODE [seg proc]|DECOMPILE [seg proc or file]|LABEL [target identifier : type]|UNLABEL target|VARIABLES [frame]|REGISTERS|STACK [n value]|SET name value|STEP unit]
-                              Show where a Pascal program is, its segments, p-code, variables, registers or stack; load a compiler's listing; label a procedure, variable or field; change a variable, register or stack word; or step by 6502 or p-code instruction or line
+    PASCAL [cmd ...]          Show where a Pascal program is; cmd is LISTING, SEGMENTS, REGISTERS, STACK, VARIABLES, SET, STEP, PROFILE, PCODE, DECOMPILE, LABEL, or UNLABEL; HELP PASCAL lists each form
     SRC [ON|PCODE|OFF|CLEAR]  Show the source line at PC, step by source line or p-code instruction, or unload the debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
@@ -1090,8 +1087,7 @@ Casso commands:
     !BASICSAVE file           Save the BASIC program in memory to a text file as a listing
     !BASICSTACK               List the BASIC program's active GOSUB returns and FOR loops
     !BASICVARS                List the BASIC program's variables and arrays with their values
-    !PASCAL [LISTING path|SEGMENTS|PCODE [seg proc]|DECOMPILE [seg proc or file]|LABEL [target identifier : type]|UNLABEL target|VARIABLES [frame]|REGISTERS|STACK [n value]|SET name value|STEP unit]
-                              Show where a Pascal program is, its segments, p-code, variables, registers or stack; load a compiler's listing; label a procedure, variable or field; change a variable, register or stack word; or step by 6502 or p-code instruction or line
+    !PASCAL [cmd ...]         Show where a Pascal program is; cmd is LISTING, SEGMENTS, REGISTERS, STACK, VARIABLES, SET, STEP, PROFILE, PCODE, DECOMPILE, LABEL, or UNLABEL; HELP PASCAL lists each form
     !SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     !SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -1197,7 +1193,7 @@ Casso commands:
     TF [ON|OFF] [file] [V]    Turn tracing to a file on or off, or with ON or OFF set it; V adds the video position
   Breakpoints
     BP addr[,len|:last]|file:line|PASCAL place [IF expr]
-                              Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr or ERROR [n]
+                              Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr, or ERROR [n]
     BPA addr[,len|:last]      Set an execution breakpoint and a data breakpoint
     BPBASIC line [IF expr]    Stop as a BASIC line begins
     BPBASICVAR name [IF expr]
@@ -1357,8 +1353,7 @@ Casso commands:
     BASICSAVE file            Save the BASIC program in memory to a text file as a listing
     BASICSTACK                List the BASIC program's active GOSUB returns and FOR loops
     BASICVARS                 List the BASIC program's variables and arrays with their values
-    PASCAL [LISTING path|SEGMENTS|PCODE [seg proc]|DECOMPILE [seg proc or file]|LABEL [target identifier : type]|UNLABEL target|VARIABLES [frame]|REGISTERS|STACK [n value]|SET name value|STEP unit]
-                              Show where a Pascal program is, its segments, p-code, variables, registers or stack; load a compiler's listing; label a procedure, variable or field; change a variable, register or stack word; or step by 6502 or p-code instruction or line
+    PASCAL [cmd ...]          Show where a Pascal program is; cmd is LISTING, SEGMENTS, REGISTERS, STACK, VARIABLES, SET, STEP, PROFILE, PCODE, DECOMPILE, LABEL, or UNLABEL; HELP PASCAL lists each form
     SRC [ON|PCODE|OFF|CLEAR]  Show the source line at PC, step by source line or p-code instruction, or unload the debug file
     SYM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file

@@ -212,7 +212,7 @@ bool PascalWatchContext::TryFindVariable (const std::string & identifier, Pascal
 
     if (!found.has_value())
     {
-        outError = std::format ("{} has no variable {} in scope.", m_declarations->scopes[(size_t) m_scope].identifier, identifier);
+        outError = std::format ("There is no variable {} that {} can use.", identifier, m_declarations->scopes[(size_t) m_scope].identifier);
         return false;
     }
 
@@ -243,7 +243,7 @@ bool PascalWatchContext::TryGetPlace (const PascalDeclarations::Found & found, P
 
     if (!variable.isPlaced)
     {
-        outError = std::format ("{} is a unit's variable, and Casso can't find where the program has it.", variable.identifier);
+        outError = std::format ("Can't find the address of {}, a variable in a unit.", variable.identifier);
         return false;
     }
 

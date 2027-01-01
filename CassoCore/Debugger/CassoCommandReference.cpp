@@ -20,6 +20,25 @@
 
 using H = HelpCategory;
 
+static constexpr const char  * s_kPascalForms[] =
+{
+    "PASCAL\tShow the version, segment, procedure, offset, and line",
+    "PASCAL LISTING path\tLoad a compiler's listing",
+    "PASCAL SEGMENTS\tList the segments in memory",
+    "PASCAL REGISTERS\tShow the Pascal registers",
+    "PASCAL STACK\tShow the Pascal stack",
+    "PASCAL STACK index value\tChange a word of the stack; 0 is the top",
+    "PASCAL VARIABLES [frame]\tList a procedure's variables; frame 0 is the innermost",
+    "PASCAL SET variable value\tChange a variable or a register",
+    "PASCAL STEP 6502|PCODE|LINE\tSet what a step is",
+    "PASCAL PROFILE PROCEDURES|6502\tSet what the Profiler lists",
+    "PASCAL PCODE [segment procedure]\tList a procedure's p-code",
+    "PASCAL DECOMPILE [segment procedure|file]\tDecompile a procedure or a code file",
+    "PASCAL LABEL\tList the labels",
+    "PASCAL LABEL target name [: type]\tLabel a procedure, a variable, or a field",
+    "PASCAL UNLABEL target\tRemove a label",
+};
+
 static constexpr CassoCommandReference::Entry  s_kEntries[] =
 {
     { "=",           H::RunningAndStepping, "= addr",                                         "Set the program counter"                                                                 },
@@ -54,7 +73,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "T-",          H::RunningAndStepping, "T-",                                             "Step back one instruction"                                                               },
     { "TF",          H::RunningAndStepping, "TF [ON|OFF] [file] [V]",                         "Turn tracing to a file on or off, or with ON or OFF set it; V adds the video position"    },
 
-    { "BP",          H::Breakpoints,        "BP addr[,len|:last]|file:line|PASCAL place [IF expr]", "Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr or ERROR [n]" },
+    { "BP",          H::Breakpoints,        "BP addr[,len|:last]|file:line|PASCAL place [IF expr]", "Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr, or ERROR [n]" },
     { "BPA",         H::Breakpoints,        "BPA addr[,len|:last]",                           "Set an execution breakpoint and a data breakpoint"                                       },
     { "BPBASIC",     H::Breakpoints,        "BPBASIC line [IF expr]",                         "Stop as a BASIC line begins"                                                             },
     { "BPBASICVAR",  H::Breakpoints,        "BPBASICVAR name [IF expr]",                      "Stop after the BASIC statement that changes a variable or array element"                 },
@@ -180,7 +199,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "BASICCLEAR",  H::SymbolsAndSource,   "BASICCLEAR",                                     "Clear the BASIC program in memory, as NEW does"                                          },
     { "BASICSTACK",  H::SymbolsAndSource,   "BASICSTACK",                                     "List the BASIC program's active GOSUB returns and FOR loops"                             },
     { "BASICVARS",   H::SymbolsAndSource,   "BASICVARS",                                      "List the BASIC program's variables and arrays with their values"                         },
-    { "PASCAL",      H::SymbolsAndSource,   "PASCAL [LISTING path|SEGMENTS|PCODE [seg proc]|DECOMPILE [seg proc or file]|LABEL [target identifier : type]|UNLABEL target|VARIABLES [frame]|REGISTERS|STACK [n value]|SET name value|STEP unit]", "Show where a Pascal program is, its segments, p-code, variables, registers or stack; load a compiler's listing; label a procedure, variable or field; change a variable, register or stack word; or step by 6502 or p-code instruction or line" },
+    { "PASCAL",      H::SymbolsAndSource,   "PASCAL [cmd ...]",                               "Show where a Pascal program is; cmd is LISTING, SEGMENTS, REGISTERS, STACK, VARIABLES, SET, STEP, PROFILE, PCODE, DECOMPILE, LABEL, or UNLABEL; HELP PASCAL lists each form", s_kPascalForms },
     { "SRC",         H::SymbolsAndSource,   "SRC [ON|PCODE|OFF|CLEAR]",                       "Show the source line at PC, step by source line or p-code instruction, or unload the debug file" },
     { "SYM",         H::SymbolsAndSource,   "SYM [name|addr|name=addr|! name|cmd]",           "Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file" },
     { "SYMASM",      H::SymbolsAndSource,   "SYMASM [name|addr|name=addr|! name|cmd]",        "Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol" },

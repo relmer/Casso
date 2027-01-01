@@ -2,6 +2,7 @@
 
 #include "Debugger/AppleWinCommandTable.h"
 #include "Debugger/CassoCommandReference.h"
+#include "Debugger/CommandModeHelp.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -177,6 +178,32 @@ namespace DebuggerTests
             Assert::IsNotNull (entry);
             Assert::IsTrue    (entry->category == HelpCategory::Breakpoints, L"beside BPBEAM");
         }
+
+
+        TEST_METHOD (HelpForPascal_ListsEachForm)
+        {
+            std::vector<std::string>  lines;
+            std::string               error;
+
+
+
+            Assert::IsTrue   (CommandModeHelp::TryBuildWordHelp (CommandMode::Casso, "pascal", lines, error));
+            Assert::AreEqual (CassoCommandReference::Find ("PASCAL")->forms.size() + 1, lines.size());
+            Assert::IsTrue   (lines[0].starts_with ("PASCAL [cmd ...]: "));
+
+            Assert::IsTrue   (CommandModeHelp::TryBuildWordHelp (CommandMode::WinDbg, "!pascal", lines, error));
+            Assert::IsTrue   (lines[0].starts_with ("!PASCAL [cmd ...]: "));
+            Assert::AreEqual (std::string ("  !PASCAL SEGMENTS                            List the segments in memory"), lines[3]);
+
+            for (const std::string & line : lines)
+            {
+                Assert::IsTrue (line.find ('\t') == std::string::npos);
+            }
+
+            Assert::IsTrue   (CommandModeHelp::TryBuildWordHelp (CommandMode::Casso, "SYM", lines, error));
+            Assert::AreEqual ((size_t) 1, lines.size(), L"a command with no list of forms");
+        }
+
 
 
         TEST_METHOD (Find_ReportedAndUnknownNames_AreNull)

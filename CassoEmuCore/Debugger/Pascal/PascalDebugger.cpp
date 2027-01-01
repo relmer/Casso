@@ -496,7 +496,7 @@ bool PascalDebugger::TryResolveChange (PascalBreakSpec & ioSpec, size_t frame, s
     }
 
     syntax.AddIdentifiers (identifiers);
-    outError = std::format ("{} has no Pascal variable in scope.", ioSpec.expression);
+    outError = std::format ("{} isn't a Pascal variable that can be used here.", ioSpec.expression);
 
     for (const std::shared_ptr<const PascalSource> & source : sources)
     {

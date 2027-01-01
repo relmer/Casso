@@ -71,7 +71,7 @@ namespace DebuggerTests
 
 
 
-                Assert::IsTrue (text.contains ("another compiler wrote it"), TextEncoding::NarrowToWide (command + (": " + text)).c_str());
+                Assert::IsTrue (text.contains ("it was built with another compiler"), TextEncoding::NarrowToWide (command + (": " + text)).c_str());
             }
         }
 

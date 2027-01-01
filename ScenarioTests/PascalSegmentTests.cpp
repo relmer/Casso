@@ -171,7 +171,7 @@ public:
             LoadUnitListing (*rig, system);
             rig->guest.rig.RunOk (std::format ("BP PASCAL {}:{}", kUnitFile, 29));
             rig->guest.rig.RunOk ("G");
-            rig->Check (system, { { "MOVES", "4" }, { "LASTMOVE", "LASTMOVE is a unit's variable, and Casso can't find where the program has it." } });
+            rig->Check (system, { { "MOVES", "4" }, { "LASTMOVE", "Can't find the address of LASTMOVE, a variable in a unit." } });
         }
     }
 

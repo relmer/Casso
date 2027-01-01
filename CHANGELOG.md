@@ -29,8 +29,8 @@ Entries before versioning was introduced use dates only.
 - Show "No reply" on a CassoLink Apple about a second after the PC stops
   replying. Press Esc to end the operation. After about five seconds, turn off
   the drive and mark a Full Send as incomplete.
-- See a Pascal code file as Pascal in the preview, and copy it to a folder as
-  Pascal.
+- Preview Apple Pascal code files as p-code or decompiled to Pascal, and copy
+  them to a folder either way.
 
 #### Debugger
 
@@ -45,22 +45,17 @@ Entries before versioning was introduced use dates only.
   pane for its stack frames.
 - Load cc65 debug files for C source lines, breakpoints, and stepping. When
   one loads, an infobar lists the C features cc65 debug files don't have.
-- Debug Apple Pascal programs, on Apple Pascal 1.0 to 1.3 and Apple /// Pascal
+- Debug Apple Pascal programs on Apple Pascal 1.0 to 1.3 and Apple /// Pascal
   1.0 to 1.2. Set breakpoints on Pascal lines, step by line or by p-code
-  instruction, and see each variable's value with its type.
-- Use the compiler's listing as the source. Casso finds it on the disk in a
-  drive.
-- Read and debug a Pascal program that has no listing, such as Wizardry. Casso
-  makes Pascal from its p-code. Label its procedures and variables as you work
+  instruction, and see each variable's value and type. The compiler's listing
+  loads automatically from a disk in a drive.
+- Debug Pascal programs that have no listing, such as Wizardry. Casso
+  decompiles the p-code, and you can label procedures and variables as you work
   out what they do.
-- Add the P-code, Pascal registers, and Pascal stack panes.
-- Type Pascal expressions such as `HEAD^.NEXT^.COUNT > 10` in watches and
-  breakpoint conditions.
-- Stop when a Pascal variable changes, or at the line that causes an execution
-  error.
+- Use Pascal expressions such as `HEAD^.NEXT^.COUNT > 10` in watches and
+  breakpoint conditions. Stop when a Pascal variable changes, or on an
+  execution error.
 - Profile by Pascal procedure.
-- Add the Debugging Pascal walkthrough.
-- Add the `pascal` tool to MCP.
 
 #### CassoCli
 

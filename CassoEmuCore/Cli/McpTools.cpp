@@ -53,7 +53,7 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "pause", "Pause the machine.",
       R"({"type":"object","properties":{}})", &McpTools::Pause },
 
-    { "step", "Step into, over or out of instructions, or in an Apple Pascal program, of p-code instructions or lines.",
+    { "step", "Step into, over, or out of instructions. In an Apple Pascal program, step by p-code instruction or by line too.",
       R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"},"unit":{"type":"string","enum":["6502","pcode","line"],"description":"What a step is in an Apple Pascal program: a 6502 instruction, a p-code instruction, or a line of Pascal. It stays set for later steps, in the debugger's window too. The default is the unit that is set."}}})", &McpTools::Step },
 
     { "registers", "Show the CPU registers and flags, and on the Apple /// the environment (E), bank (B) and zero page (Z) registers.",
@@ -74,7 +74,7 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "trace", "Read entries of the instruction trace as fields: each instruction's cycle count, address, bytes, text, registers before it, memory access and interrupt. With neither first nor from_cycle, the newest entries. The structured result has them as data.entries, oldest first, with data.first, data.total and data.next, the index to pass as first for the entries after them, or null at the newest. The command tool turns the trace on with HISTORY ON.",
       R"({"type":"object","properties":{"first":{"type":"integer","minimum":0,"description":"Index of the first entry, 0 for the oldest. Indexes shift when the oldest entries are discarded as the machine runs."},"from_cycle":{"type":"integer","minimum":0,"description":"Start at the first entry at or after this cycle count, in place of first"},"count":{"type":"integer","description":"Entries; 50 by default, at most 500"}}})", &McpTools::Trace },
 
-    { "pascal", "Show the Apple Pascal program the machine is stopped in. where: the interpreter's version and the current segment, procedure, offset, and line. segments: the segments in memory. registers and stack: the p-machine's. variables: those of a procedure on the call stack. pcode and decompile: a procedure's p-code, or the Pascal that Casso makes from it. labels: the identifiers given to decompiled procedures and variables. The command tool runs the other PASCAL commands; HELP PASCAL lists them.",
+    { "pascal", "Show the Apple Pascal program the machine is stopped in. where: the interpreter's version and the current segment, procedure, offset, and line. segments: the segments in memory. registers and stack: the Pascal interpreter's. variables: those of a procedure on the call stack. pcode and decompile: a procedure's p-code, or the Pascal decompiled from it. labels: the identifiers given to decompiled procedures and variables. The command tool runs the other PASCAL commands; HELP PASCAL lists them.",
       R"({"type":"object","properties":{"show":{"type":"string","enum":["where","segments","registers","stack","variables","pcode","decompile","labels"],"description":"where by default"},"frame":{"type":"integer","minimum":0,"description":"For variables: which procedure on the call stack, 0 for the innermost, which is the default"},"segment":{"type":"integer","minimum":0,"description":"For pcode and decompile, with procedure; the running procedure by default"},"procedure":{"type":"integer","minimum":1}}})", &McpTools::Pascal },
 
     { "set_breakpoint", "Set an execution breakpoint at an address, a symbol or a source line (file:line), with an optional condition.",
@@ -1047,7 +1047,7 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
 
     if (!unit.empty() && unit != "6502" && unit != "pcode" && unit != "line")
     {
-        result.Fail ("step's unit is 6502, pcode or line.");
+        result.Fail ("step's unit is 6502, pcode, or line.");
         return;
     }
 

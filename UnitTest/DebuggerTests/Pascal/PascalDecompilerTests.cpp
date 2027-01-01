@@ -95,7 +95,7 @@ namespace DebuggerTests
 
             for (const DecompiledProcedure & procedure : text.procedures)
             {
-                Assert::AreEqual (std::string ("another compiler wrote it"), procedure.failure);
+                Assert::AreEqual (std::string ("it was built with another compiler"), procedure.failure);
             }
         }
 

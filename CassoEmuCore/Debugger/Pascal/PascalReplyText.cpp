@@ -322,7 +322,7 @@ void PascalReplyText::FormatStack (const PascalData & data, Lines & outLines)
 {
     if (data.view->stack.empty())
     {
-        outLines.push_back ("The evaluation stack is empty.");
+        outLines.push_back ("The Pascal stack is empty.");
     }
 
     for (size_t i = 0; i < data.view->stack.size(); i++)

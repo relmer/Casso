@@ -591,6 +591,7 @@ bool CommandModeHelp::TryBuildWordHelp (CommandMode mode, const std::string & te
     if (TryDescribe (mode, text, described))
     {
         lines.push_back (described);
+        AppendForms (mode, text, lines);
 
         //  Another mode's word is also searched for here, since the mode
         //  may have the same thing under a word of its own.
@@ -865,6 +866,48 @@ bool CommandModeHelp::TryDescribe (CommandMode mode, const std::string & word, s
 
     line = std::format ("{} does not run in {} mode. It runs in {}.", upper, GetTitle (mode), GetModesThatRun (name));
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandModeHelp::AppendForms
+//
+//  Each form of a Casso command that has a list of them, with the mode's marker.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandModeHelp::AppendForms (CommandMode mode, const std::string & word, std::vector<std::string> & lines)
+{
+    std::string                            marker    = GetMarker (mode);
+    bool                                   isMarked  = !marker.empty() && word.size() > marker.size() && word.starts_with (marker);
+    std::string                            name      = isMarked ? word.substr (marker.size()) : word;
+    const CassoCommandReference::Entry   * reference = CassoCommandReference::Find (name);
+    size_t                                 width     = 0;
+
+
+
+    if (reference == nullptr || reference->forms.empty() || !IsCassoCommandReachable (mode, name))
+    {
+        return;
+    }
+
+    for (std::string_view form : reference->forms)
+    {
+        width = (std::max) (width, form.find ('\t'));
+    }
+
+    for (std::string_view form : reference->forms)
+    {
+        size_t  tab = form.find ('\t');
+
+
+
+        lines.push_back (std::format ("  {}{:<{}}  {}", marker, form.substr (0, tab), width, form.substr (tab + 1)));
+    }
 }
 
 

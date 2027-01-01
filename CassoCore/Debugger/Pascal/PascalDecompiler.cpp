@@ -19,7 +19,7 @@
 
 static constexpr const char  * s_kpszChanged  = "its p-code was changed after it was compiled";
 static constexpr const char  * s_kpszDamaged  = "its p-code is damaged or encrypted";
-static constexpr const char  * s_kpszCompiler = "another compiler wrote it";
+static constexpr const char  * s_kpszCompiler = "it was built with another compiler";
 static constexpr const char  * s_kpszPattern  = "it has an instruction pattern Casso doesn't recognize";
 
 

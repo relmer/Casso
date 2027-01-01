@@ -910,7 +910,7 @@ std::string ProfileData::GetTopLevelTip() const
 
     if (isByProcedure)
     {
-        tip = "Top level: the cycles in code outside any Pascal procedure, such as the boot ROM or a program that isn't Pascal's.";
+        tip = "Top level: the cycles in code outside any Pascal procedure, such as the boot ROM or a non-Pascal program.";
     }
 
 

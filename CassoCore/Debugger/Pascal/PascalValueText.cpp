@@ -868,7 +868,7 @@ bool PascalValueText::TryParse (const PascalTypes & types, int type, std::string
 
     if (!IsEditable (types, type))
     {
-        outError = std::format ("A value of type {} is changed by its parts.", types.GetText (type));
+        outError = std::format ("Change the fields or elements of {} one at a time.", types.GetText (type));
         return false;
     }
 

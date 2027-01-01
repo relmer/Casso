@@ -52,10 +52,11 @@ class CassoCommandReference
 public:
     struct Entry
     {
-        const char    * name;          // as the AppleWin command table has it
-        HelpCategory    category;
-        const char    * syntax;        // the name and its arguments, as typed
-        const char    * description;   // one line, sentence case, no final period
+        const char                    * name;          // as the AppleWin command table has it
+        HelpCategory                    category;
+        const char                    * syntax;        // the name and its arguments, as typed
+        const char                    * description;   // one line, sentence case, no final period
+        std::span<const char * const>   forms = {};    // for HELP name: each syntax, a tab, and what it does
     };
 
     static std::span<const Entry>  GetAll  ();

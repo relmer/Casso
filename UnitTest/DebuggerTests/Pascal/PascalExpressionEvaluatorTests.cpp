@@ -333,8 +333,8 @@ namespace DebuggerTests
             CheckError (context, "COUNT DIV 0",        "The expression divides by zero.");
             CheckError (context, "COUNT / 0",          "The expression divides by zero.");
             CheckError (context, "COUNT AND DONE",     "AND needs BOOLEAN values. Put each comparison in parentheses.");
-            CheckError (context, "COUNT + CH",         "+ isn't for INTEGER and CHAR.");
-            CheckError (context, "HUE = CH",           "= isn't for COLOR and CHAR.");
+            CheckError (context, "COUNT + CH",         "Can't use + with INTEGER and CHAR.");
+            CheckError (context, "HUE = CH",           "Can't use = with COLOR and CHAR.");
             CheckError (context, "Q (1)",              "An expression can't call Q.");
             CheckError (context, "NOT COUNT",          "NOT needs a BOOLEAN value, not INTEGER.");
             CheckError (context, "COUNT^",             "INTEGER isn't a pointer.");

@@ -39,7 +39,7 @@ public:
     {
         "its p-code was changed after it was compiled",
         "its p-code is damaged or encrypted",
-        "another compiler wrote it",
+        "it was built with another compiler",
         "it has an instruction pattern Casso doesn't recognize",
     };
 

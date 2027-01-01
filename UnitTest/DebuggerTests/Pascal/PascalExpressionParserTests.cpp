@@ -136,7 +136,7 @@ namespace DebuggerTests
                 { "LIST[3",     "] is missing at column 7." },
                 { "(A + B",     ") is missing at column 7." },
                 { "A B",        "An operator is missing before B at column 3." },
-                { "A + AND",    "There is AND in place of a value at column 5." },
+                { "A + AND",    "Expected a value, but found AND at column 5." },
                 { "A = 'B",     "The closing quote is missing at column 7." },
                 { "A.",         "A field is missing at column 3." },
                 { "A = B = C",  "An operator is missing before = at column 7." },

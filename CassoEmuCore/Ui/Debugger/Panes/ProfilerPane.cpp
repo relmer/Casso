@@ -925,7 +925,7 @@ void ProfilerPane::SetBarEntries()
 
     if (m_hasProcedures)
     {
-        command            = add (s_kProfileBy, L"Pascal procedures", L"Choose what the routines of a Pascal program are: its procedures, or the interpreter's 6502 routines", DxuiToolbar::Kind::DropDown, 2, [] {});
+        command            = add (s_kProfileBy, L"Pascal procedures", L"List Pascal procedures or the interpreter's 6502 routines", DxuiToolbar::Kind::DropDown, 2, [] {});
         command->labelText = [this] { return std::wstring (GetByLabel (m_isByProcedure)); };
     }
 
