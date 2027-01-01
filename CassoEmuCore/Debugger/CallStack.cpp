@@ -164,20 +164,27 @@ void CallStackRecorder::End()
 //
 //  CallStackRecorder::OnInstruction
 //
-//  The instruction at pc is about to execute: the one held before it has
-//  run, so its effect is judged now, and this one is held in its place.
+//  The instruction at pc is about to execute. The pending one before it has
+//  run, so apply its effect now and make this one pending. The stack page is
+//  looked up once for both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CallStackRecorder::OnInstruction (Word pc, Byte sp, Byte opcode)
 {
+    DebugAddress  stack;
+
+
+
     if (!m_active)
     {
         return;
     }
 
-    Settle (pc, sp);
-    m_pending = Pending { pc, sp, opcode, m_clock ? m_clock() : 0, GetStack(), std::nullopt };
+    stack = GetStack();
+
+    SettleOnStack (pc, sp, stack);
+    m_pending = Pending { pc, sp, opcode, m_clock ? m_clock() : 0, stack, std::nullopt };
 }
 
 
@@ -206,7 +213,7 @@ void CallStackRecorder::OnFetches (std::span<const WatchedFetch> fetches)
         return;
     }
 
-    Settle (fetches[0].pc, fetches[0].sp);
+    SettleOnStack (fetches[0].pc, fetches[0].sp, stack);
 
     for (i = 1; i < fetches.size(); i++)
     {
@@ -394,16 +401,35 @@ __forceinline bool CallStackRecorder::TryReturnPlain (Word pc, Byte sp)
 //
 //  The registers after the held instruction ran. Called at a stop and before
 //  the chain is read, between instructions, so the record includes the last
-//  instruction executed. An instruction that moved the stack page doesn't
-//  change any frame: its stack pointer after is on another page. An
-//  interrupt dispatched in its place is still recorded, on the new page.
+//  instruction executed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CallStackRecorder::Settle (Word pc, Byte sp)
 {
-    Pending       held;
-    DebugAddress  stack;
+    if (m_pending.has_value())
+    {
+        SettleOnStack (pc, sp, GetStack());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::SettleOnStack
+//
+//  Settle, with the stack page in use now. An instruction that moved the stack
+//  page doesn't change any frame: its stack pointer after is on another page.
+//  An interrupt dispatched in its place adds a frame on the new page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackRecorder::SettleOnStack (Word pc, Byte sp, const DebugAddress & stack)
+{
+    Pending  held;
 
 
 
@@ -414,7 +440,6 @@ void CallStackRecorder::Settle (Word pc, Byte sp)
 
     held = *m_pending;
     m_pending.reset();
-    stack = GetStack();
 
     //  An interrupt taken after the move pushes onto the new page from the
     //  same stack pointer.
@@ -495,7 +520,7 @@ void CallStackRecorder::OnStackWrite (Word address, Byte value, std::optional<By
 {
     Byte          offset = (Byte) address;
     Word          writer = 0;
-    DebugAddress  stack  = GetStack();
+    DebugAddress  stack;
 
 
 
@@ -508,6 +533,8 @@ void CallStackRecorder::OnStackWrite (Word address, Byte value, std::optional<By
     {
         return;
     }
+
+    stack = GetStack();
 
     for (auto it = m_frames.rbegin(); it != m_frames.rend(); ++it)
     {
@@ -1375,18 +1402,11 @@ Word CallStackRecorder::PeekWord (Word address) const
 
 void CallStackRecorder::AddSoftStack (CallStackFrame & frame) const
 {
-    std::optional<Word>  rc0;
+    std::optional<Word>  rc0       = m_locateRc0 ? m_locateRc0() : std::nullopt;
     CallRegisters        registers;
-    Cpu6502Registers     cpu = {};
+    Cpu6502Registers     cpu       = {};
 
 
-
-    if (!m_locateRc0)
-    {
-        return;
-    }
-
-    rc0 = m_locateRc0();
 
     if (!rc0.has_value())
     {

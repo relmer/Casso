@@ -243,6 +243,7 @@ private:
     void  StartAtBoot       (const Pending & held);
     void  Pull              (const Pending & held, Byte sp);
     void  ReloadStack       (const Pending & held, Byte sp);
+    void  SettleOnStack     (Word pc, Byte sp, const DebugAddress & stack);
     void  PopFrame          ();
     void  PopFrames         (size_t index);
     void  MarkRisenFrames   (Byte sp, const DebugAddress & stack);

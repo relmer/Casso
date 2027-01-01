@@ -24,14 +24,7 @@ static constexpr char     s_kHexPrefix     = '$';
 
 DebugAddress DebugAddress::MakeBank (Byte bank, Word address)
 {
-    DebugAddress  result (address);
-
-
-
-    result.m_space = DebugAddressSpace::Bank;
-    result.m_bank  = bank;
-
-    return result;
+    return DebugAddress (DebugAddressSpace::Bank, bank, address);
 }
 
 
@@ -46,13 +39,7 @@ DebugAddress DebugAddress::MakeBank (Byte bank, Word address)
 
 DebugAddress DebugAddress::MakeSystem (Word address)
 {
-    DebugAddress  result (address);
-
-
-
-    result.m_space = DebugAddressSpace::System;
-
-    return result;
+    return DebugAddress (DebugAddressSpace::System, 0, address);
 }
 
 
@@ -67,13 +54,7 @@ DebugAddress DebugAddress::MakeSystem (Word address)
 
 DebugAddress DebugAddress::MakeRom (Word address)
 {
-    DebugAddress  result (address);
-
-
-
-    result.m_space = DebugAddressSpace::Rom;
-
-    return result;
+    return DebugAddress (DebugAddressSpace::Rom, 0, address);
 }
 
 
@@ -92,7 +73,7 @@ DebugAddress DebugAddress::MakeRom (Word address)
 
 bool DebugAddress::Matches (const DebugAddress & access) const
 {
-    if (m_address != access.m_address)
+    if (GetAddress() != access.GetAddress())
     {
         return false;
     }
@@ -102,7 +83,7 @@ bool DebugAddress::Matches (const DebugAddress & access) const
         return true;
     }
 
-    return m_space == access.m_space && m_bank == access.m_bank;
+    return IsSameSpace (access);
 }
 
 
@@ -147,8 +128,7 @@ HRESULT DebugAddress::Parse (std::string_view text, char separator, DebugAddress
     hr = ParseHex16 (text, address);
     CHR (hr);
 
-    result.m_address = address;
-    out              = result;
+    out = MakeInSpace (result, address);
 
 Error:
     return hr;
@@ -180,11 +160,11 @@ HRESULT DebugAddress::ParseSpace (std::string_view word, DebugAddress & out)
 
     if (upper == kSystemWord)
     {
-        out.m_space = DebugAddressSpace::System;
+        out = DebugAddress (DebugAddressSpace::System, 0, out.GetAddress());
     }
     else if (upper == kRomWord)
     {
-        out.m_space = DebugAddressSpace::Rom;
+        out = DebugAddress (DebugAddressSpace::Rom, 0, out.GetAddress());
     }
     else
     {
@@ -195,8 +175,7 @@ HRESULT DebugAddress::ParseSpace (std::string_view word, DebugAddress & out)
 
         CBREx (bank <= kLastBank, s_kInvalidData);
 
-        out.m_space = DebugAddressSpace::Bank;
-        out.m_bank  = (Byte) bank;
+        out = DebugAddress (DebugAddressSpace::Bank, (Byte) bank, out.GetAddress());
     }
 
 Error:
@@ -264,17 +243,17 @@ Error:
 
 std::string DebugAddress::Format (char separator) const
 {
-    switch (m_space)
+    switch (GetSpace())
     {
-        case DebugAddressSpace::Bank:    return std::format ("{}{:X}{}{:04X}", kBankWord, m_bank, separator, m_address);
-        case DebugAddressSpace::System:  return std::format ("{}{}{:04X}", kSystemWord, separator, m_address);
-        case DebugAddressSpace::Rom:     return std::format ("{}{}{:04X}", kRomWord, separator, m_address);
+        case DebugAddressSpace::Bank:    return std::format ("{}{:X}{}{:04X}", kBankWord, GetBank(), separator, GetAddress());
+        case DebugAddressSpace::System:  return std::format ("{}{}{:04X}", kSystemWord, separator, GetAddress());
+        case DebugAddressSpace::Rom:     return std::format ("{}{}{:04X}", kRomWord, separator, GetAddress());
 
         default:
             break;
     }
 
-    return std::format ("{:04X}", m_address);
+    return std::format ("{:04X}", GetAddress());
 }
 
 
@@ -335,11 +314,11 @@ std::string DebugAddress::GetWord() const
 
 std::string DebugAddress::FormatListed() const
 {
-    std::string  prefix = (m_space == DebugAddressSpace::Bank) ? FormatPrefix (kColon) : std::string();
+    std::string  prefix = (GetSpace() == DebugAddressSpace::Bank) ? FormatPrefix (kColon) : std::string();
 
 
 
-    return std::format ("{}${:04X}", prefix, m_address);
+    return std::format ("{}${:04X}", prefix, GetAddress());
 }
 
 
@@ -359,11 +338,11 @@ HRESULT DebugAddress::Validate (size_t bankCount) const
 {
     HRESULT  hr         = S_OK;
     bool     isBanked   = IsInBankedRegion();
-    bool     isFitted   = (size_t) m_bank < bankCount;
+    bool     isFitted   = (size_t) GetBank() < bankCount;
 
 
 
-    if (m_space == DebugAddressSpace::Bank)
+    if (GetSpace() == DebugAddressSpace::Bank)
     {
         CBREx (isBanked, s_kInvalidData);
         CBREx (isFitted, s_kInvalidData);

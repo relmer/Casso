@@ -814,6 +814,13 @@ void WatchpointTable::OnWatchedAccess (Word address, Byte value, BusAccess acces
         m_vectorWriteSink();
     }
 
+    //  The stack page is watched for the call record, so this is the usual case
+    //  for a program's pushes.
+    if (m_entries.empty() && (m_valueBreakpoints == nullptr || m_valueBreakpoints->GetAll().empty()))
+    {
+        return;
+    }
+
     OnAccess (GetBothAddresses (address, access, m_accessProcessor == DebugProcessor::Z80 || m_fetchProcessor == DebugProcessor::Z80), value, access, previous);
 }
 
@@ -854,7 +861,6 @@ void WatchpointTable::OnAccess (const ProcessorAddress & address, Byte value, Bu
     int                     hitId          = 0;
     bool                    isHit          = false;
     bool                    isSuppressed   = IsSuppressed (address);
-    Breakpoint              breakpoint;
 
 
 
@@ -892,8 +898,13 @@ void WatchpointTable::OnAccess (const ProcessorAddress & address, Byte value, Bu
         return;
     }
 
+    //  A Breakpoint is slow to construct, and most writes match none.
     if (m_valueBreakpoints->TryMatchWrite (address, value, *m_context, hitId, conditionValue))
     {
+        Breakpoint  breakpoint;
+
+
+
         m_valueBreakpoints->TryFind (hitId, breakpoint);
         RecordHit (WatchHit { hitId, *address.Get (breakpoint.processor), value, replaced, watched, m_accessPc, WatchMode::After, conditionValue, false, m_accessProcessor, breakpoint.processor }, access);
     }
