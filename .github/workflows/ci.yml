@@ -109,11 +109,12 @@ jobs:
       # Every project but ScenarioTests. CI doesn't run the scenario tests, and
       # building them took a sixth of each job. Build.ps1 builds them locally.
       #
-      # The files of CassoEmuCore and UnitTest are compiled in groups, in under
-      # half the time (CassoGroupFiles, see Directory.Build.props). The Release
-      # programs are the exception. Their links take longer with grouped files,
-      # by about the time the compile saves. The ARM64 jobs below also compile
-      # each file alone, to find a missing #include that a group would hide.
+      # The files of CassoEmuCore and the test projects are compiled in groups,
+      # in under half the time (CassoGroupFiles, see Directory.Build.props). The
+      # Release programs are the exception. Their links take longer with grouped
+      # files, by about the time the compile saves. The ARM64 jobs below also
+      # compile each file alone, to find a missing #include that a group would
+      # hide.
       - name: Build
         shell: pwsh
         run: |

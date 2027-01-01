@@ -244,7 +244,7 @@
       Compile the .cpp files of one folder together, several to a compile, so
       a header they all include is read once for the group.
   -->
-  <PropertyGroup Condition="'$(CassoGroupFiles)' == 'true' and ('$(MSBuildProjectName)' == 'CassoEmuCore' or '$(MSBuildProjectName)' == 'UnitTest')">
+  <PropertyGroup Condition="'$(CassoGroupFiles)' == 'true' and ('$(MSBuildProjectName)' == 'CassoEmuCore' or '$(MSBuildProjectName)' == 'UnitTest' or '$(MSBuildProjectName)' == 'DebuggerUnitTest' or '$(MSBuildProjectName)' == 'MachineTests')">
     <EnableUnitySupport>true</EnableUnitySupport>
     <CassoGroupSize Condition="'$(CassoGroupSize)' == ''">10</CassoGroupSize>
   </PropertyGroup>
@@ -252,6 +252,15 @@
     <ClCompile>
       <CombineFilesOnlyFromTheSameFolder>true</CombineFilesOnlyFromTheSameFolder>
       <MaxFilesInUnityFile>$(CassoGroupSize)</MaxFilesInUnityFile>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <!--
+    A group of these files has more sections than an .obj can have without
+    /bigobj (C1128).
+  -->
+  <ItemDefinitionGroup Condition="'$(EnableUnitySupport)' == 'true' and ('$(MSBuildProjectName)' == 'DebuggerUnitTest' or '$(MSBuildProjectName)' == 'MachineTests')">
+    <ClCompile>
+      <AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
   </ItemDefinitionGroup>
 
