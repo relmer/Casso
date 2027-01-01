@@ -114,19 +114,36 @@ MemoryData MemoryHandlers::MakeRows (IDebugTarget & target, Word first, Word las
 //  MemoryHandlers::Dump
 //
 //  D range shows the range; D addr shows 64 bytes from it; D alone continues
-//  from the last dump's end.
+//  from the last dump's end, in the same bank. A dump of a bank stops at the
+//  end of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryHandlers::Dump (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    Word  first = command.hasA1 ? command.a1 : m_nextDump;
-    Word  last  = command.hasA2 ? command.a2 : (Word) std::min<uint32_t> ((uint32_t) first + kDefaultDump - 1, kAddressSpace);
+    MemoryData   data;
+    std::string  space;
+    Word         first = 0;
+    Word         last  = 0;
 
 
 
-    reply.data = MakeRows (session.GetTarget(), first, last);
-    m_nextDump = (Word) (last + 1);
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        first         = command.hasA1 ? command.a1 : m_nextZ80Dump;
+        last          = command.hasA2 ? command.a2 : (Word) std::min<uint32_t> ((uint32_t) first + kDefaultDump - 1, kAddressSpace);
+        reply.data    = MakeRows (session.GetTarget(), first, last);
+        m_nextZ80Dump = (Word) (last + 1);
+        return;
+    }
+
+    first      = m_dump.Begin (session, command, space);
+    last       = command.hasA2 ? command.a2 : (Word) std::min<uint32_t> ((uint32_t) first + kDefaultDump - 1, m_dump.GetLast());
+    data       = MakeRows (session.GetTarget(), first, last);
+    data.space = space;
+
+    m_dump.End (session, (Word) (last + 1));
+    reply.data = std::move (data);
 }
 
 

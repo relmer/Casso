@@ -188,7 +188,7 @@ void MonitorHandlers::List (DebugSession & session, const DebugCommand & command
         return;
     }
 
-    address = m_list.Begin (session, command, data);
+    address = m_list.Begin (session, command, data.space);
     last    = m_list.GetLast();
 
     for (i = 0; i < kListLines && !isEnded; i++)

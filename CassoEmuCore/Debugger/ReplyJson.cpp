@@ -1439,6 +1439,7 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
 JsonValue ReplyJson::MakeMemory (const MemoryData & data)
 {
     std::vector<JsonValue>  rows;
+    Members                 members;
 
 
 
@@ -1458,7 +1459,15 @@ JsonValue ReplyJson::MakeMemory (const MemoryData & data)
                                              { "region",  MakeString (GetRegionName (row.region)) } }));
     }
 
-    return JsonValue (Members { { "kind", MakeString ("memory") }, { "rows", JsonValue (std::move (rows)) } });
+    members = Members { { "kind", MakeString ("memory") }, { "rows", JsonValue (std::move (rows)) } };
+
+    //  Only a dump of a bank has one.
+    if (!data.space.empty())
+    {
+        members.emplace_back ("space", MakeString (data.space));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 

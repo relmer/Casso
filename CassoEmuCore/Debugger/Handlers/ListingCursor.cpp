@@ -20,7 +20,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word ListingCursor::Begin (DebugSession & session, const DebugCommand & command, DisassemblyData & data)
+Word ListingCursor::Begin (DebugSession & session, const DebugCommand & command, std::string & outSpace)
 {
     IDebugTarget                   & target = session.GetTarget();
     std::vector<DebugMemorySpace>    spaces;
@@ -57,7 +57,7 @@ Word ListingCursor::Begin (DebugSession & session, const DebugCommand & command,
         }
     }
 
-    data.space = m_space;
+    outSpace = m_space;
     return m_address;
 }
 

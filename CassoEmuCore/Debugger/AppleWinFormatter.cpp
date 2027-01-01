@@ -549,7 +549,7 @@ void AppleWinFormatter::FormatMemory (const MemoryData & data, Lines & lines)
 
     for (const MemoryRow & row : data.rows)
     {
-        std::string  hex   = std::format ("{}{:04X}:", DebugProcessorText::GetPrefix (data.processor), row.address);
+        std::string  hex   = std::format ("{}{}{:04X}:", DebugProcessorText::GetPrefix (data.processor), data.GetAddressPrefix (':'), row.address);
         std::string  ascii;
 
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ApplesoftTokenizer.h"
+#include "Debugger/Handlers/ListingCursor.h"
 #include "Debugger/IDebugCommandHandler.h"
 
 class IDebugTarget;
@@ -107,5 +108,6 @@ private:
 
     static std::string  Unquote (const std::string & text);
 
-    Word  m_nextDump = 0;
+    ListingCursor  m_dump;
+    Word           m_nextZ80Dump = 0;
 };

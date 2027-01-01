@@ -164,6 +164,10 @@ struct MemoryData
 {
     std::vector<MemoryRow>  rows;
     DebugProcessor          processor = DebugProcessor::M6502;    // whose addresses the rows have
+    std::string             space;                                // the bank dumped, such as BANK2; empty for the current view
+
+    //  What a row has before its address: the bank and the mode's separator.
+    std::string  GetAddressPrefix (char separator) const { return space.empty() ? std::string() : space + separator; }
 };
 
 //  `label` is the name at the line's own address (or the name of the data

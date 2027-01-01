@@ -294,7 +294,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Found 1: AUX:$5E1A"), rig.RunOk ("S aux:0800:BFFF 41 01 55").text.at (0), L"the word is case-insensitive");
             Assert::AreEqual (std::string ("Found 1: $5AF2"),     rig.RunOk ("S MAIN:0800:BFFF 41 01 55").text.at (0));
             Assert::AreEqual (std::string ("Found 1: $5AF2"),     rig.RunOk ("S 0800:BFFF 41 01 55").text.at (0), L"with no prefix, the current view");
-            Assert::IsTrue   (rig.RunOk ("D AUX:5E1A").text.at (0).starts_with ("5E1A: 41 01 55"));
+            Assert::IsTrue   (rig.RunOk ("D AUX:5E1A").text.at (0).starts_with ("AUX:5E1A: 41 01 55"));
             Assert::IsTrue   (rig.target.spaceSelections.back().empty(), L"the target is back in the current view");
         }
 
