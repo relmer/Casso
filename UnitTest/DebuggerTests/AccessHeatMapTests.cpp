@@ -81,6 +81,36 @@ namespace DebuggerTests
 
 
 
+        //  A run of totals is the same as each address's total, and a space
+        //  the map doesn't record is all zeros.
+        TEST_METHOD (ARunOfTotalsMatchesEachAddresssTotal)
+        {
+            AccessHeatMap                map;
+            std::array<uint32_t, 0x100>  totals = {};
+
+
+
+            map.Start (GetCpu65C02InstructionSet(), 0);
+            Write (map, 0x2010);
+            Write (map, 0x2010);
+            Write (map, 0x20FF);
+            map.Fold (0);
+
+            map.CopyTotals (HeatSpace::Cpu, HeatKind::Write, 0x2000, totals);
+
+            for (size_t at = 0; at < totals.size(); at++)
+            {
+                Assert::AreEqual (map.GetTotal (HeatKind::Write, (Word) (0x2000 + at)), (uint64_t) totals[at]);
+            }
+
+            Assert::AreEqual (2u, totals[0x10]);
+            Assert::AreEqual (1u, totals[0xFF]);
+
+            AccessHeatMap().CopyTotals (HeatSpace::Cpu, HeatKind::Write, 0x2000, totals);
+            Assert::AreEqual (0u, totals[0x10], L"zero from a map that is off");
+        }
+
+
         TEST_METHOD (AWriteIsCountedAsAWrite)
         {
             AccessHeatMap  map;

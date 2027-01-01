@@ -164,6 +164,7 @@ private:
     static uint64_t  TakeRevision      ();
     const Entry    * FindCEntry        (const std::string & name, SymbolTableId & table) const;
     bool             TryFindNear       (Word address, Word maxBack, bool isRoutine, std::string & name) const;
+    int              GetNearestEntry   (int highest, int lowest) const;
     bool             TryFindNearAccess (Word address, const DebugAddress & resolved, Word maxBack, bool isRoutine, std::string & name) const;
     std::string      GetRoutineName    (const std::string & label, SymbolTableId table) const;
     void             NoteChange        () { m_revision = TakeRevision(); }

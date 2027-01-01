@@ -233,12 +233,13 @@ public:
 
     //  The heat, the rate in accesses a second it stands for, and the total,
     //  in the Cpu space or the one given.
-    float     GetHeat  (HeatKind kind, Word address) const                  { return GetHeat  (HeatSpace::Cpu, kind, address); }
-    double    GetRate  (HeatKind kind, Word address) const                  { return GetRate  (HeatSpace::Cpu, kind, address); }
-    uint64_t  GetTotal (HeatKind kind, Word address) const                  { return GetTotal (HeatSpace::Cpu, kind, address); }
-    float     GetHeat  (HeatSpace space, HeatKind kind, Word address) const;
-    double    GetRate  (HeatSpace space, HeatKind kind, Word address) const;
-    uint64_t  GetTotal (HeatSpace space, HeatKind kind, Word address) const;
+    float     GetHeat    (HeatKind kind, Word address) const                  { return GetHeat  (HeatSpace::Cpu, kind, address); }
+    double    GetRate    (HeatKind kind, Word address) const                  { return GetRate  (HeatSpace::Cpu, kind, address); }
+    uint64_t  GetTotal   (HeatKind kind, Word address) const                  { return GetTotal (HeatSpace::Cpu, kind, address); }
+    float     GetHeat    (HeatSpace space, HeatKind kind, Word address) const;
+    double    GetRate    (HeatSpace space, HeatKind kind, Word address) const;
+    uint64_t  GetTotal   (HeatSpace space, HeatKind kind, Word address) const;
+    void      CopyTotals (HeatSpace space, HeatKind kind, Word first, std::span<uint32_t> totals) const;
 
     //  The busiest address's total in a space, of any kind: what the totals'
     //  level 255 stands for there.

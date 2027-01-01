@@ -83,7 +83,9 @@ std::shared_ptr<const DriveHeadState> InspectorStatusPublisher::Get (int drive) 
 //  InspectorStatusPublisher::Publish
 //
 //  Each drive's state built outside the lock, then the pointers swapped
-//  under it, so a reader never waits on the build.
+//  under it, so a reader never waits on the build. A drive whose state is the
+//  same as the last one published gets that same object again, since the
+//  inspector repaints for a new one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -91,6 +93,7 @@ void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & 
 {
     vector<std::shared_ptr<const DriveHeadState>>  next;
     std::shared_ptr<const DriveHeadState>          previous;
+    std::shared_ptr<const DriveHeadState>          built;
     int                                            perController = GetDriveCount (apple3);
     int                                            driveCount    = static_cast<int> (controllers.size()) * perController;
 
@@ -101,7 +104,8 @@ void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & 
         for (int drive = 0; drive < driveCount; drive++)
         {
             previous = Get (drive);
-            next.push_back (std::make_shared<const DriveHeadState> (Build (controllers[drive / perController], source, drive, previous.get(), apple3)));
+            built    = std::make_shared<const DriveHeadState> (Build (controllers[drive / perController], source, drive, previous.get(), apple3));
+            next.push_back ((previous != nullptr && *previous == *built) ? previous : built);
         }
 
         std::scoped_lock  lock (m_lock);

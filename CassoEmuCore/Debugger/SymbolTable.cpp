@@ -509,15 +509,17 @@ bool SymbolTable::TryFindRoutineName (Word address, std::string & name) const
 
 bool SymbolTable::TryFindNear (Word address, Word maxBack, bool isRoutine, std::string & name) const
 {
-    SymbolTableId  table = SymbolTableId::Main;
+    SymbolTableId  table  = SymbolTableId::Main;
+    int            lowest = std::max (0, (int) address - (int) maxBack);
     std::string    found;
 
 
 
-    for (int back = 0; back <= (int) maxBack && back <= (int) address; back++)
+    for (int at = GetNearestEntry (address, lowest); at >= 0; at = GetNearestEntry (at - 1, lowest))
     {
-        bool  isFound = TryFindName ((Word) (address - back), found, table);
-        bool  isData  = back > 0 && (table == SymbolTableId::Main || table == SymbolTableId::Basic) && address - back < kFirstFirmware;
+        int   back    = (int) address - at;
+        bool  isFound = TryFindName ((Word) at, found, table);
+        bool  isData  = back > 0 && (table == SymbolTableId::Main || table == SymbolTableId::Basic) && at < kFirstFirmware;
 
 
 
@@ -534,6 +536,45 @@ bool SymbolTable::TryFindNear (Word address, Word maxBack, bool isRoutine, std::
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::GetNearestEntry
+//
+//  The highest address from lowest up to highest with an entry in an enabled
+//  table that isn't hidden, or -1 without one. The entry may be in a bank
+//  that isn't switched in, which TryFindName checks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SymbolTable::GetNearestEntry (int highest, int lowest) const
+{
+    int  nearest = -1;
+
+
+
+    for (int i = 0; i < kTableCount; ++i)
+    {
+        if (!m_enabled[i] || m_isHidden[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            if (!entry.isConstant && (int) entry.address <= highest && (int) entry.address >= lowest)
+            {
+                nearest = std::max (nearest, (int) entry.address);
+            }
+        }
+    }
+
+    return nearest;
 }
 
 

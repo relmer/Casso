@@ -179,6 +179,41 @@ namespace CapturedDebugTargetTests
         }
 
 
+        //  The copy's fetch bits match the bus's, in an image copied into twice
+        //  as well.
+        TEST_METHOD (TheCopysFetchBitsMatchTheBuss)
+        {
+            TestMachine         machine ("Apple2e");
+            MachineDebugTarget  target  (machine);
+            MemoryBus         & bus     = machine.GetMemoryBus();
+            auto                image   = std::make_unique<DebugMemoryImage>();
+
+
+
+            machine.PowerCycle();
+
+            for (Word address : { 0x0300, 0x0307, 0x0308, 0xBFFF, 0xC600, 0xFFFF })
+            {
+                bus.NoteFetch (address);
+            }
+
+            target.TakeMemoryImage (*image);
+            Assert::IsTrue (image->fetched[0x0307] && image->fetched[0xFFFF]);
+
+            bus.WriteByte (0x0307, 0xEA);
+            target.TakeMemoryImage (*image);
+            Assert::IsFalse (image->fetched[0x0307], L"cleared by the write");
+
+            for (size_t address = 0; address < DebugMemoryImage::kBytes; address++)
+            {
+                if (image->fetched[address] != bus.IsFetched ((Word) address))
+                {
+                    Assert::Fail (std::format (L"${:04X} differs", address).c_str());
+                }
+            }
+        }
+
+
         //  A call stack built from the record's copy is the one built from the
         //  recorder itself.
         TEST_METHOD (ACallStackFromTheRecordsCopyMatchesTheRecorders)

@@ -128,9 +128,10 @@ void HeatMapReader::BuildHeatMap (DebugSession & session, DebuggerViewSnapshot &
 
 std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> HeatMapReader::ReadHeatColumns (const AccessHeatMap & map, HeatMapOptions::Bank bank, bool isPremiumZ80) const
 {
-    auto          levels   = std::make_shared<DebuggerViewSnapshot::HeatColumnLevels>();
-    HeatKind      write    = m_heatMapOptions.ignoreSameWrites ? HeatKind::ChangedWrite : HeatKind::Write;
-    HeatLocation  location;
+    constexpr size_t  kPageSize = 0x100;
+    auto              levels    = std::make_shared<DebuggerViewSnapshot::HeatColumnLevels>();
+    HeatKind          write     = m_heatMapOptions.ignoreSameWrites ? HeatKind::ChangedWrite : HeatKind::Write;
+    HeatLocation      location;
 
 
 
@@ -144,18 +145,14 @@ std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels> HeatMapReader::Rea
     levels->writeCount.resize     (0x10000);
     levels->statementCount.resize (0x10000);
 
-    for (size_t address = 0; address < 0x10000; address++)
+    for (size_t page = 0; page < 0x10000; page += kPageSize)
     {
-        auto  clamp = [] (uint64_t count) { return (uint32_t) std::min<uint64_t> (count, UINT32_MAX); };
+        location = HeatMapOptions::GetLocation (bank, (Word) page, isPremiumZ80);
 
-
-
-        location = HeatMapOptions::GetLocation (bank, (Word) address, isPremiumZ80);
-
-        levels->executeCount[address]   = clamp (map.GetTotal (location.space, HeatKind::Execute,   location.index));
-        levels->readCount[address]      = clamp (map.GetTotal (location.space, HeatKind::Read,      location.index));
-        levels->writeCount[address]     = clamp (map.GetTotal (location.space, write,               location.index));
-        levels->statementCount[address] = clamp (map.GetTotal (location.space, HeatKind::Statement, location.index));
+        map.CopyTotals (location.space, HeatKind::Execute,   location.index, std::span (levels->executeCount).subspan   (page, kPageSize));
+        map.CopyTotals (location.space, HeatKind::Read,      location.index, std::span (levels->readCount).subspan      (page, kPageSize));
+        map.CopyTotals (location.space, write,               location.index, std::span (levels->writeCount).subspan     (page, kPageSize));
+        map.CopyTotals (location.space, HeatKind::Statement, location.index, std::span (levels->statementCount).subspan (page, kPageSize));
     }
 
     return levels;

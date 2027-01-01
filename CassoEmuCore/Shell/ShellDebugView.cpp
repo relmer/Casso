@@ -64,8 +64,8 @@ ShellDebugView::ShellDebugView (
 
 void ShellDebugView::Publish()
 {
-    //  While the window is closed and BRKUNINIT is set, how often the heat
-    //  map is folded.
+    //  How often the heat map is folded while the window is minimized, or is
+    //  closed with BRKUNINIT set.
     static constexpr ULONGLONG  kHiddenHeatFoldMs = 1000;
     DebuggerController        * controller        = m_context.GetDebugController();
     CpuManagerRunDriver       * runDriver         = m_context.GetDebugRunDriver();
@@ -99,6 +99,21 @@ void ShellDebugView::Publish()
             m_heatFoldedAt = now;
         }
 
+        return;
+    }
+
+    //  While the window is minimized, the heat map is on and no view is
+    //  built. The view model stays dirty, so the first pass
+    //  after the window is back builds a view.
+    if (m_isWindowMinimized.load())
+    {
+        if (now - m_heatFoldedAt >= kHiddenHeatFoldMs)
+        {
+            (void) controller->GetSession().GetTarget().FoldHeatMap();
+            m_heatFoldedAt = now;
+        }
+
+        m_viewModel.MarkDirty();
         return;
     }
 

@@ -94,6 +94,37 @@ public:
 
 
 
+    //  The inspector repaints for a new state, so a drive nothing happened on
+    //  gets the same one again.
+    TEST_METHOD (AnIdleDriveIsPublishedAsTheSameStateUntilItChanges)
+    {
+        auto                                   source = std::make_unique<FakeSource>();
+        auto                                   ctrl   = std::make_unique<Disk2Controller> (6);
+        InspectorStatusPublisher               publisher;
+        std::shared_ptr<const DriveHeadState>  first;
+
+
+
+        source->image.LoadFromBytes (DiskFormat::Dsk, vector<Byte> (kDskBytes, 0), "blank.dsk");
+        ctrl->SetExternalDisk (0, &source->image);
+
+        publisher.SetActive (true);
+        publisher.Publish ({ ctrl.get() }, *source);
+        first = publisher.Get (0);
+        publisher.Publish ({ ctrl.get() }, *source);
+
+        Assert::IsNotNull (first.get());
+        Assert::IsTrue    (publisher.Get (0) == first, L"nothing changed");
+
+        (void) ctrl->Read (kMotorOn);
+        publisher.Publish ({ ctrl.get() }, *source);
+
+        Assert::IsTrue (publisher.Get (0) != first, L"the motor is on");
+        Assert::IsTrue (publisher.Get (0)->isTurning);
+    }
+
+
+
     TEST_METHOD (TheTurningDriveShowsItsHeadAndWrites)
     {
         auto                      source = std::make_unique<FakeSource>();

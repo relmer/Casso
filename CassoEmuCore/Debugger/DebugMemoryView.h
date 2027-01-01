@@ -91,6 +91,7 @@ private:
     PremiumSoftCard  * GetSpaceCard () const;
     Word               ToApple      (Word address) const;
 
+    void          CopyFetched          (DebugMemoryImage & image) const;
     bool          TryPeekRomDevice     (Word address, Byte & value) const;
     bool          TryPatchRom          (Word address, Byte value);
     bool          TryPokeShown         (Word address, Byte value);
