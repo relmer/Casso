@@ -83,6 +83,20 @@ namespace DebuggerTests
             rig.RunFails ("PASCAL STEP X", "invalid arguments");
         }
 
+        TEST_METHOD (The_reply_to_a_step_unit_is_about_the_Pascal_program)
+        {
+            PascalSessionRig  rig;
+            std::string       text;
+
+
+
+            text = rig.GetText (rig.RunOk ("PASCAL STEP LINE"));
+            AssertHas       (text, "Steps go by source line.");
+            Assert::IsFalse (text.contains ("debug file"));
+            AssertHas       (rig.GetText (rig.RunOk ("PASCAL STEP PCODE")), "Steps go by p-code instruction.");
+            AssertHas       (rig.GetText (rig.RunOk ("PASCAL STEP 6502")),  "Steps go by 6502 instruction.");
+        }
+
         TEST_METHOD (A_breakpoint_is_set_at_the_start_of_its_instruction)
         {
             PascalSessionRig  rig;

@@ -10,6 +10,7 @@
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/PascalLabelCommands.h"
 #include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/Pascal/PascalReplyText.h"
 #include "Debugger/Pascal/PascalSessionWatches.h"
 #include "Debugger/Pascal/PascalWatchRows.h"
 
@@ -518,6 +519,12 @@ void PascalHandlers::SetStepUnit (DebugSession & session, const Tokens & tokens,
     command.count    = (*command.stepUnit == StepUnit::SourceLine) ? 1 : 0;
 
     session.GetFiles().ExecuteSource (command, session.GetTarget().GetRegisters().pc, reply);
+
+    //  A Pascal program has source lines without a debug file.
+    if (session.GetPascal().MakeView() != nullptr)
+    {
+        reply.data = MessageData { { std::format ("Steps go by {}.", PascalReplyText::GetStepUnitText (*command.stepUnit)) } };
+    }
 }
 
 
