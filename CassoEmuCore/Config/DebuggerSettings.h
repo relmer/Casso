@@ -71,6 +71,8 @@ struct DebuggerSettings
     // The debugger's disassembly viewing options turned on, as keys separated
     // by spaces; empty gives the defaults.
     std::string  disassemblyOptions;
+    // The P-code pane's options, in PCodeOptions' text; empty for the defaults.
+    std::string  pcodeOptions;
     // The debugger's heat map options, in HeatMapOptions' text; empty gives
     // the defaults, and marks a layout saved before the heat map opened by
     // default.

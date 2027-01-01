@@ -52,7 +52,6 @@ public:
     IDxuiFindTarget                 * GetFindView          () const override { return m_list; }
     DebuggerPaneFrame               * GetFindFrame         () const override { return m_frame.get(); }
     bool                              HasOwnColumnWidths   () const override { return true; }
-    bool                              HasTextLists         () const override { return false; }   // monospace, as the trace is
     void                              Apply                (const DebuggerViewSnapshot & snapshot) override;
     void                              OnProjectSwitched    () override;
     void                              OnWindowClose        () override;

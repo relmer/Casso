@@ -3,6 +3,7 @@
 #include "Ui/Debugger/PascalAutoWatches.h"
 
 #include "Debugger/DebugSession.h"
+#include "Debugger/Pascal/PCodeEffectText.h"
 #include "Debugger/Pascal/PascalView.h"
 #include "Debugger/Pascal/PascalWatchContext.h"
 #include "Debugger/Pascal/PascalWatchRows.h"
@@ -306,10 +307,12 @@ void PascalAutoWatches::BuildInstruction (const PascalWatchContext & context, ui
     bool                                   isInner = snapshot.pascalFrame == 0;
     bool                                   isNext  = false;
     std::optional<PCodeTouches::Result>    here;
+    std::optional<PCodeEffect::Result>     effect;
+    PCodeTouches::ReadWord                 readWord = [&context] (Word address, Word & outValue) { return context.TryReadWord (address, outValue); };
 
 
 
-    here = PCodeTouches::Find (view, snapshot.pascalFrame, [&context] (Word address, Word & outValue) { return context.TryReadWord (address, outValue); });
+    here = PCodeTouches::Find (view, snapshot.pascalFrame, readWord);
 
     if (!here.has_value())
     {
@@ -318,6 +321,16 @@ void PascalAutoWatches::BuildInstruction (const PascalWatchContext & context, ui
     }
 
     snapshot.isAtPCode = true;
+
+    if (isInner)
+    {
+        effect = PCodeEffect::Find (view, readWord);
+    }
+
+    if (effect.has_value())
+    {
+        snapshot.pcodeValues = std::make_shared<const DebuggerViewSnapshot::PCodeValues> (PCodeEffectText::FormatInputs (context, *effect), PCodeEffectText::FormatResult (context, *effect));
+    }
 
     if (isInner && (!m_lastInstruction.isValid || m_lastInstruction.cycles != cycles))
     {

@@ -67,7 +67,11 @@ public:
     FakeHostDialogs                                   dialogs;
     std::optional<size_t>                             frame;
 
-    void  SetDebuggerCFrame (size_t index) override { frame = index; }
+    void         SetDebuggerCFrame       (size_t index)             override { frame = index; }
+    std::string  GetDebuggerPCodeOptions ()                         override { return pcodeOptions; }
+    void         SetDebuggerPCodeOptions (const std::string & text) override { pcodeOptions = text; }
+
+    std::string  pcodeOptions;
 };
 
 
@@ -158,6 +162,12 @@ public:
     }
 
     PCodePane            * GetPCode     () const { return static_cast<PCodePane *>           (FindPaneForTest (DebuggerLayout::kPCode)); }
+    //  A cell of the P-code pane.
+    std::wstring GetPCodeText (int row, PCodePane::Column column) const
+    {
+        return GetPCode()->GetList()->GetCellsOfRow (row)[column].text;
+    }
+
     PascalRegistersPane  * GetRegisters () const { return static_cast<PascalRegistersPane *> (FindPaneForTest (DebuggerLayout::kPascalRegisters)); }
     PascalStackPane      * GetStack     () const { return static_cast<PascalStackPane *>     (FindPaneForTest (DebuggerLayout::kPascalStack)); }
     LocalsPane           * GetLocals    () const { return static_cast<LocalsPane *>          (FindPaneForTest (DebuggerLayout::kLocals)); }

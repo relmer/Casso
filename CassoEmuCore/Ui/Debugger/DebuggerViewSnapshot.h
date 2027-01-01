@@ -639,6 +639,16 @@ struct DebuggerViewSnapshot
     bool                                  isAtPCode = false;
     std::vector<CAutoWatch>               pcodeAutoWatches;
 
+    //  The values that the running procedure's instruction takes, and its
+    //  result. Null between two instructions' parts.
+    struct PCodeValues
+    {
+        std::string  inputs;
+        std::string  result;
+    };
+
+    std::shared_ptr<const PCodeValues>    pcodeValues;
+
     //  While the PC is in C code with llvm-mos debug info: the frame's
     //  parameters and locals with their members, elements, and targets, and
     //  the source view's tip for each variable name in scope.

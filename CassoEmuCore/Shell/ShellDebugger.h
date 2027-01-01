@@ -260,6 +260,8 @@ public:
     void                                  SetDebuggerSoftRegisterView      (int view) override { m_prefs.SetDebuggerSoftRegisterView (view); }
     std::string                           GetDebuggerDisassemblyOptions    () override { return m_prefs.GetDebuggerDisassemblyOptions(); }
     void                                  SetDebuggerDisassemblyOptions    (const std::string & text) override { m_prefs.SetDebuggerDisassemblyOptions (text); }
+    std::string                           GetDebuggerPCodeOptions          () override { return m_prefs.GetDebuggerPCodeOptions(); }
+    void                                  SetDebuggerPCodeOptions          (const std::string & text) override { m_prefs.SetDebuggerPCodeOptions (text); }
     std::string                           GetDebuggerHeatMapOptions        () override { return m_prefs.GetDebuggerHeatMapOptions(); }
     void                                  SetDebuggerHeatMapOptions        (const HeatMapOptions & options) override { m_prefs.SetDebuggerHeatMapOptions (options); }
     std::string                           GetDebuggerDiskDrives            () override { return m_prefs.GetDebuggerDiskDrives(); }

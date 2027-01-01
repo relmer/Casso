@@ -49,7 +49,6 @@ public:
     std::vector<DxuiListView *>      GetLists          () const override { return { m_list }; }
     IDxuiFindTarget                * GetFindView       () const override;
     DebuggerPaneFrame              * GetFindFrame      () const override { return m_frame.get(); }
-    bool                             HasTextLists      () const override { return false; }   // monospace, as the disassembly is
     std::wstring                     GetColumnSet      () const override;
     void                             Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                             Tick              (int64_t nowMs) override;

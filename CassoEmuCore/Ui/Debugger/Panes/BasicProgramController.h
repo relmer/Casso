@@ -64,7 +64,6 @@ public:
     std::vector<DxuiListView *>    GetLists         () const override { return { m_list }; }
     IDxuiFindTarget              * GetFindView      () const override { return m_list; }
     DebuggerPaneFrame            * GetFindFrame     () const override { return m_frame.get(); }
-    bool                           HasTextLists     () const override { return false; }   // monospace, as LIST prints
     std::vector<DxuiToolbar *>     GetBars          () const override { return { m_bar.GetBar() }; }
     void                           PlaceBar         () override { m_bar.Place(); }
     bool                           RouteBarMouse    (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }

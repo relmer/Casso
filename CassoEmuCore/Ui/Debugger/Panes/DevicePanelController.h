@@ -43,6 +43,7 @@ public:
     IDxuiControl                     * GetMainControl     () const override;
     std::vector<IDxuiControl *>        GetControls        () const override;
     std::vector<DxuiListView *>        GetLists           () const override;
+    bool                               HasTextLists       () const override { return true; }
     std::optional<PaneColorKeySpec>    GetColorKey        () const override;
     void                               Apply              (const DebuggerViewSnapshot & snapshot) override;
     bool                               Tick               (int64_t nowMs) override;

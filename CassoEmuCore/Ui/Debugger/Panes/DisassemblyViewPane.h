@@ -83,7 +83,6 @@ public:
     std::vector<IDxuiControl *>        GetControls      () const override;
     std::vector<DxuiListView *>        GetLists         () const override { return { m_list }; }
     std::vector<DxuiToolbar *>         GetBars          () const override { return { m_bar.GetBar() }; }
-    bool                               HasTextLists     () const override { return false; }
     std::optional<PaneColorKeySpec>    GetColorKey      () const override;
     void                               PlaceBar         () override { m_bar.Place(); }
     bool                               RouteBarMouse    (const DxuiMouseEvent & ev) override;

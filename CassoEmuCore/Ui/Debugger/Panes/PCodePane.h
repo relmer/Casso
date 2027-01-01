@@ -2,6 +2,8 @@
 
 #include "PCodeDisassembler.h"
 #include "Debugger/Pascal/PascalPosition.h"
+#include "Ui/Debugger/PaneBarSlot.h"
+#include "Ui/Debugger/PCodeOptions.h"
 #include "Ui/Debugger/Panes/DebuggerPaneParts.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 #include "Ui/Debugger/Panes/PascalPaneVisibility.h"
@@ -20,7 +22,10 @@ struct PascalSegmentView;
 //
 //  The p-code of the procedure that the selected frame of the Call stack pane
 //  is in, the running one until another is selected, under a line with its
-//  segment and number. The next instruction has the PC's arrow and row color.
+//  segment and number. The next instruction has the PC's arrow and row color,
+//  and at the end of its row the values it takes and its result, as a row of
+//  the Disassembly pane has. Each instruction has a comment with what it does,
+//  in words, which a button on the toolbar turns off.
 //  A click in the margin, or the breakpoint key on a row, sets or clears a
 //  breakpoint on the instruction.
 //
@@ -31,7 +36,17 @@ struct PascalSegmentView;
 class PCodePane : public IDebuggerPane
 {
 public:
-    static constexpr size_t  kGutterColumn = 0;
+    enum Column : size_t
+    {
+        kGutterColumn,
+        kOffsetColumn,
+        kBytesColumn,
+        kPCodeColumn,
+        kOperandColumn,
+        kCommentColumn,
+        kValuesColumn,
+        kColumnCount,
+    };
 
     explicit PCodePane (const DebuggerPaneParts & parts);
     ~PCodePane() override;
@@ -69,7 +84,12 @@ public:
     IDxuiControl                   * GetMainControl   () const override { return m_list; }
     IDxuiFindTarget                * GetFindView      () const override { return m_list; }
     DebuggerPaneFrame              * GetFindFrame     () const override { return m_frame.get(); }
-    bool                             HasTextLists     () const override { return false; }
+    std::vector<DxuiToolbar *>       GetBars          () const override { return { m_bar.GetBar() }; }
+    void                             PlaceBar         () override { m_bar.Place(); }
+    bool                             RouteBarMouse    (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
+    std::wstring                     GetColumnSet     () const override { return L"comments"; }
+    const PCodeOptions             & GetOptions       () const { return m_options; }
+    void                             ToggleOption     (PCodeOptions::Option option);
     void                             Apply            (const DebuggerViewSnapshot & snapshot) override;
     bool                             AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
     bool                             OnMappedAction   (DebuggerKeySchemes::Action action, IDxuiControl * focused) override;
@@ -92,6 +112,10 @@ private:
     PascalPosition                                GetPosition    (int row) const;
     const DebuggerViewSnapshot::BreakpointLine  * FindBreakpoint (const DebuggerViewSnapshot & snapshot, int row) const;
 
+    std::vector<DxuiToolbar::Entry>               MakeBarEntries ();
+    std::vector<std::wstring>                     GetComments    (const DebuggerViewSnapshot & snapshot) const;
+
+    IDebuggerWindowHost * const        & m_windowHost;
     DxuiWindow                         & m_paneWindow;
     IPaneLayout                        & m_paneLayout;
     IPaneRouting                       & m_paneRouting;
@@ -102,6 +126,8 @@ private:
     const LatestSnapshot               & m_latest;
     const DebuggerPaneLook             & m_look;
     std::wstring                         m_id;
+    PaneBarSlot                          m_bar;
+    PCodeOptions                         m_options;
     PascalPaneVisibility                 m_visibility;
     DxuiLabel                          * m_heading   = nullptr;
     DxuiListView                       * m_list      = nullptr;

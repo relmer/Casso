@@ -3,11 +3,14 @@
 #include "Ui/Debugger/Panes/PCodePane.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Pascal/PCodeIdentifiers.h"
 #include "Debugger/Pascal/PascalView.h"
 #include "Ui/Debugger/BreakpointActions.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerPaneLook.h"
 #include "Ui/Debugger/DensePaneList.h"
+#include "Ui/Debugger/DisassemblyCells.h"
+#include "Ui/Debugger/IDebuggerWindowHost.h"
 #include "Ui/Debugger/LatestSnapshot.h"
 #include "Ui/Debugger/CodeMargins.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
@@ -27,6 +30,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 PCodePane::PCodePane (const DebuggerPaneParts & parts) :
+    m_windowHost   (parts.windowHost),
     m_paneWindow   (parts.window),
     m_paneLayout   (parts.layout),
     m_paneRouting  (parts.routing),
@@ -36,7 +40,8 @@ PCodePane::PCodePane (const DebuggerPaneParts & parts) :
     m_paneDialogs  (parts.dialogs),
     m_latest       (parts.latest),
     m_look         (parts.look),
-    m_id           (DebuggerLayout::kPCode)
+    m_id           (DebuggerLayout::kPCode),
+    m_bar          (parts, DebuggerLayout::kPCode, L"P-code options")
 {
 }
 
@@ -85,6 +90,7 @@ void PCodePane::CreateControls()
 {
     m_heading = m_paneWindow.CreateChild<DxuiLabel>();
     m_list    = m_paneWindow.CreateChild<DxuiListView>();
+    m_bar.Create();
 }
 
 
@@ -104,7 +110,83 @@ void PCodePane::Configure()
                           { L"Offset",  0,                      false, DxuiTextHAlign::Left },
                           { L"Bytes",   0,                      false, DxuiTextHAlign::Left },
                           { L"P-code",  0,                      false, DxuiTextHAlign::Left },
-                          { L"Operand", 0,                      true,  DxuiTextHAlign::Left } });
+                          { L"Operand", 0,                      false, DxuiTextHAlign::Left },
+                          { L"Comment", 0,                      false, DxuiTextHAlign::Left },
+                          { L"Inputs and result", 0,            true,  DxuiTextHAlign::Left } });
+
+    m_options = PCodeOptions::FromText ((m_windowHost != nullptr) ? m_windowHost->GetDebuggerPCodeOptions() : std::string());
+    m_list->SetColumnVisible (kCommentColumn, m_options.IsOn (PCodeOptions::Option::Comments));
+
+    m_bar.Configure();
+    m_bar.GetBar()->SetEntries (MakeBarEntries());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::MakeBarEntries
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiToolbar::Entry> PCodePane::MakeBarEntries()
+{
+    std::vector<DxuiToolbar::Entry>  entries;
+
+
+
+    for (int i = 0; i < PCodeOptions::kOptionCount; i++)
+    {
+        PCodeOptions::Option          option  = (PCodeOptions::Option) i;
+        std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+        DxuiToolbar::Entry            entry;
+
+
+
+        command->id        = i + 1;
+        command->label     = PCodeOptions::GetLabel (option);
+        command->tip       = command->label;
+        command->dispatch  = [this, option] { ToggleOption (option); };
+        command->isChecked = [this, option] { return m_options.IsOn (option); };
+
+        entry.command  = command;
+        entry.kind     = DxuiToolbar::Kind::Toggle;
+        entry.iconOnly = true;
+        entry.faceText = L"{ }";
+        entries.push_back (std::move (entry));
+    }
+
+    return entries;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::ToggleOption
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PCodePane::ToggleOption (PCodeOptions::Option option)
+{
+    m_options.Toggle (option);
+    m_list->SetColumnVisible (kCommentColumn, m_options.IsOn (PCodeOptions::Option::Comments));
+
+    if (m_windowHost != nullptr)
+    {
+        m_windowHost->SetDebuggerPCodeOptions (m_options.ToText());
+    }
+
+    if (m_latest.Get() != nullptr)
+    {
+        ShowRows (*m_latest.Get());
+    }
+
+    m_paneLayout.Repaint();
 }
 
 
@@ -120,6 +202,7 @@ void PCodePane::Configure()
 void PCodePane::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (GetTitle());
+    m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_heading, [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (kHeadingDip); },
                       [this] { return !m_heading->GetText().empty(); });
     m_frame->AddPart (m_list);
@@ -423,6 +506,8 @@ void PCodePane::ShowRows (const DebuggerViewSnapshot & snapshot)
 {
     std::shared_ptr<const DxuiIconImage>          enabledIcon  = m_look.GetBreakpointIcon (true);
     std::shared_ptr<const DxuiIconImage>          disabledIcon = m_look.GetBreakpointIcon (false);
+    std::vector<std::wstring>                     comments     = GetComments (snapshot);
+    bool                                          hasValues    = snapshot.isPaused && snapshot.pascalFrame == 0 && snapshot.pcodeValues != nullptr;
     std::vector<std::vector<DxuiListView::Cell>>  rows;
 
 
@@ -432,7 +517,7 @@ void PCodePane::ShowRows (const DebuggerViewSnapshot & snapshot)
         const PCodeLine                             & line       = m_lines[i];
         const DebuggerViewSnapshot::BreakpointLine  * breakpoint = FindBreakpoint (snapshot, (int) i);
         std::shared_ptr<const DxuiIconImage>          dot        = (breakpoint == nullptr) ? nullptr : breakpoint->enabled ? enabledIcon : disabledIcon;
-        std::vector<DxuiListView::Cell>               cells (5);
+        std::vector<DxuiListView::Cell>               cells (kColumnCount);
         std::wstring                                  bytes;
 
 
@@ -446,10 +531,18 @@ void PCodePane::ShowRows (const DebuggerViewSnapshot & snapshot)
                                   : (dot != nullptr)         ? dot
                                   : ((int) i == m_hoverRow)  ? m_look.GetHoverBreakpointIcon()
                                   :                            nullptr;
-        cells[1].text = std::to_wstring (line.offset);
-        cells[2].text = bytes;
-        cells[3].text = TextEncoding::NarrowToWide (line.mnemonic);
-        cells[4].text = TextEncoding::NarrowToWide (line.operand);
+        cells[kOffsetColumn].text  = std::to_wstring (line.offset);
+        cells[kBytesColumn].text   = bytes;
+        cells[kPCodeColumn].text   = TextEncoding::NarrowToWide (line.mnemonic);
+        cells[kOperandColumn].text = TextEncoding::NarrowToWide (line.operand);
+        cells[kCommentColumn].text = comments[i];
+        cells[kCommentColumn].argb = m_look.GetTextColors().syntax.comment;
+
+        if ((int) i == m_markedRow && hasValues)
+        {
+            cells[kValuesColumn]      = DisassemblyCells::GetOperandAndResultCell (snapshot.pcodeValues->inputs, snapshot.pcodeValues->result, m_look.GetTextColors().result);
+            cells[kValuesColumn].argb = m_look.GetTextColors().annotation;
+        }
 
         if ((int) i == m_markedRow)
         {
@@ -470,6 +563,45 @@ void PCodePane::ShowRows (const DebuggerViewSnapshot & snapshot)
 
     m_list->SetRows (std::move (rows));
     DensePaneList::FitColumnsWhilePaused (m_list, snapshot.isPaused, m_fittedText);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::GetComments
+//
+//  None while the column is off, since each is looked up in the declarations.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> PCodePane::GetComments (const DebuggerViewSnapshot & snapshot) const
+{
+    static const PascalSourceList     s_kNone;
+    std::vector<std::wstring>         comments (m_lines.size());
+    const PascalSourceList          * sources = (snapshot.source.has_value() && snapshot.source->pascalSources != nullptr) ? snapshot.source->pascalSources.get() : &s_kNone;
+    PCodeComments::Identifiers        find;
+
+
+
+    if (snapshot.pascalView == nullptr || !m_options.IsOn (PCodeOptions::Option::Comments))
+    {
+        return comments;
+    }
+
+    PCodeIdentifiers  identifiers (*sources, *snapshot.pascalView, m_position);
+
+    find.findVariable  = [&identifiers] (PCodeComments::Scope scope, int level, int number) { return identifiers.FindVariable (scope, level, number); };
+    find.findProcedure = [&identifiers] (int segment, int procedure)                        { return identifiers.FindProcedure (segment, procedure); };
+
+    for (size_t i = 0; i < m_lines.size(); i++)
+    {
+        comments[i] = TextEncoding::NarrowToWide (PCodeComments::Describe (m_lines, i, m_position.segment, find));
+    }
+
+    return comments;
 }
 
 

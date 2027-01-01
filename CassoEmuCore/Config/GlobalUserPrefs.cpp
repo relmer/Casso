@@ -129,6 +129,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "debuggerFocusedPane",
     "debuggerPlacements",
     "debuggerDisassemblyOptions",
+    "debuggerPCodeOptions",
     "debuggerHeatMapOptions",
     "debuggerDiskDrives",
     "debuggerProfilerPeriod",
@@ -1602,6 +1603,7 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerTimelineDock", JsonValue (debugger.timelineDock));
     root.emplace_back ("debuggerFocusedPane", JsonValue (debugger.focusedPane));
     root.emplace_back ("debuggerDisassemblyOptions", JsonValue (debugger.disassemblyOptions));
+    root.emplace_back ("debuggerPCodeOptions",       JsonValue (debugger.pcodeOptions));
     root.emplace_back ("debuggerHeatMapOptions",     JsonValue (debugger.heatMapOptions));
     root.emplace_back ("debuggerDiskDrives",         JsonValue (debugger.diskDrives));
     root.emplace_back ("debuggerProfilerPeriod",     JsonValue (debugger.profilerPeriod));
@@ -1951,6 +1953,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.focusedPane    = GetStringOpt (v, "debuggerFocusedPane",    debugger.focusedPane);
 
     debugger.disassemblyOptions = GetStringOpt (v, "debuggerDisassemblyOptions", debugger.disassemblyOptions);
+    debugger.pcodeOptions       = GetStringOpt (v, "debuggerPCodeOptions",       debugger.pcodeOptions);
     debugger.heatMapOptions     = GetStringOpt (v, "debuggerHeatMapOptions",     debugger.heatMapOptions);
     debugger.diskDrives         = GetStringOpt (v, "debuggerDiskDrives",         debugger.diskDrives);
     debugger.profilerPeriod     = GetStringOpt (v, "debuggerProfilerPeriod",     debugger.profilerPeriod);

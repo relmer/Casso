@@ -253,6 +253,7 @@
     <ClCompile Include="Debugger\Pascal\PCodeExpressionStack.cpp" />
     <ClCompile Include="Debugger\Pascal\PCodeFlowGraph.cpp" />
     <ClCompile Include="Debugger\Pascal\PCodeStackTracker.cpp" />
+    <ClCompile Include="Debugger\Pascal\PCodeComments.cpp" />
     <ClCompile Include="Debugger\Pascal\PCodeUnknownCallees.cpp" />
     <ClCompile Include="PCodeDisassembler.cpp" />
     <ClCompile Include="IntegerBasicDetokenizer.cpp" />
@@ -482,6 +483,7 @@
     <ClInclude Include="Debugger\Pascal\PCodeExpressionStack.h" />
     <ClInclude Include="Debugger\Pascal\PCodeFlowGraph.h" />
     <ClInclude Include="Debugger\Pascal\PCodeStackTracker.h" />
+    <ClInclude Include="Debugger\Pascal\PCodeComments.h" />
     <ClInclude Include="Debugger\Pascal\PCodeUnknownCallees.h" />
     <ClInclude Include="PCodeDisassembler.h" />
     <ClInclude Include="IntegerBasicDetokenizer.h" />

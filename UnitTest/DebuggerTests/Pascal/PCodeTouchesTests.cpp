@@ -29,6 +29,19 @@ namespace DebuggerTests
         static constexpr Word  kOuterMp = 0x7100;
         static constexpr Word  kBase    = 0x7200;
 
+        static constexpr int   kCase     = 4;
+        static constexpr int   kCaseJump = 10;     // the jump after XJP
+        static constexpr int   kFirst    = 1;      // the statement of the first case
+        static constexpr int   kSecond   = 2;
+
+        //  A jump to a CASE for 3 and 4. A case's word is the distance back to its
+        //  statement, so the statements are ahead of the table.
+        static std::vector<Byte> MakeCases()
+        {
+            return { (Byte) PCodeOp::Nop, (Byte) PCodeOp::Nop, (Byte) PCodeOp::Nop, (Byte) PCodeOp::Nop,
+                     (Byte) PCodeOp::Xjp, 0, 3, 0, 4, 0, (Byte) PCodeOp::Ujp, 4, 11, 0, 12, 0, (Byte) PCodeOp::Rnp, 0 };
+        }
+
         //  The touches of one instruction at the start of a procedure, with words on
         //  the stack, the last one pushed last. `>` is ahead of what is written.
         static std::string GetText (std::vector<Byte> code, const std::vector<Word> & pushed, std::optional<int> * outDepth = nullptr)
@@ -127,6 +140,36 @@ namespace DebuggerTests
         TEST_METHOD (A_call_has_its_parameters)
         {
             Assert::AreEqual (std::string ("s0 s1"), GetText ({ (Byte) PCodeOp::Clp, 2 }, { 1, 2, 3 }));
+        }
+
+        //  The cases, and the jump that a value with no case goes on to.
+        TEST_METHOD (A_case_jump_goes_to_each_case)
+        {
+            BuiltSegment                         segment = PascalSessionRig::MakeLoops();
+            std::optional<PCodeTouches::Result>  result;
+
+
+
+            segment.procedures[1].code = MakeCases();
+
+            PascalSessionRig  rig (segment);
+
+            rig.builder.Run  (rig.seg, 2, kCase, PascalSessionRig::kMp);
+            rig.builder.Push (4);
+
+            std::shared_ptr<const PascalView>  view = rig.session.GetPascalView();
+
+            result = PCodeTouches::Find (*view, 0, [&rig] (Word address, Word & outValue)
+            {
+                return rig.session.GetPascal().GetMachine().GetMemory().TryPeekDataWord (address, outValue);
+            });
+
+            Assert::IsTrue (result.has_value());
+
+            for (int offset : { kFirst, kSecond, kCaseJump })
+            {
+                Assert::IsTrue (std::ranges::contains (result->next, offset), std::to_wstring (offset).c_str());
+            }
         }
     };
 }

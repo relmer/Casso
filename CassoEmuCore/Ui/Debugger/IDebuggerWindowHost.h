@@ -256,6 +256,10 @@ public:
     virtual std::string  GetDebuggerDisassemblyOptions ()                  { return {}; }
     virtual void         SetDebuggerDisassemblyOptions (const std::string &) {}
 
+    //  The P-code pane's options, in PCodeOptions' text, saved the same way.
+    virtual std::string  GetDebuggerPCodeOptions ()                          { return {}; }
+    virtual void         SetDebuggerPCodeOptions (const std::string &)       {}
+
     //  The heat map's options, in HeatMapOptions' text, kept the same way and
     //  passed on to the machine; and its Reset, which zeroes what the machine
     //  counted. A host with no machine, as a test's is, keeps nothing.

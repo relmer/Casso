@@ -556,6 +556,10 @@
     <ClCompile Include="Debugger\Pascal\PascalReplyText.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalTips.cpp" />
     <ClCompile Include="Debugger\Pascal\PCodeTouches.cpp" />
+    <ClCompile Include="Debugger\Pascal\PCodeEffect.cpp" />
+    <ClCompile Include="Debugger\Pascal\PCodeEffectText.cpp" />
+    <ClCompile Include="Debugger\Pascal\PCodeIdentifiers.cpp" />
+    <ClCompile Include="Ui\Debugger\PCodeOptions.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalViewBuilder.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalWatchContext.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalWatchRows.cpp" />
@@ -3024,6 +3028,10 @@
     <ClInclude Include="Debugger\Pascal\PascalReplyText.h" />
     <ClInclude Include="Debugger\Pascal\PascalTips.h" />
     <ClInclude Include="Debugger\Pascal\PCodeTouches.h" />
+    <ClInclude Include="Debugger\Pascal\PCodeEffect.h" />
+    <ClInclude Include="Debugger\Pascal\PCodeEffectText.h" />
+    <ClInclude Include="Debugger\Pascal\PCodeIdentifiers.h" />
+    <ClInclude Include="Ui\Debugger\PCodeOptions.h" />
     <ClInclude Include="Debugger\Pascal\PascalView.h" />
     <ClInclude Include="Debugger\Pascal\PascalViewBuilder.h" />
     <ClInclude Include="Debugger\Pascal\PascalWatchContext.h" />

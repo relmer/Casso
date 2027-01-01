@@ -64,10 +64,12 @@ public:
     //  procedure's instruction has stack words, and only between two instructions.
     static std::optional<Result>  Find (const PascalView & view, size_t frame, const ReadWord & readWord);
 
+    //  The index of the instruction at an offset, the count of the lines for none.
+    static size_t  FindLine    (const std::vector<PCodeLine> & lines, int offset);
+
 private:
     static constexpr int  kWordBytes = 2;
 
-    static size_t  FindLine    (const std::vector<PCodeLine> & lines, int offset);
     static void    AddVariable (const PascalView & view, size_t frame, const PCodeLine & line, const ReadWord & readWord, Result & ioResult);
     static void    AddIndirect (const PascalView & view, const PCodeLine & line, Result & ioResult);
     static void    RunStack    (const PascalView & view, const PascalPosition & position, const PCodeLine & line, Result & ioResult);

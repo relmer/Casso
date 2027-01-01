@@ -182,6 +182,7 @@
     <ClCompile Include="PascalLineDebuggingTests.cpp" />
     <ClCompile Include="PascalListingTests.cpp" />
     <ClCompile Include="PascalSegmentTests.cpp" />
+    <ClCompile Include="PascalPCodeEffectTests.cpp" />
     <ClCompile Include="PascalStateTests.cpp" />
     <ClCompile Include="PascalVariableTests.cpp" />
     <ClCompile Include="Win32FindEntryTests.cpp" />

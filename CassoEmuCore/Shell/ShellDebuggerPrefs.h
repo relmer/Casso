@@ -63,6 +63,8 @@ public:
     void            SetDebuggerSoftRegisterView      (int view);
     std::string     GetDebuggerDisassemblyOptions    ();
     void            SetDebuggerDisassemblyOptions    (const std::string & text);
+    std::string     GetDebuggerPCodeOptions          ();
+    void            SetDebuggerPCodeOptions          (const std::string & text);
     std::string     GetDebuggerHeatMapOptions        ();
     void            SetDebuggerHeatMapOptions        (const HeatMapOptions & options);
     std::string     GetDebuggerDiskDrives            ();

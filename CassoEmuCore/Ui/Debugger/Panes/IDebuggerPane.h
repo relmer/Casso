@@ -199,14 +199,14 @@ public:
 
     //  Whether the pane saves its lists' column widths in its own settings,
     //  in place of the debug project's; and whether its lists are in the
-    //  proportional face, as every list but a disassembly's is.
+    //  proportional face, as only a device panel's are.
     virtual bool  HasOwnColumnWidths () const { return false; }
 
     //  The set of columns the pane's lists have now, for a pane with more
     //  than one set; empty for the pane's usual columns. Column widths are
     //  saved for each set apart.
     virtual std::wstring  GetColumnSet () const { return {}; }
-    virtual bool          HasTextLists () const { return true; }
+    virtual bool          HasTextLists () const { return false; }
 
     //  The pane's info button, none for a pane without one.
     virtual std::optional<PaneColorKeySpec>  GetColorKey () const { return std::nullopt; }

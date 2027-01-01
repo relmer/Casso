@@ -83,9 +83,17 @@ std::optional<PCodeTouches::Result> PCodeTouches::Find (const PascalView & view,
         result.next.push_back ((int) *lines[at].target);
     }
 
-    for (after = at + 1; after < lines.size() && lines[after].isCase; after++)
+    //  The cases of XJP are after the jump that follows it.
+    for (size_t i = at + 2; (PCodeOp) lines[at].opcode == PCodeOp::Xjp && i < lines.size() && lines[i].isCase; i++)
     {
-        result.next.push_back ((int) lines[after].target.value_or (0));
+        result.next.push_back ((int) lines[i].target.value_or (0));
+    }
+
+    after = at + 1;
+
+    while (after < lines.size() && lines[after].isCase)
+    {
+        after++;
     }
 
     if (after < lines.size())
