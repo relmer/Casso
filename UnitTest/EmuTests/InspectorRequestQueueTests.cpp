@@ -93,6 +93,8 @@ public:
         Assert::AreEqual (second, replies[1].requestId);
         Assert::AreEqual (static_cast<size_t> (2), replies[1].tracks.size());
         Assert::AreEqual (3, replies[1].tracks[0]->slot);
+        Assert::IsNotNull (replies[1].layout.get());
+        Assert::AreEqual (source.image.GetTrackCount(), replies[1].layout->trackCount);
         Assert::IsFalse (queue.HasRequests());
     }
 

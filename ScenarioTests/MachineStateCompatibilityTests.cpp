@@ -54,7 +54,9 @@ public:
     static constexpr int              kDiskDrive        = 0;
     static constexpr int              kMockingboardSlot = 4;
     static constexpr int              kUniDiskSlot      = 5;
+    static constexpr int              kSoftCardSlot     = 5;
     static constexpr int              kScsiSlot         = 7;
+    static constexpr int              kRamWorksKB       = 1024;
     static constexpr size_t           kBlockBytes       = 512;
     static constexpr size_t           kHardDiskBlocks   = 4096;
     static constexpr size_t           kFloppyBlocks     = 1600;
@@ -86,9 +88,10 @@ public:
     //  The release step's tool: with CASSO_WRITE_STATE_FIXTURES set to a
     //  folder, saves one state per machine kind there, each machine booted
     //  from a synthetic disk where it has a disk drive, and one of a //e
-    //  without its stock Mockingboard, and one of an enhanced //e with a small
-    //  hard disk and a 3.5-inch disk. The //c Plus gets a Disk IIc on its
-    //  disk port for the disk. Without the variable it writes nothing.
+    //  without its stock Mockingboard, one of an enhanced //e with a RamWorks
+    //  and a SoftCard, and one of an enhanced //e with a small hard disk and a
+    //  3.5-inch disk. The //c Plus gets a Disk IIc on its disk port for the
+    //  disk. Without the variable it writes nothing.
     TEST_METHOD (WriteStateFixturesForARelease)
     {
         constexpr DWORD   kPathChars         = 1024;
@@ -105,7 +108,7 @@ public:
 
         std::filesystem::create_directories (folder, ec);
 
-        for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c" })
+        for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple3", "Apple3Plus" })
         {
             WriteFixture (machineId, machineId, std::filesystem::path (folder), [] (MachineConfig &) {});
         }
@@ -130,6 +133,20 @@ public:
         WriteFixture ("Apple2e", "Apple2eWithoutMockingboard", std::filesystem::path (folder), [] (MachineConfig & config)
         {
             std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kMockingboardSlot; });
+        });
+
+        WriteFixture ("Apple2eEnhanced", "Apple2eEnhancedWithRamWorksAndSoftCard", std::filesystem::path (folder), [] (MachineConfig & config)
+        {
+            SlotConfig  softCard;
+
+
+
+            softCard.slot   = kSoftCardSlot;
+            softCard.device = kpszSoftCardDevice;
+
+            config.slots.push_back (softCard);
+            config.auxCard     = kpszRamWorksDevice;
+            config.auxMemoryKB = kRamWorksKB;
         });
 
         WriteHardDiskFixture (std::filesystem::path (folder));
@@ -198,12 +215,13 @@ private:
     {
         TestMachine            machine (machineId, configure);
         std::vector<Byte>      disk;
-        std::filesystem::path  path    = folder / (std::string (fileName) + ".cassostate");
-        HRESULT                hr      = S_OK;
+        std::filesystem::path  path     = folder / (std::string (fileName) + ".cassostate");
+        bool                   isApple3 = machine.GetApple3() != nullptr;
+        HRESULT                hr       = S_OK;
 
 
 
-        disk = MakeSyntheticDisk();
+        disk = MakeSyntheticDisk (isApple3);
 
         machine.PowerCycle();
 
@@ -211,12 +229,12 @@ private:
         // a disk in it; one without saves a state with none. The disk is made
         // here rather than taken from a real one, so the fixtures contain no
         // third-party software.
-        if (machine.GetRefs().diskController != nullptr)
+        if (isApple3 || machine.GetRefs().diskController != nullptr)
         {
             hr = machine.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, kDiskFixture, DiskFormat::Dsk, disk);
             AssertSucceeded (hr, std::format (L"the disk mounts in the {}", std::wstring (machineId, machineId + strlen (machineId))).c_str());
 
-            machine.GetRefs().diskController->SetExternalDisk (kDiskDrive, machine.GetDiskStore().GetImage (kDiskSlot, kDiskDrive));
+            machine.GetStorage().ConnectDiskToController (kDiskSlot, kDiskDrive);
         }
 
         machine.GetRunner().RunCycles (kBootCycles);
@@ -320,12 +338,14 @@ private:
 
 
     //  A 140 KB DOS-order image original to this test: the boot sector jumps
-    //  to itself at $0801, so a machine that boots it runs in legal code, and
-    //  every other byte follows a fixed pattern so the saved disk has content.
-    static std::vector<Byte> MakeSyntheticDisk()
+    //  to itself at $0801, or at $A000 on an Apple ///, so a machine that boots
+    //  it runs in legal code, and every other byte follows a fixed pattern so
+    //  the saved disk has content.
+    static std::vector<Byte> MakeSyntheticDisk (bool isApple3)
     {
         constexpr Byte     kJmp        = 0x4C;
         constexpr Word     kBootEntry  = 0x0801;
+        constexpr Word     kApple3Boot = 0xA000;
         constexpr size_t   kSectorSize = 256;
         constexpr size_t   kPatternMod = 251;
         std::vector<Byte>  disk (NibbleFormat::kImageByteSize, 0);
@@ -338,9 +358,18 @@ private:
             disk[i] = static_cast<Byte> (i % kPatternMod);
         }
 
-        disk[1] = kJmp;
-        disk[2] = static_cast<Byte> (kBootEntry);
-        disk[3] = static_cast<Byte> (kBootEntry >> CHAR_BIT);
+        if (isApple3)
+        {
+            disk[0] = kJmp;
+            disk[1] = static_cast<Byte> (kApple3Boot);
+            disk[2] = static_cast<Byte> (kApple3Boot >> CHAR_BIT);
+        }
+        else
+        {
+            disk[1] = kJmp;
+            disk[2] = static_cast<Byte> (kBootEntry);
+            disk[3] = static_cast<Byte> (kBootEntry >> CHAR_BIT);
+        }
 
         return disk;
     }

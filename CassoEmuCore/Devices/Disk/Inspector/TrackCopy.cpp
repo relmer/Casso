@@ -26,6 +26,7 @@ std::shared_ptr<const TrackCopy> TrackCopy::MakeFromImage (const DiskImage & ima
     copy->slot            = slot;
     copy->kind            = image.GetTrackKind (slot);
     copy->guestWriteCount = image.GetGuestWriteCount (slot);
+    copy->generation      = image.GetTrackGeneration (slot);
 
     if (copy->kind == TrackKind::Flux)
     {

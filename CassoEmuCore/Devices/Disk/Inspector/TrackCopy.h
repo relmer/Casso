@@ -31,6 +31,7 @@ struct TrackCopy
     size_t        bitCount        = 0;
     vector<Byte>  fluxBytes;
     uint64_t      guestWriteCount = 0;
+    uint64_t      generation      = 0;      // DiskImage::GetTrackGeneration when it was copied
 
     static std::shared_ptr<const TrackCopy>  MakeFromImage (const DiskImage & image, int slot);
 };

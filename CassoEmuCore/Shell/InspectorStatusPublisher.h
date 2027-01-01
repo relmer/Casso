@@ -59,7 +59,9 @@ struct DriveHeadState
     WriteProtectInfo                                     writeProtect;
     uint64_t                                             countsGeneration  = 0;
     uint64_t                                             saveCount         = 0;
+    uint64_t                                             layoutGeneration  = 0;
     vector<uint64_t>                                     recordWriteCounts;
+    vector<uint64_t>                                     trackGenerations;
     std::array<uint32_t, DiskImage::kQuarterTrackCount>  visitCounts       = {};
     std::array<uint32_t, DiskImage::kQuarterTrackCount>  nibblesTaken      = {};
 

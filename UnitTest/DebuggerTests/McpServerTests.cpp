@@ -69,6 +69,8 @@ namespace DebuggerTests
             JsonValue       request;
             JsonParseError  error;
             HRESULT         hr      = JsonParser::Parse (line, request, error);
+            ChannelRequest  parsed;
+            ReplyError      problem;
             std::string     type;
             std::string     text;
             int             id      = 0;
@@ -77,6 +79,7 @@ namespace DebuggerTests
 
             Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (line).c_str());
             Assert::IsTrue (line.find ('\n') == std::string::npos, L"one record a line");
+            Assert::IsTrue (ChannelProtocol::TryParseRequest (line, parsed, problem), TextEncoding::NarrowToWide (line + ": " + problem.detail).c_str());
 
             (void) request.HasString ("type", type);
             (void) request.HasInt ("id", id);

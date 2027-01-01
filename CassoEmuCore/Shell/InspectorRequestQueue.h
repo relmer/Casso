@@ -189,6 +189,10 @@ struct InspectorRequest
     vector<int>           slots;
     int                   quarterTrack = -1;
 
+    //  For CopyTracks, how many track records the window's copy has. The
+    //  reply also has every record past them.
+    int                   trackCount   = INT_MAX;
+
     ApplyKind                                 applyKind = ApplyKind::Apply;
     ApplyMode                                 applyMode = ApplyMode::WaitForStop;
     vector<SectorWrite>                       writes;
@@ -208,6 +212,7 @@ struct InspectorReply
     uint64_t                                    mediaId   = 0;
     std::shared_ptr<const DiskCopy>             disk;
     vector<std::shared_ptr<const TrackCopy>>    tracks;
+    std::shared_ptr<const QuarterTrackMap>      layout;       // for CopyTracks
     std::shared_ptr<const vector<Byte>>         sourceBytes;
     std::string                                 fileName;
     std::wstring                                reason;

@@ -653,6 +653,7 @@
     <ClCompile Include="EmuTests\InspectorPaintTests.cpp" />
     <ClCompile Include="EmuTests\NibblesViewTests.cpp" />
     <ClCompile Include="EmuTests\InspectorComponentTests.cpp" />
+    <ClCompile Include="EmuTests\InspectorNewTrackTests.cpp" />
     <ClCompile Include="EmuTests\InspectorCommandSetTests.cpp" />
     <ClCompile Include="EmuTests\InspectorWindowLayoutTests.cpp" />
     <ClCompile Include="EmuTests\SelectionHistoryTests.cpp" />
