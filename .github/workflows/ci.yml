@@ -44,9 +44,10 @@ jobs:
   # Release, link-time code generation takes minutes for each program and test
   # DLL, so each test DLL has a job. The link of Casso.exe takes as long as the
   # links of the other programs together, so it has a job, and `tools` is the
-  # other programs. The jobs that build CassoCli check the demo disks with it.
+  # other programs. That job checks the demo disks with the CassoCli it builds.
   # In Debug, the tests in MachineTests take longer than its build, so two jobs
-  # build it and each runs half of its tests.
+  # build it and each runs half of its tests. The Debug programs are built in
+  # the analyze job below, which checks the demo disks too.
   build-and-test:
     name: build-and-test (${{ matrix.configuration }}, ${{ matrix.platform }}, ${{ matrix.projects }}${{ matrix.parts > 1 && format(', part {0} of {1}', matrix.part, matrix.parts) || '' }})
     runs-on: windows-latest
@@ -57,9 +58,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - platform: x64
-            configuration: Debug
-            projects: Casso+tools
           - platform: x64
             configuration: Debug
             projects: UnitTest+DebuggerUnitTest
@@ -334,6 +332,28 @@ jobs:
           $targets = '${{ matrix.projects }}' -replace '\+', ';'
           msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoGroupFiles=true -p:CassoAnalyze=${{ matrix.projects }} -p:CassoAnalyzePart=${{ matrix.part }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The Debug build of CassoCli checks the demo disks, as the Release build
+      # does in the build-and-test job.
+      - name: Demo disk matches its sources
+        if: contains(matrix.projects, 'CassoCli')
+        shell: pwsh
+        run: scripts/BuildDemoDisk.ps1 -Verify -Configuration Debug
+
+      - name: Mockingboard demo disks match their sources
+        if: contains(matrix.projects, 'CassoCli')
+        shell: pwsh
+        run: scripts/CheckDemoDisks.ps1 -Configuration Debug
+
+      - name: Working tree is unchanged
+        shell: pwsh
+        run: |
+          $dirty = git status --porcelain
+          if ($dirty) {
+              Write-Host 'The build or the demo disk checks changed tracked files:' -ForegroundColor Red
+              $dirty | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+              exit 1
+          }
 
   # Two jobs in Release, as for x64 above. Debug has no link-time code
   # generation, so one job builds all of its programs.
