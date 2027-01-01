@@ -1019,6 +1019,8 @@
     <ClCompile Include="CassoExplorer\TypedPathHistoryTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskThumbnailTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerInspectorHostTests.cpp" />
+    <ClCompile Include="CassoExplorer\FolderChangesTests.cpp" />
+    <ClCompile Include="EmuTests\FolderChangeRouterTests.cpp" />
     <ClCompile Include="CassoExplorer\FolderWatchTests.cpp" />
     <ClCompile Include="CassoExplorer\InspectorWindowSetTests.cpp" />
     <ClCompile Include="CassoExplorer\RefreshAnchorTests.cpp" />

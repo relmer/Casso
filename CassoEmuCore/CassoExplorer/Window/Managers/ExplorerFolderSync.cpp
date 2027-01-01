@@ -1042,11 +1042,12 @@ bool ExplorerFolderSync::RefreshOpenTreeFolders (const std::vector<std::wstring>
 
 void ExplorerFolderSync::RefreshChangedFolders()
 {
-    HRESULT                    hr = S_OK;
-    std::vector<std::wstring>  changed;
-    std::vector<std::wstring>  keys;
-    RefreshAnchor::Before      before;
-    RefreshAnchor::After       after;
+    HRESULT                     hr      = S_OK;
+    std::vector<FolderChanges>  changes;
+    std::vector<std::wstring>   changed;
+    std::vector<std::wstring>   keys;
+    RefreshAnchor::Before       before;
+    RefreshAnchor::After        after;
 
 
 
@@ -1063,9 +1064,14 @@ void ExplorerFolderSync::RefreshChangedFolders()
         return;
     }
 
-    if (!m_folderWatch->TakeChanged (changed))
+    if (!m_folderWatch->TakeChanged (changes))
     {
         return;
+    }
+
+    for (const FolderChanges & folder : changes)
+    {
+        changed.push_back (folder.GetDirectory());
     }
 
     ReloadKnownFoldersIfChanged();

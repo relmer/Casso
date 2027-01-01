@@ -94,8 +94,8 @@ public:
     {
         FakeFolderWatcher          watcher;
         FolderWatch                watch (watcher);
-        std::vector<std::wstring>  changed;
-        int                        i = 0;
+        std::vector<FolderChanges>  changed;
+        int                         i       = 0;
 
         watch.SetWatched ({ kDisks });
 
@@ -114,7 +114,7 @@ public:
     {
         FakeFolderWatcher          watcher;
         FolderWatch                watch (watcher);
-        std::vector<std::wstring>  changed;
+        std::vector<FolderChanges>  changed;
 
         watch.SetWatched ({ kDisks });
         watcher.Fire (watcher.watched[0]);
@@ -210,7 +210,7 @@ public:
     {
         FakeFolderWatcher          watcher;
         FolderWatch                watch (watcher);
-        std::vector<std::wstring>  changed;
+        std::vector<FolderChanges>  changed;
 
         watch.SetWatched ({ kDisks, kGames });
 
@@ -223,7 +223,52 @@ public:
 
         Assert::IsTrue   (watch.TakeChanged (changed), L"A change made during the pause isn't lost");
         Assert::AreEqual ((size_t) 1, changed.size());
-        Assert::AreEqual (std::wstring (L"c:\\disks"), changed[0]);
+        Assert::AreEqual (std::wstring (L"c:\\disks"), changed[0].GetDirectory());
+        Assert::IsTrue   (changed[0].IsUnknown(), L"Nothing reported what changed meanwhile");
+    }
+
+
+
+    TEST_METHOD (ChangesComeBackByEntry)
+    {
+        FakeFolderWatcher           watcher;
+        FolderWatch                 watch (watcher);
+        std::vector<FolderChanges>  changed;
+
+        watch.SetWatched ({ kDisks });
+        watcher.Fire (watcher.watched[0], { { FolderChange::Kind::Added, L"a.dsk" } });
+        watcher.Fire (watcher.watched[0], { { FolderChange::Kind::Modified, L"a.dsk" }, { FolderChange::Kind::Modified, L"b.dsk" } });
+
+        Assert::IsTrue   (watch.TakeChanged (changed));
+        Assert::AreEqual ((size_t) 1, changed.size());
+        Assert::IsFalse  (changed[0].IsUnknown());
+        Assert::AreEqual ((size_t) 2, changed[0].GetEntries().size());
+    }
+
+
+
+    //  A folder watched through its drive can be moved, and its changes are
+    //  reported during the move.
+    TEST_METHOD (APause_LeavesAWatchThatBlocksNothing)
+    {
+        FakeFolderWatcher           watcher;
+        FolderWatch                 watch (watcher);
+        FolderWatchPause            pause;
+        std::vector<FolderChanges>  changed;
+
+        watcher.hasOpenHandle = false;
+        watch.SetWatched ({ kDisks });
+
+        pause.Start ({ kDisks });
+        Assert::AreEqual ((size_t) 1, watcher.watched.size());
+
+        watch.SetWatched ({ kDisks, L"C:\\Disks\\Sub" });
+        Assert::AreEqual ((size_t) 1, watcher.watched.size(), L"A new watch can open its folder, so it waits");
+
+        pause.Stop();
+        Assert::AreEqual ((size_t) 2, watcher.watched.size());
+        Assert::IsTrue   (watch.TakeChanged (changed));
+        Assert::AreEqual ((size_t) 1, changed.size(), L"Only the folder that waited is read again");
     }
 
 

@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Core/FolderChange.h"
+
 
 
 
@@ -10,14 +12,11 @@
 //
 //  IFolderWatcher
 //
-//  Being told that something in a folder changed, without knowing how the
-//  platform says so.
+//  Changes in a folder, without knowing how the platform reports them.
 //
-//  IT REPORTS THE FOLDER, NOT THE FILE, and that is the whole difference from
-//  IImageWatcher. The disk layer needs the file's name, because it maps the
-//  change onto a mounted image; a browser re-reads the folder either way, so
-//  every per-file record it is handed is discarded. Saying only what is
-//  actually used lets the platform half be built on the cheaper call.
+//  Each change specifies the entry where the platform does, so a browser can
+//  update that one rather than read the folder again. An unknown change means
+//  the folder has to be read.
 //
 //  A FOLDER THAT CANNOT BE WATCHED IS NOT AN ERROR. A share that refuses is a
 //  state to degrade into: what is shown was true when it was read, and the
@@ -29,9 +28,10 @@ class IFolderWatcher
 {
 public:
 
-    //  Something under `directory` changed. Called from whatever thread the
-    //  implementation uses, so a handler does no work beyond recording.
-    using Callback = std::function<void (const std::wstring & directory)>;
+    //  The changes in `directory`, oldest first and never none. Called from
+    //  whatever thread the implementation uses, so a handler does no work
+    //  beyond recording.
+    using Callback = std::function<void (const std::wstring & directory, const std::vector<FolderChange> & changes)>;
 
     virtual ~IFolderWatcher () = default;
 
@@ -42,4 +42,8 @@ public:
 
     //  Stop reporting. Safe for a folder that was never watched.
     virtual void  Unwatch (const std::wstring & directory) = 0;
+
+    //  Whether the watch on a folder has an open handle on it, so that Windows
+    //  fails a move of any folder above it.
+    virtual bool  HasOpenHandle (const std::wstring & directory) const = 0;
 };

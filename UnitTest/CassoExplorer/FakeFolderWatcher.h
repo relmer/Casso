@@ -37,6 +37,9 @@ public:
     //  Refuse every watch, as an unwatchable share does.
     bool                                         failWatch = false;
 
+    //  Whether a watch keeps its folder open, as one on a share does.
+    bool                                         hasOpenHandle = true;
+
     std::map<std::wstring, Callback>             callbacks;
 
 
@@ -70,15 +73,22 @@ public:
 
 
 
-    //  Report that something in `directory` changed. A folder nobody watches
-    //  fires nothing, which is what a real watcher does.
-    void  Fire (const std::wstring & directory)
+    bool  HasOpenHandle (const std::wstring &) const override
+    {
+        return hasOpenHandle;
+    }
+
+
+
+    //  Report changes in `directory`, by default one with no name. A folder
+    //  nobody watches fires nothing, which is what a real watcher does.
+    void  Fire (const std::wstring & directory, const std::vector<FolderChange> & changes = { FolderChange() })
     {
         auto  found = callbacks.find (directory);
 
         if (found != callbacks.end() && found->second)
         {
-            found->second (directory);
+            found->second (directory, changes);
         }
     }
 };
