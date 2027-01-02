@@ -52,7 +52,7 @@ class ProgramStartMonitor;
 ////////////////////////////////////////////////////////////////////////////////
 
 class MachineEventFeed : public IInputEventSink, public IIoAccessSink, public ICommEventSink,
-                         public IBlockDeviceEventSink, public IFloppy35EventSink, public ICpuCallSink
+                         public IBlockDeviceEventSink, public IFloppy35EventSink, public ICpuCallSink, public IIoEventWriter
 {
 public:
     using DiskEntry     = DebugEventEntry<Disk2Event>;
@@ -109,6 +109,9 @@ public:
     // IIoAccessSink
     void  OnIoAccess       (Word address, Byte value, bool isWrite) override;
 
+    // IIoEventWriter
+    IoEvent *  AddEvent    (IoEventKind kind, uint64_t cycle) override;
+
     // ICommEventSink
     void  OnCommEvent      (const IoEvent & event, std::span<const Byte> bytes) override;
 
@@ -152,7 +155,6 @@ private:
     const bool                   * m_isRecording  = &s_kAlways;
     ProgramStartMonitor          * m_starts       = nullptr;     // the running machine's
     IoEventDecoder                 m_decoder;
-    IoEventDecoder::Events         m_ioEvents;
     IoAccessFilter                 m_ioFilter;
     DosCallDecoder                 m_dosDecoder;
     DosCallDecoder::Decoded        m_dosCall;

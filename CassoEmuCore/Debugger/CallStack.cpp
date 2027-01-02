@@ -224,8 +224,8 @@ void CallStackRecorder::OnFetches (std::span<const WatchedFetch> fetches)
 
         if (!TryApplyPlain (held, next.pc, next.sp))
         {
-            MakeFrames();
-            Apply (MakePending (held), next.pc, next.sp);
+            MakeFrames (stack);
+            Apply (MakePending (held, stack), next.pc, next.sp);
         }
 
         //  A call with no frame yet hasn't risen, nor has any outside it:
@@ -237,8 +237,8 @@ void CallStackRecorder::OnFetches (std::span<const WatchedFetch> fetches)
         }
     }
 
-    MakeFrames();
-    m_pending = MakePending (fetches.back());
+    MakeFrames (stack);
+    m_pending = MakePending (fetches.back(), stack);
 }
 
 
@@ -251,11 +251,11 @@ void CallStackRecorder::OnFetches (std::span<const WatchedFetch> fetches)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CallStackRecorder::MakeFrames()
+void CallStackRecorder::MakeFrames (const DebugAddress & stack)
 {
     for (const WatchedFetch * call : m_openCalls)
     {
-        Push (CallFrameKind::Call, MakePending (*call), call[1].pc);
+        Push (CallFrameKind::Call, MakePending (*call, stack), call[1].pc);
     }
 
     m_openCalls.clear();
@@ -274,9 +274,9 @@ void CallStackRecorder::MakeFrames()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CallStackRecorder::Pending CallStackRecorder::MakePending (const WatchedFetch & fetch) const
+CallStackRecorder::Pending CallStackRecorder::MakePending (const WatchedFetch & fetch, const DebugAddress & stack) const
 {
-    Pending  held { fetch.pc, fetch.sp, fetch.opcode, fetch.cycle, GetStack(), std::nullopt };
+    Pending  held { fetch.pc, fetch.sp, fetch.opcode, fetch.cycle, stack, std::nullopt };
 
 
 

@@ -128,16 +128,10 @@ void DiskCardMonitor::Prime()
 
 bool DiskCardMonitor::Poll (const IDebugExpressionContext & context)
 {
-    const Disk2NibbleRecord      * record  = m_target.GetDiskRecord (m_bay);
-    std::vector<Candidate>         candidates;
-    std::vector<DiskFieldEvent>    fields;
-    DebugDiskState                 state;
-    int                            hitId   = -1;
-    std::optional<int32_t>         value;
-    DiskCardContext                values  (context, m_target, m_bay);
-    uint64_t                       cycle   = m_target.GetCycleCount();
-    bool                           isJump  = cycle < m_lastCycle || cycle - m_lastCycle > kMaxStepCycles;
-    bool                           isQuiet = m_events.empty() && (record == nullptr || record->GetCount() == m_recordSeen);
+    const Disk2NibbleRecord  * record  = nullptr;
+    uint64_t                   cycle   = 0;
+    bool                       isJump  = false;
+    bool                       isQuiet = false;
 
 
 
@@ -146,6 +140,11 @@ bool DiskCardMonitor::Poll (const IDebugExpressionContext & context)
         return m_report.has_value();
     }
 
+    record  = m_target.GetDiskRecord (m_bay);
+    cycle   = m_target.GetCycleCount();
+    isJump  = cycle < m_lastCycle || cycle - m_lastCycle > kMaxStepCycles;
+    isQuiet = m_events.empty() && (record == nullptr || record->GetCount() == m_recordSeen);
+
     if (isJump)
     {
         Prime();
@@ -153,10 +152,38 @@ bool DiskCardMonitor::Poll (const IDebugExpressionContext & context)
 
     m_lastCycle = cycle;
 
-    if (isQuiet && !isJump)
+    if (!isQuiet || isJump)
     {
-        return m_report.has_value();
+        TestEvents (context, record);
     }
+
+    return m_report.has_value();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCardMonitor::TestEvents
+//
+//  Tests the disk events and nibbles since the last poll against the
+//  breakpoints. Few instructions make one, so the locals are here and not in
+//  Poll, which runs before every instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCardMonitor::TestEvents (const IDebugExpressionContext & context, const Disk2NibbleRecord * record)
+{
+    std::vector<Candidate>         candidates;
+    std::vector<DiskFieldEvent>    fields;
+    DebugDiskState                 state;
+    int                            hitId  = -1;
+    std::optional<int32_t>         value;
+    DiskCardContext                values (context, m_target, m_bay);
+
+
 
     m_target.TryGetDiskState (m_bay, state);
 
@@ -207,8 +234,6 @@ bool DiskCardMonitor::Poll (const IDebugExpressionContext & context)
             MakeReport (hitId, candidate, state);
         }
     }
-
-    return m_report.has_value();
 }
 
 

@@ -125,6 +125,7 @@ private:
         uint16_t  writeMask = 0;
     };
 
+    void    TestEvents        (const IDebugExpressionContext & context, const Disk2NibbleRecord * record);
     void    Queue             (Event event);
     void    FindBlockedWrites (const Disk2NibbleRecord & record);
     bool    IsMatch           (const Breakpoint & entry, const Candidate & candidate) const;

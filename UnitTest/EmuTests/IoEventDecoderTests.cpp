@@ -22,7 +22,7 @@ namespace IoEventDecoderTests
     //
     ////////////////////////////////////////////////////////////////////////////////
 
-    class DecodingSink : public IIoAccessSink
+    class DecodingSink : public IIoAccessSink, public IIoEventWriter
     {
     public:
         explicit DecodingSink (MachineHost & machine) : m_machine (machine) {}
@@ -33,13 +33,13 @@ namespace IoEventDecoderTests
 
         void  OnIoAccess (Word address, Byte value, bool isWrite) override
         {
-            IoEventDecoder::Events  decoded = {};
-            size_t                  count   = decoder.Decode (m_machine, address, value, isWrite, decoded);
-
-
-
             accesses.push_back (address);
-            events.insert (events.end(), decoded.begin(), decoded.begin() + (ptrdiff_t) count);
+            decoder.Decode (m_machine, address, value, isWrite, *this);
+        }
+
+        IoEvent *  AddEvent (IoEventKind, uint64_t) override
+        {
+            return &events.emplace_back();
         }
 
     private:

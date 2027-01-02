@@ -346,7 +346,8 @@ bool InterruptFeed::TryTakeJump (Word from, Word target, IoEvent & outEvent)
         return false;
     }
 
-    outEvent         = IoEvent();
+    std::construct_at (&outEvent);
+
     outEvent.kind    = IoEventKind::InterruptHandler;
     outEvent.address = target;
     outEvent.code    = IoEventDecoder::ReadCode (*m_machine, target);

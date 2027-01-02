@@ -45,6 +45,7 @@ Entries before versioning was introduced use dates only.
 - Fix a pane's menu moving closed panes to the new window too.
 - Stop coloring the debugger's heat map while its pane is closed.
 - Use much less processor time while the debugger is open.
+- Use less processor time for the debugger's event logs.
 - Stop repainting an open disk inspector while its drive is idle.
 
 ## [1.36.0] - 2026-12-31

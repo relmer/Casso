@@ -336,7 +336,7 @@ void MachineEventFeed::EmitDisk (
 {
     uint64_t                                  position = 0;
     uint64_t                                  cycle    = 0;
-    Disk2Event                                event    = {};
+    Disk2Event                              * event    = nullptr;
     std::shared_ptr<const std::vector<Byte>>  data;
 
 
@@ -346,25 +346,13 @@ void MachineEventFeed::EmitDisk (
         m_starts->OnDiskRead (slot, drive);
     }
 
-    if (m_machine == nullptr || !HasDiskOutput())
+    if (m_machine == nullptr || !HasDiskOutput() || (m_diskOut == nullptr && !IsRecording()))
     {
         return;
     }
 
     position = m_machine->GetRunner().GetPosition();
     cycle    = m_machine->GetCpu()->GetTotalCycles();
-
-    event.category = EventCategory::Controller;
-    event.type     = type;
-    event.drive    = static_cast<int8_t> (drive);
-    event.slot     = static_cast<uint8_t> (slot);
-    event.cycle    = cycle;
-    event.payload  = payload;
-
-    if (m_diskOut == nullptr && !IsRecording())
-    {
-        return;
-    }
 
     if (!bytes.empty())
     {
@@ -373,12 +361,21 @@ void MachineEventFeed::EmitDisk (
 
     if (m_diskOut != nullptr)
     {
-        m_diskOut->push_back (DiskEntry { DebugEventEntryKind::Event, position, cycle, event, std::move (data) });
+        event = &m_diskOut->emplace_back (DebugEventEntryKind::Event, position, cycle, Disk2Event {}, std::move (data)).event;
     }
     else
     {
-        m_diskCache->Append (position, cycle, event, std::move (data));
+        event = &m_diskCache->AppendInPlace (position, cycle, std::move (data));
     }
+
+    std::construct_at (event);
+
+    event->category = EventCategory::Controller;
+    event->type     = type;
+    event->drive    = static_cast<int8_t> (drive);
+    event->slot     = static_cast<uint8_t> (slot);
+    event->cycle    = cycle;
+    event->payload  = payload;
 }
 
 
@@ -397,13 +394,13 @@ void MachineEventFeed::EmitInput (
     Byte            value,
     uint8_t         flags)
 {
-    uint64_t    position = 0;
-    uint64_t    cycle    = 0;
-    InputEvent  event    = {};
+    uint64_t      position = 0;
+    uint64_t      cycle    = 0;
+    InputEvent  * event    = nullptr;
 
 
 
-    if (m_machine == nullptr || (m_inputCache == nullptr && m_inputOut == nullptr))
+    if (m_machine == nullptr || (m_inputOut == nullptr && (m_inputCache == nullptr || !IsRecording())))
     {
         return;
     }
@@ -411,23 +408,25 @@ void MachineEventFeed::EmitInput (
     position = m_machine->GetRunner().GetPosition();
     cycle    = m_machine->GetCpu()->GetTotalCycles();
 
-    event.category           = InputEventCategory::Guest;
-    event.type               = type;
-    event.instruction        = *m_machine->GetCpu()->GetInstructionStartPtr();
-    event.code               = IoEventDecoder::ReadCode (*m_machine, event.instruction);
-    event.cycle              = cycle;
-    event.payload.io.address = address;
-    event.payload.io.value   = value;
-    event.payload.io.flags   = flags;
-
     if (m_inputOut != nullptr)
     {
-        m_inputOut->push_back (InputEntry { DebugEventEntryKind::Event, position, cycle, event });
+        event = &m_inputOut->emplace_back (DebugEventEntryKind::Event, position, cycle).event;
     }
-    else if (IsRecording())
+    else
     {
-        m_inputCache->Append (position, cycle, event);
+        event = &m_inputCache->AppendInPlace (position, cycle);
     }
+
+    std::construct_at (event);
+
+    event->category           = InputEventCategory::Guest;
+    event->type               = type;
+    event->instruction        = *m_machine->GetCpu()->GetInstructionStartPtr();
+    event->code               = IoEventDecoder::ReadCode (*m_machine, event->instruction);
+    event->cycle              = cycle;
+    event->payload.io.address = address;
+    event->payload.io.value   = value;
+    event->payload.io.flags   = flags;
 }
 
 
@@ -490,12 +489,15 @@ void MachineEventFeed::EmitSpeaker (Word address)
 {
     constexpr size_t            kSound = static_cast<size_t> (IoLogKind::Sound);
     DebugEventCache<IoEvent>  * cache  = m_ioCaches[kSound];
-    IoEvent                     event;
 
 
 
     if (m_ioOuts[kSound] != nullptr)
     {
+        IoEvent  event;
+
+
+
         m_decoder.FillSpeaker (address, event);
         EmitIo (event);
     }
@@ -696,11 +698,6 @@ void MachineEventFeed::OnHostKeyUp (Byte asciiChar)
 
 void MachineEventFeed::OnIoAccess (Word address, Byte value, bool isWrite)
 {
-    size_t  count = 0;
-    size_t  i     = 0;
-
-
-
     if (m_machine == nullptr)
     {
         return;
@@ -712,12 +709,38 @@ void MachineEventFeed::OnIoAccess (Word address, Byte value, bool isWrite)
         return;
     }
 
-    count = m_decoder.Decode (*m_machine, address, value, isWrite, m_ioEvents);
+    m_decoder.Decode (*m_machine, address, value, isWrite, *this);
+}
 
-    for (i = 0; i < count; i++)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::AddEvent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IoEvent * MachineEventFeed::AddEvent (IoEventKind kind, uint64_t cycle)
+{
+    size_t                      index = static_cast<size_t> (IoEventLog::GetLog (kind));
+    DebugEventCache<IoEvent>  * cache = m_ioCaches[index];
+    std::vector<IoEntry>      * out   = m_ioOuts[index];
+
+
+
+    if (out != nullptr)
     {
-        EmitIo (m_ioEvents[i]);
+        return &out->emplace_back (DebugEventEntryKind::Event, *m_position, cycle).event;
     }
+
+    if (cache == nullptr || !IsRecording())
+    {
+        return nullptr;
+    }
+
+    return std::construct_at (&cache->AppendInPlace (*m_position, cycle));
 }
 
 

@@ -17,17 +17,20 @@ namespace IoLogCostTests
     //
     //  What the always-on video and sound logs cost emulation: a //e runs a
     //  loop of I/O accesses for a fixed number of cycles with the event logs
-    //  on its History slot and with none, alternating rounds, and the fastest
-    //  round of each is compared, since the host's other work only ever adds
-    //  time to a round.
+    //  on its History slot and with none, in short alternating rounds. Each
+    //  round with the logs is compared with the one without that follows it,
+    //  and the median is the slowdown. A round's time is the CPU time of its
+    //  thread, which other programs' work adds little to.
     //
     //  The keyboard poll is what an idle prompt does, and the bus passes none
     //  of it to the logs. Each speaker toggle is an entry, about fourteen
     //  nanoseconds of host time. The tone loop toggles the speaker every
     //  hundred cycles or so, as a program playing a note does, and slows by
     //  one to three percent at maximum speed. The speaker loop toggles it
-    //  every nine cycles, as fast as a 6502 can, and slows by about a sixth;
-    //  it is bounded to catch that growing.
+    //  every nine cycles, as fast as a 6502 can, and slows by about a fifth;
+    //  it is bounded to catch that growing. So are the video switch loop, with
+    //  an entry for every access and the mode and the memory map read back for
+    //  each, and the Mockingboard loop.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,8 +38,8 @@ namespace IoLogCostTests
     {
     public:
 
-        static constexpr uint64_t  kCycles = 20'000'000;
-        static constexpr int       kRounds = 11;
+        static constexpr uint64_t  kCycles = 2'000'000;
+        static constexpr int       kRounds = 110;
         static constexpr Word      kLoop   = 0x0300;
 
         //  The slowdowns allowed with the logs on: the noise of a run for the
@@ -44,26 +47,51 @@ namespace IoLogCostTests
         //  bound.
         static constexpr double  kQuietAllowed = 0.04;
         static constexpr double  kWorstAllowed = 0.25;
+        static constexpr double  kVideoAllowed = 1.00;
+        static constexpr double  kBoardAllowed = 0.45;
 
 
-        //  Milliseconds to run kCycles from the loop's start.
+        //  The CPU time this thread has used, in millions of host cycles.
+        static double  GetThreadCycles()
+        {
+            constexpr double  kMillion = 1'000'000.0;
+            ULONG64           cycles   = 0;
+            BOOL              isRead   = QueryThreadCycleTime (GetCurrentThread(), &cycles);
+
+
+
+            Assert::IsTrue (isRead != FALSE, L"QueryThreadCycleTime failed on the test thread");
+
+            return (double) cycles / kMillion;
+        }
+
+
+        static double  GetMedian (std::vector<double> & values)
+        {
+            std::ranges::sort (values);
+
+            return values[values.size() / 2];
+        }
+
+
+        //  The CPU time to run kCycles from the loop's start.
         static double  TimeRun (TestMachine & machine)
         {
-            std::chrono::steady_clock::time_point  began;
-            uint64_t                               spent = 0;
+            double    began = 0.0;
+            uint64_t  spent = 0;
 
 
 
             machine.GetCpu()->SetPC (kLoop);
 
-            began = std::chrono::steady_clock::now();
+            began = GetThreadCycles();
 
             while (spent < kCycles)
             {
                 spent += machine.GetRunner().StepOne();
             }
 
-            return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - began).count();
+            return GetThreadCycles() - began;
         }
 
 
@@ -74,6 +102,7 @@ namespace IoLogCostTests
             DebugEventLogs       logs     (machine);
             std::vector<double>  on;
             std::vector<double>  off;
+            std::vector<double>  ratios;
             Word                 at       = kLoop;
             int                  round    = 0;
             double               slowdown = 0.0;
@@ -96,15 +125,13 @@ namespace IoLogCostTests
                 logs.Stop();
 
                 off.push_back (TimeRun (machine));
+                ratios.push_back (on.back() / off.back());
             }
 
-            std::ranges::sort (on);
-            std::ranges::sort (off);
+            slowdown = GetMedian (ratios) - 1.0;
 
-            slowdown = on.front() / off.front() - 1.0;
-
-            Logger::WriteMessage (std::format ("{}: {:.1f} ms with the logs, {:.1f} ms without, fastest of {}: {:+.1f}%\n",
-                                               name, on.front(), off.front(), kRounds, slowdown * 100.0).c_str());
+            Logger::WriteMessage (std::format ("{}: {:.1f} million host cycles with the logs, {:.1f} without, median of {}: {:+.1f}%\n",
+                                               name, GetMedian (on), GetMedian (off), kRounds, slowdown * 100.0).c_str());
 
             return slowdown;
         }
@@ -140,6 +167,27 @@ namespace IoLogCostTests
         TEST_METHOD (TheFastestSpeakerLoopStaysWithinItsBound)
         {
             AssertWithin (MeasureSlowdown ({ 0xAD, 0x30, 0xC0, 0xCA, 0xD0, 0xFA, 0x4C, 0x00, 0x03 }, "speaker loop"), kWorstAllowed);
+        }
+
+
+        //  $0300: LDA $C050 / LDA $C051 / JMP $0300
+        TEST_METHOD (TheFastestVideoSwitchLoopStaysWithinItsBound)
+        {
+            AssertWithin (MeasureSlowdown ({ 0xAD, 0x50, 0xC0, 0xAD, 0x51, 0xC0, 0x4C, 0x00, 0x03 }, "video switch loop"), kVideoAllowed);
+        }
+
+
+        //  $0300: STA $C401 / JMP $0300, the Mockingboard's first 6522
+        TEST_METHOD (TheFastestMockingboardLoopStaysWithinItsBound)
+        {
+            AssertWithin (MeasureSlowdown ({ 0x8D, 0x01, 0xC4, 0x4C, 0x00, 0x03 }, "Mockingboard loop"), kBoardAllowed);
+        }
+
+
+        //  $0300: LDA $C010 / JMP $0300
+        TEST_METHOD (TheKeyboardStrobeCostsNothingMeasurable)
+        {
+            AssertWithin (MeasureSlowdown ({ 0xAD, 0x10, 0xC0, 0x4C, 0x00, 0x03 }, "keyboard strobe loop"), kQuietAllowed);
         }
     };
 }

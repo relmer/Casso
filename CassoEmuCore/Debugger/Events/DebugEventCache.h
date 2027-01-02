@@ -95,18 +95,7 @@ public:
 
     void  Append (uint64_t position, uint64_t cycle, const T & event, std::shared_ptr<const std::vector<Byte>> data = nullptr)
     {
-        Entry  & entry = Push (position, cycle);
-
-
-
-        entry.event  = event;
-        entry.data   = std::move (data);
-        m_bytes     += GetBytes (entry);
-
-        while (m_bytes > kMaxBytes && m_count > 1)
-        {
-            DropOldest();
-        }
+        AppendInPlace (position, cycle, std::move (data)) = event;
     }
 
     //  Appends an entry with no bytes and returns its event for the caller to
@@ -115,6 +104,24 @@ public:
     T &   AppendInPlace (uint64_t position, uint64_t cycle)
     {
         return Push (position, cycle).event;
+    }
+
+    //  The same for an entry with bytes.
+    T &   AppendInPlace (uint64_t position, uint64_t cycle, std::shared_ptr<const std::vector<Byte>> data)
+    {
+        Entry  & entry = Push (position, cycle);
+
+
+
+        entry.data  = std::move (data);
+        m_bytes    += GetBytes (entry);
+
+        while (m_bytes > kMaxBytes && m_count > 1)
+        {
+            DropOldest();
+        }
+
+        return entry.event;
     }
 
     //  Drops every entry at or after position, newest first. After a cut to

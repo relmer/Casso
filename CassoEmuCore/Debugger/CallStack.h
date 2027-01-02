@@ -230,11 +230,11 @@ private:
         std::optional<uint16_t>  source;
     };
 
-    Pending  MakePending (const WatchedFetch & fetch) const;
+    Pending  MakePending (const WatchedFetch & fetch, const DebugAddress & stack) const;
 
     bool  TryApplyPlain     (const WatchedFetch & held, Word pc, Byte sp);
     bool  TryReturnPlain    (Word pc, Byte sp);
-    void  MakeFrames        ();
+    void  MakeFrames        (const DebugAddress & stack);
     void  Apply             (const Pending & held, Word pc, Byte sp);
     bool  TryApplyInterrupt (const Pending & held, Word pc, Byte sp);
     void  Push              (CallFrameKind kind, const Pending & held, Word target);

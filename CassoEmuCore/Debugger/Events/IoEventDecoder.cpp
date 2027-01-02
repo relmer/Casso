@@ -126,62 +126,63 @@ void IoEventDecoder::GetFilter (IoAccessFilter & outFilter) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t IoEventDecoder::DecodeOther (
-    MachineHost  & machine,
-    Word           address,
-    Byte           value,
-    bool           isWrite,
-    Events       & outEvents)
+void IoEventDecoder::DecodeOther (
+    MachineHost     & machine,
+    Word              address,
+    Byte              value,
+    bool              isWrite,
+    IIoEventWriter  & writer)
 {
-    uint16_t  after    = 0;
-    int       slot     = isWrite ? GetBoardSlot (address) : 0;
-    bool      isScroll = m_isApple3 && address >= Apple3Video::kSmoothScrollOff && address <= Apple3Video::kSmoothScrollOn;
-    size_t    count    = 0;
-    bool      isChange = false;
+    uint16_t   after    = m_videoBits;
+    int        slot     = isWrite ? GetBoardSlot (address) : 0;
+    bool       isScroll = m_isApple3 && address >= Apple3Video::kSmoothScrollOff && address <= Apple3Video::kSmoothScrollOn;
+    bool       isChange = false;
+    IoEvent  * event    = nullptr;
 
 
 
     if (!m_isApple3 && address == IoEventLog::kVblSwitch && !isWrite)
     {
-        return DecodeVblRead (machine, address, value, outEvents[0]) ? 1 : 0;
+        DecodeVblRead (machine, address, value, writer);
+        return;
+    }
+
+    if (slot > 0)
+    {
+        DecodeBoard (machine, slot, address, value, writer);
+        return;
     }
 
     if (isScroll || IoEventLog::IsVideoSwitch (address, isWrite))
     {
         after = GetVideoModeBits (machine);
     }
-    else
-    {
-        after = m_videoBits;
-    }
 
     isChange = after != m_videoBits;
 
     if (isChange)
     {
-        FillVideo (machine, IoEventKind::VideoMode, address, value, isWrite, outEvents[count]);
+        event = AddVideo (machine, IoEventKind::VideoMode, address, 0, isWrite, writer);
 
-        outEvents[count].value     = 0;
-        outEvents[count].turnedOn  = (uint16_t) (after & ~m_videoBits);
-        outEvents[count].turnedOff = (uint16_t) (m_videoBits & ~after);
-        outEvents[count].length    = after;
+        if (event != nullptr)
+        {
+            event->turnedOn  = (uint16_t) (after & ~m_videoBits);
+            event->turnedOff = (uint16_t) (m_videoBits & ~after);
+            event->length    = after;
+        }
 
         m_videoBits = after;
-        count++;
     }
 
-    if (!isWrite && address >= IoEventLog::kDisplayFirst && address <= IoEventLog::kDisplayLast &&
-        DecodeBusRead (machine, address, value, isChange, outEvents[count]))
+    if (!isWrite && address >= IoEventLog::kDisplayFirst && address <= IoEventLog::kDisplayLast)
     {
-        count++;
+        DecodeBusRead (machine, address, value, isChange, writer);
     }
 
-    if (IoEventLog::IsMapSwitch (address, isWrite) && DecodeMap (machine, address, outEvents[count]))
+    if (IoEventLog::IsMapSwitch (address, isWrite))
     {
-        count++;
+        DecodeMap (machine, address, writer);
     }
-
-    return (slot > 0) ? DecodeBoard (machine, slot, address, value, *m_cycles, outEvents) : count;
 }
 
 
@@ -234,56 +235,47 @@ std::array<Byte, 3> IoEventDecoder::ReadCode (MachineHost & machine, Word addres
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IoEventDecoder::GetPc
+//  IoEventDecoder::AddVideo
 //
-//  The address of the instruction that made the access.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Word IoEventDecoder::GetPc (MachineHost & machine) const
-{
-    return *machine.GetCpu()->GetInstructionStartPtr();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoEventDecoder::FillVideo
-//
-//  What every entry of the video log has: the access, the instruction that
-//  made it, the beam's place and the mode.
+//  An entry of the video log, with what every one has: the access, the
+//  instruction that made it, the beam's place and the mode. Returns nullptr
+//  when no log takes it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void IoEventDecoder::FillVideo (
-    MachineHost  & machine,
-    IoEventKind    kind,
-    Word           address,
-    Byte           value,
-    bool           isWrite,
-    IoEvent      & outEvent) const
+IoEvent * IoEventDecoder::AddVideo (
+    MachineHost     & machine,
+    IoEventKind       kind,
+    Word              address,
+    Byte              value,
+    bool              isWrite,
+    IIoEventWriter  & writer) const
 {
     const VideoTiming  * timing = machine.GetVideoTiming();
+    IoEvent            * event  = writer.AddEvent (kind, *m_cycles);
 
 
 
-    outEvent             = IoEvent();
-    outEvent.cycle       = *m_cycles;
-    outEvent.kind        = kind;
-    outEvent.address     = address;
-    outEvent.value       = value;
-    outEvent.control     = isWrite ? 1 : 0;
-    outEvent.block       = GetPc (machine);
-    outEvent.code        = ReadCode (machine, GetPc (machine));
-    outEvent.length      = m_videoBits;
-    outEvent.scanline    = (timing != nullptr) ? timing->GetCurrentScanline() : 0;
-    outEvent.cycleInLine = (timing != nullptr) ? timing->GetHorizontalPos()   : 0;
+    if (event == nullptr)
+    {
+        return nullptr;
+    }
 
-    outEvent.cycleInFrame = outEvent.scanline * VideoTiming::kCyclesPerScanline + outEvent.cycleInLine;
-    outEvent.isApple2Mode = machine.GetApple3() != nullptr && machine.GetApple3()->GetMmu().IsLockedOut();
+    event->cycle       = *m_cycles;
+    event->kind        = kind;
+    event->address     = address;
+    event->value       = value;
+    event->control     = isWrite ? 1 : 0;
+    event->block       = *m_pc;
+    event->code        = ReadCode (*m_pc);
+    event->length      = m_videoBits;
+    event->scanline    = (timing != nullptr) ? timing->GetCurrentScanline() : 0;
+    event->cycleInLine = (timing != nullptr) ? timing->GetHorizontalPos()   : 0;
+
+    event->cycleInFrame = event->scanline * VideoTiming::kCyclesPerScanline + event->cycleInLine;
+    event->isApple2Mode = m_isApple3 && machine.GetApple3()->GetMmu().IsLockedOut();
+
+    return event;
 }
 
 
@@ -294,16 +286,16 @@ void IoEventDecoder::FillVideo (
 //
 //  IoEventDecoder::DecodeVblRead
 //
-//  Fills in the entry of a read of the VBL switch, and returns whether bit 7
-//  differs from the read before.
+//  Adds an entry of a read of the VBL switch when bit 7 differs from the read
+//  before.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool IoEventDecoder::DecodeVblRead (
-    MachineHost  & machine,
-    Word           address,
-    Byte           value,
-    IoEvent      & outEvent)
+void IoEventDecoder::DecodeVblRead (
+    MachineHost     & machine,
+    Word              address,
+    Byte              value,
+    IIoEventWriter  & writer)
 {
     Byte  bit       = (Byte) (value & IoEventLog::kVblBit);
     bool  isChanged = m_vblBit.has_value() && *m_vblBit != bit;
@@ -314,10 +306,8 @@ bool IoEventDecoder::DecodeVblRead (
 
     if (isChanged)
     {
-        FillVideo (machine, IoEventKind::VblRead, address, value, false, outEvent);
+        (void) AddVideo (machine, IoEventKind::VblRead, address, value, false, writer);
     }
-
-    return isChanged;
 }
 
 
@@ -328,19 +318,18 @@ bool IoEventDecoder::DecodeVblRead (
 //
 //  IoEventDecoder::DecodeBusRead
 //
-//  Fills in the entry of a loop on the floating bus at its second read, and
-//  returns whether this read is that one.
+//  Adds the entry of a loop on the floating bus at its second read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool IoEventDecoder::DecodeBusRead (
-    MachineHost  & machine,
-    Word           address,
-    Byte           value,
-    bool           isChange,
-    IoEvent      & outEvent)
+void IoEventDecoder::DecodeBusRead (
+    MachineHost     & machine,
+    Word              address,
+    Byte              value,
+    bool              isChange,
+    IIoEventWriter  & writer)
 {
-    Word      pc     = GetPc (machine);
+    Word      pc     = *m_pc;
     uint64_t  cycle  = *m_cycles;
     bool      isLoop = m_hasBusRead && !isChange && pc == m_busPc && cycle > m_busCycle && cycle - m_busCycle <= kLoopCycles;
     bool      isNew  = isLoop && !m_isBusReported;
@@ -354,10 +343,8 @@ bool IoEventDecoder::DecodeBusRead (
 
     if (isNew)
     {
-        FillVideo (machine, IoEventKind::BusRead, address, value, false, outEvent);
+        (void) AddVideo (machine, IoEventKind::BusRead, address, value, false, writer);
     }
-
-    return isNew;
 }
 
 
@@ -368,38 +355,40 @@ bool IoEventDecoder::DecodeBusRead (
 //
 //  IoEventDecoder::DecodeMap
 //
-//  Fills in the entry of an access that changed the memory map, and returns
-//  whether it did.
+//  Adds an entry of an access that changed the memory map.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool IoEventDecoder::DecodeMap (
-    MachineHost  & machine,
-    Word           address,
-    IoEvent      & outEvent)
+void IoEventDecoder::DecodeMap (
+    MachineHost     & machine,
+    Word              address,
+    IIoEventWriter  & writer)
 {
-    uint16_t  after = GetMemoryMapBits (machine);
+    uint16_t   after = GetMemoryMapBits (machine);
+    IoEvent  * event = nullptr;
 
 
 
     if (after == m_mapBits)
     {
-        return false;
+        return;
     }
 
-    outEvent           = IoEvent();
-    outEvent.cycle     = *m_cycles;
-    outEvent.kind      = IoEventKind::MemorySwitch;
-    outEvent.address   = address;
-    outEvent.turnedOn  = (uint16_t) (after & ~m_mapBits);
-    outEvent.turnedOff = (uint16_t) (m_mapBits & ~after);
-    outEvent.length    = after;
-    outEvent.block     = GetPc (machine);
-    outEvent.code      = ReadCode (machine, GetPc (machine));
+    event = writer.AddEvent (IoEventKind::MemorySwitch, *m_cycles);
+
+    if (event != nullptr)
+    {
+        event->cycle     = *m_cycles;
+        event->kind      = IoEventKind::MemorySwitch;
+        event->address   = address;
+        event->turnedOn  = (uint16_t) (after & ~m_mapBits);
+        event->turnedOff = (uint16_t) (m_mapBits & ~after);
+        event->length    = after;
+        event->block     = *m_pc;
+        event->code      = ReadCode (*m_pc);
+    }
 
     m_mapBits = after;
-
-    return true;
 }
 
 
@@ -429,6 +418,44 @@ int IoEventDecoder::GetBoardSlot (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IoEventDecoder::AddBoard
+//
+//  An entry of a write to a Mockingboard's page, with the access and the
+//  instruction that made it. Returns nullptr when no log takes it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IoEvent * IoEventDecoder::AddBoard (
+    IoEventKind       kind,
+    int               slot,
+    Word              address,
+    Byte              value,
+    IIoEventWriter  & writer) const
+{
+    IoEvent  * event = writer.AddEvent (kind, *m_cycles);
+
+
+
+    if (event != nullptr)
+    {
+        event->cycle   = *m_cycles;
+        event->kind    = kind;
+        event->slot    = (Byte) slot;
+        event->address = address;
+        event->value   = value;
+        event->block   = *m_pc;
+        event->code    = ReadCode (*m_pc);
+    }
+
+    return event;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IoEventDecoder::DecodeBoard
 //
 //  A write to the card's page: bit 7 of the address picks the chip and the
@@ -440,34 +467,26 @@ int IoEventDecoder::GetBoardSlot (Word address) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t IoEventDecoder::DecodeBoard (
-    MachineHost  & machine,
-    int            slot,
-    Word           address,
-    Byte           value,
-    uint64_t       cycle,
-    Events       & outEvents)
+void IoEventDecoder::DecodeBoard (
+    MachineHost     & machine,
+    int               slot,
+    Word              address,
+    Byte              value,
+    IIoEventWriter  & writer)
 {
-    MockingboardCard  * card    = nullptr;
-    int                 chip    = ((address & kChipSelect) != 0) ? 1 : 0;
-    Byte                reg     = (Byte) (address & kRegMask);
-    Word                offset  = (Word) (address & kPageMask);
-    size_t              count   = 1;
-    IoEvent             entry;
+    MockingboardCard  * card   = nullptr;
+    int                 chip   = ((address & kChipSelect) != 0) ? 1 : 0;
+    Byte                reg    = (Byte) (address & kRegMask);
+    Word                offset = (Word) (address & kPageMask);
+    IoEvent           * event  = AddBoard (IoEventKind::ViaWrite, slot, address, value, writer);
 
 
 
-    entry.cycle   = cycle;
-    entry.kind    = IoEventKind::ViaWrite;
-    entry.slot    = (Byte) slot;
-    entry.address = address;
-    entry.chip    = (Byte) chip;
-    entry.reg     = reg;
-    entry.value   = value;
-    entry.block   = GetPc (machine);
-    entry.code    = ReadCode (machine, GetPc (machine));
-
-    outEvents[0] = entry;
+    if (event != nullptr)
+    {
+        event->chip = (Byte) chip;
+        event->reg  = reg;
+    }
 
     for (MockingboardCard * each : machine.GetRefs().mockingboards)
     {
@@ -476,28 +495,25 @@ size_t IoEventDecoder::DecodeBoard (
 
     if (card == nullptr)
     {
-        return count;
+        return;
     }
 
-    if (reg == kRegOrb && DecodeAyWrite (*card, chip, cycle, outEvents[count]))
+    if (reg == kRegOrb)
     {
-        outEvents[count].block = entry.block;
-        count++;
+        DecodeAyWrite (*card, chip, writer);
     }
 
     if (card->IsInstalledSpeech (offset))
     {
         //  The card has a speech chip in one socket, whichever 6522 the
-        //  address selects too.
-        entry.kind = IoEventKind::SpeechWrite;
-        entry.chip = 0;
-        entry.reg  = Ssi263::SelectRegister ((Byte) offset);
+        //  address selects too, so the entry has no chip.
+        event = AddBoard (IoEventKind::SpeechWrite, slot, address, value, writer);
 
-        outEvents[count] = entry;
-        count++;
+        if (event != nullptr)
+        {
+            event->reg = Ssi263::SelectRegister ((Byte) offset);
+        }
     }
-
-    return count;
 }
 
 
@@ -508,50 +524,51 @@ size_t IoEventDecoder::DecodeBoard (
 //
 //  IoEventDecoder::DecodeAyWrite
 //
-//  Fills in the AY write a change on port B's control lines makes, and returns
-//  whether there is one. Reset low clears the decode.
+//  Adds an entry of the AY write a change on port B's control lines makes.
+//  Reset low clears the decode.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool IoEventDecoder::DecodeAyWrite (
+void IoEventDecoder::DecodeAyWrite (
     MockingboardCard  & card,
     int                 chip,
-    uint64_t            cycle,
-    IoEvent           & outEvent)
+    IIoEventWriter    & writer)
 {
-    Byte  portB   = card.GetVia (chip).GetPortB();
-    Byte  control = (Byte) (portB & kAyControl);
-    int   slot    = card.GetSlot() % kSlotCount;
+    Byte       portB   = card.GetVia (chip).GetPortB();
+    Byte       control = (Byte) (portB & kAyControl);
+    int        slot    = card.GetSlot() % kSlotCount;
+    IoEvent  * event   = nullptr;
 
 
 
     if ((portB & kAyResetLow) == 0)
     {
         m_lastControl[slot][chip] = 0;
-        return false;
+        return;
     }
 
     if (control == m_lastControl[slot][chip])
     {
-        return false;
+        return;
     }
 
     m_lastControl[slot][chip] = control;
 
-    if (control != kAyWrite)
+    if (control == kAyWrite)
     {
-        return false;
+        event = writer.AddEvent (IoEventKind::AyWrite, *m_cycles);
     }
 
-    outEvent       = IoEvent();
-    outEvent.cycle = cycle;
-    outEvent.kind  = IoEventKind::AyWrite;
-    outEvent.slot  = (Byte) slot;
-    outEvent.chip  = (Byte) chip;
-    outEvent.reg   = card.GetPsg (chip).GetLatchedAddress();
-    outEvent.value = card.GetVia (chip).GetPortA();
-
-    return true;
+    if (event != nullptr)
+    {
+        event->cycle = *m_cycles;
+        event->kind  = IoEventKind::AyWrite;
+        event->slot  = (Byte) slot;
+        event->chip  = (Byte) chip;
+        event->reg   = card.GetPsg (chip).GetLatchedAddress();
+        event->value = card.GetVia (chip).GetPortA();
+        event->block = *m_pc;
+    }
 }
 
 

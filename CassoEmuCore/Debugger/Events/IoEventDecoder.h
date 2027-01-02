@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IIoAccessSink.h"
+#include "Debugger/Events/IIoEventWriter.h"
 #include "Debugger/IoEventLog.h"
 
 class MachineHost;
@@ -34,33 +35,38 @@ class MockingboardCard;
 class IoEventDecoder
 {
 public:
-    //  A write to port B, the AY write it makes, and the speech chip's write,
-    //  whose registers alias the first 6522's.
-    static constexpr size_t  kMaxEvents = 3;
+    void    Seed (MachineHost & machine);
 
-    using Events = std::array<IoEvent, kMaxEvents>;
-
-    void    Seed   (MachineHost & machine);
-
-    //  The entries one access makes, at most kMaxEvents, in outEvents; the
-    //  count is returned. A speaker toggle, much the commonest, is filled in
-    //  here, from the cycle counter Seed took.
-    size_t  Decode (MachineHost & machine, Word address, Byte value, bool isWrite, Events & outEvents)
+    //  Adds the entries one access makes to writer. A speaker toggle, much the
+    //  commonest, is filled in here, from the cycle counter Seed took.
+    void    Decode (MachineHost & machine, Word address, Byte value, bool isWrite, IIoEventWriter & writer)
     {
+        IoEvent  * event = nullptr;
+
+
+
         if (!IoEventLog::IsSpeaker (address))
         {
-            return DecodeOther (machine, address, value, isWrite, outEvents);
+            DecodeOther (machine, address, value, isWrite, writer);
+            return;
         }
 
-        FillSpeaker (address, outEvents[0]);
-        return 1;
+        event = writer.AddEvent (IoEventKind::Speaker, *m_cycles);
+
+        if (event != nullptr)
+        {
+            FillSpeaker (address, *event);
+        }
     }
 
     //  A speaker toggle's entry, in outEvent, which can be the log's entry
-    //  itself. Every field is set.
+    //  itself. Every field is set. outEvent is constructed in place: assigning
+    //  an IoEvent() builds it on the stack in small stores and copies it with
+    //  wide loads, which stall the processor.
     void    FillSpeaker (Word address, IoEvent & outEvent) const
     {
-        outEvent         = IoEvent();
+        std::construct_at (&outEvent);
+
         outEvent.cycle   = *m_cycles;
         outEvent.kind    = IoEventKind::Speaker;
         outEvent.address = address;
@@ -105,13 +111,18 @@ private:
     //  same instruction, is a loop.
     static constexpr uint64_t  kLoopCycles = 65;
 
-    void    FillVideo     (MachineHost & machine, IoEventKind kind, Word address, Byte value, bool isWrite, IoEvent & outEvent) const;
-    bool    DecodeVblRead (MachineHost & machine, Word address, Byte value, IoEvent & outEvent);
-    bool    DecodeBusRead (MachineHost & machine, Word address, Byte value, bool isChange, IoEvent & outEvent);
-    Word    GetPc         (MachineHost & machine) const;
+    IoEvent *  AddVideo      (MachineHost & machine, IoEventKind kind, Word address, Byte value, bool isWrite, IIoEventWriter & writer) const;
+    IoEvent *  AddBoard      (IoEventKind kind, int slot, Word address, Byte value, IIoEventWriter & writer) const;
+    int        GetBoardSlot  (Word address) const;
+    void       DecodeOther   (MachineHost & machine, Word address, Byte value, bool isWrite, IIoEventWriter & writer);
+    void       DecodeVblRead (MachineHost & machine, Word address, Byte value, IIoEventWriter & writer);
+    void       DecodeBusRead (MachineHost & machine, Word address, Byte value, bool isChange, IIoEventWriter & writer);
+    void       DecodeMap     (MachineHost & machine, Word address, IIoEventWriter & writer);
+    void       DecodeBoard   (MachineHost & machine, int slot, Word address, Byte value, IIoEventWriter & writer);
+    void       DecodeAyWrite (MockingboardCard & card, int chip, IIoEventWriter & writer);
 
     //  The bytes of an instruction in one page of RAM or the main ROM are read
-    //  here, since a sound can toggle the speaker every few cycles.
+    //  here, since a program can toggle a switch every few cycles.
     std::array<Byte, 3>  ReadCode (Word address) const
     {
         const Byte  * page   = (m_pages != nullptr) ? m_pages[address >> kPageShift] : nullptr;
@@ -124,12 +135,6 @@ private:
 
         return { page[offset], page[offset + 1], page[offset + 2] };
     }
-
-    size_t  DecodeOther   (MachineHost & machine, Word address, Byte value, bool isWrite, Events & outEvents);
-    bool    DecodeMap     (MachineHost & machine, Word address, IoEvent & outEvent);
-    int     GetBoardSlot  (Word address) const;
-    size_t  DecodeBoard   (MachineHost & machine, int slot, Word address, Byte value, uint64_t cycle, Events & outEvents);
-    bool    DecodeAyWrite (MockingboardCard & card, int chip, uint64_t cycle, IoEvent & outEvent);
 
     const uint64_t    m_noCycles  = 0;
     const uint64_t  * m_cycles    = &m_noCycles;

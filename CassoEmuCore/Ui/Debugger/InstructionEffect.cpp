@@ -180,7 +180,7 @@ void ShadowCpu::ResolveExtendedIndirect (Byte pointerHigh, Word effectiveAddress
 
 void ShadowCpu::WriteByte (Word address, Byte value)
 {
-    m_writes.push_back (Write { address, value, false, m_extendedAddress == address });
+    m_writes.emplace_back (address, value, false, m_extendedAddress == address);
 }
 
 
