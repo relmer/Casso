@@ -34,17 +34,17 @@ namespace DxuiDialogRunnerTestTypes
     class FakeKeyHost : public IDxuiKeyRouterHost
     {
     public:
-        HWND             GetKeyHwnd              () const               override { return nullptr; }
-        bool             RouteFilteredKey        (WPARAM)               override { return false; }
-        bool             RouteOverlayKey         (WPARAM)               override { return false; }
-        bool             RouteOverlayChar        (wchar_t)              override { return false; }
-        DxuiPopupMenu *  GetOpenContextMenu      ()                     override { return nullptr; }
-        bool             ShowKeyboardContextMenu ()                     override { return false; }
-        bool             RouteKeyToControls      (const DxuiKeyEvent &) override { return false; }
-        bool             RunMappedCommand        (int)                  override { return false; }
-        void             ShowFocusCue            ()                     override {}
-        void             BeginKeyBatch           ()                     override {}
-        void             EndKeyBatch             ()                     override {}
+        HWND             GetKeyHwnd             () const               override { return nullptr; }
+        bool             RouteFilteredKey       (WPARAM)               override { return false; }
+        bool             RouteOverlayKey        (WPARAM)               override { return false; }
+        bool             RouteOverlayChar       (wchar_t)              override { return false; }
+        DxuiPopupMenu *  GetOpenContextMenu     ()                     override { return nullptr; }
+        bool             ShowKeyboardContextMenu()                     override { return false; }
+        bool             RouteKeyToControls     (const DxuiKeyEvent &) override { return false; }
+        bool             RunMappedCommand       (int)                  override { return false; }
+        void             ShowFocusCue           ()                     override {}
+        void             BeginKeyBatch          ()                     override {}
+        void             EndKeyBatch            ()                     override {}
     };
 
 
