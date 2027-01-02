@@ -500,7 +500,7 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 | Ultima IV | Confirmed: 86, 108 | Confirmed: adding and removing. The game has no removing | From the game's code, in full |
 | Ultima V | Confirmed: 86, 108 | Confirmed: adding and removing | Confirmed: 100 to 6,400, given while the party camps |
 
-Every entry needs its check before the editor uses it.
+Every entry was settled by its check, and the results are in the item for each game.
 
 ## Checks in the game
 

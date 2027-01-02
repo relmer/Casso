@@ -1,6 +1,6 @@
 # Data Model: Ultima Character Editor
 
-The offsets are in [research.md](research.md) and [survey.md](survey.md). A field marked "open: R-nnn" or "Place open" has no confirmed place on the disk, so it isn't in the dialog. The highest number of a range below is the cap to confirm. Until C-5 confirms it, the limit is the highest value seen for the field on a real save, and a range marked "Cap open" has no cap from a source (FR-014).
+The offsets are in [research.md](research.md) and [survey.md](survey.md). A field marked "open: R-nnn" or "Place open" has no confirmed place on the disk, so it isn't in the dialog. The highest number of a range below is the limit in the editor, as settled by C-5 (FR-014).
 
 ## UltimaField (Machines/Apple2/Common)
 
@@ -217,9 +217,9 @@ Any ──Undo changes──▶ as on the disk
 
 | Game | Level | Changes |
 |------|-------|---------|
-| III | Experience / 100 + 1 | Hit points most: 100 more for each visit to Lord British, from the starting 100 or 150. The hundreds are at most the level, and at most 25. The tens and ones don't change. To confirm in C-4: R-010 |
+| III | Experience / 100 + 1 | Hit points most: 100 more for each visit to Lord British, from the starting 100 or 150. The hundreds are at most the level, and at most 25. The tens and ones don't change. Confirmed by C-4: R-010 |
 | IV | 1 to 8, at 0, 100, 200, 400, 800, 1,600, 3,200, and 6,400 | Hit points most and left to 100 for each level, status Good, and each attribute up by 1 to 8, to 50 at most |
-| V | 1 to 8, at Ultima IV's experience | 30 hit points most for each level, and an attribute. Open: R-015 |
+| V | 1 to 8, at Ultima IV's experience | 30 hit points most for each level, and 1 more of an attribute picked at random, to 30 at most. Confirmed by C-4: R-015 |
 
 A lower level reduces the hit points, and the attributes and the status aren't edited.
 

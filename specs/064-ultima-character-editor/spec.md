@@ -2,7 +2,7 @@
 
 **Feature Branch**: `064-ultima-character-editor`
 **Created**: 2026-12-23
-**Status**: Draft
+**Status**: Implemented
 **Input**: User description: "Add the character editor of the Wizardry previews for Ultima (all versions). An Edit characters button on the preview of an Ultima saved game opens a dialog that edits each character and the party's stores, and writes the changes back to the disk image. The Ultima III, IV, and V previews also get the layout of the Wizardry previews, with each attribute's label beside its value."
 
 ## Games in scope
@@ -98,7 +98,7 @@ A player who ran out of food, gold, keys, or reagents deep in a dungeon adds mor
 
 ### User Story 4 - Read an Ultima preview at any width (Priority: P2)
 
-A user previews an Ultima III, IV, or V disk in a pane of medium width. Today the attributes are in one field as "Str / Dex / Int / Wis 20 / 15 / 5 / 10". The user can read each attribute's value beside its label at every width.
+A user previews an Ultima III, IV, or V disk in a pane of medium width. Before this feature, the attributes were in one field as "Str / Dex / Int / Wis 20 / 15 / 5 / 10". The user can read each attribute's value beside its label at every width.
 
 **Why this priority**: The unpaired labels are a defect in every preview of three games, and the preview is where an edit is confirmed.
 
@@ -106,7 +106,7 @@ A user previews an Ultima III, IV, or V disk in a pane of medium width. Today th
 
 **Acceptance Scenarios**:
 
-1. **Given** an Ultima III disk in a pane of any width, **When** it is previewed, **Then** each attribute's value is beside its label, as "Str 1   Dex 2   Int 3   Wis 4".
+1. **Given** an Ultima III disk in a pane of any width, **When** it is previewed, **Then** each attribute's value is beside its label, as "Strength 1   Dexterity 2   Intelligence 3   Wisdom 4", or "Str 1   Dex 2   Int 3   Wis 4" in a narrow pane.
 2. **Given** a pane too narrow for a table, **When** a character is displayed, **Then** the first line has the name in bold, then the sex, race, class, and level in the style of the Wizardry previews.
 3. **Given** a character's list of weapons, **When** it is longer than the pane, **Then** it wraps between two items, under its first item.
 4. **Given** the virtues of Ultima IV in a narrow pane, **When** they are displayed, **Then** each virtue has its value beside it, in bold.
@@ -200,7 +200,7 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 
 - **Ultima III, two copies of a member**: the disk has each party member both in the party and on the roster, where the copy is from when the party was formed. The dialog lists the member once, with the party's values.
 - **An unreadable sector**: a captured disk with an unreadable sector in its map can be edited, since the characters are elsewhere. When a changed character is on a track with an unreadable sector, the write fails as a whole, the image is as it was, and the message states the reason.
-- **A disk with no party**: an Ultima III disk on which no party is formed isn't recognized as a saved game today. FR-045 adds it.
+- **A disk with no party**: an Ultima III disk on which no party is formed has a preview with its roster, and its characters can be edited (FR-045).
 - **An empty roster or party slot**: it isn't listed.
 - **A new player disk with no character**: the button is disabled, with a tooltip stating that the disk has no characters.
 - **A character with 0 hit points and a living status on the disk**: both values are valid until one is edited.
@@ -236,15 +236,18 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 
 #### Character fields
 
-- **FR-013**: The dialog MUST edit each of these fields that the game stores: attributes, hit points left and most, magic points, experience, level, status, food, gold, equipped weapon, equipped armor, and the count of each weapon and armor. In Ultima IV, the most hit points follow the level, and MUST be read-only. In Ultima III and V, they MUST be editable.
+- **FR-013**: The dialog MUST edit each of these fields that the game stores: attributes, hit points left and most, magic points, experience, status, food, gold, equipped weapon, equipped armor, and the count of each weapon and armor. The level follows from another value (FR-019). In Ultima IV, the most hit points follow the level, and MUST be read-only. In Ultima III and V, they MUST be editable.
 - **FR-014**: The upper limit of each field MUST be the game's cap for it, confirmed in the game. Until the cap is confirmed, the field MUST be editable up to the highest value seen for it on a real save, one whose value is from play and not from an edit. When the cap is confirmed, the limit MUST widen to it.
 - **FR-015**: A value that is the same as on the disk MUST be valid, whatever its range. A field MUST be validated only when its value differs from the value on the disk.
 - **FR-016**: Hit points left MUST be from 1 to the most for a living character, in the games that store a most.
 - **FR-017**: In the games with a status, setting it to Dead, or to Ashes in Ultima III, MUST set the hit points left to 0 and make that field read-only. A change from either to a living status MUST set the hit points left to 1 when they are 0, and make the field editable.
-- **FR-018**: The choices of status MUST be the game's: Good, Poisoned, Dead, and Ashes in Ultima III, and Good, Poisoned, Asleep, and Dead in Ultima IV and V.
-- **FR-019**: Level and experience MUST follow the game's relation between them. An edit of the experience MUST set the level by the game's rule, and the level MUST NOT be a separate field. In a game whose level gain changes other values, such as hit points, attributes, or magic points, the experience MUST be edited in a Level dialog with the layout of Wizardry's, which changes those values by the game's rule. The attributes MUST be editable in it, and the most hit points too where more than one value is possible in the game for a level. An edit MUST NOT produce a pair that the game can't. In a game whose rule isn't found, such as the 1981 Ultima and Ultima II, the experience MUST be editable, the level MUST be left as the game computes it, and the editor MUST NOT write a level.
+- **FR-018**: The choices of status MUST be the game's: Good, Poisoned, Dead, and Ashes in Ultima III, Good, Poisoned, Asleep, and Dead in Ultima IV, and the same four and Charmed in Ultima V.
+- **FR-019**: Level and experience MUST follow the game's relation between them. An edit of the experience MUST set the level by the game's rule, and the level MUST NOT be a separate field. In the 1981 Ultima, the level follows from the game's clock, so the experience MUST NOT change it. In a game whose level gain changes other values, such as hit points, attributes, or magic points, the experience MUST be edited in a Level dialog with the layout of Wizardry's, which changes those values by the game's rule. The attributes MUST be editable in it, and the most hit points too where more than one value is possible in the game for a level. An edit MUST NOT produce a pair that the game can't. In Ultima I and II, the game computes the level and doesn't save it, so the editor MUST NOT write a level.
 - **FR-020**: The equipped weapon and armor MUST be chosen from the game's list. A choice that the class can't use MUST have a warning that doesn't block OK. The plan MUST include a check in each game of what happens with such equipment.
 - **FR-021**: Magic points MUST be limited to the most the game allows for the class and attributes, once that rule is confirmed. Until then, the limit is the one in FR-014.
+- **FR-049**: The inventory MUST list only the items the character or the party has, and MUST have a dialog that adds any other item of the game. An item whose count is changed to 0 MUST stay in the list until the editor closes.
+- **FR-050**: The count of an item MUST be edited in its row of the list.
+- **FR-051**: Numbers of four or more digits MUST have thousands separators in the editor and the previews.
 
 #### Party fields
 
@@ -255,7 +258,7 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 - **FR-026**: For Ultima I and II, the dialog MUST edit the counts of the other items in the inventory. The vehicles in Ultima I's inventory MUST be displayed read-only, as transport is in FR-027.
 - **FR-027**: The location and the transport MUST be displayed, and MUST be changed only by an action that moves a stranded party to a safe place. The action MUST be in each game where a safe location is found by research and confirmed in the game, and MUST NOT be in any other. After it, the game MUST resume with the party on foot at that place.
 - **FR-028**: The dialog MUST edit the characters in the party, and the characters outside it in Ultima III and V. In Ultima IV, a companion who hasn't joined MUST be read-only until added to the party.
-- **FR-029**: In Ultima III, IV, and V, the dialog MUST add characters to the party and remove them, up to the game's largest party and down to one member. Everything else that the game changes on the disk with the membership MUST be changed too. In a game where that can't be established and confirmed in the game, the membership MUST be read-only, and research.md MUST have the reason. There are two exceptions. In Ultima IV, when only adding a member is confirmed, the dialog MUST add members and MUST NOT have an action to remove them. On an Ultima III disk with no party, the dialog MUST NOT add members, since only the game can form a party.
+- **FR-029**: In Ultima III, IV, and V, the dialog MUST add characters to the party and remove them, up to the game's largest party and down to one member. Everything else that the game changes on the disk with the membership MUST be changed too. In a game where that can't be established and confirmed in the game, the membership MUST be read-only, and research.md MUST have the reason. On an Ultima III disk with no party, the dialog MUST NOT add members, since only the game can form a party.
 
 #### Saving
 
@@ -275,9 +278,10 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 - **FR-040**: Below the width of a table, each character MUST start with a line of the name in bold, then the sex, race, class, and level in italics, where the game has them. At every width, the order, the columns, and the style of a character MUST match the Wizardry previews.
 - **FR-041**: Under that line, each list MUST have a label with no colon, and its items in the next column in the text color, not in bold. A list MUST have commas between its items, MUST wrap between two items, and MUST wrap under the first item. When only two fields fit on a line, the value MUST be on the line under its label, indented one stop. A heading or a line of attributes that needs two lines MUST be split into lines of about the same width.
 - **FR-042**: Weapons, armor, items, and other text from the game MUST be in mixed case. A character's name in the editor MUST be in mixed case, with a Roman numeral in capitals. A name with a lowercase letter MUST be displayed as it is on the disk.
-- **FR-043**: Every field the editor can change MUST be in the preview, so an edit can be confirmed there. This includes the fields that the previews don't have today: Ultima I's experience, Ultima III's marks and party stores, Ultima IV's food, gold, reagents, stones, runes, and items, and Ultima V's equipment and stores.
-- **FR-044**: The changes to each preview MUST be limited to the characters, the party, and the stores. The position line, the map, and the legend are out of scope.
+- **FR-043**: Every field the editor can change MUST be in the preview, so an edit can be confirmed there. This includes the fields that the previews didn't have before this feature: Ultima I's experience, Ultima III's marks and party stores, Ultima IV's food, gold, reagents, stones, runes, and items, and Ultima V's equipment and stores.
+- **FR-044**: The changes to each preview MUST be limited to the position line, the characters, the party, and the stores, and a command that copies a map as a picture (FR-052). The pictures of the maps and the legends are out of scope.
 - **FR-045**: An Ultima III player disk with a roster and no party MUST be previewed with its roster, and its characters MUST be editable.
+- **FR-052**: The menu of a map in a preview MUST have a command that copies the whole map as a picture. The Wizardry previews MUST have it too.
 
 #### Rules of the games
 
@@ -312,13 +316,11 @@ A user previews an Ultima disk that is write-protected, or one in a CassoLink dr
 - "All versions" means every Ultima with an Apple II release: I, II, III, IV, and V. Both releases of Ultima I are in scope. Their disks and formats have little in common, but Casso Explorer previews both, and "all versions" includes both.
 - Akalabeth isn't in scope. Nothing in the repository decodes or mentions it, and it has no saved game.
 - Only the Apple II versions are in scope.
-- Race, class, and sex are read-only in the first release. The survey didn't rule out that other fields depend on them.
+- Race, class, and sex are read-only. The survey didn't rule out that other fields depend on them.
 - The button's text is "Edit characters..." in every game, including the ones with one character.
-- "Party of up to six" for Ultima V is from the owner's description. The repository's decoder has no limit.
-- Ultima V's status choices are the ones the preview decodes today. A check in the game during implementation finds whether there are others.
 - A disk side with only the program or the maps has no editor.
 - CassoLink drives are excluded, under the same rule as the Wizardry editor.
 - In Ultima III the "Party" entry has the members, the location, and the transport, since the game has no stores for the whole party.
 - The Wizardry editor's dialog layout, unsaved-changes question, backup copy, and write interface are the model. A part that both use is shared, not copied.
-- The Wizardry previews and editor don't change, apart from code that moves so both editors can use it.
+- The Wizardry editor and previews change only where the two features have to match, as in the name field and "Copy map". The changes are in [spec 061](../061-wizardry-character-editor/spec.md).
 - The owner's Ultima III and IV disks are available for the checks. Saved games of Ultima I, II, and V are made in Casso.

@@ -37,7 +37,7 @@ Run `scripts/RunTests.ps1` with a filter for `Ultima*`, `ImageSectorsTarget*`, `
 
 1. In Ultima III, IV, and V, select "Party". The stores are at the right, and the size of the dialog doesn't change.
 2. On a disk with a stranded party, choose "Move to a safe place" and OK. The game resumes at the place in research.md, on foot. Move, enter the castle, exit it, and save.
-3. In a game without the action, confirm that the button isn't displayed.
+3. In Ultima I and II, "Move to a safe place" is on the character's page. Repeat step 2 there.
 
 ## The Wizardry editor
 

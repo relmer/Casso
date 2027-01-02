@@ -2,7 +2,7 @@
 
 N, X, Y, NAME, ITEM, and FILE in a string below are values filled in at run time. A string that is in [the Wizardry contract](../../061-wizardry-character-editor/contracts/character-editor-ui.md) has the same words here. A field is in the dialog only once its place on the disk is confirmed in the game ([research.md](../research.md)).
 
-The owner approves these strings before release (FR-012).
+The owner approved these strings on 2027-01-01 (FR-012).
 
 ## Preview button
 
@@ -18,7 +18,7 @@ The owner approves these strings before release (FR-012).
 
 ## Preview text
 
-- The title, the map, and the legend are out of scope (FR-044).
+- The title, the pictures of the maps, and the legends are out of scope (FR-044).
 - Position line: "Saved game, the party in Britannia (column 86, row 108)", with "the player" in the games with one character. For a map with no name: "Saved game, the party at column 86, row 108". Ultima V has the date and time after it.
 - A number of four or more digits has thousands separators.
 - The menu of a right-click on a map, or of the Menu key or Shift+F10 with a map in view, has "Copy map" after "Copy". It copies the whole map as a picture. The Wizardry previews have it too.
@@ -59,7 +59,7 @@ The layout, the inset areas, and the sizes are the Wizardry character dialog's. 
 | Status        | Drop-down of the game's statuses. Not in Ultima I and II     |
 | Hit points    | Two number edits, left and most, with "of" between them. One number edit in Ultima I and II. The most is read-only in Ultima IV, whose level is its hundreds. Left is read-only while the status is Dead or Ashes |
 | Magic points  | Number edit, then "of N". Read-only for a class with no magic |
-| Experience    | Number edit in Ultima I and II, then "Level N" where the level is known |
+| Experience    | Number edit in Ultima I and II, then "Level N". In the 1981 Ultima, the level follows from the game's clock |
 | Food          | Number edit, in Ultima I, II, and III                        |
 | Gold          | Number edit, in Ultima I, II, and III. "Coin" in Ultima I, 1986 |
 | Weapon        | Drop-down of the game's weapons, with "Hands" first          |
@@ -128,7 +128,7 @@ Disabled tooltips:
 - Magic points of a class without magic: "This class has no magic points."
 - Move to a safe place, when the disk has the party or the character there: "The party is already there, outside Lord British's castle." or "The character is already there, at the starting place of a new game."
 
-In a game with no confirmed safe place, "Move to a safe place" isn't displayed. In a game whose membership can't be edited, the buttons for it aren't displayed. If check C-15 fails for removal, Ultima IV has "Add to party" for a companion who hasn't joined, and "Remove from party" isn't displayed.
+"Add to party" and "Remove from party" are only in Ultima III, IV, and V.
 
 ### Actions
 
@@ -164,8 +164,6 @@ A warning doesn't disable OK.
   - "The party is an Avatar in VIRTUE without its rune. The game can't produce this."
   - "The bell, book, and candle are used in that order in the game."
   - "In the game, a party can't have more members than the first character's level."
-
-The texts about equipment are final only after C-7, which finds what the game does with it.
 
 ## Level dialog
 
