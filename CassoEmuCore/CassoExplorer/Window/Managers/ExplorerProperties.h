@@ -44,6 +44,7 @@ public:
 private:
     void         ShowWizardryCharacters  ();
     void         ShowUltimaCharacters    ();
+    void         RefreshAfterEdit        ();
 
     static std::chrono::local_seconds  GetLocalTime ();
 

@@ -44,7 +44,8 @@ public:
 //  DxuiDialogRunner
 //
 //  Shows a window as a dialog, as Win32's DialogBox and CreateDialog do. A
-//  modal dialog disables its owner and runs a message loop until EndDialog;
+//  modal dialog disables its owner and runs a message loop until EndDialog,
+//  which hides it and enables the owner at once;
 //  a modeless one returns at once and its close callback gets the result.
 //  While either is showing, a timer repaints it, so a focused caret blinks,
 //  and runs its tick.
@@ -71,10 +72,14 @@ public:
     void  SetOnDialogEnd    (std::function<void (int)> fn)    { m_onDialogEnd = std::move (fn); }
 
 private:
+    void  CloseModal ();
+
     IDxuiDialogRunnerHost      & m_host;
     DxuiDialogController       & m_dialog;
     DxuiKeyRouter              & m_keys;
     IDxuiControl               * m_initialFocus = nullptr;
+    HWND                         m_modalOwner   = nullptr;
+    bool                         m_isModalOpen  = false;
     UINT                         m_tickMs       = kDefaultDialogTickMs;
     std::function<void (int)>    m_onDialogEnd;
 };

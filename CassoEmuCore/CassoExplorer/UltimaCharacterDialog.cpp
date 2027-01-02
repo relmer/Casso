@@ -49,7 +49,8 @@ bool UltimaCharacterPanel::OnMouse (const DxuiMouseEvent & ev)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, UltimaEditSession & session, IRosterWriteTarget & target)
+void UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, UltimaEditSession & session, IRosterWriteTarget & target,
+                                  std::function<void()> onWritten)
 {
     HRESULT                                  hr           = S_OK;
     std::unique_ptr<UltimaCharacterDialog>   dialog       = std::make_unique<UltimaCharacterDialog>();
@@ -61,7 +62,7 @@ bool UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const st
 
     if (!hasCharacter)
     {
-        return false;
+        return;
     }
 
     if (!session.HasParty())
@@ -72,6 +73,7 @@ bool UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const st
     dialog->m_theme   = theme;
     dialog->m_session = &session;
     dialog->m_target  = &target;
+    dialog->m_onWritten = std::move (onWritten);
 
     params.title                    = title;
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -87,12 +89,12 @@ bool UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const st
 
     if (FAILED (hr))
     {
-        return false;
+        return;
     }
 
     dialog->SetTheme (theme);
 
-    return dialog->ShowModalDialog (IDOK) == IDOK;
+    dialog->ShowModalDialog (IDOK);
 }
 
 
@@ -144,7 +146,7 @@ void UltimaCharacterDialog::OnCreate()
     m_undo->SetOnClick ([this]() { Undo(); });
 
     m_ok = AddDialogButton (L"OK", IDOK);
-    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); } });
+    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); m_onWritten(); } });
     AddDialogButton (L"Cancel", IDCANCEL)->SetOnClick ([this]() { Cancel(); });
 
     SetKeys();

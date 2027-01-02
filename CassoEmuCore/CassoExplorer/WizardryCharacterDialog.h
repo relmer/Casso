@@ -55,8 +55,10 @@ private:
 class WizardryCharacterDialog : public DxuiDialogWindow
 {
 public:
-    //  True when OK wrote the changes.
-    static bool  Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, RosterEditSession & session, IRosterWriteTarget & target);
+    //  OK writes the changes and then calls `onWritten`, which doesn't wait for
+    //  another window's dialog to close.
+    static void  Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, RosterEditSession & session, IRosterWriteTarget & target,
+                       std::function<void()> onWritten);
 
 protected:
     void  OnCreate     () override;
@@ -133,6 +135,7 @@ private:
     IRosterWriteTarget                         * m_target       = nullptr;
     size_t                                       m_current      = 0;
     int                                          m_listRow      = -1;
+    std::function<void()>                        m_onWritten;
     bool                                         m_loading      = false;
     std::vector<size_t>                          m_rowEdits;
     std::vector<int>                             m_statusShown;

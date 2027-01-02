@@ -50,7 +50,8 @@ void WizardryCharacterPanel::OnEveryMouse (const DxuiMouseEvent & ev)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WizardryCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, RosterEditSession & session, IRosterWriteTarget & target)
+void WizardryCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, RosterEditSession & session, IRosterWriteTarget & target,
+                                    std::function<void()> onWritten)
 {
     HRESULT                                    hr     = S_OK;
     std::unique_ptr<WizardryCharacterDialog>   dialog = std::make_unique<WizardryCharacterDialog>();
@@ -60,12 +61,13 @@ bool WizardryCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const 
 
     if (session.GetEditCount() == 0)
     {
-        return false;
+        return;
     }
 
     dialog->m_theme   = theme;
     dialog->m_session = &session;
     dialog->m_target  = &target;
+    dialog->m_onWritten = std::move (onWritten);
 
     params.title                    = title;
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -81,12 +83,12 @@ bool WizardryCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const 
 
     if (FAILED (hr))
     {
-        return false;
+        return;
     }
 
     dialog->SetTheme (theme);
 
-    return dialog->ShowModalDialog (IDOK) == IDOK;
+    dialog->ShowModalDialog (IDOK);
 }
 
 
@@ -134,7 +136,7 @@ void WizardryCharacterDialog::OnCreate()
                      { 'N', &m_list }, { 'K', &m_grid }, { 'B', &m_spellBook }, { 'M', &m_allItems } });
 
     m_ok = AddDialogButton (L"OK", IDOK);
-    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); } });
+    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); m_onWritten(); } });
     AddDialogButton (L"Cancel", IDCANCEL)->SetOnClick ([this]() { Cancel(); });
 
     FillList();

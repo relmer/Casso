@@ -20,18 +20,19 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WizardrySlotDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, WizardrySlotSession & session, IRosterWriteTarget & target)
+void WizardrySlotDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, WizardrySlotSession & session, IRosterWriteTarget & target,
+                               std::function<void()> onWritten)
 {
     HRESULT                               hr        = S_OK;
     std::unique_ptr<WizardrySlotDialog>   dialog    = std::make_unique<WizardrySlotDialog>();
     DxuiWindow::CreateParams              params;
-    bool                                  isWritten = false;
 
 
 
     dialog->m_theme   = theme;
     dialog->m_session = &session;
     dialog->m_target  = &target;
+    dialog->m_onWritten = std::move (onWritten);
 
     params.title                    = title;
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -48,10 +49,10 @@ bool WizardrySlotDialog::Show (HWND owner, const IDxuiTheme * theme, const std::
 
     dialog->SetTheme (theme);
 
-    isWritten = dialog->ShowModalDialog (IDOK) == IDOK;
+    dialog->ShowModalDialog (IDOK);
 
 Error:
-    return isWritten;
+    return;
 }
 
 
@@ -117,7 +118,7 @@ void WizardrySlotDialog::CreateButtons()
     m_undo->SetOnClick ([this]() { m_session->UndoChanges (m_current); m_actionNote.clear(); ReloadSlot(); });
 
     m_ok = AddDialogButton (L"OK", IDOK);
-    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); } });
+    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); m_onWritten(); } });
 
     AddDialogButton (L"Cancel", IDCANCEL)->SetOnClick ([this]() { Cancel(); });
 }

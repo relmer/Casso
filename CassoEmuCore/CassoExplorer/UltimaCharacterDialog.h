@@ -50,8 +50,10 @@ private:
 class UltimaCharacterDialog : public DxuiDialogWindow
 {
 public:
-    //  True when OK wrote the changes.
-    static bool  Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, UltimaEditSession & session, IRosterWriteTarget & target);
+    //  OK writes the changes and then calls `onWritten`, which doesn't wait for
+    //  another window's dialog to close.
+    static void  Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, UltimaEditSession & session, IRosterWriteTarget & target,
+                       std::function<void()> onWritten);
 
 protected:
     void  OnCreate     () override;
@@ -89,6 +91,7 @@ private:
     const IDxuiTheme                      * m_theme   = nullptr;
     UltimaEditSession                     * m_session = nullptr;
     IRosterWriteTarget                    * m_target  = nullptr;
+    std::function<void()>                   m_onWritten;
     size_t                                  m_current = 0;
     int                                     m_listRow = 0;
     std::vector<std::optional<size_t>>      m_rowEntries;     // empty for a heading

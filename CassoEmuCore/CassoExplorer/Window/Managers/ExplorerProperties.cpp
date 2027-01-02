@@ -301,7 +301,6 @@ void ExplorerProperties::ShowUltimaCharacters()
     UltimaEditSession         session (tables);
     std::vector<Byte>         sectors;
     DiskOperations::Result    result;
-    bool                      isWritten = false;
     ImageSectorsTarget        target (browser.GetOperations(), image, &ExplorerProperties::GetLocalTime);
 
 
@@ -315,13 +314,7 @@ void ExplorerProperties::ShowUltimaCharacters()
     hr = session.Open (sectors, fileName);
     CHR (hr);
 
-    isWritten = UltimaCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target);
-
-    if (isWritten)
-    {
-        browser.RefreshKeepingSelection();
-        m_context.listPane.FillList();
-    }
+    UltimaCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target, [this]() { RefreshAfterEdit(); });
 
 Error:
     if (FAILED (hr))
@@ -362,7 +355,6 @@ void ExplorerProperties::ShowWizardryCharacters()
     std::vector<Byte>                 sectors;
     std::vector<std::vector<Byte>>    mazeSides;
     bool                              isSlots    = false;
-    bool                              isWritten  = false;
     HRESULT                           hr         = S_OK;
 
 
@@ -436,15 +428,33 @@ void ExplorerProperties::ShowWizardryCharacters()
         ImageRosterTarget  target (browser.GetOperations(), image, entryPath, entries[0].catalogIndex);
         std::wstring       title = std::format (L"{} on {}:{}", isSlots ? L"Saved games" : L"Characters", TextEncoding::NarrowToWide (volume), fileName);
 
-        isWritten = isSlots ? WizardrySlotDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, slots, target)
-                            : WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target);
-
-        if (isWritten)
+        if (isSlots)
         {
-            browser.RefreshKeepingSelection();
-            m_context.listPane.FillList();
+            WizardrySlotDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, slots, target, [this]() { RefreshAfterEdit(); });
+        }
+        else
+        {
+            WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target, [this]() { RefreshAfterEdit(); });
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::RefreshAfterEdit
+//
+//  Reads the folder and the preview again after a character editor's write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::RefreshAfterEdit()
+{
+    m_context.browser.RefreshKeepingSelection();
+    m_context.listPane.FillList();
 }
 
 

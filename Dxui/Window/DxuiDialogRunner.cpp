@@ -26,7 +26,6 @@ int DxuiDialogRunner::RunModal (int defaultButtonId, HWND owner)
     DxuiHwndSource  * source        = m_host.GetDialogSource();
     MSG               msg           = {};
     BOOL              gotMessage    = FALSE;
-    bool              ownerDisabled = false;
     int               result        = IDCANCEL;
 
 
@@ -37,10 +36,12 @@ int DxuiDialogRunner::RunModal (int defaultButtonId, HWND owner)
     hr = source->SetTimer (kDialogTimerId, m_tickMs);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
+    m_modalOwner  = owner;
+    m_isModalOpen = true;
+
     if (owner != nullptr)
     {
         EnableWindow (owner, FALSE);
-        ownerDisabled = true;
     }
 
     m_host.NotifyDialogShowing();
@@ -68,16 +69,51 @@ int DxuiDialogRunner::RunModal (int defaultButtonId, HWND owner)
     result = m_dialog.GetModalResult();
 
 Error:
-    if (ownerDisabled)
+    CloseModal();
+    m_dialog.Deactivate();
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogRunner::CloseModal
+//
+//  Hides the modal dialog and enables its owner. End calls it, as Win32's
+//  EndDialog does, since RunModal's loop can't exit while a dialog opened
+//  later, over another window of the app, runs its loop inside this one's.
+//  RunModal calls it too, for a loop that ended without End.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiDialogRunner::CloseModal()
+{
+    HRESULT           hr     = S_OK;
+    DxuiHwndSource  * source = m_host.GetDialogSource();
+
+
+
+    if (!m_isModalOpen)
     {
-        EnableWindow (owner, TRUE);
+        return;
+    }
+
+    m_isModalOpen = false;
+
+    if (m_modalOwner != nullptr)
+    {
+        EnableWindow (m_modalOwner, TRUE);
 
         //  When the active dialog is hidden, Windows chooses the next active
         //  window, which after an Alt+Tab away and back can be another
         //  program's. The owner is activated first, as DialogBox does.
         if (source != nullptr && GetActiveWindow() == source->GetHwnd())
         {
-            SetActiveWindow (owner);
+            SetActiveWindow (m_modalOwner);
         }
     }
 
@@ -87,10 +123,7 @@ Error:
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    m_dialog.Deactivate();
     m_host.HideDialogWindow();
-
-    return result;
 }
 
 
@@ -134,8 +167,8 @@ void DxuiDialogRunner::ShowModeless (int defaultButtonId, bool activate)
 //
 //  DxuiDialogRunner::End
 //
-//  A modal dialog's loop is told to exit, with a no-op message so a blocked
-//  GetMessage checks again. A modeless dialog is hidden and its close
+//  A modal dialog is hidden at once and its loop is told to exit, with a
+//  no-op message so a blocked GetMessage checks again. A modeless dialog is hidden and its close
 //  callback gets the result.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -151,6 +184,7 @@ void DxuiDialogRunner::End (int result)
 
     if (action == DxuiDialogEndAction::ExitModalLoop && hwnd != nullptr)
     {
+        CloseModal();
         PostMessageW (hwnd, WM_NULL, 0, 0);
     }
     else if (action == DxuiDialogEndAction::CloseModeless)
