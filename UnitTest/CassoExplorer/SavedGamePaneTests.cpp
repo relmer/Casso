@@ -185,4 +185,32 @@ public:
 
         Assert::IsFalse  (rig.parts->preview.GetSections().IsVisible(), L"No switch without a saved game");
     }
+
+
+    //  Casso Explorer opens its saved tabs before its first layout, so a
+    //  preview with tables is laid out before its text has any lines.
+    TEST_METHOD (Open_WithASavedGameSelectedInASavedTab_FillsTheText)
+    {
+        Rig                rig;
+        BrowserModel::Tab  tab;
+        DxuiTextView     * view = nullptr;
+
+
+
+        tab.location  = Location::MakeHostFolder (kDisks);
+        tab.selection = { L"0:scenario.dsk" };
+
+        rig.prefs.previewVisible = true;
+        rig.app.request.tabs     = { tab };
+        rig.SeedBytes (MakePascalDisk ("SCENARIO.DATA"), L"C:\\Disks\\scenario.dsk");
+        rig.browser.GetTreeModel().SetKnownFolders ({ kDisks });
+        rig.browser.GetTreeModel().SetDrives ({});
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring & path) { return _wcsicmp (path.c_str(), kDisks) == 0; });
+        rig.Open();
+
+        view = dynamic_cast<DxuiTextView *> (rig.parts->preview.GetText().GetControl());
+
+        Assert::IsTrue  (rig.browser.GetPreviewer().GetPreview().kind == PreviewContent::Kind::Document, L"The saved game is in the preview");
+        Assert::IsFalse (view->GetRows().empty(), L"and its rows in the text");
+    }
 };

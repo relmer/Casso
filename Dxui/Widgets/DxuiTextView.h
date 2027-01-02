@@ -258,7 +258,10 @@ public:
     //  The drawn line a row starts on, which differs from the row once a row
     //  above it has wrapped. -1 for a row not laid out.
     int   GetFirstLineOfRow (int row) const { return m_layout.GetFirstLineOfRow (row); }
-    int   GetLineRow        (int line) const { return m_layout.GetLines()[(size_t) line].row; }
+
+    //  The row a drawn line is in, or -1 for a line not laid out, as every
+    //  line is until the view has a cell size.
+    int   GetLineRow        (int line) const { return (line >= 0 && line < m_layout.GetLineCount()) ? m_layout.GetLines()[(size_t) line].row : -1; }
 
     //  The left of a cell and the middle of its row's first line, in the
     //  coordinates the view paints in; false when that line is not drawn.

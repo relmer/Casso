@@ -73,6 +73,24 @@ public:
     }
 
 
+    //  A view has no lines until it has a cell size.
+    TEST_METHOD (LineRow_OfALineNotLaidOut_IsMinusOne)
+    {
+        DxuiTextView  view;
+
+        view.SetRows ({ MakeRow ({ L"above" }), MakeRow ({ L"below" }) });
+
+        Assert::AreEqual (0,  view.GetLineCount());
+        Assert::AreEqual (-1, view.GetLineRow (0));
+
+        LayOut (view, 400, 400);
+
+        Assert::AreEqual (1,  view.GetLineRow (1));
+        Assert::AreEqual (-1, view.GetLineRow (2));
+        Assert::AreEqual (-1, view.GetLineRow (-1));
+    }
+
+
     //  A picture row is as many lines as the picture is tall, and the picture
     //  is drawn once, a pixel a DIP.
     TEST_METHOD (Picture_TakesTheLinesOfItsHeightAndIsDrawnOnce)
