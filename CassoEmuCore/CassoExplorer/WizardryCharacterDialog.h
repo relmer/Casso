@@ -45,8 +45,8 @@ private:
 //  WizardryCharacterDialog
 //
 //  The characters of a Wizardry roster, grouped as in town, in the maze
-//  and Lost, and the selected one's level, experience, awards, attributes,
-//  status, alignment, hit points, age, gold, password, spells, abilities,
+//  and Lost, and the selected one's name, level, experience, awards,
+//  attributes, status, alignment, hit points, age, gold, password, spells, abilities,
 //  items and place in the maze. OK writes every change through the target in one write, and is
 //  disabled while nothing changed or a field is invalid.
 //
@@ -81,6 +81,7 @@ private:
     void                      LoadFields      ();
     void                      LoadPassword    ();
     void                      OnPassword      (const std::wstring & text);
+    void                      OnName          (const std::wstring & text);
     void                      UpdateState     ();
     void                      Relayout        ();
     void                      OnNumberChanged (RosterField field, int attribute, const std::wstring & text);
@@ -114,6 +115,7 @@ private:
     static constexpr int    s_kOfDip            = 18;
     static constexpr int    s_kYearsDip         = 50;
     static constexpr int    s_kGoldDip          = 120;
+    static constexpr int    s_kNameDip          = 150;
     static constexpr int    s_kLevelDip         = 70;
     static constexpr int    s_kExperienceDip    = 200;
     static constexpr int    s_kAttrLabelDip     = 70;
@@ -133,9 +135,9 @@ private:
     const IDxuiTheme                           * m_theme        = nullptr;
     RosterEditSession                          * m_session      = nullptr;
     IRosterWriteTarget                         * m_target       = nullptr;
+    std::function<void()>                        m_onWritten;
     size_t                                       m_current      = 0;
     int                                          m_listRow      = -1;
-    std::function<void()>                        m_onWritten;
     bool                                         m_loading      = false;
     std::vector<size_t>                          m_rowEdits;
     std::vector<int>                             m_statusShown;
@@ -156,6 +158,8 @@ private:
     std::wstring              m_levelReason;
     DxuiTooltip               m_tip;
     DxuiLabel                 m_exp;
+    DxuiLabel                 m_nameLabel;
+    DxuiTextInput             m_nameEdit;
     DxuiLabel                 m_awards;
     DxuiLabel                 m_attrLabel;
     DxuiLabel                 m_attrNames[WizardryCharacter::kAttributeCount];

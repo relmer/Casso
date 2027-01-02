@@ -69,6 +69,11 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
         problems.push_back ({ field, attribute, L"Enter a whole number." });
     }
 
+    if (edited.name != original.name && !W::IsValidName (edited.name))
+    {
+        problems.push_back ({ RosterField::Name, -1, std::format (L"Use 1 to {} letters, digits, spaces, or punctuation marks.", W::kNameMax) });
+    }
+
     if (edited.password != original.password && !W::IsValidPassword (edited.password))
     {
         problems.push_back ({ RosterField::Password, -1, std::format (L"Use up to {} letters, digits, spaces, or punctuation marks.", W::kPasswordMax) });
@@ -421,6 +426,67 @@ std::vector<int> RosterEditSession::GetAlignmentChoices (size_t edit) const
     }
 
     return choices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::SetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RosterEditSession::SetName (size_t edit, const std::wstring & name)
+{
+    CharacterEdit  & character = m_edits[edit];
+    bool             hasLower  = std::ranges::any_of (character.original.name, iswlower);
+
+
+
+    character.edited.name = WizardryCharacter::GetTypedPassword (m_game, name);
+
+    if (!hasLower)
+    {
+        std::ranges::transform (character.edited.name, character.edited.name.begin(), [] (wchar_t ch) { return (wchar_t) towupper (ch); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetProblems
+//
+//  The game finds a character by the name typed, so a new name can't be the
+//  name of another one. Names that are the same on the disk are valid, and a
+//  Lost character has no name in the game.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CharacterEdit::Problem> RosterEditSession::GetProblems (size_t edit) const
+{
+    const CharacterEdit                  & character = m_edits[edit];
+    std::vector<CharacterEdit::Problem>    problems  = character.Validate();
+    bool                                   isNew     = character.edited.name != character.original.name || character.restored;
+
+
+
+    for (size_t i = 0; i < m_edits.size() && isNew; i++)
+    {
+        const WizardryCharacter  & other = m_edits[i].edited;
+
+        if (i != edit && other.status != WizardryCharacter::kStatusLost && _wcsicmp (other.name.c_str(), character.edited.name.c_str()) == 0)
+        {
+            problems.insert (problems.begin(), { RosterField::Name, -1, L"Another character has this name." });
+            break;
+        }
+    }
+
+    return problems;
 }
 
 
@@ -1715,14 +1781,14 @@ bool RosterEditSession::CanCommit() const
 
 
 
-    for (const CharacterEdit & edit : m_edits)
+    for (size_t i = 0; i < m_edits.size(); i++)
     {
-        if (!edit.IsChanged())
+        if (!m_edits[i].IsChanged())
         {
             continue;
         }
 
-        if (!edit.Validate().empty())
+        if (!GetProblems (i).empty())
         {
             return false;
         }

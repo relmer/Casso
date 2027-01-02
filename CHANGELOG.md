@@ -13,6 +13,8 @@ Entries before versioning was introduced use dates only.
 #### Casso Explorer
 
 - Add a character editor for the 1981 Ultima and Ultima I to V.
+- Rename your characters in the Wizardry character editor. CHUNKY can finally
+  move on.
 - Add "Copy map" to the menu of a map in a saved game's preview.
 - Add thousands separators to the numbers in the Wizardry previews and character
   editors.
@@ -24,6 +26,8 @@ Entries before versioning was introduced use dates only.
 - Fix the capital S after an apostrophe in the names of disks, as in King'S Quest.
 - Fix the Home and End keys in drop-down lists.
 - Fix the delay before the preview of a saved game with many characters.
+- Fix Cancel and OK in a character editor while another one is open. The first
+  editor stayed up until you closed the second.
 - Fix items split between two lines in the Wizardry previews.
 - Disable editing for a WOZ or 2IMG image that is marked write-protected.
 

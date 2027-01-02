@@ -62,7 +62,8 @@ Right, top to bottom:
 | Label         | Control                                                      |
 |---------------|--------------------------------------------------------------|
 | (header)      | Read-only text: the name, "Level N", "Experience N", and a line with the alignment, race, and class. Button "Level up..." |
-| (awards)      | Read-only, under the header, as "Awards: > (completed Wizardry I)", or "Awards: None". In Wizardry V, "Marks: 12 (monsters killed) · RIP: 1 (deaths)" |
+| Name          | Edit, under the header. Not in Wizardry IV. A letter becomes upper case, unless the name has a lowercase letter on the disk |
+| (awards)      | Read-only, at the right of the name, as "Awards: > (completed Wizardry I)", or "Awards: None". In Wizardry V, "Marks: 12 (monsters killed) · RIP: 1 (deaths)" |
 | Attributes    | Six number edits: Strength, I.Q., Piety, Vitality, Agility, Luck |
 | Condition     | The heading of the rows from Status to Password              |
 | Status        | Drop-down of the game's status names                         |
@@ -150,7 +151,9 @@ The lines that apply to the class, in this order:
 A value that is the same as on the disk is valid, and has no message.
 
 - "Enter a whole number."
-- "Use up to 15 letters, digits, spaces, or punctuation marks."
+- "Use 1 to 15 letters, digits, spaces, or punctuation marks." for a name
+- "Another character has this name."
+- "Use up to 15 letters, digits, spaces, or punctuation marks." for a password
 - "The character's class doesn't allow this alignment."
 - "Enter the maximum hit points from 1 to 9,999."
 - "Enter the hit points left from 1 to N.", or "from 0 to N" for a Lost character, or for a living one with 0 on the disk that wasn't edited. None for Dead or Ashes
@@ -248,14 +251,14 @@ Right, top to bottom:
 
 ## Keyboard
 
-- Tab and Shift+Tab move through the list and every field. In the character dialog the order is the list, "Level up...", the attributes, the fields from Status to Clear, the spell grid, "Spell book...", "All items...", the location's buttons, and the dialog's buttons. In the saved games dialog, "Spell book..." is between the spell points and the group counts, and "All items..." is between the group counts and "Restore to health". In the Spell book of Wizardry IV, the Left and Right keys do nothing.
+- Tab and Shift+Tab move through the list and every field. In the character dialog the order is the list, "Level up...", the name, the attributes, the fields from Status to Clear, the spell grid, "Spell book...", "All items...", the location's buttons, and the dialog's buttons. In the saved games dialog, "Spell book..." is between the spell points and the group counts, and "All items..." is between the group counts and "Restore to health". In the Spell book of Wizardry IV, the Left and Right keys do nothing.
 - Up and Down move in the list, and the right side follows the selection.
 - Alt with an access key focuses a field or presses a button. Tab moves to the fields with no key.
 - Enter is OK, and Esc is Cancel.
 
 | Dialog      | Access keys |
 |-------------|-------------|
-| Character   | N list, L Level up, T Strength, S Status, A Alignment, I Hit points, G Age, D Gold, P Password, H Show, C Clear, K spell grid, B Spell book, M All items, R Return to town, J Join party, E Restore, U Undo changes |
+| Character   | N list, L Level up, E Name, T Strength, S Status, A Alignment, I Hit points, G Age, D Gold, P Password, H Show, C Clear, K spell grid, B Spell book, M All items, R Return to town, J Join party, O Restore, U Undo changes |
 | Level       | E slider, X experience, H Hit points, T Strength, N New spells, R Reroll |
 | Saved games | N list, T attributes, I Hit points, G Age, D Gold, K Keys, M Mage, B Spell book, O group count, L All items, R Restore to health, C Copy to slot, F Free slot, U Undo changes |
 

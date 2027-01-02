@@ -277,8 +277,8 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
 //
 //  Each field that differs between `original` and `edited`, into the record
 //  `original` was decoded from. A new password is stored as the game reads
-//  it from the keyboard. The name, race, class, items, swimming skill,
-//  awards, marks and deaths are not written.
+//  it from the keyboard. The race, class, items, swimming skill, awards,
+//  marks and deaths are not written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -288,6 +288,11 @@ void WizardryCharacter::Encode (const WizardryCharacter & original, const Wizard
     std::wstring    password = GetTypedPassword (game, edited.password);
 
 
+
+    if (edited.name != original.name)
+    {
+        WizardryScenario::WriteString (ioRecord, kNameAt, kNameMax, edited.name);
+    }
 
     if (edited.password != original.password && password != original.password)
     {
@@ -815,6 +820,26 @@ bool WizardryCharacter::IsValidPassword (const std::wstring & password)
 {
     return password.size() <= kPasswordMax
         && std::all_of (password.begin(), password.end(), [] (wchar_t ch) { return ch >= L' ' && ch <= L'~'; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::IsValidName
+//
+//  A name has at least one character that isn't a space, since a name that is
+//  empty is a free slot in the roster.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacter::IsValidName (const std::wstring & name)
+{
+    return name.size() <= kNameMax
+        && std::all_of (name.begin(), name.end(), [] (wchar_t ch) { return ch >= L' ' && ch <= L'~'; })
+        && std::any_of (name.begin(), name.end(), [] (wchar_t ch) { return ch != L' '; });
 }
 
 

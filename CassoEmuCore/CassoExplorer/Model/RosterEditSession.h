@@ -27,7 +27,7 @@ class WizardryLevelPlanner;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-enum class RosterField { Password, Alignment, HpLeft, HpMost, Age, Gold, Attribute };
+enum class RosterField { Name, Password, Alignment, HpLeft, HpMost, Age, Gold, Attribute };
 
 
 
@@ -129,6 +129,12 @@ public:
     //  disk, since the game can make a pair the Training Grounds don't allow.
     std::vector<int>       GetStatusChoices    (size_t edit) const;
     std::vector<int>       GetAlignmentChoices (size_t edit) const;
+
+    //  The name, in upper case unless the disk has it with a lower case letter.
+    void                   SetName       (size_t edit, const std::wstring & name);
+
+    //  The edit's problems, and a name that another character has.
+    std::vector<CharacterEdit::Problem>  GetProblems (size_t edit) const;
 
     //  The password as the game reads it from the keyboard, in upper case in
     //  Wizardry III and V.

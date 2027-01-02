@@ -381,6 +381,7 @@ Each check edited a copy of a disk, ran the game in Casso, and compared the game
 - **Good Ninja**: HAGAR joined a party, fought, used the temple and the shop, equipped an item, and gained a level at the inn.
 - **Mixed party**: an Evil character picked up by a Good party fought and returned to the castle.
 - **Derived combat values**: the editor's matched the game's after a fight, a stay at the inn, and leaving the game.
+- **Name**: a restored character, renamed to `SIR ROBIN #2` in the dialog, joined a party in the tavern under the new name (2027-01-01). A rename on a second disk changed only the bytes of the name.
 
 ### Wizardry II
 

@@ -132,7 +132,7 @@ void WizardryCharacterDialog::OnCreate()
     //  letter is taken.
     SetAccessKeys ({ { 'P', &m_password }, { 'H', &m_show }, { 'C', &m_clear }, { 'S', &m_status }, { 'A', &m_align },
                      { 'L', &m_levelButton }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold },
-                     { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore }, { 'U', m_undo },
+                     { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'O', &m_restore }, { 'U', m_undo }, { 'E', &m_nameEdit },
                      { 'N', &m_list }, { 'K', &m_grid }, { 'B', &m_spellBook }, { 'M', &m_allItems } });
 
     m_ok = AddDialogButton (L"OK", IDOK);
@@ -153,15 +153,15 @@ void WizardryCharacterDialog::OnCreate()
 //
 //  WizardryCharacterDialog::SetTabOrder
 //
-//  The roster and Level up..., then down the attributes column, down the
-//  condition column, and through the sections below. The dialog's buttons
+//  The roster, Level up... and the name, then down the attributes column,
+//  down the condition column, and through the sections below. The dialog's buttons
 //  follow in their row's order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacterDialog::SetTabOrder()
 {
-    std::vector<IDxuiControl *>  order = { &m_list, &m_levelButton };
+    std::vector<IDxuiControl *>  order = { &m_list, &m_levelButton, &m_nameEdit };
     int                          index = 0;
 
 
@@ -195,9 +195,9 @@ void WizardryCharacterDialog::SetTabOrder()
 
 void WizardryCharacterDialog::CreateFields()
 {
-    std::vector<DxuiTextInput *>  inputs   = { &m_password, &m_hpLeft, &m_hpMost, &m_age, &m_gold };
+    std::vector<DxuiTextInput *>  inputs   = { &m_nameEdit, &m_password, &m_hpLeft, &m_hpMost, &m_age, &m_gold };
     std::vector<DxuiLabel *>      labels   = { &m_identity, &m_level, &m_exp, &m_passwordLabel, &m_statusLabel, &m_alignLabel, &m_hpLabel, &m_hpOf,
-                                               &m_ageLabel, &m_ageYears, &m_goldLabel, &m_equippedLabel, &m_carriedLabel, &m_locationLabel, &m_location, &m_spellLine };
+                                               &m_ageLabel, &m_ageYears, &m_goldLabel, &m_equippedLabel, &m_carriedLabel, &m_locationLabel, &m_location, &m_spellLine, &m_nameLabel };
     std::vector<DxuiLabel *>      headings = { &m_attrLabel, &m_conditionLabel, &m_spellsLabel, &m_abilitiesLabel };
 
 
@@ -249,7 +249,7 @@ void WizardryCharacterDialog::CreateFields()
     m_exp.SetTextRole      (DxuiTextRole::Muted);
     m_exp.SetTextAlign     (DxuiTextHAlign::Right, DxuiTextVAlign::Top);
     ExplorerTextStyles::Apply (m_awards, ExplorerTextStyles::kFormNote);
-    m_awards.SetTextAlign  (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    m_awards.SetTextAlign  (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
     m_spellLine.SetElide   (DxuiElide::Tail);
 
     ExplorerTextStyles::Apply (m_note, ExplorerTextStyles::kFormNote);
@@ -278,6 +278,7 @@ void WizardryCharacterDialog::CreateFields()
     m_conditionLabel.SetText (L"Condition");
     m_spellsLabel.SetText    (L"Spells (casts left / max)");
     m_abilitiesLabel.SetText (L"Abilities");
+    m_nameLabel.SetText      (L"Name");
     m_passwordLabel.SetText  (L"Password");
     m_statusLabel.SetText    (L"Status");
     m_alignLabel.SetText     (L"Alignment");
@@ -300,6 +301,8 @@ void WizardryCharacterDialog::CreateFields()
         m_attrs[i].SetOnChange ([this, attribute] (const std::wstring & text) { OnNumberChanged (RosterField::Attribute, attribute, text); });
     }
 
+    m_nameEdit.SetMaxLength (WizardryCharacter::kNameMax);
+    m_nameEdit.SetOnChange  ([this] (const std::wstring & text) { OnName (text); });
     m_password.SetMaxLength (WizardryCharacter::kPasswordMax);
     m_password.SetOnChange  ([this] (const std::wstring & text) { OnPassword (text); });
     m_show.SetSingleLineLabel (true);
@@ -389,10 +392,10 @@ void WizardryCharacterDialog::CreateRows()
         part->SetRowGapDip (s_kRowGapDip);
     }
 
-    m_header.SetLabelWidthDip (0);
+    m_header.SetLabelWidthDip (s_kFormLabelDip);
     m_header.Init ({ Row { nullptr, { { &m_name, 0 }, { &m_level, s_kLevelDip, true }, { &m_levelButton, buttonDip, true, s_kButtonDip } }, false, kRowDip, true },
                      Row { nullptr, { { &m_identity, 0 }, { &m_exp, s_kExperienceDip, true } }, false, s_kLineDip, true },
-                     Row { nullptr, { { &m_awards, 0 } }, false, awardsDip, true } });
+                     Row { &m_nameLabel, { { &m_nameEdit, s_kNameDip, false, kRowDip }, { &m_awards, 0 } }, false, (std::max) (awardsDip, kRowDip) } });
 
     attributes.push_back ({ &m_attrLabel, {}, false, s_kHeadingDip, true });
 
@@ -441,7 +444,7 @@ void WizardryCharacterDialog::CreateRows()
 
 std::vector<DxuiLabel *> WizardryCharacterDialog::GetFieldLabels()
 {
-    std::vector<DxuiLabel *>  labels = { &m_statusLabel, &m_alignLabel, &m_hpLabel, &m_hpOf, &m_ageLabel, &m_ageYears, &m_goldLabel, &m_passwordLabel, &m_equippedLabel, &m_carriedLabel, &m_locationLabel };
+    std::vector<DxuiLabel *>  labels = { &m_nameLabel, &m_statusLabel, &m_alignLabel, &m_hpLabel, &m_hpOf, &m_ageLabel, &m_ageYears, &m_goldLabel, &m_passwordLabel, &m_equippedLabel, &m_carriedLabel, &m_locationLabel };
 
 
 
@@ -778,6 +781,44 @@ void WizardryCharacterDialog::OnPassword (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryCharacterDialog::OnName
+//
+//  A letter that the session changed to upper case is changed in the field,
+//  with the caret in the same place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::OnName (const std::wstring & text)
+{
+    size_t  caret = m_nameEdit.GetCaret();
+
+
+
+    if (m_loading)
+    {
+        return;
+    }
+
+    m_session->SetName (m_current, text);
+
+    if (m_session->GetEdit (m_current).edited.name != text)
+    {
+        m_loading = true;
+        m_nameEdit.SetText      (m_session->GetEdit (m_current).edited.name);
+        m_nameEdit.SetSelection (caret, caret);
+        m_loading = false;
+    }
+
+    RefreshList();
+    UpdateState();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryCharacterDialog::LoadFields
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -794,7 +835,7 @@ void WizardryCharacterDialog::LoadFields()
 
     m_loading = true;
 
-    m_name.SetText (c.name);
+    m_nameEdit.SetText (c.name);
     LoadPassword();
     m_loading = true;
 
@@ -880,9 +921,9 @@ void WizardryCharacterDialog::UpdateState()
 {
     const CharacterEdit                  & edit     = m_session->GetEdit (m_current);
     const WizardryCharacter              & c        = edit.edited;
-    std::vector<CharacterEdit::Problem>    problems = edit.Validate();
+    std::vector<CharacterEdit::Problem>    problems = m_session->GetProblems (m_current);
     std::wstring                           note;
-    std::pair<RosterField, DxuiLabel *>    labels[] = { { RosterField::Password, &m_passwordLabel }, { RosterField::Alignment, &m_alignLabel }, { RosterField::HpLeft, &m_hpLabel },
+    std::pair<RosterField, DxuiLabel *>    labels[] = { { RosterField::Name, &m_nameLabel }, { RosterField::Password, &m_passwordLabel }, { RosterField::Alignment, &m_alignLabel }, { RosterField::HpLeft, &m_hpLabel },
                                                         { RosterField::HpMost, &m_hpLabel }, { RosterField::Age, &m_ageLabel }, { RosterField::Gold, &m_goldLabel },
                                                         { RosterField::Attribute, &m_attrLabel } };
     bool                                   isLost   = c.status == WizardryCharacter::kStatusLost;
@@ -920,6 +961,7 @@ void WizardryCharacterDialog::UpdateState()
     }
 
     m_identity.SetText (WizardryCharacterText::GetIdentityLine (m_session->GetAlignmentName (c.alignment), m_session->GetRaceName (c.race), m_session->GetClassName (c.kind)));
+    m_name.SetText     (c.name);
     m_note.SetText     (note);
     m_note.SetTextRole (problems.empty() ? DxuiTextRole::Muted : DxuiTextRole::Error);
     m_location.SetText (m_session->DescribeLocation (m_current));

@@ -183,6 +183,66 @@ public:
     }
 
 
+    static bool HasNameProblem (const RosterEditSession & session, size_t edit)
+    {
+        return std::ranges::contains (session.GetProblems (edit), RosterField::Name, &CharacterEdit::Problem::field);
+    }
+
+
+    TEST_METHOD (ANameIsWrittenInUpperCase)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  before = MakeScenario();
+        std::vector<Byte>  after;
+
+        Open (session, before);
+        session.SetName (kGandalf, L"Merlin");
+
+        Assert::AreEqual (std::wstring (L"MERLIN"), session.GetEdit (kGandalf).edited.name);
+        Assert::IsTrue   (session.CanCommit());
+
+        after = session.BuildBytes();
+        Assert::AreEqual (std::wstring (L"MERLIN"), WizardryScenario::ReadString (after, GetRecordAt (0), 15));
+
+        for (size_t i = 0; i < before.size(); i++)
+        {
+            if (i < GetRecordAt (0) || i >= GetRecordAt (0) + 16)
+            {
+                Assert::AreEqual ((int) before[i], (int) after[i]);
+            }
+        }
+
+        session.SetName (kGandalf, L"gandalf");
+        Assert::IsFalse (session.GetEdit (kGandalf).IsChanged());
+    }
+
+
+    TEST_METHOD (ANameOfAnotherCharacterIsInvalid)
+    {
+        RosterEditSession  session;
+
+        Open (session, MakeScenario());
+
+        session.SetName (kGandalf, L"ARTHUR");
+        Assert::IsTrue  (HasNameProblem (session, kGandalf));
+        Assert::IsFalse (HasNameProblem (session, kArthur));
+        Assert::IsFalse (session.CanCommit());
+
+        session.SetName (kArthur, L"LANCELOT");
+        Assert::IsFalse (HasNameProblem (session, kGandalf));
+        Assert::IsTrue  (session.CanCommit());
+
+        session.SetName (kGandalf, L"DELETED");
+        Assert::IsFalse (HasNameProblem (session, kGandalf), L"a Lost character's name is free");
+        session.Restore (kDeleted);
+        Assert::IsTrue  (HasNameProblem (session, kGandalf));
+        Assert::IsTrue  (HasNameProblem (session, kDeleted));
+
+        session.SetName (kGandalf, L"");
+        Assert::IsTrue  (HasNameProblem (session, kGandalf));
+    }
+
+
     TEST_METHOD (ATooLongPasswordIsInvalid)
     {
         RosterEditSession  session;

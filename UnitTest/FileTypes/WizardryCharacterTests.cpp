@@ -312,6 +312,18 @@ public:
     }
 
 
+    TEST_METHOD (ANameHasUpTo15CharactersAndNotOnlySpaces)
+    {
+        Assert::IsTrue  (WizardryCharacter::IsValidName (L"A"));
+        Assert::IsTrue  (WizardryCharacter::IsValidName (L"SIR ROBIN #2"));
+        Assert::IsTrue  (WizardryCharacter::IsValidName (L"123456789012345"));
+        Assert::IsFalse (WizardryCharacter::IsValidName (L"1234567890123456"));
+        Assert::IsFalse (WizardryCharacter::IsValidName (L""));
+        Assert::IsFalse (WizardryCharacter::IsValidName (L"   "));
+        Assert::IsFalse (WizardryCharacter::IsValidName (L"\u00C9LAN"));
+    }
+
+
     TEST_METHOD (AnAttributeKeepsTheOtherBitsOfItsWord)
     {
         std::vector<Byte>  bytes = MakePlayer();
