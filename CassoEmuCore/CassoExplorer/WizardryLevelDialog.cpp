@@ -1,11 +1,12 @@
 #include "Pch.h"
 
 #include "CassoExplorer/WizardryLevelDialog.h"
+#include "CassoExplorer/CharacterPanel.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/PreviewText.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
-#include "CassoExplorer/WizardryCharacterDialog.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardrySpells.h"
@@ -133,7 +134,7 @@ void WizardryLevelDialog::OnCreate()
     //  letter is taken.
     SetAccessKeys ({ { 'E', &m_slider }, { 'X', &m_exp }, { 'H', &m_hp }, { 'T', &m_attrs[0] }, { 'N', &m_spells }, { 'R', &m_reroll } });
 
-    AddDialogButton (L"OK", IDOK);
+    m_ok = AddDialogButton (L"OK", IDOK);
     AddDialogButton (L"Cancel", IDCANCEL);
 
     LoadPlan (nullptr);
@@ -207,9 +208,12 @@ void WizardryLevelDialog::CreateFields()
     m_slider.SetShowValue (false);
     m_slider.SetOnChange ([this] (float value) { if (!m_loading) { m_planner.SetLevel ((int) std::lround (value)); LoadPlan (nullptr); } });
 
+    CharacterPanel::GroupDigits (m_exp);
+    CharacterPanel::GroupDigits (m_hp);
+
     m_exp.SetOnChange ([this] (const std::wstring & text) { OnExperienceText (text); });
     m_hp.SetSpinRange (W::kHpMostMin, W::kHpMax);
-    m_hp.SetOnChange  ([this] (const std::wstring & text) { uint64_t value = 0; if (!m_loading && RosterEditSession::TryParseNumber (text, value)) { m_planner.SetHpMost ((int) (std::min) (value, (uint64_t) W::kHpMax)); LoadPlan (&m_hp); } });
+    m_hp.SetOnChange  ([this] (const std::wstring & text) { uint64_t value = 0; if (TryReadNumber (text, value)) { m_planner.SetHpMost ((int) (std::min) (value, (uint64_t) W::kHpMax)); LoadPlan (&m_hp); } });
 
     for (int i = 0; i < W::kAttributeCount; i++)
     {
@@ -222,7 +226,7 @@ void WizardryLevelDialog::CreateFields()
         {
             uint64_t  value = 0;
 
-            if (!m_loading && RosterEditSession::TryParseNumber (text, value))
+            if (TryReadNumber (text, value))
             {
                 m_planner.SetAttribute (attribute, (int) (std::min) (value, (uint64_t) W::kAttributeMax));
                 LoadPlan (&m_attrs[attribute]);
@@ -231,6 +235,11 @@ void WizardryLevelDialog::CreateFields()
     }
 
     m_reroll.SetOnClick ([this]() { m_planner.Reroll(); LoadPlan (nullptr); });
+
+    for (DxuiTextInput * input : GetInputs())
+    {
+        input->SetOnFocusChanged ([this] (bool isFocused) { if (!isFocused) { LoadPlan (nullptr); } });
+    }
 
     m_spells.SetTheme               (m_theme);
     m_spells.SetOwnerWindow         (GetHwnd());
@@ -242,11 +251,36 @@ void WizardryLevelDialog::CreateFields()
 
     //  The editor's inset, and the scroll bar at its full width, so that a
     //  list with more rows than fit is easy to notice.
-    m_spells.SetRowBackground         (WizardryCharacterPanel::GetInsetColor (*m_theme));
+    m_spells.SetRowBackground         (CharacterPanel::GetInsetColor (*m_theme));
     m_spells.SetVerticalScrollbarWide (true);
 
     m_spellsLabel.SetVisible (m_hasSpells);
     m_spells.SetVisible      (m_hasSpells);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryLevelDialog::GetInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextInput *> WizardryLevelDialog::GetInputs()
+{
+    std::vector<DxuiTextInput *>  inputs = { &m_exp, &m_hp };
+
+
+
+    for (DxuiTextInput & attribute : m_attrs)
+    {
+        inputs.push_back (&attribute);
+    }
+
+
+    return inputs;
 }
 
 
@@ -311,13 +345,43 @@ void WizardryLevelDialog::OnExperienceText (const std::wstring & text)
 
 
 
-    if (m_loading || !RosterEditSession::TryParseNumber (text, value))
+    if (TryReadNumber (text, value))
     {
-        return;
+        m_planner.SetExperience (value);
+        LoadPlan (&m_exp);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryLevelDialog::TryReadNumber
+//
+//  The number typed in a field, or false while the plan is loading. OK is
+//  disabled for text that isn't a number, until the next plan is loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryLevelDialog::TryReadNumber (const std::wstring & text, uint64_t & outValue)
+{
+    bool  isNumber = EditSessionTools::TryParseNumber (text, outValue);
+
+
+
+    if (m_loading)
+    {
+        return false;
     }
 
-    m_planner.SetExperience (value);
-    LoadPlan (&m_exp);
+    if (!isNumber)
+    {
+        m_ok->SetEnabled (false);
+    }
+
+    return isNumber;
 }
 
 
@@ -328,8 +392,9 @@ void WizardryLevelDialog::OnExperienceText (const std::wstring & text)
 //
 //  WizardryLevelDialog::LoadPlan
 //
-//  The text of the field being typed in is left as typed. Each attribute's
-//  change from the start is +n in the theme's good color or -n in its bad color.
+//  The text of the field being typed in is left as typed until the focus leaves
+//  it. Each attribute's change from the start is +n in the theme's good color
+//  or -n in its bad color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -354,11 +419,11 @@ void WizardryLevelDialog::LoadPlan (const IDxuiControl * editing)
 
     if (editing != &m_hp)
     {
-        m_hp.SetText (std::format (L"{}", plan.hpMost));
+        m_hp.SetText (NumberFormat::FormatInteger (plan.hpMost));
     }
 
     m_level.SetText   (WizardryCharacterText::GetLevelChangeText (m_planner.GetStart().level, plan.level));
-    m_hpRange.SetText (std::format (L"from {} to {}", plan.hpLow, plan.hpHigh));
+    m_hpRange.SetText (std::format (L"from {} to {}", NumberFormat::FormatInteger (plan.hpLow), NumberFormat::FormatInteger (plan.hpHigh)));
 
     for (int i = 0; i < W::kSpellLevels; i++)
     {
@@ -392,6 +457,7 @@ void WizardryLevelDialog::LoadPlan (const IDxuiControl * editing)
     }
 
     m_note.SetText (note);
+    m_ok->SetEnabled (true);
     m_loading = false;
 
     FillSpells();

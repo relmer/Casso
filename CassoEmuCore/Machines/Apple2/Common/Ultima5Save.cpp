@@ -1,8 +1,11 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima5Save.h"
+#include "Machines/Apple2/Common/UltimaMapPicture.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/UltimaFields.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -52,9 +55,6 @@ static constexpr struct { Byte first; Byte last; uint32_t argb; const wchar_t * 
 
 static constexpr uint32_t        s_kOtherTile   = 0xFFC850C8;
 static constexpr uint32_t        s_kPartyMark   = 0xFFFFFFFF;
-static constexpr uint32_t        s_kPartyEdge   = 0xFF000000;
-static constexpr uint32_t        s_kHatchDark   = 0xFF282828;
-static constexpr uint32_t        s_kHatchLight  = 0xFFC8C8C8;
 static constexpr int             s_kTilePixels  = 2;
 
 
@@ -170,6 +170,81 @@ bool Ultima5Save::TryReadFiles (const std::vector<Byte> & sectors, std::vector<B
 
 Error:
     return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima5Save::TryFindFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima5Save::TryFindFiles (const std::vector<Byte> & sectors, std::vector<size_t> & outRoster, std::vector<size_t> & outParty)
+{
+    HRESULT              hr          = S_OK;
+    ProDosVolume         volume (sectors);
+    std::vector<size_t>  roster;
+    std::vector<size_t>  party;
+    size_t               rosterBytes = 0;
+    size_t               partyBytes  = 0;
+
+
+
+    static_assert (ProDosVolume::kNoOffset == UltimaFields::kNoPlace);
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("ROSTER"), roster);
+    CHR (hr);
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("PRTY.DATA"), party);
+    CHR (hr);
+
+    rosterBytes = roster.size();
+    partyBytes  = party.size();
+    CBR (rosterBytes >= kRosterBytes);
+    CBR (partyBytes  >= kPartyBytes);
+
+    outRoster.assign (roster.begin(), roster.begin() + (ptrdiff_t) kRosterBytes);
+    outParty.assign  (party.begin(),  party.begin()  + (ptrdiff_t) kPartyBytes);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima5Save::GetCharacterOffsets
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<size_t> Ultima5Save::GetCharacterOffsets (int index)
+{
+    std::vector<size_t>  offsets;
+
+
+
+    for (size_t i = 0; i < kNameBytes; i++)
+    {
+        offsets.push_back ((size_t) index * kNameBytes + i);
+    }
+
+    for (size_t i = 0; i < kRecordBytes; i++)
+    {
+        offsets.push_back (kRecordsAt + (size_t) index * kRecordBytes + i);
+    }
+
+    for (size_t i = 0; i < kSlots; i++)
+    {
+        offsets.push_back (kEquipmentAt + (size_t) index * kSlots + i);
+    }
+
+    return offsets;
 }
 
 
@@ -348,76 +423,33 @@ uint32_t Ultima5Save::GetTileColor (Byte tile)
 
 void Ultima5Save::RenderMap (const std::vector<Byte> & sectors, std::span<const bool> unreadable, int partyX, int partyY, Paragraph & ioMap)
 {
-    constexpr int  kMarkTiles      = 3;
-    constexpr int  kStripeWidth    = 2;
-    int            side            = kWorldSide * s_kTilePixels;
-    int            markLeft        = (partyX - kMarkTiles / 2) * s_kTilePixels;
-    int            markTop         = (partyY - kMarkTiles / 2) * s_kTilePixels;
-    int            markSide        = kMarkTiles * s_kTilePixels;
+    constexpr int             kMarkTiles = 3;
+    UltimaMapPicture::Source  source;
 
 
 
-    ioMap.width      = side;
-    ioMap.height     = side;
-    ioMap.tipCell    = s_kTilePixels;
-    ioMap.tipLeft    = 0;
-    ioMap.tipTop     = 0;
-    ioMap.tipColumns = kWorldSide;
-    ioMap.pingX      = partyX * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.pingY      = partyY * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.canZoom    = true;
-    ioMap.picture.assign ((size_t) side * (size_t) side, s_kOtherTile);
-    ioMap.tips.assign ((size_t) kWorldSide * (size_t) kWorldSide, PictureTip());
+    source.side       = kWorldSide;
+    source.tilePixels = s_kTilePixels;
+    source.markTiles  = kMarkTiles;
+    source.column     = partyX;
+    source.row        = partyY;
+    source.tiles.reserve ((size_t) kWorldSide * (size_t) kWorldSide);
+    source.lost.reserve  ((size_t) kWorldSide * (size_t) kWorldSide);
 
     for (int y = 0; y < kWorldSide; y++)
     {
         for (int x = 0; x < kWorldSide; x++)
         {
-            Byte          tile    = GetTile (sectors, x, y);
-            int           chunk   = (y / kRegionSide) * kRegionSide + (x / kRegionSide);
-            size_t        offset  = ProDosSkeleton::GetBlockByteOffset (sectors.size(), kMapFirstBlock + chunk / 2, (size_t) (chunk % 2) * kChunkBytes);
-            size_t        sector  = offset / kChunkBytes;
-            bool          isLost  = sector < unreadable.size() && unreadable[sector];
-            PictureTip  & tip     = ioMap.tips[(size_t) y * kWorldSide + (size_t) x];
+            int     chunk  = (y / kRegionSide) * kRegionSide + (x / kRegionSide);
+            size_t  offset = ProDosSkeleton::GetBlockByteOffset (sectors.size(), kMapFirstBlock + chunk / 2, (size_t) (chunk % 2) * kChunkBytes);
+            size_t  sector = offset / kChunkBytes;
 
-            for (int py = 0; py < s_kTilePixels; py++)
-            {
-                for (int px = 0; px < s_kTilePixels; px++)
-                {
-                    int  column = x * s_kTilePixels + px;
-                    int  row    = y * s_kTilePixels + py;
-
-                    ioMap.picture[(size_t) row * (size_t) side + (size_t) column] = isLost ? (((column + row) / kStripeWidth) % 2 == 0 ? s_kHatchDark : s_kHatchLight)
-                                                                                           : GetTileColor (tile);
-                }
-            }
-
-            tip.lines.push_back ({ 0, std::format (L"Column {}, row {}", x, y) });
-
-            if (isLost)
-            {
-                tip.lines.push_back ({ kHatchedSwatch, L"Couldn't be read" });
-                continue;
-            }
-
-            if (x == partyX && y == partyY)
-            {
-                tip.lines.push_back ({ s_kPartyMark, L"The party" });
-            }
-
-            tip.lines.push_back ({ GetTileColor (tile), GetTileName (tile) });
+            source.tiles.push_back (GetTile (sectors, x, y));
+            source.lost.push_back  (sector < unreadable.size() && unreadable[sector]);
         }
     }
 
-    for (int row = (std::max) (0, markTop); row < (std::min) (side, markTop + markSide); row++)
-    {
-        for (int column = (std::max) (0, markLeft); column < (std::min) (side, markLeft + markSide); column++)
-        {
-            bool  isEdge = row == markTop || column == markLeft || row == markTop + markSide - 1 || column == markLeft + markSide - 1;
-
-            ioMap.picture[(size_t) row * (size_t) side + (size_t) column] = isEdge ? s_kPartyEdge : s_kPartyMark;
-        }
-    }
+    UltimaMapPicture::Render (source, GetTileColor, GetTileName, ioMap);
 }
 
 
@@ -478,6 +510,11 @@ std::wstring Ultima5Save::GetClassName (wchar_t letter)
         case L'F': return L"Fighter";
         case L'B': return L"Bard";
         case L'M': return L"Mage";
+        case L'D': return L"Druid";
+        case L'T': return L"Tinker";
+        case L'P': return L"Paladin";
+        case L'R': return L"Ranger";
+        case L'S': return L"Shepherd";
         default:   return std::wstring (1, letter);
     }
 }
@@ -499,9 +536,46 @@ std::wstring Ultima5Save::GetStatusName (wchar_t letter)
         case L'G': return L"Good";
         case L'P': return L"Poisoned";
         case L'S': return L"Asleep";
+        case L'C': return L"Charmed";
         case L'D': return L"Dead";
         default:   return std::wstring (1, letter);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima5Save::GetTransportName
+//
+//  Each has a number for every direction it faces.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima5Save::GetTransportName (int transport)
+{
+    static constexpr struct { int first; int last; const wchar_t * pszName; } s_kTransport[] =
+    {
+        { 0x10, 0x13, L"Horse"        },
+        { 0x14, 0x15, L"Magic carpet" },
+        { 0x1C, 0x1F, L"On foot"      },
+        { 0x20, 0x27, L"Ship"         },
+        { 0x28, 0x2B, L"Skiff"        },
+    };
+
+
+
+    for (const auto & kind : s_kTransport)
+    {
+        if (transport >= kind.first && transport <= kind.last)
+        {
+            return kind.pszName;
+        }
+    }
+
+    return std::format (L"Transport {}", transport);
 }
 
 
@@ -531,109 +605,6 @@ Paragraph Ultima5Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima5Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima5Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima5Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima5Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima5Save::GetHealthColor
-//
-//  Green at full hit points, red at a quarter or less, and the text color
-//  between.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RunColor Ultima5Save::GetHealthColor (int hitPoints, int maxHitPoints)
-{
-    constexpr int  kLowQuarters = 4;
-
-
-
-    return (maxHitPoints > 0 && hitPoints >= maxHitPoints) ? RunColor::Good
-         : (hitPoints * kLowQuarters <= maxHitPoints)      ? RunColor::Bad
-                                                           : RunColor::Text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima5Save::AddCharacter
-//
-//  A character as a table row, and as a card of five short lines for a
-//  narrow pane: the name and the class and sex, the status, hit and magic
-//  points, the stats, the level and experience, and whether it's in the
-//  party.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ultima5Save::AddCharacter (const Character & character, RecordTable & ioTable)
-{
-    std::wstring         sex       = character.isFemale ? L"female" : L"male";
-    RunColor             status    = (character.status == L'G') ? RunColor::Good : RunColor::Bad;
-    RunColor             nameColor = (character.status == L'D') ? RunColor::Bad  : RunColor::Text;
-    RunColor             health    = GetHealthColor (character.hitPoints, character.maxHitPoints);
-    RecordTable::Record  record;
-
-
-
-    record.cells = { Run { character.name, true, false, false, nameColor },
-                     Run { GetClassName (character.characterClass) },
-                     Run { sex },
-                     Run { GetStatusName (character.status), true, false, false, status },
-                     Run { std::format (L"{} / {} / {}", character.strength, character.dexterity, character.intelligence) },
-                     Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                     Run { std::format (L"{}", character.magic) },
-                     Run { std::format (L"{}", character.level) },
-                     Run { std::format (L"{}", character.experience) } };
-
-    record.card.push_back (MakeParagraph ({ Run { character.name, true, false, false, nameColor },
-                                            Run { std::format (L"   {}, {}", GetClassName (character.characterClass), sex), false, true, false, RunColor::Muted } }));
-    record.card.push_back (MakeParagraph ({ Run { GetStatusName (character.status), true, false, false, status },
-                                            MakeLabel (L"   HP "), Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                                            MakeLabel (L"   MP "), MakeValue (std::format (L"{}", character.magic)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Str "),    MakeValue (std::format (L"{}", character.strength)),
-                                            MakeLabel (L"   Dex "), MakeValue (std::format (L"{}", character.dexterity)),
-                                            MakeLabel (L"   Int "), MakeValue (std::format (L"{}", character.intelligence)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Level "),  MakeValue (std::format (L"{}", character.level)),
-                                            MakeLabel (L"   Exp "), MakeValue (std::format (L"{}", character.experience)) }));
-
-    ioTable.records.push_back (std::move (record));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima5Save::Decode
 //
 //  The title and date, the world with the party marked, the legend, the
@@ -654,12 +625,7 @@ HRESULT Ultima5Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     HRESULT            hr         = S_OK;
     std::vector<Byte>  roster;
     std::vector<Byte>  party;
-    Character          character;
     Paragraph          map;
-    Paragraph          members;
-    Paragraph          others;
-    auto               inParty    = std::make_shared<RecordTable>();
-    auto               rest       = std::make_shared<RecordTable>();
     bool               isFound    = IsFound (sectors);
     bool               hasFiles   = false;
     int                x          = 0;
@@ -682,36 +648,14 @@ HRESULT Ultima5Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     RenderMap (sectors, unreadable, x, y, map);
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima V: Warriors of Destiny", true } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"Saved game, the party at column {}, row {}, on {}-{}-{} at {}:{:02}", x, y,
+    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"{}, on {}-{}-{} at {}:{:02}", UltimaPreview::GetPlaceText (sectors),
                                                                       ReadBcd (party, kMonthAt, 1), ReadBcd (party, kDayAt, 1), ReadBcd (party, kYearAt, kWordBytes),
                                                                       ReadBcd (party, kHourAt, 1), ReadBcd (party, kMinuteAt, 1)),
                                                         false, false, false, RunColor::Muted } }));
     outFile.paragraphs.push_back (std::move (map));
     AddLegend (outFile.paragraphs);
 
-    inParty->title    = L"Party";
-    rest->title       = L"Roster";
-    inParty->headings = { L"Name", L"Class", L"Sex", L"Status", L"Str / Dex / Int", L"HP", L"MP", L"Level", L"Exp" };
-    rest->headings    = inParty->headings;
-
-    for (int i = 0; i < kCharacters; i++)
-    {
-        if (TryReadCharacter (roster, i, character))
-        {
-            AddCharacter (character, character.inParty ? *inParty : *rest);
-        }
-    }
-
-    members.table = inParty;
-    others.table  = rest;
-
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (std::move (members));
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (std::move (others));
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Food "),    MakeValue (std::format (L"{}", ReadBcd (roster, kFoodAt, kWordBytes))),
-                                                   MakeLabel (L"   Gold "), MakeValue (std::format (L"{}", ReadBcd (roster, kGoldAt, kWordBytes))) }));
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

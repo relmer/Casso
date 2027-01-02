@@ -76,7 +76,7 @@ public:
     using Position = DxuiTextPosition;
 
     //  Returns the rows of the context menu.
-    using ContextMenuFn = std::function<std::vector<DxuiPopupMenuItem> ()>;
+    using ContextMenuFn = std::function<std::vector<DxuiPopupMenuItem> (const DxuiContextMenuRequest & request)>;
 
     //  Called for a click on a link: its row and its index in the row's spans.
     using LinkFn        = std::function<void (int row, int span)>;
@@ -388,7 +388,7 @@ public:
     //  cell at its natural width, so no cell wraps: false for a table that
     //  doesn't fit. A row with canWrap isn't checked. True before the text is
     //  measured.
-    bool  DoColumnsFit       () const { return m_layout.DoColumnsFit (GetTextWidthPx (IsScrollbarVisible())); }
+    bool  DoColumnsFit       (bool hasScrollbar = false) const { return m_layout.DoColumnsFit (GetTextWidthPx (hasScrollbar || IsScrollbarVisible())); }
 
     //  Whether every row with a shorter form fits the view on one line.
     bool  DoLongRowsFit      () const { return m_layout.DoLongRowsFit (GetTextWidthPx (IsScrollbarVisible())); }
@@ -477,6 +477,8 @@ private:
     int                      GetPictureLineRow   (int line) const override { return GetLineRow (line); }
     int                      GetPictureLineTopPx (int line) const override { return (int) m_boundsDip.top + m_scaler.ToPx (s_kPadDip) + GetLineOffsetPx (line); }
     int                      GetPictureLineAtPx  (int y) const override    { return DxuiTextViewHitTest (m_layout, GetViewport()).GetLineAt (y); }
+    int                      GetPictureTopLine   () const override         { return GetTopLine(); }
+    int                      GetPictureLineCap   () const override         { return GetLineCap(); }
     int                      GetPictureRowCount  () const override         { return (int) m_layout.GetRows().size(); }
     const DxuiTextPicture  * GetRowPicture       (int row) const override;
     float                    GetPictureLeftPx    () const override         { return (float) GetTextLeft(); }

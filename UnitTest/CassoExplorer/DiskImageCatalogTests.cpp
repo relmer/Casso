@@ -7,6 +7,7 @@
 #include "CassoExplorer/Model/DiskImageCatalog.h"
 #include "CassoExplorer/Model/DiskMessageText.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -63,6 +64,37 @@ public:
         Assert::AreEqual (std::string ("SUBDIR"), contents.subdirectories[0].path);
         Assert::IsFalse  (contents.subdirectories[0].hasSubdirectories);
         Assert::IsTrue   (contents.error.empty());
+    }
+
+
+
+    TEST_METHOD (Describe_MarksAnImageWithItsWriteProtectFlagSetReadOnly)
+    {
+        Rig                rig;
+        ImageContents      plain;
+        ImageContents      locked;
+        ImageContents      directory;
+        FixtureProvider    fixtures;
+        TwoImgHeader       header;
+        std::vector<Byte>  sectors;
+        std::vector<Byte>  bytes;
+
+        AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/prodos.po", sectors));
+
+        header.format = TwoImgHeader::kFormatProDosOrder;
+        TwoImgContainer::Build (header, sectors, bytes);
+        rig.Seed ("C:\\Disks\\plain.2mg", bytes);
+
+        AssertSucceeded (TwoImgContainer::SetLocked (bytes, true));
+        rig.Seed ("C:\\Disks\\locked.2mg", bytes);
+
+        AssertSucceeded (rig.catalog.Describe (L"C:\\Disks\\plain.2mg",  std::string(), plain));
+        AssertSucceeded (rig.catalog.Describe (L"C:\\Disks\\locked.2mg", std::string(), locked));
+        AssertSucceeded (rig.catalog.Describe (L"C:\\Disks\\locked.2mg", "SUBDIR",      directory));
+
+        Assert::IsFalse (plain.listing.isReadOnly);
+        Assert::IsTrue  (locked.listing.isReadOnly);
+        Assert::IsTrue  (directory.listing.isReadOnly);
     }
 
 

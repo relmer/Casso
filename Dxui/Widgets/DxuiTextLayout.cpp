@@ -124,82 +124,179 @@ int DxuiTextLayout::GetColumnGap (int column) const
 //
 //  DxuiTextLayout::Measure
 //
-//  The width of each cell's characters up to each place, measured with a
-//  mark after them so a trailing space counts, less the mark's width. Each
-//  column is as wide as its widest cell.
+//  The width of each cell's characters up to each place. Each column is as
+//  wide as its widest cell. A bold or italic run is wider or narrower than
+//  the same characters in the regular face, so each run of one style is
+//  measured in its weight, from where the run before it ends.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiTextLayout::Measure (IDxuiTextRenderer & text, const DxuiFontHandle & font)
 {
-    HRESULT  hr     = S_OK;
-    float    markW  = 0.0f;
-    float    width  = 0.0f;
-    float    height = 0.0f;
+    const std::wstring  face = (font.face != nullptr) ? font.face : L"";
 
 
 
-    hr = text.MeasureString (L"|", font.sizeDip, font.face, markW, height);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    if (font.sizeDip != m_runSizeDip || face != m_runFace)
+    {
+        m_runPlaces.clear();
+        m_runSizeDip = font.sizeDip;
+        m_runFace    = face;
+    }
 
     m_charX.assign (m_rows.size(), {});
     m_columnPx.clear();
 
     for (size_t r = 0; r < m_rows.size(); r++)
     {
-        const Row &           row    = m_rows[r];
-        std::vector<uint8_t>  styles = GetRowStyles (row);
-
-        auto  styleAt = [&] (size_t flat) { return (flat < styles.size()) ? styles[flat] : (uint8_t) 0; };
+        const Row             & row    = m_rows[r];
+        std::vector<uint8_t>    styles = GetRowStyles (row);
 
         m_charX[r].resize (row.cells.size());
 
         for (size_t c = 0; c < row.cells.size(); c++)
         {
-            const std::wstring &  cell     = row.cells[c];
-            std::vector<float> &  places   = m_charX[r][c];
-            size_t                base     = (size_t) GetCellBase (row, (int) c);
-            size_t                runStart = 0;
-            float                 runLeft  = 0.0f;
-            float                 runMarkW = markW;
-
-            places.assign (cell.size() + 1, 0.0f);
-
-            //  A bold or italic run is wider or narrower than the same
-            //  characters in the regular face, so each run of one style is
-            //  measured in its weight, from where the run before it ends.
-            for (size_t i = 1; i <= cell.size(); i++)
-            {
-                uint8_t         style  = styleAt (base + i - 1);
-                DxuiFontWeight  weight = DxuiTextRowLayout::GetWeight ((style & DxuiTextSpan::kStyleBold) != 0, (style & DxuiTextSpan::kStyleItalic) != 0);
-
-                if (i == 1 || style != styleAt (base + runStart))
-                {
-                    runStart = i - 1;
-                    runLeft  = places[i - 1];
-
-                    hr = text.MeasureStringWeighted (L"|", font.sizeDip, font.face, weight, runMarkW, height);
-                    runMarkW = SUCCEEDED (hr) ? runMarkW : markW;
-                }
-
-                hr = text.MeasureStringWeighted ((cell.substr (runStart, i - runStart) + L"|").c_str(), font.sizeDip, font.face, weight, width, height);
-
-                places[i] = SUCCEEDED (hr) ? (std::max) (places[i - 1], runLeft + width - runMarkW) : places[i - 1] + m_cellAdvance;
-            }
+            m_charX[r][c] = MeasureCell (text, font, row.cells[c], styles, (size_t) GetCellBase (row, (int) c));
 
             if (c + 1 < row.cells.size())
             {
                 std::vector<float> &  columns = GetGroupColumns (m_columnPx, row);
+
+
 
                 if (columns.size() <= c)
                 {
                     columns.resize (c + 1, 0.0f);
                 }
 
-                columns[c] = (std::max) (columns[c], places.back());
+                columns[c] = (std::max) (columns[c], m_charX[r][c].back());
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::MeasureCell
+//
+//  `base` is the place of the cell's first character in the row's styles.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<float> DxuiTextLayout::MeasureCell (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & cell, const std::vector<uint8_t> & styles, size_t base)
+{
+    std::vector<float>  places (cell.size() + 1, 0.0f);
+    size_t              start   = 0;
+    size_t              end     = 0;
+    auto                styleAt = [&] (size_t at) { return (base + at < styles.size()) ? styles[base + at] : (uint8_t) 0; };
+
+
+
+    for (start = 0; start < cell.size(); start = end)
+    {
+        end = start + 1;
+
+        while (end < cell.size() && styleAt (end) == styleAt (start))
+        {
+            end++;
+        }
+
+        const std::vector<float> &  run = MeasureRun (text, font, cell.substr (start, end - start), styleAt (start));
+
+        for (size_t i = 1; i < run.size(); i++)
+        {
+            places[start + i] = places[start] + run[i];
+        }
+    }
+
+    return places;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::MeasureRun
+//
+//  The places in a run of one style. Rows are often set again with the same
+//  text in other columns, as a preview is laid out at each width, so the
+//  places are stored. The result is valid until the next call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::vector<float> & DxuiTextLayout::MeasureRun (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, uint8_t style)
+{
+    constexpr size_t    kMostRuns = 4096;
+    HRESULT             hr        = S_OK;
+    bool                isBold    = (style & DxuiTextSpan::kStyleBold)   != 0;
+    bool                isItalic  = (style & DxuiTextSpan::kStyleItalic) != 0;
+    std::wstring        key       = std::wstring (1, (wchar_t) (L'0' + (isBold ? 1 : 0) + (isItalic ? 2 : 0))) + run;
+    std::vector<float>  places;
+    auto                found     = m_runPlaces.find (key);
+
+
+
+    if (found != m_runPlaces.end())
+    {
+        return found->second;
+    }
+
+    hr = text.MeasurePlaces (run, font.sizeDip, font.face, DxuiTextRowLayout::GetWeight (isBold, isItalic), places);
+
+    if (FAILED (hr) || places.size() != run.size() + 1)
+    {
+        places = MeasureEachPlace (text, font, run, DxuiTextRowLayout::GetWeight (isBold, isItalic));
+    }
+
+    if (m_runPlaces.size() >= kMostRuns)
+    {
+        m_runPlaces.clear();
+    }
+
+    return m_runPlaces.insert_or_assign (std::move (key), std::move (places)).first->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::MeasureEachPlace
+//
+//  For a renderer with no MeasurePlaces. The text up to each place is
+//  measured with a mark after it, so a trailing space counts, less the
+//  mark's width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<float> DxuiTextLayout::MeasureEachPlace (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, DxuiFontWeight weight) const
+{
+    HRESULT             hr     = S_OK;
+    std::vector<float>  places (run.size() + 1, 0.0f);
+    float               markW  = 0.0f;
+    float               width  = 0.0f;
+    float               height = 0.0f;
+
+
+
+    hr = text.MeasureStringWeighted (L"|", font.sizeDip, font.face, weight, markW, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    for (size_t i = 1; i <= run.size(); i++)
+    {
+        hr = text.MeasureStringWeighted ((run.substr (0, i) + L"|").c_str(), font.sizeDip, font.face, weight, width, height);
+
+        places[i] = SUCCEEDED (hr) ? (std::max) (places[i - 1], width - markW) : places[i - 1] + m_cellAdvance;
+    }
+
+    return places;
 }
 
 
@@ -788,7 +885,8 @@ void DxuiTextLayout::BuildLines (int columns, float pxPerDip)
 //  DxuiTextLayout::BuildProportionalLines
 //
 //  As BuildLines, by the measured width of the characters rather than their
-//  count.
+//  count. The spaces at a break all end the line, so the next line starts
+//  with a word.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -798,14 +896,8 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
 
     for (int r = 0; r < (int) m_rows.size(); r++)
     {
-        const Row &     row    = m_rows[(size_t) r];
-        int             cell   = (int) row.cells.size() - 1;
-        std::wstring    last   = row.cells.empty() ? std::wstring() : row.cells.back();
-        float           avail  = (std::max) (m_cellAdvance, widthPx - GetCellX (row, cell));
-        float           indent = GetWrapIndentPx (r);
-        int             length = (int) last.size();
-        int             pos    = 0;
-        bool            first  = true;
+        const Row &  row   = m_rows[(size_t) r];
+        float        avail = (std::max) (m_cellAdvance, widthPx - GetCellX (row, (int) row.cells.size() - 1));
 
         if (row.picture != nullptr)
         {
@@ -813,39 +905,183 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
             continue;
         }
 
-        do
-        {
-            int     take  = 1;
-            float   room  = first ? avail : (std::max) (m_cellAdvance, avail - indent);
-            size_t  space = std::wstring::npos;
-
-            while (pos + take < length && GetCharsPx (r, cell, pos, pos + take + 1) <= room)
-            {
-                take++;
-            }
-
-            take = (std::min) (take, length - pos);
-
-            if (pos + take < length)
-            {
-                space = last.rfind (L' ', (size_t) (pos + take - 1));
-                take  = (space != std::wstring::npos && (int) space >= pos) ? (int) space + 1 - pos : take;
-            }
-
-            //  The spaces at a wrap point end the line, so the next line starts
-            //  with its first character.
-            while (pos + take < length && last[(size_t) (pos + take)] == L' ')
-            {
-                take++;
-            }
-
-            m_lines.push_back (Line { r, pos, (std::max) (take, 0), first });
-
-            pos  += (std::max) (take, 1);
-            first = false;
-        }
-        while (pos < length);
+        m_lines.append_range (row.isBalanced ? WrapRowBalanced (r, avail) : WrapRow (r, avail));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::WrapRow
+//
+//  The lines of a row's last cell in a width, from the cell's start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextLayout::Line> DxuiTextLayout::WrapRow (int row, float widthPx) const
+{
+    const Row          & source = m_rows[(size_t) row];
+    int                  cell   = (int) source.cells.size() - 1;
+    std::wstring         last   = source.cells.empty() ? std::wstring() : source.cells.back();
+    float                indent = GetWrapIndentPx (row);
+    int                  length = (int) last.size();
+    int                  pos    = 0;
+    bool                 first  = true;
+    std::vector<Line>    lines;
+
+
+
+    do
+    {
+        int     take  = 1;
+        float   room  = first ? widthPx : (std::max) (m_cellAdvance, widthPx - indent);
+        size_t  space = std::wstring::npos;
+
+        while (pos + take < length && GetCharsPx (row, cell, pos, pos + take + 1) <= room)
+        {
+            take++;
+        }
+
+        take = (std::min) (take, length - pos);
+
+        if (pos + take < length)
+        {
+            space = FindBreak (source, pos, pos + take);
+            take  = (space != std::wstring::npos) ? (int) space + 1 - pos : take;
+        }
+
+        //  The spaces at a wrap point end the line, so the next line starts
+        //  with its first character.
+        while (pos + take < length && last[(size_t) (pos + take)] == L' ')
+        {
+            take++;
+        }
+
+        lines.push_back (Line { row, pos, (std::max) (take, 0), first });
+
+        pos  += (std::max) (take, 1);
+        first = false;
+    }
+    while (pos < length);
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::WrapRowBalanced
+//
+//  The lines in the narrowest width that has no more of them, so the last
+//  line isn't one short word. A width that splits a word isn't used. Text of
+//  more than a few lines wraps in the full width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextLayout::Line> DxuiTextLayout::WrapRowBalanced (int row, float widthPx) const
+{
+    constexpr size_t   kMostLines = 3;
+    std::vector<Line>  best       = WrapRow (row, widthPx);
+    int                least      = 0;
+    int                most       = (int) widthPx;
+
+
+
+    if (best.size() < 2 || best.size() > kMostLines || !IsWrappedAtSpaces (best))
+    {
+        return best;
+    }
+
+    while (most - least > 1)
+    {
+        int                middle = (least + most) / 2;
+        std::vector<Line>  lines  = WrapRow (row, (float) middle);
+
+        if (lines.size() <= best.size() && IsWrappedAtSpaces (lines))
+        {
+            best = std::move (lines);
+            most = middle;
+        }
+        else
+        {
+            least = middle;
+        }
+    }
+
+    return best;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::IsWrappedAtSpaces
+//
+//  Whether each line of a row but the last ends with a space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextLayout::IsWrappedAtSpaces (std::span<const Line> lines) const
+{
+    return std::ranges::all_of (lines.first (lines.size() - 1), [this] (const Line & line)
+    {
+        const std::wstring &  text = m_rows[(size_t) line.row].cells.back();
+        size_t                end  = (size_t) (line.start + line.length);
+
+        return end > 0 && text[end - 1] == L' ';
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::FindBreak
+//
+//  The last space to end a line at in the characters of the last cell from
+//  `from` to `end`, or npos for none. In a list, that is the space after a
+//  comma, so an item isn't split, unless the line would be less than half
+//  full and the item after the comma is too long for a line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DxuiTextLayout::FindBreak (const Row & row, int from, int end)
+{
+    const std::wstring &  text  = row.cells.back();
+    size_t                space = text.rfind (L' ', (size_t) (end - 1));
+    size_t                comma = std::wstring::npos;
+    size_t                after = 0;
+    bool                  fits  = false;
+
+
+
+    if (row.isList && end - from >= 2)
+    {
+        comma = text.rfind (L", ", (size_t) (end - 2));
+    }
+
+    if (comma != std::wstring::npos && (int) comma >= from)
+    {
+        after = (std::min) (text.find (L", ", comma + 1), text.size());
+        fits  = (int) (after - comma) - 1 <= end - from;
+    }
+
+    if (comma != std::wstring::npos && (fits || (int) comma + 1 >= from + (end - from) / 2))
+    {
+        return comma + 1;
+    }
+
+    return (space != std::wstring::npos && (int) space >= from) ? space : std::wstring::npos;
 }
 
 

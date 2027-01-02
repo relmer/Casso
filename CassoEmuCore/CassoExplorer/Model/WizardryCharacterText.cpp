@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/WizardryCharacterText.h"
+#include "Core/NumberFormat.h"
 #include "Core/UnicodeSymbols.h"
 #include "FileTypes/WizardryCharacter.h"
 
@@ -92,7 +93,7 @@ std::wstring WizardryCharacterText::GetSpellCell (int current, int most)
 
 std::wstring WizardryCharacterText::GetLevelChangeText (int start, int level)
 {
-    return (start == level) ? std::format (L"{}", level) : std::format (L"{} {} {}", start, s_kpszRightArrow, level);
+    return (start == level) ? NumberFormat::FormatInteger (level) : std::format (L"{} {} {}", NumberFormat::FormatInteger (start), s_kpszRightArrow, NumberFormat::FormatInteger (level));
 }
 
 

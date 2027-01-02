@@ -76,11 +76,11 @@ public:
 
 
 
-        Assert::AreEqual ((size_t) 8, rows.size(), L"The title, then the name, its fields and a detail for each record, a blank line between");
+        Assert::AreEqual ((size_t) 10, rows.size(), L"The title, then the name, its fields, and a detail's label and value for each record, a blank line between");
         Assert::AreEqual (std::wstring (L"ELVE"), rows[1].cells[0]);
         Assert::IsTrue   (rows[2].cells == std::vector<std::wstring> ({ L"   Class Bishop" }));
-        Assert::AreEqual (std::wstring (L""),      rows[4].cells[0]);
-        Assert::AreEqual (std::wstring (L"SHADE"), rows[5].cells[0]);
+        Assert::AreEqual (std::wstring (L""),      rows[5].cells[0]);
+        Assert::AreEqual (std::wstring (L"SHADE"), rows[6].cells[0]);
     }
 
 
@@ -110,7 +110,7 @@ public:
 
 
     //  A detail's label is at the fields' indent, and its value starts in the
-    //  second field's column.
+    //  second field's column. In a narrow view, the value is under the label.
     TEST_METHOD (Fields_LineUpWithTheDetailsUnderThem)
     {
         auto                            table = std::make_shared<RecordTable>();
@@ -128,7 +128,7 @@ public:
         table->records  = { record };
         holder.table    = table;
 
-        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::TwoFields);
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::ThreeFields);
 
         Assert::AreEqual ((size_t) 3, rows.size());
         Assert::IsTrue   (rows[1].cells == std::vector<std::wstring> ({ L"   Age 18   ", L"Gold 32" }));
@@ -139,6 +139,15 @@ public:
         rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::Table);
 
         Assert::IsTrue (rows[2].cells == std::vector<std::wstring> ({ L"Items", L"MACE, HELM" }), L"In a table the label is under the name");
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::TwoFields);
+
+        Assert::AreEqual ((size_t) 4, rows.size());
+        Assert::IsTrue   (rows[2].cells == std::vector<std::wstring> ({ L"   Items" }));
+        Assert::IsTrue   (rows[3].cells == std::vector<std::wstring> ({ L"      MACE, HELM" }));
+        Assert::AreEqual (6, rows[3].wrapIndent, L"The next lines start under the first item");
+        Assert::AreEqual (6, rows[3].spans.back().start);
+        Assert::IsTrue   (rows[3].isList && !rows[3].isBalanced);
     }
 
 
@@ -218,8 +227,8 @@ public:
             std::vector<DxuiTextView::Row>  shorter = PreviewText::BuildDocumentRows ({ holder }, {}, form, nullptr, 0, true);
 
             Assert::IsTrue   (full.back().hasShort);
-            Assert::AreEqual (std::wstring (L"Strength 9"), full.back().cells[1]);
-            Assert::AreEqual (std::wstring (L"Str 9"),      shorter.back().cells[1]);
+            Assert::IsTrue   (full.back().cells.back().ends_with    (L"Strength 9"));
+            Assert::IsTrue   (shorter.back().cells.back().ends_with (L"Str 9"));
         }
     }
 
@@ -230,10 +239,13 @@ public:
 
 
 
-        Assert::AreEqual ((size_t) 6, rows.size(), L"The title, then a card and a detail for each record, a blank line between");
-        Assert::AreEqual (std::wstring (L"ELVE   Bishop"), rows[1].cells[0]);
-        Assert::AreEqual (std::wstring (L""),             rows[3].cells[0]);
-        Assert::AreEqual (std::wstring (L"SHADE   Bishop"), rows[4].cells[0]);
+        Assert::AreEqual ((size_t) 8, rows.size(), L"The title, then a card, and a detail's label and value for each record, a blank line between");
+        Assert::IsTrue   (rows[0].isBalanced && rows[1].isBalanced);
+        Assert::AreEqual (std::wstring (L"ELVE   Bishop"),  rows[1].cells[0]);
+        Assert::AreEqual (std::wstring (L"      MACE"),     rows[2].cells[0]);
+        Assert::AreEqual (std::wstring (L"   equipped"),    rows[3].cells[0]);
+        Assert::AreEqual (std::wstring (L""),               rows[4].cells[0]);
+        Assert::AreEqual (std::wstring (L"SHADE   Bishop"), rows[5].cells[0]);
     }
 
 

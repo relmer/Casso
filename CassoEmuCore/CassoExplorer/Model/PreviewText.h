@@ -131,5 +131,9 @@ public:
     static void                            AddRunText        (DxuiTextView::Row & ioRow, const Run & run, uint32_t argb, const std::wstring & text);
     static void                            AddTableRows      (const RecordTable & table, const SourceSyntax::Colors & colors, TableForm form, bool isShort, std::vector<DxuiTextView::Row> & ioRows);
     static void                            AddLegendRows     (const std::vector<Run> & entries, const SourceSyntax::Colors & colors, int columns, std::vector<DxuiTextView::Row> & ioRows);
+
+    //  Moves each value in a second column to a new row under its label, one
+    //  stop past the row's indent.
+    static std::vector<DxuiTextView::Row>  StackValues       (std::vector<DxuiTextView::Row> rows, const std::wstring & indent);
     static void                            AddFieldRows      (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, bool isShort, std::vector<DxuiTextView::Row> & ioRows);
 };

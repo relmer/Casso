@@ -1762,7 +1762,7 @@ bool DxuiTextView::TryGetContextMenu (const DxuiContextMenuRequest & request, st
         return false;
     }
 
-    outItems = m_contextMenu();
+    outItems = m_contextMenu (request);
     outAt    = request.isKeyboard ? POINT { GetTextAreaLeftPx(), m_boundsDip.top } : request.pointPx;
 
     return !outItems.empty();

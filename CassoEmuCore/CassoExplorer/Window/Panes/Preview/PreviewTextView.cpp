@@ -7,7 +7,9 @@
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerInput.h"
+#include "CassoExplorer/Window/Managers/ExplorerMenus.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerPreviewOutput.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
@@ -61,7 +63,7 @@ void PreviewTextView::Configure()
     m_text->SetIconFace      (DxuiTextRenderer::IsFontFamilyInstalled (DxuiToolbar::kFluentIconFace)
                               ? DxuiToolbar::kFluentIconFace
                               : DxuiToolbar::kMdl2IconFace);
-    m_text->SetOnContextMenu ([this]() { return GetMenuRows(); });
+    m_text->SetOnContextMenu ([this] (const DxuiContextMenuRequest & request) { return GetMenuRows (request); });
     ExplorerTextStyles::Apply (*m_text, ExplorerTextStyles::kPreviewText);
     m_text->SetZoom          ((float) m_context.prefs.previewZoom / 100.0f);
 }
@@ -263,10 +265,10 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
     bool                  measure   = m_context.theme != nullptr && m_context.window.GetTextRenderer() != nullptr;
     TableForm             form      = IsWide() ? TableForm::Table : measure ? TableForm::FourFields : TableForm::Cards;
     bool                  done      = false;
-    bool                  fits      = false;
     bool                  isShort   = false;
     int                   paragraph = -1;
     int                   legend    = GetLegendEntryCount (preview);
+    int                   columns   = 1;
     float                 within    = 0.0f;
 
 
@@ -317,22 +319,13 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
         m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
     }
 
-    //  A legend takes as many columns as fit with each entry whole: one an
-    //  entry, then one fewer until its rows fit, and one column when none
-    //  does. Its columns are apart from the table's, so the form stays.
-    for (int columns = legend; measure && !fits && columns > 1; columns--)
+    if (legend > 1 && measure)
     {
+        columns = FindLegendColumns (preview, colors, legend);
+
         m_rowParagraph.clear();
         m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, columns, isShort));
         m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
-
-        fits = m_text->DoColumnsFit();
-    }
-
-    if (legend > 1 && measure && !fits)
-    {
-        m_rowParagraph.clear();
-        m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, 1, isShort));
     }
 
     if (paragraph >= 0 && measure)
@@ -342,6 +335,46 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
     }
 
     ArmPing();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewTextView::FindLegendColumns
+//
+//  A legend takes as many columns as fit with each entry whole: one an entry,
+//  then one fewer until its rows fit, and one column when none does. Its
+//  columns are apart from the table's, so only the legends are laid out here,
+//  and the caller sets the whole document's rows after. The legends alone may
+//  fit without the document's scrollbar, so its width is left out for them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PreviewTextView::FindLegendColumns (const PreviewContent & preview, const SourceSyntax::Colors & colors, int entries)
+{
+    PreviewContent  legends;
+    int             columns = entries;
+    bool            fits    = false;
+    bool            hasBar  = m_text->IsScrollbarVisible();
+
+
+
+    legends.kind = preview.kind;
+    std::ranges::copy_if (preview.paragraphs, std::back_inserter (legends.paragraphs), [] (const Paragraph & paragraph) { return paragraph.isLegend; });
+
+    while (!fits && columns > 1)
+    {
+        m_text->SetRows (PreviewText::BuildTextRows (legends, m_context.prefs.lineAddresses, colors, TableForm::Cards, nullptr, columns));
+        m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
+
+        fits    = m_text->DoColumnsFit (hasBar);
+        columns = fits ? columns : columns - 1;
+    }
+
+    return columns;
 }
 
 
@@ -589,7 +622,7 @@ bool PreviewTextView::HandleTextMouse (const DxuiMouseEvent & ev)
 void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
 {
     const PreviewContent            & preview = m_context.browser.GetPreviewer().GetPreview();
-    const PictureTip                * tip     = nullptr;
+    std::optional<PictureTip>         tip;
     int                               row     = 0;
     int                               x       = 0;
     int                               y       = 0;
@@ -608,7 +641,7 @@ void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
 
         tip = paragraph.GetTipAt (x, y);
 
-        if (tip != nullptr)
+        if (tip)
         {
             cell.left   = paragraph.tipLeft + (x - paragraph.tipLeft) / paragraph.tipCell * paragraph.tipCell;
             cell.top    = paragraph.tipTop  + (y - paragraph.tipTop)  / paragraph.tipCell * paragraph.tipCell;
@@ -619,12 +652,12 @@ void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
 
     //  The cell under the pointer is outlined, as the inspector and the
     //  debugger's heat map outline theirs.
-    if (m_text->GetPictures().SetOutline (tip != nullptr ? row : -1, cell))
+    if (m_text->GetPictures().SetOutline (tip ? row : -1, cell))
     {
         m_context.window.Invalidate();
     }
 
-    text = (over && tip == nullptr && !m_text->IsInteracting()) ? m_text->GetTipAt (ev.positionDip, span) : std::wstring();
+    text = (over && !tip && !m_text->IsInteracting()) ? m_text->GetTipAt (ev.positionDip, span) : std::wstring();
 
     if (!text.empty())
     {
@@ -632,7 +665,7 @@ void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
         return;
     }
 
-    if (tip == nullptr || tip->lines.empty())
+    if (!tip || tip->lines.empty())
     {
         m_context.tips.HideHoverTip (ExplorerTips::TipOwner::Preview);
         return;
@@ -783,17 +816,52 @@ void PreviewTextView::ToggleCrossReference()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewTextView::GetMenuRows
+//  PreviewTextView::CopyMap
 //
-//  Copy and Select all, which reach the text view as the focused control.
+//  The whole map at its rendered size, whatever part of it is in view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DxuiPopupMenuItem> PreviewTextView::GetMenuRows() const
+void PreviewTextView::CopyMap (int row)
 {
-    std::vector<DxuiPopupMenuItem>  items;
+    const PreviewContent  & preview   = m_context.browser.GetPreviewer().GetPreview();
+    int                     paragraph = (row >= 0 && row < (int) m_rowParagraph.size()) ? m_rowParagraph[(size_t) row] : -1;
+    DxuiIconImage           picture;
 
 
+
+    if (preview.kind == PreviewContent::Kind::Document && paragraph >= 0 && paragraph < (int) preview.paragraphs.size())
+    {
+        picture.width      = preview.paragraphs[(size_t) paragraph].width;
+        picture.height     = preview.paragraphs[(size_t) paragraph].height;
+        picture.bgraPremul = preview.paragraphs[(size_t) paragraph].picture;
+
+        ExplorerPreviewOutput::CopyPicture (m_context, picture);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewTextView::GetMenuRows
+//
+//  Copy and Select all, and Copy map for the map under the pointer, or for
+//  the first one in view when the keyboard opens the menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> PreviewTextView::GetMenuRows (const DxuiContextMenuRequest & request)
+{
+    const DxuiTextPictures         & pictures = m_text->GetPictures();
+    int                              mapRow   = request.isKeyboard ? pictures.GetMapRowInView() : pictures.GetMapRowAt (request.pointPx);
+    std::vector<DxuiPopupMenuItem>   items;
+
+
+
+    m_context.menus.GetMenuCommands().clear();
 
     for (int id : { (int) CassoExplorerCommands::kCopy, (int) CassoExplorerCommands::kSelectAll })
     {
@@ -802,6 +870,11 @@ std::vector<DxuiPopupMenuItem> PreviewTextView::GetMenuRows() const
         if (command != nullptr)
         {
             items.push_back (DxuiPopupMenuItem::ForCommand (command));
+        }
+
+        if (id == (int) CassoExplorerCommands::kCopy && mapRow >= 0)
+        {
+            m_context.menus.AddMenuCommand (items, L"Copy &map", [this, mapRow]() { CopyMap (mapRow); });
         }
     }
 

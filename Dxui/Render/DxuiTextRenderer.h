@@ -279,6 +279,12 @@ public:
                                     float         & outWidthDip,
                                     float         & outHeightDip) override;
 
+    HRESULT  MeasurePlaces  (const std::wstring & text,
+                             float                fontSizeDip,
+                             const wchar_t      * fontFamily,
+                             DxuiFontWeight       weight,
+                             std::vector<float> & outPlaces) override;
+
     HRESULT  GetLineMetrics (float           fontSizeDip,
                              const wchar_t * fontFamily,
                              DxuiFontWeight  weight,

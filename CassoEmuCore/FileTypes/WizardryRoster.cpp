@@ -169,7 +169,7 @@ int WizardryRoster::ListSlots (std::span<const Byte> bytes, const WizardryMessag
         std::wstring  kind   = GetClassName (saved.werdna.kind);
         std::wstring  align  = GetAlignName (saved.werdna.alignment);
         std::wstring  shown  = GetStatusName (status);
-        std::wstring  hits   = std::format (L"{}/{}", left, most);
+        std::wstring  hits   = std::format (L"{}/{}", NumberFormat::FormatInteger (left), NumberFormat::FormatInteger (most));
         std::wstring  age    = std::format (L"{}", WizardryScenario::ReadWord (bytes, at + kWAgeAt) / kWeeksPerYear);
         std::wstring  gold   = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + kWGoldAt));
         std::wstring  keys   = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + kWKeysAt));
@@ -355,7 +355,7 @@ void WizardryRoster::ListRoster (std::span<const Byte> bytes, const std::vector<
         std::wstring  kind  = GetClassName (WizardryScenario::ReadWord (bytes, at + kClassAt));
         std::wstring  align = GetAlignName (WizardryScenario::ReadWord (bytes, at + kAlignAt));
         std::wstring  shown = isOut ? std::wstring (L"Out, in the maze") : GetStatusName (status);
-        std::wstring  hits  = std::format (L"{}/{}", left, most);
+        std::wstring  hits  = std::format (L"{}/{}", NumberFormat::FormatInteger (left), NumberFormat::FormatInteger (most));
         std::wstring  age   = std::format (L"{}", WizardryScenario::ReadWord (bytes, at + kAgeAt) / kWeeksPerYear);
         std::wstring  gold  = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + kGoldAt));
         std::wstring  exp   = NumberFormat::FormatInteger ((int64_t) WizardryScenario::ReadAmount (bytes, at + kExperienceAt));

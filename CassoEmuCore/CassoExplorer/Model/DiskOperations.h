@@ -133,6 +133,12 @@ public:
     //  order, any other in block order.
     Result  ReadSectors (const std::string & imagePath, std::vector<Byte> & outSectors);
 
+    //  The same for a disk with or without a file system.
+    Result  ReadRawSectors (const std::string & imagePath, std::vector<Byte> & outSectors);
+
+    //  Commits an edited copy of the buffer ReadRawSectors returns.
+    Result  WriteSectors   (const std::string & imagePath, const std::vector<Byte> & edited);
+
     //  Command-line verbs, through the runner.
     Result  Get      (const std::string & imagePath, const std::string & name, Encoding encoding, const std::string & hostPath,
                       size_t catalogIndex = kNoIndex);
@@ -200,7 +206,7 @@ private:
     };
 
     Result  RunCommand (const CommandLineOptions & options);
-    Result  OpenVolume (const std::string & imagePath, DiskImageSession::OpenedImage & outOpened);
+    Result  OpenVolume (const std::string & imagePath, DiskImageSession::OpenedImage & outOpened, bool requireFilesystem = true);
 
 
     VolumeKind  GetChoice (const std::string & imagePath) const;

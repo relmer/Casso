@@ -29,6 +29,8 @@ public:
     virtual int                      GetPictureLineRow   (int line) const  = 0;
     virtual int                      GetPictureLineTopPx (int line) const  = 0;
     virtual int                      GetPictureLineAtPx  (int y) const     = 0;
+    virtual int                      GetPictureTopLine   () const          = 0;
+    virtual int                      GetPictureLineCap   () const          = 0;   // the lines in view from the top one
     virtual int                      GetPictureRowCount  () const          = 0;
     virtual const DxuiTextPicture  * GetRowPicture       (int row) const   = 0;
     virtual float                    GetPictureLeftPx    () const          = 0;

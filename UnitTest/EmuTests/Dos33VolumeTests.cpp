@@ -78,6 +78,17 @@ public:
     static constexpr int       kList3Sector       = 2;
     static constexpr int       kDataStartTrack    = 19;
 
+    struct TrackSector
+    {
+        int  track  = 0;
+        int  sector = 0;
+    };
+
+    //  Geometry for the file whose sectors are out of order.
+    static constexpr int          kScatteredListTrack  = 18;
+    static constexpr int          kScatteredListSector = 15;
+    static constexpr TrackSector  kScatteredSectors[]  = { { 20, 3 }, { 18, 14 }, { 19, 1 }, { 18, 2 } };
+
     vector<Byte> MakeFormattedVolume()
     {
         vector<Byte>  buffer (NibbleFormat::kImageByteSize, 0);
@@ -511,6 +522,96 @@ public:
 
         Assert::IsTrue (FAILED (hr), L"a missing file must fail, not return nothing");
         Assert::AreEqual (size_t (0), payload.bytes.size());
+    }
+
+    //  A file whose data sectors are on three tracks, in no order of track or
+    //  sector.
+    vector<Byte> MakeVolumeWithScatteredFile()
+    {
+        vector<Byte>  buffer  = MakeFormattedVolume();
+        size_t        entryAt = EntryOffset (kCatalogFirstSector, 0);
+        size_t        pairAt  = Dos33Skeleton::GetSectorOffset (kScatteredListTrack, kScatteredListSector) + 0x0C;
+
+        buffer[entryAt + 0x00] = (Byte) kScatteredListTrack;
+        buffer[entryAt + 0x01] = (Byte) kScatteredListSector;
+        buffer[entryAt + 0x02] = Dos33Volume::kTypeBinary;
+        buffer[entryAt + 0x21] = (Byte) (std::size (kScatteredSectors) + 1);
+
+        WriteEntryName (buffer, entryAt, "SCATTER");
+
+        for (const TrackSector & at : kScatteredSectors)
+        {
+            buffer[pairAt]     = (Byte) at.track;
+            buffer[pairAt + 1] = (Byte) at.sector;
+
+            pairAt += 2;
+        }
+
+        return buffer;
+    }
+
+    TEST_METHOD (GetFileByteOffsets_SectorsOutOfOrder_AreInFileOrder)
+    {
+        vector<Byte>    buffer = MakeVolumeWithScatteredFile();
+        Dos33Volume     volume (buffer);
+        vector<size_t>  offsets;
+        vector<size_t>  expected;
+        size_t          i      = 0;
+
+        for (const TrackSector & at : kScatteredSectors)
+        {
+            for (i = 0; i < (size_t) NibbleFormat::kSectorByteSize; i++)
+            {
+                expected.push_back (((size_t) at.track * NibbleFormat::kSectorsPerTrack + (size_t) at.sector) * NibbleFormat::kSectorByteSize + i);
+            }
+        }
+
+        AssertSucceeded (volume.GetFileByteOffsets (FilePath::Parse ("SCATTER"), offsets));
+
+        Assert::IsTrue (offsets == expected);
+    }
+
+    TEST_METHOD (GetFileByteOffsets_MoreThanOneTrackSectorList_HasEverySector)
+    {
+        vector<Byte>    buffer = MakeVolumeWithMultiListFile();
+        Dos33Volume     volume (buffer);
+        vector<size_t>  offsets;
+        vector<size_t>  expected ((size_t) kDataSectorCount * NibbleFormat::kSectorByteSize);
+
+        // The file's data sectors are in order from its first track.
+        std::iota (expected.begin(), expected.end(), Dos33Skeleton::GetSectorOffset (kDataStartTrack, 0));
+
+        AssertSucceeded (volume.GetFileByteOffsets (FilePath::Parse ("BIG"), offsets));
+
+        Assert::IsTrue (offsets == expected);
+    }
+
+    TEST_METHOD (GetFileByteOffsets_MissingFile_IsNotFound)
+    {
+        vector<Byte>    buffer  = MakeVolumeWithHello();
+        Dos33Volume     volume (buffer);
+        vector<size_t>  offsets (1, 0);
+        HRESULT         hr      = volume.GetFileByteOffsets (FilePath::Parse ("NOPE"), offsets);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND), hr);
+        Assert::IsTrue   (offsets.empty());
+    }
+
+    TEST_METHOD (GetFileByteOffsets_SectorNumberOutOfRange_FailsWithNoOffsets)
+    {
+        vector<Byte>    buffer  = MakeVolumeWithScatteredFile();
+        size_t          listAt  = Dos33Skeleton::GetSectorOffset (kScatteredListTrack, kScatteredListSector);
+        Dos33Volume     volume (buffer);
+        vector<size_t>  offsets (1, 0);
+        HRESULT         hr      = S_OK;
+
+        // The sector of the second pair. The first pair is good.
+        buffer[listAt + 0x0F] = (Byte) NibbleFormat::kSectorsPerTrack;
+
+        hr = volume.GetFileByteOffsets (FilePath::Parse ("SCATTER"), offsets);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF), hr);
+        Assert::IsTrue   (offsets.empty());
     }
 
     TEST_METHOD (Read_MultiComponentPath_IsRefusedNotSilentlyTruncated)

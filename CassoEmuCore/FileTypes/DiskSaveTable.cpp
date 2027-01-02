@@ -90,9 +90,8 @@ HRESULT DiskSaveTable::DecodeImage (const std::vector<Byte> & bytes, const std::
     CBR (entry != nullptr);
 
     hasCompanion = entry->isCompanion != nullptr && findCompanion && findCompanion (entry->isCompanion, companion);
-    BAIL_OUT_IF (hasCompanion, entry->decodeWithCompanion (sectors, companion, outFile));
 
-    if (report.HasDataLoss())
+    if (!hasCompanion && report.HasDataLoss())
     {
         count = (size_t) report.GetTrackCount() * NibbleFormat::kSectorsPerTrack;
         lost  = std::make_unique<bool[]> (count);
@@ -105,11 +104,84 @@ HRESULT DiskSaveTable::DecodeImage (const std::vector<Byte> & bytes, const std::
         }
     }
 
-    hr = entry->decode (sectors, std::span<const bool> (lost.get(), count), outFile);
+    hr = hasCompanion ? entry->decodeWithCompanion (sectors, companion, outFile) : entry->decode (sectors, std::span<const bool> (lost.get(), count), outFile);
     CHR (hr);
+
+    SetUltimaGame  (sectors, outFile);
+    SetUltimaWrite (bytes, path, sectors, outFile);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskSaveTable::SetUltimaGame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskSaveTable::SetUltimaGame (const std::vector<Byte> & sectors, DecodedFile & outFile)
+{
+    HRESULT          hr   = S_OK;
+    UltimaSavedGame  save;
+
+
+
+    hr = save.Open (sectors);
+    BAIL_OUT_IF (FAILED (hr), hr);
+
+    outFile.ultimaGame       = save.GetGame();
+    outFile.ultimaCharacters = (int) save.GetCharacters().size();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskSaveTable::SetUltimaWrite
+//
+//  A track of a WOZ image that isn't in the standard format can be read and
+//  not written. One changed byte in the first character is written to a copy
+//  of the image in memory, and the copy is discarded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskSaveTable::SetUltimaWrite (const std::vector<Byte> & bytes, const std::string & path, const std::vector<Byte> & sectors, DecodedFile & ioFile)
+{
+    HRESULT              hr      = S_OK;
+    UltimaSavedGame      save;
+    std::vector<Byte>    edited  = sectors;
+    std::vector<Byte>    written;
+    std::string          reason;
+    size_t               place   = 0;
+
+
+
+    BAIL_OUT_IF (ioFile.ultimaCharacters <= 0, S_OK);
+
+    ioFile.ultimaIsProtected = !VolumeImage::GetWriteProtectFlag (bytes).empty();
+    BAIL_OUT_IF (ioFile.ultimaIsProtected, S_OK);
+
+    hr = save.Open (sectors);
+    BAIL_OUT_IF (FAILED (hr), hr);
+
+    place          = save.GetCharacters().front().places.front();
+    edited[place] ^= 1;
+
+    hr                    = VolumeImage::Save (bytes, path, edited, written, reason);
+    ioFile.ultimaCanWrite = SUCCEEDED (hr);
+
+Error:
+    return;
 }
 
 

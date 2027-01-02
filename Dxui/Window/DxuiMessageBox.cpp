@@ -828,7 +828,8 @@ static std::wstring StripRunMarks (const std::wstring & text)
 //  The frontmost visible, enabled window of this process, which a message
 //  box is owned by so that it opens above every window of the app, such as a
 //  dialog open over the window that asked for it. Tool windows, as menus and
-//  tips are, are passed over. `fallback` when there is none.
+//  tips are, are passed over, and so are windows with no area, such as the
+//  ones Windows itself adds. `fallback` when there is none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -840,11 +841,13 @@ static HWND GetFrontWindow (HWND fallback)
 
     for (HWND window = GetTopWindow (nullptr); window != nullptr; window = GetWindow (window, GW_HWNDNEXT))
     {
-        DWORD  owner = 0;
+        DWORD  owner  = 0;
+        RECT   bounds = {};
 
         GetWindowThreadProcessId (window, &owner);
+        GetWindowRect            (window, &bounds);
 
-        if (owner == process && IsWindowVisible (window) && IsWindowEnabled (window) && (GetWindowLongW (window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0)
+        if (owner == process && !IsRectEmpty (&bounds) && IsWindowVisible (window) && IsWindowEnabled (window) && (GetWindowLongW (window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0)
         {
             return window;
         }

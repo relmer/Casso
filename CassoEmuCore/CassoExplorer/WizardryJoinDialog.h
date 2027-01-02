@@ -42,7 +42,7 @@ public:
     void     SetMap            (Paragraph && map, Paragraph && legend);
 
     //  The tip of the map's square at a point, or null off the map.
-    const PictureTip * GetMapTipAt (POINT point) const;
+    std::optional<PictureTip> GetMapTipAt (POINT point) const;
 
     //  True when the ping's rings moved and the panel has to be painted.
     bool     TickPing          (int64_t nowMs);

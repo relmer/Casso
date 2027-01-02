@@ -1170,8 +1170,10 @@ void DxuiTextInput::DeleteSelection()
 
 void DxuiTextInput::InsertText (const std::wstring & ins)
 {
-    size_t  room = 0;
-    size_t  take = 0;
+    std::wstring  added = RemoveSeparators (ins);
+    size_t        used  = 0;
+    size_t        room  = 0;
+    size_t        take  = 0;
 
 
 
@@ -1180,8 +1182,9 @@ void DxuiTextInput::InsertText (const std::wstring & ins)
         DeleteSelection();
     }
 
-    room = (m_maxLen > m_text.size()) ? (m_maxLen - m_text.size()) : 0;
-    take = std::min (ins.size(), room);
+    used = RemoveSeparators (m_text).size();
+    room = (m_maxLen > used) ? (m_maxLen - used) : 0;
+    take = std::min (added.size(), room);
 
 
     if (take == 0)
@@ -1189,7 +1192,7 @@ void DxuiTextInput::InsertText (const std::wstring & ins)
         return;
     }
 
-    m_text.insert (m_caret, ins, 0, take);
+    m_text.insert (m_caret, added, 0, take);
     m_caret += take;
     m_anchor = m_caret;
     FireChange();
@@ -1592,14 +1595,15 @@ int DxuiTextInput::GetSpinPart (POINT pointDip) const
 
 void DxuiTextInput::Step (int delta)
 {
-    long long  value = m_spinMin;
-    wchar_t  * end   = nullptr;
+    std::wstring   digits = RemoveSeparators (m_text);
+    long long      value  = m_spinMin;
+    wchar_t      * end    = nullptr;
 
 
 
-    if (!m_text.empty())
+    if (!digits.empty())
     {
-        long long  parsed = wcstoll (m_text.c_str(), &end, 10);
+        long long  parsed = wcstoll (digits.c_str(), &end, 10);
 
         if (end != nullptr && *end == L'\0')
         {
@@ -1630,6 +1634,7 @@ void DxuiTextInput::Step (int delta)
 void DxuiTextInput::FireChange()
 {
     ApplyGroupedFormat();
+    ApplyNumberFormat();
 
     if (m_validator && !m_validator (m_text))
     {
@@ -1702,6 +1707,74 @@ void DxuiTextInput::ApplyGroupedFormat()
     m_text   = formatted;
     m_caret  = (before == 0) ? 0 : before + (before - 1) / m_groupSize;
     m_anchor = m_caret;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextInput::RemoveSeparators
+//
+//  The text with a number's separators removed, or all of the text in a field
+//  with no number format.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiTextInput::RemoveSeparators (const std::wstring & text) const
+{
+    std::wstring  result = text;
+
+
+
+    std::erase_if (result, [this] (wchar_t ch) { return IsNumberSeparator (ch); });
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextInput::ApplyNumberFormat
+//
+//  Groups the digits of a number, and puts the caret and the selection's
+//  other end before the same digits as they were.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextInput::ApplyNumberFormat()
+{
+    size_t        caretAfter  = 0;
+    size_t        anchorAfter = 0;
+    std::wstring  formatted   = m_numberFormat ? m_numberFormat (m_text) : m_text;
+    auto          place       = [this, &formatted] (size_t digits)
+    {
+        size_t  at = formatted.size();
+
+        while (at > 0 && digits > 0)
+        {
+            digits -= IsNumberSeparator (formatted[--at]) ? 0 : 1;
+        }
+
+        return at;
+    };
+
+
+
+    if (formatted == m_text)
+    {
+        return;
+    }
+
+    caretAfter  = RemoveSeparators (m_text.substr (m_caret)).size();
+    anchorAfter = RemoveSeparators (m_text.substr (m_anchor)).size();
+    m_text      = formatted;
+    m_caret     = place (caretAfter);
+    m_anchor    = place (anchorAfter);
 }
 
 

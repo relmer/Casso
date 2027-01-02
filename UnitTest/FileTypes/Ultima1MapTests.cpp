@@ -158,6 +158,18 @@ public:
     }
 
 
+    TEST_METHOD (TheGameDiskHasNoCharacterToEdit)
+    {
+        std::vector<Byte>  disk = MakeDisk ("U1", "GEN", MakeGen());
+        DecodedFile        decoded;
+
+        AssertSucceeded (DiskSaveTable::DecodeImage (disk, "C:\\Disks\\game.dsk", nullptr, decoded));
+
+        Assert::IsFalse  (decoded.ultimaGame.has_value());
+        Assert::AreEqual (-1, decoded.ultimaCharacters);
+    }
+
+
     TEST_METHOD (APlayerDiskBesideTheGameDiskShowsItsContinent)
     {
         FakeDiskFileIo     io;
@@ -182,6 +194,8 @@ public:
 
         Assert::IsNotNull (map);
         Assert::IsTrue   (map->pingX >= 0);
+        Assert::IsTrue   (decoded.ultimaGame == UltimaSavedGame::Game::Ultima1);
+        Assert::AreEqual (1, decoded.ultimaCharacters);
         Assert::IsTrue   (GetText (decoded).find (L"The Lands of the Dark Unknown") != std::wstring::npos);
     }
 

@@ -1155,7 +1155,8 @@ HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string &
         IGNORE_RETURN_VALUE (hrReadOnly, S_OK);
     }
 
-    //  A damaged volume Casso opens read-only is write-protected the same way.
+    //  An image with its write-protect flag set, and a damaged volume Casso
+    //  opens read-only, are write-protected the same way.
     m_parts.list.writeProtected = m_parts.list.writeProtected || m_parts.list.listing.isReadOnly;
 
     return S_OK;

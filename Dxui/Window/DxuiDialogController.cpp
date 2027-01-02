@@ -295,17 +295,22 @@ std::wstring DxuiDialogController::BuildCopyText (const std::wstring & title, ID
 
 bool DxuiDialogController::PressAccessKey (WPARAM vk)
 {
-    IDxuiControl  * target = nullptr;
+    auto            find   = [vk] (const std::vector<std::pair<WPARAM, IDxuiControl *>> & keys)
+                             {
+                                 auto  found = std::ranges::find_if (keys, [vk] (const auto & entry) { return entry.first == vk && entry.second != nullptr && entry.second->IsVisible() && entry.second->IsEnabled(); });
+
+                                 return found == keys.end() ? nullptr : found->second;
+                             };
+    IDxuiControl  * target = find (m_accessKeys);
+    IDxuiControl  * group  = target == nullptr ? find (m_groupKeys) : nullptr;
     DxuiKeyEvent    press;
 
 
 
-    for (const auto & [key, control] : m_accessKeys)
+    if (group != nullptr)
     {
-        if (target == nullptr && key == vk && control != nullptr && control->IsVisible() && control->IsEnabled())
-        {
-            target = control;
-        }
+        m_focus.Rebuild();
+        m_focus.SetFocused (group);
     }
 
     if (target != nullptr)
@@ -323,7 +328,7 @@ bool DxuiDialogController::PressAccessKey (WPARAM vk)
         }
     }
 
-    return target != nullptr;
+    return target != nullptr || group != nullptr;
 }
 
 

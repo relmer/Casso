@@ -4,10 +4,12 @@
 #include "CassoExplorer/Model/DiskMessageText.h"
 #include "CassoExplorer/Model/IImageRecords.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Devices/Disk/Partitions/SiderLayout.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 
 
 
@@ -55,6 +57,7 @@ HRESULT DiskImageCatalog::Describe (const std::wstring & path, const std::string
         hrList = opened.volume->EnumerateDirectory (FilePath::Parse (directory), outContents.listing);
 
         outContents.result.listingDamaged = !outContents.listing.damage.empty();
+        outContents.listing.isReadOnly    = outContents.listing.isReadOnly || IsWriteProtected (narrow, opened);
 
         if (FAILED (hrList))
         {
@@ -102,6 +105,45 @@ HRESULT DiskImageCatalog::Describe (const std::wstring & path, const std::string
     hr = outContents.result.hr;
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageCatalog::IsWriteProtected
+//
+//  Whether the write-protect flag is set in a WOZ file or a 2IMG header. An
+//  image that is read by the block has only a 2IMG header to look in. A step
+//  in the path, after a |, is a partition of the image before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageCatalog::IsWriteProtected (const std::string & path, const DiskOperations::ListingVolume & opened)
+{
+    HRESULT            hr      = S_OK;
+    std::string        image   = path.substr (0, path.find ('|'));
+    std::vector<Byte>  header;
+
+
+
+    if (opened.store == nullptr)
+    {
+        return !VolumeImage::GetWriteProtectFlag (opened.opened.fileBytes).empty();
+    }
+
+    if (PhysicalCards::IsOnCard (TextEncoding::NarrowToWide (path)))
+    {
+        return false;
+    }
+
+    header.resize (TwoImgContainer::kHeaderSize);
+
+    hr = m_operations.GetFileIo().ReadAt (image, 0, header);
+
+    return SUCCEEDED (hr) && TwoImgContainer::IsLocked (header);
 }
 
 

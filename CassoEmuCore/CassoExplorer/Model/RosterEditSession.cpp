@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/WizardryLevelPlanner.h"
+#include "FileTypes/TitleCase.h"
 #include "FileTypes/WizardrySpells.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryMaze.h"
@@ -65,6 +67,11 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
     for (const auto & [field, attribute] : unreadable)
     {
         problems.push_back ({ field, attribute, L"Enter a whole number." });
+    }
+
+    if (edited.name != original.name && !W::IsValidName (edited.name))
+    {
+        problems.push_back ({ RosterField::Name, -1, std::format (L"Use 1 to {} letters, digits, spaces, or punctuation marks.", W::kNameMax) });
     }
 
     if (edited.password != original.password && !W::IsValidPassword (edited.password))
@@ -303,7 +310,7 @@ std::wstring RosterEditSession::GetRaceName (int race) const
         return WizardryRoster::GetRaceName (race);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.races[(size_t) race]);
+    return TitleCase::FromCapitals (m_contents.races[(size_t) race]);
 }
 
 
@@ -323,7 +330,7 @@ std::wstring RosterEditSession::GetClassName (int kind) const
         return WizardryRoster::GetClassName (kind);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.classes[(size_t) kind]);
+    return TitleCase::FromCapitals (m_contents.classes[(size_t) kind]);
 }
 
 
@@ -343,7 +350,7 @@ std::wstring RosterEditSession::GetStatusName (int status) const
         return WizardryRoster::GetStatusName (status);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.statuses[(size_t) status]);
+    return TitleCase::FromCapitals (m_contents.statuses[(size_t) status]);
 }
 
 
@@ -363,7 +370,7 @@ std::wstring RosterEditSession::GetAlignmentName (int alignment) const
         return WizardryRoster::GetAlignName (alignment);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.alignments[(size_t) alignment]);
+    return TitleCase::FromCapitals (m_contents.alignments[(size_t) alignment]);
 }
 
 
@@ -419,6 +426,67 @@ std::vector<int> RosterEditSession::GetAlignmentChoices (size_t edit) const
     }
 
     return choices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::SetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RosterEditSession::SetName (size_t edit, const std::wstring & name)
+{
+    CharacterEdit  & character = m_edits[edit];
+    bool             hasLower  = std::ranges::any_of (character.original.name, iswlower);
+
+
+
+    character.edited.name = WizardryCharacter::GetTypedPassword (m_game, name);
+
+    if (!hasLower)
+    {
+        std::ranges::transform (character.edited.name, character.edited.name.begin(), [] (wchar_t ch) { return (wchar_t) towupper (ch); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetProblems
+//
+//  The game finds a character by the name typed, so a new name can't be the
+//  name of another one. Names that are the same on the disk are valid, and a
+//  Lost character has no name in the game.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CharacterEdit::Problem> RosterEditSession::GetProblems (size_t edit) const
+{
+    const CharacterEdit                  & character = m_edits[edit];
+    std::vector<CharacterEdit::Problem>    problems  = character.Validate();
+    bool                                   isNew     = character.edited.name != character.original.name || character.restored;
+
+
+
+    for (size_t i = 0; i < m_edits.size() && isNew; i++)
+    {
+        const WizardryCharacter  & other = m_edits[i].edited;
+
+        if (i != edit && other.status != WizardryCharacter::kStatusLost && _wcsicmp (other.name.c_str(), character.edited.name.c_str()) == 0)
+        {
+            problems.insert (problems.begin(), { RosterField::Name, -1, L"Another character has this name." });
+            break;
+        }
+    }
+
+    return problems;
 }
 
 
@@ -502,55 +570,6 @@ void RosterEditSession::SetAlignment (size_t edit, int alignment)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RosterEditSession::TryParseNumber
-//
-//  Digits, with the thousands separators the user's locale writes.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool RosterEditSession::TryParseNumber (const std::wstring & text, uint64_t & outValue)
-{
-    constexpr uint64_t  kBase  = 10;
-    std::wstring        digits = NumberFormat::RemoveThousandsSeparators (text);
-    uint64_t            value  = 0;
-
-
-
-    while (!digits.empty() && iswspace (digits.back()))
-    {
-        digits.pop_back();
-    }
-
-    while (!digits.empty() && iswspace (digits.front()))
-    {
-        digits.erase (digits.begin());
-    }
-
-    if (digits.empty() || digits.size() > std::numeric_limits<uint64_t>::digits10)
-    {
-        return false;
-    }
-
-    for (wchar_t ch : digits)
-    {
-        if (ch < L'0' || ch > L'9')
-        {
-            return false;
-        }
-
-        value = value * kBase + (uint64_t) (ch - L'0');
-    }
-
-    outValue = value;
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  RosterEditSession::SetNumber
 //
 //  The hit points left of a character that is Dead or Ashes don't change.
@@ -572,7 +591,7 @@ void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute
         return;
     }
 
-    if (!TryParseNumber (text, value))
+    if (!EditSessionTools::TryParseNumber (text, value))
     {
         target.unreadable.insert (key);
         return;
@@ -791,7 +810,7 @@ void RosterEditSession::AddItemWarnings (const WizardryCharacter & character, st
         }
         else if (TryLocateItem (item.item, at))
         {
-            itemName = WizardryText::GetItemCase (WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax));
+            itemName = TitleCase::FromCapitals (WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax));
         }
 
         ioWarnings.push_back (std::format (L"{} is equipped, and its alignment doesn't match. {}", itemName,
@@ -1741,16 +1760,7 @@ int RosterEditSession::CountChanged() const
 
 std::wstring RosterEditSession::GetDiscardQuestion() const
 {
-    int  changed = CountChanged();
-
-
-
-    if (changed == 0)
-    {
-        return std::wstring();
-    }
-
-    return std::format (L"Discard changes to {} {}?", changed, (changed == 1) ? L"character" : L"characters");
+    return EditSessionTools::GetDiscardQuestion (CountChanged(), L"character");
 }
 
 
@@ -1771,14 +1781,14 @@ bool RosterEditSession::CanCommit() const
 
 
 
-    for (const CharacterEdit & edit : m_edits)
+    for (size_t i = 0; i < m_edits.size(); i++)
     {
-        if (!edit.IsChanged())
+        if (!m_edits[i].IsChanged())
         {
             continue;
         }
 
-        if (!edit.Validate().empty())
+        if (!GetProblems (i).empty())
         {
             return false;
         }
@@ -1870,72 +1880,7 @@ IRosterWriteTarget::Outcome RosterEditSession::Commit (IRosterWriteTarget & targ
         return outcome;
     }
 
-    return WriteFile (target, m_fileBytes, BuildBytes(), m_fileName);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RosterEditSession::WriteFile
-//
-//  Nothing is written when the file on the disk isn't the file read when
-//  the editor opened.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-IRosterWriteTarget::Outcome RosterEditSession::WriteFile (IRosterWriteTarget & target, std::span<const Byte> before, std::span<const Byte> after, const std::wstring & fileName)
-{
-    IRosterWriteTarget::Outcome  outcome;
-
-
-
-    if (!target.IsSameFile (before))
-    {
-        outcome.message = std::format (L"{} changed on the disk since the editor opened. Nothing was written.", fileName);
-        return outcome;
-    }
-
-    outcome = target.Write (after);
-
-    if (!outcome.succeeded)
-    {
-        outcome.message = (outcome.message.empty() ? std::wstring() : outcome.message + L"\n\n") + L"The disk wasn't changed.";
-    }
-
-    return outcome;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RosterEditSession::GetEditBlockReason
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring RosterEditSession::GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots)
-{
-    if (!isImage || isLink)
-    {
-        return L"Characters can be edited only on a disk image.";
-    }
-
-    if (isWriteProtected)
-    {
-        return L"The disk is write-protected.";
-    }
-
-    if (characterCount <= 0)
-    {
-        return isSlots ? L"The disk has no saved games." : L"The disk has no characters.";
-    }
-
-    return std::wstring();
+    return EditSessionTools::WriteFile (target, m_fileBytes, BuildBytes(), m_fileName);
 }
 
 

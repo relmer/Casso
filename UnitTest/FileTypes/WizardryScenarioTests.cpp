@@ -272,11 +272,11 @@ public:
 
         auto  map = std::find_if (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return !p.picture.empty(); });
 
-        const PictureTip *  door   = map->GetTipAt (kBorder + kCell / 2,         kBorder + 19 * kCell + kCell / 2);
-        const PictureTip *  stairs = map->GetTipAt (kBorder + kCell + kCell / 2, kBorder + 19 * kCell + kCell / 2);
-        const PictureTip *  fight  = map->GetTipAt (kBorder + kCell / 2,         kBorder + 18 * kCell + kCell / 2);
+        std::optional<PictureTip>  door   = map->GetTipAt (kBorder + kCell / 2,         kBorder + 19 * kCell + kCell / 2);
+        std::optional<PictureTip>  stairs = map->GetTipAt (kBorder + kCell + kCell / 2, kBorder + 19 * kCell + kCell / 2);
+        std::optional<PictureTip>  fight  = map->GetTipAt (kBorder + kCell / 2,         kBorder + 18 * kCell + kCell / 2);
 
-        Assert::IsNotNull (door);
+        Assert::IsTrue    (door.has_value());
         Assert::AreEqual  (std::wstring (L"0 east, 0 north"), door->lines[0].second);
         Assert::AreEqual  (0u, door->lines[0].first, L"The place has no swatch");
         Assert::AreEqual  (std::wstring (L"Door to the east"), door->lines[1].second);
@@ -285,7 +285,7 @@ public:
         Assert::AreEqual  (std::wstring (L"The party: GANDALF"), stairs->lines[1].second);
         Assert::AreEqual  (std::wstring (L"Stairs"),    stairs->lines[2].second);
         Assert::AreEqual  (std::wstring (L"Fight zone"), fight->lines[1].second);
-        Assert::IsNull    (map->GetTipAt (1, 1), L"The border has no tip");
+        Assert::IsFalse   (map->GetTipAt (1, 1).has_value(), L"The border has no tip");
     }
 
 
@@ -528,26 +528,6 @@ public:
         AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
 
         Assert::AreEqual ((size_t) 4, FindRoster (file).records[0].details.size());
-    }
-
-
-    TEST_METHOD (GetItemCase_HasACapitalForEachWord)
-    {
-        Assert::AreEqual (std::wstring (L"Sword of Fire"),   WizardryText::GetItemCase (L"SWORD OF FIRE"));
-        Assert::AreEqual (std::wstring (L"Chain Mail +1"),   WizardryText::GetItemCase (L"CHAIN MAIL +1"));
-        Assert::AreEqual (std::wstring (L"Anti-Magic Ring"), WizardryText::GetItemCase (L"ANTI-MAGIC RING"));
-        Assert::AreEqual (std::wstring (L"Blade Cusinart'"), WizardryText::GetItemCase (L"BLADE CUSINART'"));
-        Assert::AreEqual (std::wstring (L"Werdna's Amulet"), WizardryText::GetItemCase (L"WERDNA'S AMULET"));
-        Assert::AreEqual (std::wstring (L"Scroll II"),       WizardryText::GetItemCase (L"SCROLL II"));
-        Assert::AreEqual (std::wstring (L"Item 9"),          WizardryText::GetItemCase (L"Item 9"));
-    }
-
-
-    TEST_METHOD (ToTitleCase)
-    {
-        Assert::AreEqual (std::wstring (L"Human"),  WizardryScenario::ToTitleCase (L"HUMAN"));
-        Assert::AreEqual (std::wstring (L"P-lyze"), WizardryScenario::ToTitleCase (L"P-LYZE"));
-        Assert::AreEqual (std::wstring (L"OK"),     WizardryScenario::ToTitleCase (L"OK"));
     }
 
 

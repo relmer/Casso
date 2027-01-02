@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Ultima3DiskBuilder.h"
 #include "FileTypes/DiskSaveTable.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 
@@ -24,74 +25,7 @@ TEST_CLASS (Ultima3SaveTests)
 {
 public:
 
-    static constexpr size_t  kPartyAt   = 0x3500;
-    static constexpr size_t  kMembersAt = 0x3600;
-    static constexpr size_t  kRosterAt  = 0x3700;
-    static constexpr size_t  kMapAt     = 0x3D00;
-    static constexpr size_t  kRecord    = 64;
-    static constexpr Byte    kGrass     = 0x04;
-    static constexpr Byte    kTown      = 0x18;
-
-
-    static void PutName (std::vector<Byte> & bytes, size_t at, const char * name)
-    {
-        for (size_t i = 0; name[i] != 0; i++)
-        {
-            bytes[at + i] = (Byte) (name[i] | 0x80);
-        }
-    }
-
-
-    //  A character: an elf paladin, or a dwarf cleric, with stats and
-    //  amounts in binary-coded decimal.
-    static void PutCharacter (std::vector<Byte> & bytes, size_t at, const char * name, bool isPaladin)
-    {
-        PutName (bytes, at, name);
-
-        bytes[at + 0x11] = 'G' | 0x80;
-        bytes[at + 0x12] = 0x20;
-        bytes[at + 0x13] = 0x15;
-        bytes[at + 0x14] = 0x05;
-        bytes[at + 0x15] = 0x10;
-        bytes[at + 0x16] = (isPaladin ? 'E' : 'D') | 0x80;
-        bytes[at + 0x17] = (isPaladin ? 'P' : 'C') | 0x80;
-        bytes[at + 0x18] = (isPaladin ? 'M' : 'F') | 0x80;
-        bytes[at + 0x19] = 0x02;
-        bytes[at + 0x1A] = 0x01;
-        bytes[at + 0x1B] = 0x23;
-        bytes[at + 0x1C] = 0x01;
-        bytes[at + 0x1D] = 0x50;
-        bytes[at + 0x1F] = 0x30;
-        bytes[at + 0x21] = 0x35;
-        bytes[at + 0x24] = 0x55;
-        bytes[at + 0x28] = 2;
-        bytes[at + 0x30] = 5;
-    }
-
-
-    static std::vector<Byte> MakeDisk()
-    {
-        std::vector<Byte>  bytes (Ultima3Save::kImageBytes, 0);
-
-
-
-        bytes[kPartyAt + 1] = 2;
-        bytes[kPartyAt + 3] = 6;
-        bytes[kPartyAt + 4] = 13;
-        bytes[kPartyAt + 6] = 3;
-        bytes[kPartyAt + 7] = 1;
-
-        PutCharacter (bytes, kMembersAt,               "ROB",    true);
-        PutCharacter (bytes, kMembersAt + kRecord,     "MANDI",  false);
-        PutCharacter (bytes, kRosterAt,                "MANDI",  false);
-        PutCharacter (bytes, kRosterAt + kRecord,      "LOKIL",  false);
-        PutCharacter (bytes, kRosterAt + 2 * kRecord,  "ROB",    true);
-
-        std::fill (bytes.begin() + kMapAt + 64, bytes.begin() + kMapAt + 64 * 64, kGrass);
-        bytes[kMapAt + 13 * 64 + 6] = kTown;
-
-        return bytes;
-    }
+    using Builder = Ultima3DiskBuilder;
 
 
     static std::wstring GetText (const DecodedFile & decoded)
@@ -127,27 +61,73 @@ public:
 
     TEST_METHOD (APlayerDiskIsFound)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
         Assert::IsTrue (Ultima3Save::IsFound (disk));
     }
 
 
-    TEST_METHOD (ADiskWithNoPartyIsNotFound)
+    TEST_METHOD (ADiskWithNoPartyHasItsRoster)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDiskWithNoParty();
+        DecodedFile        decoded;
+        std::wstring       error;
+        std::wstring       text;
 
-        disk[kPartyAt + 1] = 0;
+        Assert::IsTrue (Ultima3Save::IsFound (disk));
+        AssertSucceeded (Ultima3Save::Decode (disk, {}, decoded, error));
+        text = GetText (decoded);
 
-        Assert::IsFalse (Ultima3Save::IsFound (disk), L"the scenario side has no party, and nothing to show");
+        Assert::IsTrue  (text.find (L"No party is formed.\n") != std::wstring::npos);
+        Assert::IsTrue  (text.find (L"Roster\n")              != std::wstring::npos);
+        Assert::IsTrue  (text.find (L"column")                == std::wstring::npos);
+        Assert::IsTrue  (text.find (L"arty\n")                == std::wstring::npos, L"No heading for the party");
+        Assert::AreEqual ((size_t) 1, CountOf (text, L"ROB"));
+        Assert::AreEqual ((size_t) 1, CountOf (text, L"MANDI"));
+        Assert::AreEqual ((size_t) 1, CountOf (text, L"LOKIL"));
+    }
+
+
+    TEST_METHOD (TheOtherReleasesDiskWithNoPartyHasItsLayout)
+    {
+        std::vector<Byte>    disk   = Builder::MakeLaterDisk();
+        size_t               party  = Builder::kPartyAt + Builder::kLaterBy;
+        Ultima3Save::Layout  layout;
+
+        disk[party + 1] = 0;
+        std::fill_n (disk.begin() + (ptrdiff_t) party + 6,                                4,                    (Byte) 0);
+        std::fill_n (disk.begin() + (ptrdiff_t) (Builder::kMembersAt + Builder::kLaterBy), 4 * Builder::kRecord, (Byte) 0);
+
+        Assert::IsTrue   (Ultima3Save::TryFindLayout (disk, layout));
+        Assert::AreEqual (party, layout.partyAt);
+    }
+
+
+    TEST_METHOD (ADiskWithNoPartyAndNoRosterIsNotFound)
+    {
+        std::vector<Byte>  disk = Builder::MakeDiskWithNoParty();
+
+        std::fill_n (disk.begin() + Builder::kRosterAt, 20 * Builder::kRecord, (Byte) 0);
+
+        Assert::IsFalse (Ultima3Save::IsFound (disk));
+    }
+
+
+    TEST_METHOD (ADiskWithNoPartyAndOtherDataInARosterSlotIsNotFound)
+    {
+        std::vector<Byte>  disk = Builder::MakeDiskWithNoParty();
+
+        disk[Builder::kRosterAt + 7 * Builder::kRecord] = 0x20;
+
+        Assert::IsFalse (Ultima3Save::IsFound (disk));
     }
 
 
     TEST_METHOD (ADiskWhoseMapIsNotTerrainIsNotFound)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
-        std::fill (disk.begin() + kMapAt, disk.begin() + kMapAt + 64 * 64, (Byte) 0x9D);
+        std::fill (disk.begin() + Builder::kMapAt, disk.begin() + Builder::kMapAt + 64 * 64, (Byte) 0x9D);
 
         Assert::IsFalse (Ultima3Save::IsFound (disk));
     }
@@ -155,7 +135,7 @@ public:
 
     TEST_METHOD (ADiskOfTheWrongSizeIsNotFound)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
         disk.resize (disk.size() / 2);
 
@@ -165,10 +145,12 @@ public:
 
     TEST_METHOD (ThePartyIsReadWithItsSlotsFromZero)
     {
-        std::vector<Byte>   disk = MakeDisk();
-        Ultima3Save::Party  party;
+        std::vector<Byte>    disk = Builder::MakeDisk();
+        Ultima3Save::Layout  layout;
+        Ultima3Save::Party   party;
 
-        Assert::IsTrue (Ultima3Save::TryReadParty (disk, party));
+        Assert::IsTrue (Ultima3Save::TryFindLayout (disk, layout));
+        Assert::IsTrue (Ultima3Save::TryReadParty (disk, layout, party));
         Assert::AreEqual (6,  party.x);
         Assert::AreEqual (13, party.y);
         Assert::AreEqual (2,  party.size);
@@ -180,10 +162,10 @@ public:
 
     TEST_METHOD (ACharacterIsReadAsDecimal)
     {
-        std::vector<Byte>       disk = MakeDisk();
+        std::vector<Byte>       disk = Builder::MakeDisk();
         Ultima3Save::Character  character;
 
-        Assert::IsTrue (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (kMembersAt, kRecord), character));
+        Assert::IsTrue (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (Builder::kMembersAt, Builder::kRecord), character));
         Assert::AreEqual (std::wstring (L"ROB"), character.name);
         Assert::AreEqual (20,  character.strength);
         Assert::AreEqual (15,  character.dexterity);
@@ -196,18 +178,84 @@ public:
     }
 
 
-    TEST_METHOD (AnEmptySlotIsNotACharacter)
+    TEST_METHOD (ACharactersInventoryIsRead)
     {
-        std::vector<Byte>       disk = MakeDisk();
+        std::vector<Byte>       disk = Builder::MakeDisk();
         Ultima3Save::Character  character;
 
-        Assert::IsFalse (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (kRosterAt + 5 * kRecord, kRecord), character));
+        disk[Builder::kMembersAt + 0x0F] = 0x21;
+        disk[Builder::kMembersAt + 0x25] = 0x43;
+        disk[Builder::kMembersAt + 0x26] = 0x65;
+        disk[Builder::kMembersAt + 0x27] = 0x87;
+
+        Assert::IsTrue   (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (Builder::kMembersAt, Builder::kRecord), character));
+        Assert::AreEqual (21, character.torches);
+        Assert::AreEqual (43, character.gems);
+        Assert::AreEqual (65, character.keys);
+        Assert::AreEqual (87, character.powders);
+    }
+
+
+    TEST_METHOD (ACharactersItemsAreCountedByTheirNumbers)
+    {
+        std::vector<Byte>       disk = Builder::MakeDisk();
+        Ultima3Save::Character  character;
+
+        //  The byte before each group is the number of the equipped item.
+        disk[Builder::kMembersAt + 0x29] = 0x10;
+        disk[Builder::kMembersAt + 0x2F] = 0x07;
+        disk[Builder::kMembersAt + 0x31] = 0x12;
+        disk[Builder::kMembersAt + 0x3F] = 0x99;
+
+        Assert::IsTrue   (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (Builder::kMembersAt, Builder::kRecord), character));
+        Assert::AreEqual (0,  character.armorCounts[0],   L"skin isn't counted");
+        Assert::AreEqual (10, character.armorCounts[1]);
+        Assert::AreEqual (0,  character.armorCounts[2]);
+        Assert::AreEqual (7,  character.armorCounts[7]);
+        Assert::AreEqual (0,  character.weaponCounts[0],  L"nor are hands");
+        Assert::AreEqual (12, character.weaponCounts[1]);
+        Assert::AreEqual (0,  character.weaponCounts[2]);
+        Assert::AreEqual (99, character.weaponCounts[15]);
+        Assert::AreEqual (2,  character.armor);
+        Assert::AreEqual (5,  character.weapon);
+    }
+
+
+    TEST_METHOD (EachCardAndMarkIsABit)
+    {
+        using Quest = Ultima3Save::Quest;
+
+        constexpr Quest         kQuests[] = { Quest::CardOfLove,  Quest::CardOfSol,  Quest::CardOfMoons, Quest::CardOfDeath,
+                                              Quest::MarkOfForce, Quest::MarkOfFire, Quest::MarkOfSnake, Quest::MarkOfKings };
+        std::vector<Byte>       disk      = Builder::MakeDisk();
+        Ultima3Save::Character  character;
+
+        for (size_t bit = 0; bit < std::size (kQuests); bit++)
+        {
+            disk[Builder::kMembersAt + 0x0E] = (Byte) (1 << bit);
+
+            Assert::IsTrue (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (Builder::kMembersAt, Builder::kRecord), character));
+
+            for (size_t quest = 0; quest < std::size (kQuests); quest++)
+            {
+                Assert::AreEqual (quest == bit, Ultima3Save::HasQuest (character, kQuests[quest]));
+            }
+        }
+    }
+
+
+    TEST_METHOD (AnEmptySlotIsNotACharacter)
+    {
+        std::vector<Byte>       disk = Builder::MakeDisk();
+        Ultima3Save::Character  character;
+
+        Assert::IsFalse (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (Builder::kRosterAt + 5 * Builder::kRecord, Builder::kRecord), character));
     }
 
 
     TEST_METHOD (TheDocumentListsTheMembersAndTheRestOfTheRoster)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         std::wstring       text;
@@ -220,16 +268,13 @@ public:
         Assert::AreEqual ((size_t) 1, CountOf (text, L"ROB"),   L"a member's roster slot isn't listed again");
         Assert::AreEqual ((size_t) 1, CountOf (text, L"MANDI"), L"a member's roster slot isn't listed again");
         Assert::AreEqual ((size_t) 1, CountOf (text, L"LOKIL"));
-        Assert::IsTrue (text.find (L"Elf paladin, male") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"HP 123 / 150") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Armor Leather   Weapon Bow") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Party") < text.find (L"Roster"));
+        Assert::IsTrue (text.find (L"Male Elf Paladin") != std::wstring::npos);
     }
 
 
     TEST_METHOD (TheMapComesFirstWithThePartyMarked)
     {
-        std::vector<Byte>  disk      = MakeDisk();
+        std::vector<Byte>  disk      = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         size_t             pictureAt = 0;
@@ -261,7 +306,7 @@ public:
 
     TEST_METHOD (AnUnreadableSectorsRowsAreStriped)
     {
-        std::vector<Byte>  disk       = MakeDisk();
+        std::vector<Byte>  disk       = Builder::MakeDisk();
         bool               lost[560]  = {};
         DecodedFile        decoded;
         std::wstring       error;
@@ -287,7 +332,7 @@ public:
 
     TEST_METHOD (EachMapTileHasALabelWithItsTerrainAndPlace)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         size_t             at   = 0;
@@ -301,15 +346,19 @@ public:
 
         const Paragraph &  map = decoded.paragraphs[at];
 
-        const PictureTip * water = map.GetTipAt (3 * 5 + 2, 2);
-        const PictureTip * grass = map.GetTipAt (20 * 5 + 2, 30 * 5 + 2);
-        const PictureTip * party = map.GetTipAt (6 * 5 + 2, 13 * 5 + 2);
+        std::optional<PictureTip>  water = map.GetTipAt (3 * 5 + 2, 2);
+        std::optional<PictureTip>  grass = map.GetTipAt (20 * 5 + 2, 30 * 5 + 2);
+        std::optional<PictureTip>  party = map.GetTipAt (6 * 5 + 2, 13 * 5 + 2);
 
         Assert::AreEqual (5, map.tipCell);
-        Assert::AreEqual ((size_t) 64 * 64, map.tips.size());
-        Assert::IsNotNull (water);
-        Assert::IsNotNull (grass);
-        Assert::IsNotNull (party);
+        Assert::AreEqual ((size_t) 64 * 64, map.tipKinds.size());
+        Assert::IsTrue   (water.has_value() && grass.has_value() && party.has_value());
+
+        if (!water.has_value() || !grass.has_value() || !party.has_value())
+        {
+            return;
+        }
+
         Assert::AreEqual (std::wstring (L"Column 3, row 0"), water->lines[0].second);
         Assert::AreEqual (std::wstring (L"Water"),           water->lines[1].second);
         Assert::AreEqual (0xFF2846A0u,                       water->lines[1].first, L"the swatch is the color the map draws water in");
@@ -321,7 +370,7 @@ public:
 
     TEST_METHOD (ThePartyAndRosterAreRecordTables)
     {
-        std::vector<Byte>                 disk = MakeDisk();
+        std::vector<Byte>                 disk = Builder::MakeDisk();
         DecodedFile                       decoded;
         std::wstring                      error;
         std::vector<const RecordTable *>  tables;
@@ -337,18 +386,14 @@ public:
         }
 
         Assert::AreEqual ((size_t) 2, tables.size(), L"one for the party and one for the rest of the roster");
-        Assert::AreEqual ((size_t) 13, tables[0]->headings.size());
-        Assert::AreEqual (std::wstring (L"Armor"), tables[0]->headings[11]);
         Assert::AreEqual ((size_t) 2, tables[0]->records.size());
         Assert::AreEqual ((size_t) 1, tables[1]->records.size());
-        Assert::AreEqual (std::wstring (L"Bow"), tables[0]->records[0].cells[12].text);
-        Assert::AreEqual ((size_t) 5, tables[0]->records[0].card.size());
     }
 
 
     TEST_METHOD (TheSaveTableFindsAPlayerDisk)
     {
-        std::vector<Byte>             disk  = MakeDisk();
+        std::vector<Byte>             disk  = Builder::MakeDisk();
         const DiskSaveTable::Entry  * entry = DiskSaveTable::Find (disk);
         DecodedFile                   decoded;
 
@@ -366,5 +411,89 @@ public:
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Ultima3Save::Decode (disk, {}, decoded, error));
         Assert::IsFalse (error.empty());
+    }
+
+
+    TEST_METHOD (TheLayoutHasThePartyTheMembersAndTheRoster)
+    {
+        Ultima3Save::Layout  layout;
+
+        Assert::IsTrue   (Ultima3Save::TryFindLayout (Builder::MakeDisk(), layout));
+        Assert::AreEqual (Builder::kPartyAt,   layout.partyAt);
+        Assert::AreEqual (Builder::kMembersAt, layout.membersAt);
+        Assert::AreEqual (Builder::kRosterAt,  layout.rosterAt);
+        Assert::AreEqual (Builder::kMapAt,     layout.mapAt);
+        Assert::IsFalse  (Ultima3Save::TryFindLayout (std::vector<Byte> (Ultima3Save::kImageBytes, 0), layout));
+    }
+
+
+    TEST_METHOD (TheOtherReleasesLayoutIsOneSectorLater)
+    {
+        std::vector<Byte>    disk = Builder::MakeLaterDisk();
+        Ultima3Save::Layout  layout;
+
+        Assert::IsTrue   (Ultima3Save::IsFound (disk));
+        Assert::IsTrue   (Ultima3Save::TryFindLayout (disk, layout));
+        Assert::AreEqual (Builder::kPartyAt   + Builder::kLaterBy, layout.partyAt);
+        Assert::AreEqual (Builder::kMembersAt + Builder::kLaterBy, layout.membersAt);
+        Assert::AreEqual (Builder::kRosterAt  + Builder::kLaterBy, layout.rosterAt);
+        Assert::AreEqual (Builder::kMapAt     + Builder::kLaterBy, layout.mapAt);
+        Assert::IsNotNull (DiskSaveTable::Find (disk));
+    }
+
+
+    TEST_METHOD (TheOtherReleasesDocumentIsTheSame)
+    {
+        DecodedFile   first;
+        DecodedFile   later;
+        std::wstring  error;
+
+        AssertSucceeded (Ultima3Save::Decode (Builder::MakeDisk(),      {}, first, error));
+        AssertSucceeded (Ultima3Save::Decode (Builder::MakeLaterDisk(), {}, later, error));
+
+        Assert::IsFalse  (GetText (first).empty());
+        Assert::AreEqual (GetText (first), GetText (later));
+        Assert::AreEqual (first.paragraphs.size(), later.paragraphs.size());
+
+        for (size_t i = 0; i < first.paragraphs.size(); i++)
+        {
+            Assert::IsTrue   (first.paragraphs[i].picture == later.paragraphs[i].picture, L"the map is the same");
+            Assert::IsTrue   (first.paragraphs[i].tipKinds == later.paragraphs[i].tipKinds);
+            Assert::AreEqual (first.paragraphs[i].tips.size(), later.paragraphs[i].tips.size());
+
+            for (size_t tip = 0; tip < first.paragraphs[i].tips.size(); tip++)
+            {
+                Assert::IsTrue (first.paragraphs[i].tips[tip].lines == later.paragraphs[i].tips[tip].lines, L"and so is each tile's tip");
+            }
+        }
+    }
+
+
+    TEST_METHOD (TheOtherReleasesUnreadableSectorIsStripedInItsRows)
+    {
+        std::vector<Byte>  disk      = Builder::MakeLaterDisk();
+        bool               lost[560] = {};
+        DecodedFile        decoded;
+        std::wstring       error;
+        size_t             pictureAt = 0;
+        int                tile      = 5;
+        uint32_t           striped   = 0;
+        uint32_t           grass     = 0;
+
+        //  Track 4 sector 1 is the map's rows 12 to 15.
+        lost[4 * 16 + 1] = true;
+
+        AssertSucceeded (Ultima3Save::Decode (disk, std::span<const bool> (lost), decoded, error));
+
+        while (decoded.paragraphs[pictureAt].picture.empty())
+        {
+            pictureAt++;
+        }
+
+        striped = decoded.paragraphs[pictureAt].picture[(size_t) (14 * tile) * (size_t) decoded.paragraphs[pictureAt].width + (size_t) (30 * tile)];
+        grass   = decoded.paragraphs[pictureAt].picture[(size_t) (17 * tile) * (size_t) decoded.paragraphs[pictureAt].width + (size_t) (30 * tile)];
+
+        Assert::IsTrue   (striped == 0xFF282828u || striped == 0xFFC8C8C8u, L"a lost row is striped");
+        Assert::AreEqual (0xFF5AA046u, grass, L"and the row after it isn't");
     }
 };

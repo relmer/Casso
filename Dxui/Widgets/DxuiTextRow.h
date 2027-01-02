@@ -112,6 +112,8 @@ struct DxuiTextRow
     int                                     columnGroup = 0;       // rows of one group line their cells up in columns; groups are apart
     bool                                    canWrap     = false;   // the last cell can wrap in columns that fit
     bool                                    hasShort    = false;   // the row's source has a shorter form
+    bool                                    isList      = false;   // measured text wraps after a comma where it can
+    bool                                    isBalanced  = false;   // measured text wraps into lines of about the same width
 
     bool  HasMark () const { return warning || info; }
 };

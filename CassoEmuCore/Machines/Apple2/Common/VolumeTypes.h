@@ -170,7 +170,7 @@ struct VolumeListing
     uint32_t                  freeUnits       = 0;
     std::vector<FileEntry>    entries;
     std::vector<std::string>  damage;   // empty means a clean read
-    bool                      isReadOnly      = false;   // Casso opens the volume read-only to prevent further damage
+    bool                      isReadOnly      = false;   // opened read-only to prevent further damage, or write-protected by a flag in the image
 
     //  Apple Pascal: the file count its directory records, valid entries or not.
     uint32_t                  directoryFiles  = 0;

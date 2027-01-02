@@ -128,6 +128,9 @@ public:
     //  The password as the game reads it from the keyboard.
     static std::wstring      GetTypedPassword      (Game game, const std::wstring & password);
 
+    //  Whether the game can read the name from the keyboard.
+    static bool              IsValidName           (const std::wstring & name);
+
     static constexpr int       kClassFighter    = 0;
     static constexpr int       kClassMage       = 1;
     static constexpr int       kClassPriest     = 2;
@@ -157,6 +160,7 @@ public:
     static constexpr int       kStatusCount     = 8;
 
     static constexpr size_t    kPasswordMax    = 15;
+    static constexpr size_t    kNameMax        = 15;
     static constexpr int       kAttributeMin   = 3;
     static constexpr int       kAttributeMax   = 18;
     static constexpr int       kAgeYearsMin    = 14;
@@ -229,7 +233,6 @@ private:
     static constexpr int     kMaxItems      = 8;
     static constexpr int     kAttributeBits = 5;
     static constexpr int     kPerWord       = 3;
-    static constexpr size_t  kNameMax       = 15;
     static constexpr int     kSpellWords    = 4;
     static constexpr int     kWordBits      = 16;
 

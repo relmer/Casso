@@ -63,7 +63,7 @@ public:
     //  Proportional text's character places, measured with the renderer.
     void   Measure      (IDxuiTextRenderer & text, const DxuiFontHandle & font);
     bool   IsMeasured   () const { return m_charX.size() == m_rows.size(); }
-    void   ClearMeasure ()       { m_charX.clear(); }
+    void   ClearMeasure ()       { m_charX.clear(); m_runPlaces.clear(); }
 
     //  A row's text with its cells joined by tabs, and places in it.
     static std::wstring          GetRowText   (const Row & row);
@@ -104,6 +104,7 @@ public:
 private:
     void  BuildColumns           ();
     bool  DoesRowFit             (size_t index, float widthPx) const;
+    bool  IsWrappedAtSpaces      (std::span<const Line> lines) const;
 
     //  A row's column group's widths: made when absent, or null when absent.
     template <typename T>
@@ -131,6 +132,14 @@ private:
     void  BuildProportionalLines (float widthPx, float pxPerDip);
     void  AddPictureLines        (int row, float widthPx, float pxPerDip);
 
+    std::vector<Line>           WrapRow          (int row, float widthPx) const;
+    std::vector<Line>           WrapRowBalanced  (int row, float widthPx) const;
+    static size_t               FindBreak        (const Row & row, int from, int end);
+
+    std::vector<float>          MeasureCell      (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & cell, const std::vector<uint8_t> & styles, size_t base);
+    const std::vector<float> &  MeasureRun       (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, uint8_t style);
+    std::vector<float>          MeasureEachPlace (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, DxuiFontWeight weight) const;
+
     std::vector<Row>               m_rows;
     std::vector<Line>              m_lines;
     std::vector<std::vector<int>>  m_columnCells;   // by column group
@@ -153,4 +162,10 @@ private:
     //  paint measures them.
     std::vector<std::vector<std::vector<float>>>  m_charX;
     std::vector<std::vector<float>>               m_columnPx;   // by column group
+
+    //  The character places in each run of text measured, by its style and
+    //  text, for the font below.
+    std::unordered_map<std::wstring, std::vector<float>>  m_runPlaces;
+    std::wstring                                          m_runFace;
+    float                                                 m_runSizeDip = 0.0f;
 };

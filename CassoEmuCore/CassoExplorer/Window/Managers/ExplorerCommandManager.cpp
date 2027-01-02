@@ -17,7 +17,7 @@
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "CassoExplorer/Model/SearchQuery.h"
-#include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerSearch.h"
 #include "Config/FileAssociations.h"
 #include "Config/ShellExtensionRegistration.h"
@@ -143,6 +143,14 @@ std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
 
 
 
+    if (preview.ultimaGame.has_value())
+    {
+        hr = browser.GetFileSystem().GetReadOnlyAttribute (preview.ultimaImage, locked);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        return EditSessionTools::GetEditBlockReason (!preview.ultimaImage.empty(), preview.ultimaIsProtected || locked, false, preview.ultimaCharacters, false, preview.ultimaCanWrite);
+    }
+
     if (count < 0)
     {
         return L"The file isn't a Wizardry roster.";
@@ -155,10 +163,10 @@ std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
         hr = browser.GetFileSystem().GetReadOnlyAttribute (preview.rosterImage, locked);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        return RosterEditSession::GetEditBlockReason (true, preview.rosterReadOnly || locked, false, count, preview.rosterIsSlots);
+        return EditSessionTools::GetEditBlockReason (true, preview.rosterReadOnly || locked, false, count, preview.rosterIsSlots);
     }
 
-    return RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count, preview.rosterIsSlots);
+    return EditSessionTools::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count, preview.rosterIsSlots);
 }
 
 
@@ -618,7 +626,7 @@ void ExplorerCommandManager::Dispatch (int id)
         case CassoExplorerCommands::kPictureCrt:         m_context.preview.GetPicture().ToggleCrt();                                    break;
         case CassoExplorerCommands::kGetFonts:           GetFonts();                                                                    break;
         case CassoExplorerCommands::kEditWozMetadata:    m_context.properties.ShowWozProperties (m_context.browser.GetPreviewer().GetPreview().wozPath, WozPropertiesDialog::kMetaTab); break;
-        case CassoExplorerCommands::kEditCharacters:     m_context.properties.ShowWizardryCharacters();                                 break;
+        case CassoExplorerCommands::kEditCharacters:     m_context.properties.ShowCharacters();                                         break;
 
         case CassoExplorerCommands::kCharsetAppleText:   ChooseCharset (Charset::AppleText);  break;
         case CassoExplorerCommands::kCharsetMacOsRoman:  ChooseCharset (Charset::MacOsRoman); break;

@@ -121,14 +121,13 @@ bool DxuiTextPictures::HitTest (POINT point, int & outRow, int & outX, int & out
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiTextPictures::IsOverMap
+//  DxuiTextPictures::GetMapRowAt
 //
-//  Whether a point is on a picture that Ctrl with the wheel zooms and a
-//  drag pans.
+//  A map is a picture that Ctrl with the wheel zooms and a drag pans.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiTextPictures::IsOverMap (POINT point) const
+int DxuiTextPictures::GetMapRowAt (POINT point) const
 {
     int  row = 0;
     int  x   = 0;
@@ -136,7 +135,36 @@ bool DxuiTextPictures::IsOverMap (POINT point) const
 
 
 
-    return HitTest (point, row, x, y) && GetPicture (row)->zoom;
+    return (HitTest (point, row, x, y) && GetPicture (row)->zoom) ? row : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextPictures::GetMapRowInView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTextPictures::GetMapRowInView() const
+{
+    int  end = (std::min) (m_host.GetPictureTopLine() + m_host.GetPictureLineCap(), m_host.GetPictureLineCount());
+
+
+
+    for (int line = m_host.GetPictureTopLine(); line < end; line++)
+    {
+        const DxuiTextPicture  * picture = GetPicture (m_host.GetPictureLineRow (line));
+
+        if (picture != nullptr && picture->zoom)
+        {
+            return m_host.GetPictureLineRow (line);
+        }
+    }
+
+    return -1;
 }
 
 

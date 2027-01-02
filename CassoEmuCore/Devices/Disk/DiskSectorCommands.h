@@ -45,7 +45,11 @@ public:
     //  sector, then track -- and each maps through the stated numbering
     //  independently.
     static size_t  GetSectorRecordOffset (CommandLineOptions::DiskOptions::Numbering numbering,
-                                          size_t                                     running);
+                                          size_t                                     running,
+                                          int                                        sectorsPerTrack);
+
+    //  13 for a 13-sector disk, or 16.
+    static int     GetSectorsPerTrack    (size_t imageBytes);
 
 private:
     IDiskCommandContext  & m_context;

@@ -1,14 +1,14 @@
 #include "Pch.h"
 
 #include "CassoExplorer/WizardrySlotDialog.h"
+#include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "CassoExplorer/Model/WizardryListKeys.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
-#include "CassoExplorer/WizardryCharacterDialog.h"
 #include "CassoExplorer/WizardrySlotCopyDialog.h"
 #include "CassoExplorer/WizardrySpellBookDialog.h"
+#include "FileTypes/TitleCase.h"
 #include "FileTypes/WizardryRoster.h"
-#include "FileTypes/WizardryText.h"
 
 
 
@@ -20,18 +20,19 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WizardrySlotDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, WizardrySlotSession & session, IRosterWriteTarget & target)
+void WizardrySlotDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, WizardrySlotSession & session, IRosterWriteTarget & target,
+                               std::function<void()> onWritten)
 {
     HRESULT                               hr        = S_OK;
     std::unique_ptr<WizardrySlotDialog>   dialog    = std::make_unique<WizardrySlotDialog>();
     DxuiWindow::CreateParams              params;
-    bool                                  isWritten = false;
 
 
 
     dialog->m_theme   = theme;
     dialog->m_session = &session;
     dialog->m_target  = &target;
+    dialog->m_onWritten = std::move (onWritten);
 
     params.title                    = title;
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -48,10 +49,10 @@ bool WizardrySlotDialog::Show (HWND owner, const IDxuiTheme * theme, const std::
 
     dialog->SetTheme (theme);
 
-    isWritten = dialog->ShowModalDialog (IDOK) == IDOK;
+    dialog->ShowModalDialog (IDOK);
 
 Error:
-    return isWritten;
+    return;
 }
 
 
@@ -75,8 +76,8 @@ void WizardrySlotDialog::OnCreate()
     CreateControls();
     CreateRows();
 
-    m_body = CreateDialogContent<WizardryCharacterPanel>();
-    m_body->Init ({ &m_list, &m_header, &m_attributes, &m_condition, &m_pointsPart, &m_groupsPart, &m_actionsPart, nullptr });
+    m_body = CreateDialogContent<CharacterPanel>();
+    m_body->Init ({ &m_list, &m_header, &m_attributes, &m_condition, { &m_pointsPart, &m_groupsPart, &m_actionsPart } });
     m_body->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
     m_body->SetIsItemRow      ([this] (int row) { return IsItemRow (row); });
     m_body->SetOnListKey      ([this] (WPARAM vk) { return OnListKey (vk); });
@@ -117,7 +118,7 @@ void WizardrySlotDialog::CreateButtons()
     m_undo->SetOnClick ([this]() { m_session->UndoChanges (m_current); m_actionNote.clear(); ReloadSlot(); });
 
     m_ok = AddDialogButton (L"OK", IDOK);
-    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); } });
+    m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); m_onWritten(); } });
 
     AddDialogButton (L"Cancel", IDCANCEL)->SetOnClick ([this]() { Cancel(); });
 }
@@ -221,6 +222,7 @@ void WizardrySlotDialog::CreateInputs()
         number.input->SetTheme        (m_theme);
         number.input->SetHwnd         (GetHwnd());
         number.input->SetTextRenderer (GetTextRenderer());
+        CharacterPanel::GroupDigits (*number.input);
         number.input->SetOnChange     ([this, field, index] (const std::wstring & text)
         {
             if (!m_loading)
@@ -349,7 +351,7 @@ void WizardrySlotDialog::CreateControls()
     m_list.SetShowHeader          (false);
     m_list.SetAlwaysShowSelection (true);
     m_list.SetOutlineFocusedRow   (true);
-    m_list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
+    m_list.SetRowBackground       (CharacterPanel::GetInsetColor (*m_theme));
     m_list.SetOnSelectionChanged  ([this] (int row) { OnListSelection (row); });
 }
 
@@ -377,7 +379,7 @@ void WizardrySlotDialog::CreateRows()
     std::vector<Field>  levels;
     std::vector<Field>  mage;
     std::vector<Field>  priest;
-    int                 buttonDip  = WizardryCharacterPanel::GetButtonWidthDip ({ &m_spellBook, &m_allItems, &m_heal, &m_copy, &m_free });
+    int                 buttonDip  = CharacterPanel::GetButtonWidthDip ({ &m_spellBook, &m_allItems, &m_heal, &m_copy, &m_free });
 
 
 
@@ -760,7 +762,7 @@ void WizardrySlotDialog::UpdateState()
 
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
     {
-        m_monsters[i].SetText (slot.HasGroup (i) ? WizardryText::GetItemCase (slot.groups[i].name) : std::wstring (L"None"));
+        m_monsters[i].SetText (slot.HasGroup (i) ? TitleCase::FromCapitals (slot.groups[i].name) : std::wstring (L"None"));
     }
 
     for (const NumberInput & number : m_numbers)
@@ -850,9 +852,9 @@ void WizardrySlotDialog::Relayout()
 
 bool WizardrySlotDialog::FitRows()
 {
-    WizardrySheetLayout::Heights  rows = WizardrySheetLayout::Fit ({ .equipped = WizardryCharacterPanel::GetTextHeightDip (m_equipped),
-                                                                     .carried  = WizardryCharacterPanel::GetTextHeightDip (m_carried),
-                                                                     .note     = WizardryCharacterPanel::GetTextHeightDip (m_note) }, m_limits);
+    WizardrySheetLayout::Heights  rows = WizardrySheetLayout::Fit ({ .equipped = CharacterPanel::GetTextHeightDip (m_equipped),
+                                                                     .carried  = CharacterPanel::GetTextHeightDip (m_carried),
+                                                                     .note     = CharacterPanel::GetTextHeightDip (m_note) }, m_limits);
 
 
 

@@ -8,6 +8,10 @@
 #include "CassoExplorer/Model/DiskMessageText.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
+#include "../FileTypes/Ultima1981DiskBuilder.h"
+#include "../FileTypes/Ultima1DiskBuilder.h"
+#include "../FileTypes/Ultima4DiskBuilder.h"
+#include "../FileTypes/Ultima5DiskBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -189,5 +193,88 @@ public:
 
         Assert::IsTrue  (rig.fixture.preview.kind == PreviewContent::Kind::Error);
         Assert::IsFalse (rig.fixture.preview.message.empty(), L"The reason is given");
+    }
+
+
+    //  Previews one file of a disk image.
+    static void PreviewFile (Rig & rig, const std::vector<Byte> & disk, const char * name)
+    {
+        ImageContents  contents;
+
+        rig.fixture.Seed ("C:\\Disks\\save.dsk", disk);
+        AssertSucceeded (rig.fixture.catalog.Describe (L"C:\\Disks\\save.dsk", std::string(), contents));
+
+        for (const FileEntry & entry : contents.listing.entries)
+        {
+            if (entry.name == name)
+            {
+                rig.previewer.PreviewEntry (L"C:\\Disks\\save.dsk", name, entry, contents.kind);
+                return;
+            }
+        }
+
+        Assert::Fail (L"The disk doesn't have the file");
+    }
+
+
+    //  The text of a document, with its tables' records.
+    static std::wstring GetText (const PreviewContent & preview)
+    {
+        std::wstring  text;
+
+        for (const Paragraph & paragraph : FlattenRecordTables (preview.paragraphs))
+        {
+            for (const Run & run : paragraph.runs)
+            {
+                text += run.text;
+            }
+
+            text += L"\n";
+        }
+
+        return text;
+    }
+
+
+    static void AssertPreviewsLikeItsDisk (const char * name, const std::vector<Byte> & disk)
+    {
+        auto  file  = std::make_unique<Rig>();
+        auto  whole = std::make_unique<Rig>();
+
+
+
+        PreviewFile (*file, disk, name);
+        whole->fixture.Seed ("C:\\Disks\\save.dsk", disk);
+        whole->previewer.PreviewImageCatalog (L"C:\\Disks\\save.dsk");
+
+        Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) file->fixture.preview.kind);
+        Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) whole->fixture.preview.kind);
+        Assert::AreEqual (GetText (whole->fixture.preview), GetText (file->fixture.preview));
+        Assert::AreEqual (whole->fixture.preview.ultimaCharacters, file->fixture.preview.ultimaCharacters);
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\save.dsk"), file->fixture.preview.ultimaImage);
+        Assert::IsFalse  (file->fixture.preview.hasSavedGame, L"A file has no catalog to change to");
+    }
+
+
+    TEST_METHOD (FileOfThe1981Ultima_PreviewsLikeItsDisk)     { AssertPreviewsLikeItsDisk ("NAME=CASSO", Ultima1981DiskBuilder::MakeDisk()); }
+    TEST_METHOD (FileOfUltima1_PreviewsLikeItsDisk)           { AssertPreviewsLikeItsDisk ("U1.VARS",    Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars())); }
+    TEST_METHOD (RosterOfUltima4_PreviewsLikeItsDisk)         { AssertPreviewsLikeItsDisk ("ROST",       Ultima4DiskBuilder::MakeDisk()); }
+    TEST_METHOD (PartyOfUltima4_PreviewsLikeItsDisk)          { AssertPreviewsLikeItsDisk ("PRTY",       Ultima4DiskBuilder::MakeDisk()); }
+    TEST_METHOD (RosterOfUltima5_PreviewsLikeItsDisk)         { AssertPreviewsLikeItsDisk ("ROSTER",     Ultima5DiskBuilder::MakeDisk()); }
+    TEST_METHOD (PartyOfUltima5_PreviewsLikeItsDisk)          { AssertPreviewsLikeItsDisk ("PRTY.DATA",  Ultima5DiskBuilder::MakeDisk()); }
+
+
+    TEST_METHOD (FileOfAnUltimaSavedGame_CanBeViewedAsHex)
+    {
+        Rig  rig;
+
+
+
+        rig.fixture.viewState.SetViewAs (ViewChoice::Hex);
+        PreviewFile (rig, Ultima4DiskBuilder::MakeDisk(), "ROST");
+
+        Assert::IsTrue   (rig.fixture.preview.kind == PreviewContent::Kind::Hex);
+        Assert::IsTrue   (rig.fixture.preview.viewAs == ViewChoice::Hex);
+        Assert::IsTrue   (rig.fixture.preview.ultimaCharacters <= 0, L"The characters can't be edited from there");
     }
 };

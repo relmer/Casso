@@ -193,6 +193,7 @@
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="GutenbergTests.cpp" />
     <ClCompile Include="GameDataTests.cpp" />
+    <ClCompile Include="UltimaWriteTests.cpp" />
     <ClCompile Include="AlignmentTestScenarioTests.cpp" />
     <ClCompile Include="CrossCheckScenarioTests.cpp" />
     <ClCompile Include="SosTests.cpp" />

@@ -631,8 +631,9 @@ void DxuiListView::SetSelectedRow (int r)
     m_focusGroup = m_multiSelect ? m_focusGroup : -1;
 
     EnsureVisible (r);
-    m_selectedRow       = r;
-    m_anchorRow = r;
+    m_focusGroup  = -1;
+    m_selectedRow = r;
+    m_anchorRow   = r;
     m_selectedRows.assign (1, r);
 }
 

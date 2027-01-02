@@ -10,10 +10,13 @@
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/WozPropertiesDialog.h"
+#include "CassoExplorer/UltimaCharacterDialog.h"
 #include "CassoExplorer/WizardryCharacterDialog.h"
 #include "CassoExplorer/WizardrySlotDialog.h"
+#include "CassoExplorer/Model/ImageSectorsTarget.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "CassoExplorer/Model/WizardrySlotSession.h"
+#include "CassoExplorer/Model/DiskImageBackup.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/HostAppleFile.h"
 #include "CassoExplorer/Model/WozProperties.h"
@@ -24,6 +27,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
 #include "FileTypes/WizardryMaze.h"
+#include "Machines/Apple2/Common/UltimaGameTables.h"
 
 
 
@@ -208,7 +212,7 @@ public:
 
         if (!m_backedUp)
         {
-            hr = BackUp();
+            hr = DiskImageBackup::Save (m_operations.GetFileIo(), m_image, std::chrono::current_zone()->to_local (std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now())));
 
             if (FAILED (hr))
             {
@@ -227,34 +231,97 @@ public:
     }
 
 private:
-    //  "<name> backup <date> <time><extension>" in the image's folder.
-    HRESULT  BackUp()
-    {
-        IDiskFileIo           & io    = m_operations.GetFileIo();
-        std::filesystem::path   image = TextEncoding::NarrowToWide (m_image);
-        std::vector<Byte>       bytes;
-        HRESULT                 hr    = io.ReadAllBytes (m_image, bytes);
-        auto                    now   = std::chrono::zoned_time { std::chrono::current_zone(), std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()) };
-
-
-
-        if (FAILED (hr))
-        {
-            return hr;
-        }
-
-        m_backup = TextEncoding::WideToNarrow ((image.parent_path() / (image.stem().wstring() + std::format (L" backup {:%Y-%m-%d %H%M%S}", now) + image.extension().wstring())).wstring());
-
-        return io.WriteAllBytes (m_backup, bytes);
-    }
-
     DiskOperations  & m_operations;
     std::string       m_image;
     std::string       m_name;
     size_t            m_catalogIndex = 0;
-    std::string       m_backup;
     bool              m_backedUp     = false;
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowCharacters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowCharacters()
+{
+    if (m_context.browser.GetPreviewer().GetPreview().ultimaGame.has_value())
+    {
+        ShowUltimaCharacters();
+    }
+    else
+    {
+        ShowWizardryCharacters();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::GetLocalTime
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::chrono::local_seconds ExplorerProperties::GetLocalTime()
+{
+    return std::chrono::current_zone()->to_local (std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowUltimaCharacters
+//
+//  The character editor for the previewed Ultima disk image. It opens only
+//  when the image can be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowUltimaCharacters()
+{
+    CassoExplorerBrowser    & browser   = m_context.browser;
+    HRESULT                   hr        = S_OK;
+    std::wstring              path      = browser.GetPreviewer().GetPreview().ultimaImage;
+    std::wstring              fileName  = std::filesystem::path (path).filename().wstring();
+    std::string               image     = TextEncoding::WideToNarrow (path);
+    std::wstring              reason    = m_context.commandManager.GetEditCharactersBlock();
+    std::wstring              title     = std::format (L"Characters on {}", fileName);
+    UltimaGameTables          tables;
+    UltimaEditSession         session (tables);
+    std::vector<Byte>         sectors;
+    DiskOperations::Result    result;
+    ImageSectorsTarget        target (browser.GetOperations(), image, &ExplorerProperties::GetLocalTime);
+
+
+
+    BAIL_OUT_IF (!reason.empty(), S_OK);
+
+    result = browser.GetOperations().ReadRawSectors (image, sectors);
+    hr     = result.hr;
+    CHR (hr);
+
+    hr = session.Open (sectors, fileName);
+    CHR (hr);
+
+    UltimaCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target, [this]() { RefreshAfterEdit(); });
+
+Error:
+    if (FAILED (hr))
+    {
+        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as an Ultima saved game.", fileName).c_str(), L"Edit characters", MB_OK | MB_ICONWARNING);
+    }
+}
 
 
 
@@ -288,7 +355,6 @@ void ExplorerProperties::ShowWizardryCharacters()
     std::vector<Byte>                 sectors;
     std::vector<std::vector<Byte>>    mazeSides;
     bool                              isSlots    = false;
-    bool                              isWritten  = false;
     HRESULT                           hr         = S_OK;
 
 
@@ -362,15 +428,33 @@ void ExplorerProperties::ShowWizardryCharacters()
         ImageRosterTarget  target (browser.GetOperations(), image, entryPath, entries[0].catalogIndex);
         std::wstring       title = std::format (L"{} on {}:{}", isSlots ? L"Saved games" : L"Characters", TextEncoding::NarrowToWide (volume), fileName);
 
-        isWritten = isSlots ? WizardrySlotDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, slots, target)
-                            : WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target);
-
-        if (isWritten)
+        if (isSlots)
         {
-            browser.RefreshKeepingSelection();
-            m_context.listPane.FillList();
+            WizardrySlotDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, slots, target, [this]() { RefreshAfterEdit(); });
+        }
+        else
+        {
+            WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target, [this]() { RefreshAfterEdit(); });
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::RefreshAfterEdit
+//
+//  Reads the folder and the preview again after a character editor's write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::RefreshAfterEdit()
+{
+    m_context.browser.RefreshKeepingSelection();
+    m_context.listPane.FillList();
 }
 
 

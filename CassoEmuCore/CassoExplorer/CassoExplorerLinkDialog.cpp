@@ -1160,6 +1160,8 @@ void CassoExplorerLinkDialog::OnCreate()
 //
 //  CassoExplorerLinkDialog::Ask
 //
+//  The dialog is on the heap, since it is too large for the stack.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 CassoExplorerLinkDialog::Outcome CassoExplorerLinkDialog::Ask (HWND owner, const IDxuiTheme * theme, const CassoLinkSettings & initial,

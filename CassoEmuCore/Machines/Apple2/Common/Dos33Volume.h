@@ -57,6 +57,10 @@ public:
     HRESULT  Enumerate (VolumeListing & outListing) const override;
     HRESULT  Read      (const FilePath & path, FilePayload & outPayload) const override;
 
+    //  The place in the buffer of each byte the file has on the disk, in file
+    //  order and with its type header, for a change made to the bytes in place.
+    HRESULT  GetFileByteOffsets (const FilePath & path, vector<size_t> & outOffsets) const;
+
     HRESULT  Write     (const FilePath     & path,
                         const FilePayload  & payload,
                         vector<Byte>       & outBuffer) const override;
@@ -100,6 +104,9 @@ public:
     static constexpr uint32_t  kUnitCount = 560;   // 35 tracks x 16 sectors
 
 private:
+    //  A file's catalog entry, and its data sectors in file order.
+    HRESULT  CollectFileSectors (const FilePath & path, Dos33CatalogEntry & outEntry, vector<uint32_t> & outUnits) const;
+
     Dos33SectorAccess      m_access;
     Dos33Catalog           m_catalog { m_access };
     Dos33FileChain         m_chain   { m_access };

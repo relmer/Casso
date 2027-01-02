@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima4Save.h"
+#include "Machines/Apple2/Common/UltimaMapPicture.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -35,9 +37,6 @@ static constexpr struct { Byte tile; uint32_t argb; const wchar_t * pszName; } s
 
 static constexpr uint32_t        s_kOtherTile   = 0xFFC850C8;
 static constexpr uint32_t        s_kPartyMark   = 0xFFFFFFFF;
-static constexpr uint32_t        s_kPartyEdge   = 0xFF000000;
-static constexpr uint32_t        s_kHatchDark   = 0xFF282828;
-static constexpr uint32_t        s_kHatchLight  = 0xFFC8C8C8;
 static constexpr int             s_kTilePixels  = 2;
 
 static constexpr const wchar_t * s_kpszClasses[] =
@@ -60,6 +59,26 @@ static constexpr const wchar_t * s_kpszVirtues[] =
 {
     L"Honesty", L"Compassion", L"Valor", L"Justice", L"Sacrifice", L"Honor", L"Spirituality", L"Humility",
 };
+
+static constexpr const wchar_t * s_kpszReagents[] =
+{
+    L"Sulfurous ash", L"Ginseng", L"Garlic", L"Spider silk", L"Blood moss", L"Black pearl", L"Nightshade", L"Mandrake root",
+};
+
+static constexpr const wchar_t * s_kpszMixtures[] =
+{
+    L"Awaken", L"Blink", L"Cure", L"Dispel", L"Energy", L"Fireball", L"Gate", L"Heal", L"Iceball",
+    L"Jinx", L"Kill", L"Light", L"Magic missile", L"Negate", L"Open", L"Protection", L"Quickness", L"Resurrect",
+    L"Sleep", L"Tremor", L"Undead", L"View", L"Winds", L"X-it", L"Y-up", L"Z-down",
+};
+
+static constexpr const wchar_t * s_kpszStones[] =
+{
+    L"Blue", L"Yellow", L"Red", L"Green", L"Orange", L"Purple", L"White", L"Black",
+};
+
+static constexpr const wchar_t * s_kpszQuestItems[] = { L"Bell", L"Book", L"Candle", L"Skull" };
+static constexpr const wchar_t * s_kpszQuestFlags[] = { L"Horn", L"Wheel", L"Key of Courage", L"Key of Love", L"Key of Truth" };
 
 
 
@@ -173,6 +192,440 @@ bool Ultima4Save::TryReadFiles (const std::vector<Byte> & sectors, std::vector<B
 
 Error:
     return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::TryFindFiles
+//
+//  A binary file's bytes on a DOS 3.3 disk begin with its address and length,
+//  which aren't part of the game's data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::TryFindFiles (const std::vector<Byte> & sectors, std::vector<size_t> & outRoster, std::vector<size_t> & outParty)
+{
+    constexpr size_t     kHeaderBytes = 4;
+    HRESULT              hr           = S_OK;
+    Dos33Volume          volume (sectors);
+    std::vector<size_t>  roster;
+    std::vector<size_t>  party;
+    size_t               rosterBytes  = 0;
+    size_t               partyBytes   = 0;
+
+
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("ROST"), roster);
+    CHR (hr);
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("PRTY"), party);
+    CHR (hr);
+
+    rosterBytes = roster.size();
+    partyBytes  = party.size();
+    CBR (rosterBytes >= kHeaderBytes + kRosterBytes);
+    CBR (partyBytes  >= kHeaderBytes + kPartyBytes);
+
+    outRoster.assign (roster.begin() + kHeaderBytes, roster.begin() + (ptrdiff_t) (kHeaderBytes + kRosterBytes));
+    outParty.assign  (party.begin()  + kHeaderBytes, party.begin()  + (ptrdiff_t) (kHeaderBytes + kPartyBytes));
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetPartySize
+//
+//  A byte past the last character isn't a size, and is no members.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Ultima4Save::GetPartySize (std::span<const Byte> party)
+{
+    int  size = party.size() > kSizeAt ? party[kSizeAt] : 0;
+
+
+
+    return size <= kCharacters ? size : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::ReadCounts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> Ultima4Save::ReadCounts (std::span<const Byte> bytes, size_t at, size_t count)
+{
+    std::vector<int>  counts;
+
+
+
+    for (size_t i = 0; i < count; i++)
+    {
+        counts.push_back (ReadBcd (bytes, at + i, 1));
+    }
+
+    return counts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::ReadBits
+//
+//  From the high bit to the low one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<bool> Ultima4Save::ReadBits (Byte bits)
+{
+    std::vector<bool>  flags;
+
+
+
+    for (int bit = kByteBits - 1; bit >= 0; bit--)
+    {
+        flags.push_back (((bits >> bit) & 1) != 0);
+    }
+
+    return flags;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestItemState
+//
+//  Of a quest item's value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ultima4Save::State Ultima4Save::GetQuestItemState (int item, int64_t value)
+{
+    State  state = value != 0 ? State::InParty : State::None;
+
+
+
+    return IsQuestItemUsed (item, value) ? State::Used : state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestItemValue
+//
+//  A used item is also in the party.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Ultima4Save::GetQuestItemValue (int item, State state)
+{
+    int  isIn   = item == kSkull ? 1          : 1 << (kCandle - item);
+    int  isUsed = item == kSkull ? kSkullUsed : isIn | (isIn << kUsedShift);
+
+
+
+    switch (state)
+    {
+        case State::InParty: return isIn;
+        case State::Used:    return isUsed;
+        default:             return 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::IsQuestItemUsed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::IsQuestItemUsed (int item, int64_t value)
+{
+    int  used = item == kSkull ? kSkullUsed : 1 << (kCandle - item + kUsedShift);
+
+
+
+    return (value & used) == used;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::TryReadParty
+//
+//  False when a file is shorter than the game's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::TryReadParty (std::span<const Byte> roster, std::span<const Byte> party, Party & outParty)
+{
+    constexpr int     kKeyParts  = 3;
+    constexpr size_t  kWordBytes = 2;
+
+
+
+    if (roster.size() < kRosterBytes || party.size() < kPartyBytes)
+    {
+        return false;
+    }
+
+    outParty            = Party();
+    outParty.x          = party[kXAt];
+    outParty.y          = party[kYAt];
+    outParty.transport  = party[kTransportAt];
+    outParty.food       = ReadBcd (roster, kFoodAt, kWordBytes);
+    outParty.gold       = ReadBcd (roster, kGoldAt, kWordBytes);
+    outParty.torches    = ReadBcd (roster, kTorchesAt,  1);
+    outParty.gems       = ReadBcd (roster, kGemsAt,     1);
+    outParty.keys       = ReadBcd (roster, kKeysAt,     1);
+    outParty.sextants   = ReadBcd (roster, kSextantsAt, 1);
+    outParty.virtues    = ReadCounts (roster, kVirtuesAt,  kVirtues);
+    outParty.weapons    = ReadCounts (roster, kWeaponsAt,  std::size (s_kpszWeapons));
+    outParty.armor      = ReadCounts (roster, kArmorAt,    std::size (s_kpszArmor));
+    outParty.reagents   = ReadCounts (roster, kReagentsAt, std::size (s_kpszReagents));
+    outParty.mixtures   = ReadCounts (roster, kMixturesAt, std::size (s_kpszMixtures));
+    outParty.stones     = ReadBits (roster[kStonesAt]);
+    outParty.runes      = ReadBits (roster[kRunesAt]);
+    outParty.questFlags = { roster[kHornAt] != 0, roster[kWheelAt] != 0 };
+
+    for (int part = 0; part < kKeyParts; part++)
+    {
+        outParty.questFlags.push_back (((roster[kKeyPartsAt] >> part) & 1) != 0);
+    }
+
+    for (int item = 0; item < (int) std::size (s_kpszQuestItems); item++)
+    {
+        int  value = item == kSkull ? roster[kSkullAt] : roster[kAbyssAt] & GetQuestItemValue (item, State::Used);
+
+
+
+        outParty.questItems.push_back (GetQuestItemState (item, value));
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::IsShip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::IsShip (int transport)
+{
+    constexpr int  kFirstShip = 0x10;
+    constexpr int  kLastShip  = 0x13;
+
+
+
+    return transport >= kFirstShip && transport <= kLastShip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetTransportName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima4Save::GetTransportName (int transport)
+{
+    constexpr int  kHorseWest = 0x14;
+    constexpr int  kHorseEast = 0x15;
+    constexpr int  kBalloon   = 0x18;
+
+
+
+    if (IsShip (transport))
+    {
+        return L"Ship";
+    }
+
+    switch (transport)
+    {
+        case kOnFoot:    return L"On foot";
+        case kHorseWest:
+        case kHorseEast: return L"Horse";
+        case kBalloon:   return L"Balloon";
+        default:         return std::format (L"Transport {}", transport);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetStateName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima4Save::GetStateName (State state)
+{
+    switch (state)
+    {
+        case State::InParty: return L"In the party";
+        case State::Used:    return L"Used";
+        default:             return L"None";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetWeaponNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetWeaponNames()
+{
+    return s_kpszWeapons;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetArmorNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetArmorNames()
+{
+    return s_kpszArmor;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetVirtueNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetVirtueNames()
+{
+    return s_kpszVirtues;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetReagentNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetReagentNames()
+{
+    return s_kpszReagents;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetMixtureNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetMixtureNames()
+{
+    return s_kpszMixtures;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetStoneNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetStoneNames()
+{
+    return s_kpszStones;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestItemNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetQuestItemNames()
+{
+    return s_kpszQuestItems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestFlagNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetQuestFlagNames()
+{
+    return s_kpszQuestFlags;
 }
 
 
@@ -357,74 +810,31 @@ uint32_t Ultima4Save::GetTileColor (Byte tile)
 
 void Ultima4Save::RenderMap (std::span<const Byte> sectors, std::span<const bool> unreadable, int partyX, int partyY, Paragraph & ioMap)
 {
-    constexpr int  kMarkTiles   = 3;
-    constexpr int  kStripeWidth = 2;
-    int            side         = kWorldSide * s_kTilePixels;
-    int            markLeft     = (partyX - kMarkTiles / 2) * s_kTilePixels;
-    int            markTop      = (partyY - kMarkTiles / 2) * s_kTilePixels;
-    int            markSide     = kMarkTiles * s_kTilePixels;
+    constexpr int             kMarkTiles = 3;
+    UltimaMapPicture::Source  source;
 
 
 
-    ioMap.width      = side;
-    ioMap.height     = side;
-    ioMap.tipCell    = s_kTilePixels;
-    ioMap.tipLeft    = 0;
-    ioMap.tipTop     = 0;
-    ioMap.tipColumns = kWorldSide;
-    ioMap.pingX      = partyX * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.pingY      = partyY * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.canZoom    = true;
-    ioMap.picture.assign ((size_t) side * (size_t) side, s_kOtherTile);
-    ioMap.tips.assign ((size_t) kWorldSide * (size_t) kWorldSide, PictureTip());
+    source.side       = kWorldSide;
+    source.tilePixels = s_kTilePixels;
+    source.markTiles  = kMarkTiles;
+    source.column     = partyX;
+    source.row        = partyY;
+    source.tiles.reserve ((size_t) kWorldSide * (size_t) kWorldSide);
+    source.lost.reserve  ((size_t) kWorldSide * (size_t) kWorldSide);
 
     for (int y = 0; y < kWorldSide; y++)
     {
         for (int x = 0; x < kWorldSide; x++)
         {
-            Byte          tile    = GetTile (sectors, x, y);
-            size_t        sector  = (size_t) (y / kRegionSide) * kRegionSide + (size_t) (x / kRegionSide);
-            bool          isLost  = sector < unreadable.size() && unreadable[sector];
-            PictureTip  & tip     = ioMap.tips[(size_t) y * kWorldSide + (size_t) x];
+            size_t  sector = (size_t) (y / kRegionSide) * kRegionSide + (size_t) (x / kRegionSide);
 
-            for (int py = 0; py < s_kTilePixels; py++)
-            {
-                for (int px = 0; px < s_kTilePixels; px++)
-                {
-                    int  column = x * s_kTilePixels + px;
-                    int  row    = y * s_kTilePixels + py;
-
-                    ioMap.picture[(size_t) row * (size_t) side + (size_t) column] = isLost ? (((column + row) / kStripeWidth) % 2 == 0 ? s_kHatchDark : s_kHatchLight)
-                                                                                           : GetTileColor (tile);
-                }
-            }
-
-            tip.lines.push_back ({ 0, std::format (L"Column {}, row {}", x, y) });
-
-            if (isLost)
-            {
-                tip.lines.push_back ({ kHatchedSwatch, L"Couldn't be read" });
-                continue;
-            }
-
-            if (x == partyX && y == partyY)
-            {
-                tip.lines.push_back ({ s_kPartyMark, L"The party" });
-            }
-
-            tip.lines.push_back ({ GetTileColor (tile), GetTileName (tile) });
+            source.tiles.push_back (GetTile (sectors, x, y));
+            source.lost.push_back  (sector < unreadable.size() && unreadable[sector]);
         }
     }
 
-    for (int row = (std::max) (0, markTop); row < (std::min) (side, markTop + markSide); row++)
-    {
-        for (int column = (std::max) (0, markLeft); column < (std::min) (side, markLeft + markSide); column++)
-        {
-            bool  isEdge = row == markTop || column == markLeft || row == markTop + markSide - 1 || column == markLeft + markSide - 1;
-
-            ioMap.picture[(size_t) row * (size_t) side + (size_t) column] = isEdge ? s_kPartyEdge : s_kPartyMark;
-        }
-    }
+    UltimaMapPicture::Render (source, GetTileColor, GetTileName, ioMap);
 }
 
 
@@ -533,113 +943,6 @@ Paragraph Ultima4Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima4Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima4Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima4Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima4Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima4Save::GetHealthColor
-//
-//  Green at full hit points, red at a quarter or less, and the text color
-//  between.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RunColor Ultima4Save::GetHealthColor (int hitPoints, int maxHitPoints)
-{
-    constexpr int  kLowQuarters = 4;
-
-
-
-    return (maxHitPoints > 0 && hitPoints >= maxHitPoints)          ? RunColor::Good
-         : (hitPoints * kLowQuarters <= maxHitPoints)               ? RunColor::Bad
-                                                                    : RunColor::Text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima4Save::AddCharacter
-//
-//  A character as a table row, and as a card of five short lines for a
-//  narrow pane: the name and the class and sex, the status, hit and magic
-//  points, the stats, the experience and level, and the armor and weapon.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ultima4Save::AddCharacter (const Character & character, RecordTable & ioTable)
-{
-    constexpr int        kHitsPerLevel = 100;
-    std::wstring         sex           = character.isFemale ? L"female" : L"male";
-    RunColor             status        = (character.status == L'G') ? RunColor::Good : RunColor::Bad;
-    RunColor             health        = GetHealthColor (character.hitPoints, character.maxHitPoints);
-    RunColor             nameColor     = (character.status == L'D') ? RunColor::Bad : RunColor::Text;
-    int                  level         = character.maxHitPoints / kHitsPerLevel;
-    RecordTable::Record  record;
-
-
-
-    record.cells = { Run { character.name, true, false, false, nameColor },
-                     Run { GetClassName (character.classIndex) },
-                     Run { sex },
-                     Run { GetStatusName (character.status), true, false, false, status },
-                     Run { std::format (L"{} / {} / {}", character.strength, character.dexterity, character.intelligence) },
-                     Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                     Run { std::format (L"{}", character.magic) },
-                     Run { std::format (L"{}", level) },
-                     Run { std::format (L"{}", character.experience) },
-                     Run { GetArmorName (character.armor) },
-                     Run { GetWeaponName (character.weapon) } };
-
-    record.card.push_back (MakeParagraph ({ Run { character.name, true, false, false, nameColor },
-                                            Run { std::format (L"   {}, {}", GetClassName (character.classIndex), sex), false, true, false, RunColor::Muted } }));
-    record.card.push_back (MakeParagraph ({ Run { GetStatusName (character.status), true, false, false, status },
-                                            MakeLabel (L"   HP "), Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                                            MakeLabel (L"   MP "), MakeValue (std::format (L"{}", character.magic)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Str "),    MakeValue (std::format (L"{}", character.strength)),
-                                            MakeLabel (L"   Dex "), MakeValue (std::format (L"{}", character.dexterity)),
-                                            MakeLabel (L"   Int "), MakeValue (std::format (L"{}", character.intelligence)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Level "),  MakeValue (std::format (L"{}", level)),
-                                            MakeLabel (L"   Exp "), MakeValue (std::format (L"{}", character.experience)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Armor "),     Run { GetArmorName (character.armor) },
-                                            MakeLabel (L"   Weapon "), Run { GetWeaponName (character.weapon) } }));
-    ioTable.records.push_back (std::move (record));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima4Save::AddLegend
 //
 //  A color sample and name for the party and each kind of place on the
@@ -677,46 +980,6 @@ void Ultima4Save::AddLegend (std::vector<Paragraph> & ioParagraphs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima4Save::AddVirtues
-//
-//  The eight virtues as a one-row table, which reflows like the
-//  characters.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ultima4Save::AddVirtues (std::span<const Byte> roster, std::vector<Paragraph> & ioParagraphs)
-{
-    auto                 table = std::make_shared<RecordTable>();
-    RecordTable::Record  record;
-    std::wstring         line;
-    Paragraph            paragraph;
-
-
-
-    for (int i = 0; i < kVirtues; i++)
-    {
-        int  value = ReadBcd (roster, kVirtuesAt + (size_t) i, 1);
-
-        table->headings.push_back (s_kpszVirtues[i]);
-        record.cells.push_back (Run { std::format (L"{}", value) });
-        line += std::format (L"{} {}   ", s_kpszVirtues[i], value);
-    }
-
-    record.card.push_back (MakeParagraph ({ Run { line } }));
-    table->title = L"Virtues";
-    table->records.push_back (std::move (record));
-    paragraph.table = table;
-
-    ioParagraphs.push_back (Paragraph());
-    ioParagraphs.push_back (std::move (paragraph));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima4Save::Decode
 //
 //  The title, the world with the party marked, a short legend, the
@@ -726,15 +989,10 @@ void Ultima4Save::AddVirtues (std::span<const Byte> roster, std::vector<Paragrap
 
 HRESULT Ultima4Save::Decode (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError)
 {
-    constexpr size_t   kXAt      = 0;
-    constexpr size_t   kYAt      = 1;
     HRESULT            hr        = S_OK;
     std::vector<Byte>  roster;
     std::vector<Byte>  party;
-    Character          character;
     Paragraph          map;
-    Paragraph          characters;
-    auto               table     = std::make_shared<RecordTable>();
     bool               isFound   = IsFound (sectors);
     bool               hasFiles  = false;
     int                x         = 0;
@@ -757,27 +1015,11 @@ HRESULT Ultima4Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     RenderMap (sectors, unreadable, x, y, map);
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima IV: Quest of the Avatar", true } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"Saved game, the party at column {}, row {}", x, y), false, false, false, RunColor::Muted } }));
+    outFile.paragraphs.push_back (MakeParagraph ({ Run { UltimaPreview::GetPlaceText (sectors), false, false, false, RunColor::Muted } }));
     outFile.paragraphs.push_back (std::move (map));
     AddLegend (outFile.paragraphs);
 
-    table->headings = { L"Name", L"Class", L"Sex", L"Status", L"Str / Dex / Int", L"HP", L"MP", L"Level", L"Exp", L"Armor", L"Weapon" };
-
-    for (int i = 0; i < kCharacters; i++)
-    {
-        if (TryReadCharacter (std::span<const Byte> (roster).subspan ((size_t) i * kRecordBytes, kRecordBytes), character))
-        {
-            AddCharacter (character, *table);
-        }
-    }
-
-    table->title     = L"Characters";
-    characters.table = table;
-
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (std::move (characters));
-
-    AddVirtues (roster, outFile.paragraphs);
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

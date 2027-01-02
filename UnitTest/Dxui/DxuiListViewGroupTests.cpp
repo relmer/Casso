@@ -86,6 +86,34 @@ public:
 
 
 
+    //  A list that selects one row can't select a group's, so its header has
+    //  the focus alone.
+    TEST_METHOD (SelectGroup_SelectsNoneInASingleSelectList)
+    {
+        DxuiListView  list;
+
+        ConfigureList (list, 6);
+        list.SetMultiSelect (false);
+        list.SetKeyboardColumnNav (true);
+        list.OnFocusChanged (true);
+        list.SetGroups ({ { L"A", 0 }, { L"B", 3 } });
+        list.SetSelectedRow (2);
+
+        list.OnKey (Key (VK_DOWN));
+        Assert::AreEqual (1,  list.GetFocusedGroup());
+        Assert::AreEqual (-1, list.GetSelectedRow());
+
+        list.OnKey (Key (VK_DOWN));
+        Assert::AreEqual (-1, list.GetFocusedGroup());
+        Assert::AreEqual (3,  list.GetSelectedRow());
+
+        list.SelectGroup (0);
+        list.SetSelectedRow (4);
+        Assert::AreEqual (-1, list.GetFocusedGroup(), L"selecting a row takes the focus from the header");
+    }
+
+
+
     TEST_METHOD (Scroll_CountsHeaderLines)
     {
         DxuiListView  list;

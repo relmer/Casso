@@ -281,6 +281,7 @@ void DiskImagePreviewer::PreviewImageCatalog (const std::wstring & imagePath)
         if (hasSave && m_previewParts.viewState.IsSavedGameShown())
         {
             PreviewDecoder::FromDecoded (diskSave, m_previewParts.preview);
+            m_previewParts.preview.ultimaImage    = imagePath;
             m_previewParts.preview.hasSavedGame   = true;
             m_previewParts.preview.savedGameShown = true;
             m_previewParts.preview.savedGameName  = diskSave.viewName;
@@ -326,6 +327,7 @@ void DiskImagePreviewer::PreviewImageCatalog (const std::wstring & imagePath)
     if (hasSave && m_previewParts.viewState.IsSavedGameShown())
     {
         PreviewDecoder::FromDecoded (diskSave, m_previewParts.preview);
+        m_previewParts.preview.ultimaImage    = imagePath;
         m_previewParts.preview.hasSavedGame   = true;
         m_previewParts.preview.savedGameShown = true;
         m_previewParts.preview.savedGameName  = diskSave.viewName;
@@ -655,6 +657,75 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImagePreviewer::IsUltimaFile
+//
+//  Of a file that has an Ultima's characters or its party. The 1981 Ultima's
+//  save isn't in the catalog, which has a file with the character's name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImagePreviewer::IsUltimaFile (const FileEntry & entry, VolumeKind kind)
+{
+    static constexpr std::pair<VolumeKind, const char *>  kFiles[] = { { VolumeKind::ProDos, "U1.VARS"   }, { VolumeKind::Dos33,  "ROST"      }, { VolumeKind::Dos33, "PRTY" },
+                                                                       { VolumeKind::ProDos, "ROSTER"    }, { VolumeKind::ProDos, "PRTY.DATA" } };
+
+
+
+    return (kind == VolumeKind::Dos33 && entry.name.starts_with ("NAME="))
+           || std::ranges::any_of (kFiles, [&entry, kind] (const std::pair<VolumeKind, const char *> & file) { return file.first == kind && file.second == entry.name; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePreviewer::PreviewUltimaFile
+//
+//  The disk's saved game, with the views of the file to choose from. False for
+//  a file on a disk with no Ultima saved game.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImagePreviewer::PreviewUltimaFile (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind)
+{
+    HRESULT                        hr       = S_OK;
+    const std::vector<ViewChoice>  choices  = { ViewChoice::Text, ViewChoice::Hex, ViewChoice::Disassembly };
+    ViewChoice                     view     = m_previewParts.viewState.GetViewAs();
+    bool                           isChosen = std::ranges::find (choices, view) != choices.end();
+    bool                           isFound  = false;
+    DecodedFile                    save;
+
+
+
+    isFound = TryDecodeDiskSave (imagePath, save) && save.ultimaCharacters > 0;
+    BAIL_OUT_IF (!isFound, S_OK);
+
+    if (isChosen)
+    {
+        RenderEntry (imagePath, entryPath, entry, kind, SavedGameDisks(), false);
+    }
+    else
+    {
+        PreviewDecoder::FromDecoded (save, m_previewParts.preview);
+        m_previewParts.preview.ultimaImage = imagePath;
+    }
+
+    m_previewParts.preview.viewChoices = choices;
+    m_previewParts.preview.viewAs      = isChosen ? view : ViewChoice::Default;
+    m_previewParts.preview.defaultView = L"Saved game";
+
+Error:
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImagePreviewer::PreviewEntry
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -665,6 +736,11 @@ void DiskImagePreviewer::PreviewEntry (const std::wstring & imagePath, const std
     bool            isRoster = _stricmp (entry.name.c_str(), "WERDNA.DATA") == 0 || _stricmp (entry.name.c_str(), "PLAYER.DATA") == 0;
 
 
+
+    if (IsUltimaFile (entry, kind) && PreviewUltimaFile (imagePath, entryPath, entry, kind))
+    {
+        return;
+    }
 
     //  The item names are in another file of the disk, and the maze is on the
     //  other sides.

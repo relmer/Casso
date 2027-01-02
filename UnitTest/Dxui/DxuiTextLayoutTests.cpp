@@ -22,6 +22,29 @@ TEST_CLASS (DxuiTextLayoutTests)
 {
 public:
 
+    //  Counts its measurements. A character is 10 pixels wide, and 20 in bold.
+    class CountingRenderer : public MockDxuiTextRenderer
+    {
+    public:
+        HRESULT MeasurePlaces (const std::wstring & text, float, const wchar_t *, DxuiFontWeight weight, std::vector<float> & outPlaces) override
+        {
+            float  width = ((int) weight & 0xFFFF) >= (int) DxuiFontWeight::Bold ? 20.0f : 10.0f;
+
+            m_calls++;
+            outPlaces.clear();
+
+            for (size_t i = 0; i <= text.size(); i++)
+            {
+                outPlaces.push_back ((float) i * width);
+            }
+
+            return S_OK;
+        }
+
+        int  m_calls = 0;
+    };
+
+
     static DxuiTextRow  MakeRow (std::vector<std::wstring> cells, bool warning = false)
     {
         DxuiTextRow  row;
@@ -401,5 +424,37 @@ public:
 
         Assert::IsFalse (layout.DoLongRowsFit (200.0f));
         Assert::IsTrue  (layout.DoLongRowsFit (1984.0f));
+    }
+
+
+    //  A preview sets the same text again for each number of columns.
+    TEST_METHOD (Measure_MeasuresEachRunOnce)
+    {
+        CountingRenderer      text;
+        MockDxuiTheme         theme;
+        DxuiTextLayout        layout;
+        DxuiTextLayout::Row   row  = MakeRow ({ L"Label", L"12 gold" });
+        DxuiFontHandle        font = theme.BodyFont();
+
+
+
+        row.spans.push_back ({ .cell = 1, .start = 0, .length = 2, .bold = true });
+
+        layout.SetProportional (true);
+        layout.SetCellSize (8, 8.0f, 16);
+        layout.SetRows ({ row, row });
+        layout.Measure (text, font);
+
+        Assert::AreEqual (3, text.m_calls, L"the label, the bold number and the text after it");
+        Assert::AreEqual (50.0f, layout.GetCharsPx (0, 0, 0, 5));
+        Assert::AreEqual (90.0f, layout.GetCharsPx (0, 1, 0, 7), L"two bold characters and five regular ones");
+
+        layout.SetRows ({ row });
+        layout.Measure (text, font);
+        Assert::AreEqual (3, text.m_calls, L"the same text in new rows");
+
+        font.sizeDip *= 2.0f;
+        layout.Measure (text, font);
+        Assert::AreEqual (6, text.m_calls, L"another size");
     }
 };

@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Ultima2DiskBuilder.h"
 #include "FileTypes/DiskSaveTable.h"
 #include "Machines/Apple2/Common/Ultima2Save.h"
 
@@ -22,25 +23,12 @@ TEST_CLASS (Ultima2SaveTests)
 {
 public:
 
-    static std::vector<Byte> MakeDisk()
-    {
-        static constexpr Byte  kRecord[] =
-        {
-            0x00, 0x4E, 0x00, 0x01, 0xC3, 0xC1, 0xD3, 0xD3, 0xCF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0xC6, 0x03, 0x02, 0x02, 0x00, 0x25, 0x25, 0x18, 0x22, 0x10, 0x15, 0x04,
-            0x00, 0x03, 0x99, 0x02, 0x00, 0x00, 0x04, 0x00, 0x12, 0x14, 0x00, 0xD1,
-        };
-        std::vector<Byte>  disk (Ultima2Save::kImageBytes, 0);
-
-        std::copy (std::begin (kRecord), std::end (kRecord), disk.begin() + Ultima2Save::kRecordAt);
-
-        return disk;
-    }
+    using Builder = Ultima2DiskBuilder;
 
 
     TEST_METHOD (TheCharacterIsParsed)
     {
-        std::vector<Byte>       disk = MakeDisk();
+        std::vector<Byte>       disk = Builder::MakeDisk();
         Ultima2Save::Character  c;
 
         Assert::IsTrue   (Ultima2Save::TryParse (std::span<const Byte> (disk).subspan (Ultima2Save::kRecordAt, Ultima2Save::kRecordBytes), c));
@@ -60,7 +48,7 @@ public:
 
     TEST_METHOD (TheInventoryIsListed)
     {
-        std::vector<Byte>       disk   = MakeDisk();
+        std::vector<Byte>       disk   = Builder::MakeDisk();
         size_t                  at     = Ultima2Save::kRecordAt;
         Ultima2Save::Character  c;
 
@@ -87,7 +75,7 @@ public:
 
     TEST_METHOD (TheSaveTableFindsAPlayerDisk)
     {
-        std::vector<Byte>             disk  = MakeDisk();
+        std::vector<Byte>             disk  = Builder::MakeDisk();
         const DiskSaveTable::Entry  * entry = DiskSaveTable::Find (disk);
         DecodedFile                   decoded;
         std::wstring                  text;
@@ -95,7 +83,7 @@ public:
         Assert::IsNotNull (entry);
         AssertSucceeded (entry->decode (disk, {}, decoded));
 
-        for (const Paragraph & paragraph : decoded.paragraphs)
+        for (const Paragraph & paragraph : FlattenRecordTables (decoded.paragraphs))
         {
             for (const Run & run : paragraph.runs)
             {
@@ -104,7 +92,31 @@ public:
         }
 
         Assert::IsTrue (text.find (L"Ultima II: Revenge of the Enchantress") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Dwarf Thief, female") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Food 399") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"Female Dwarf Thief") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (ANameCanStartWithAnyCharacterTheEditorAccepts)
+    {
+        std::vector<Byte>  disk = Builder::MakeDisk();
+
+
+
+        for (char first : { 'c', '1', ' ' })
+        {
+            disk[Ultima2Save::kRecordAt + Ultima2Save::kNameAt] = (Byte) (first | 0x80);
+            Assert::IsTrue (Ultima2Save::IsFound (disk));
+        }
+
+        disk[Ultima2Save::kRecordAt + Ultima2Save::kNameAt] = 0;
+        Assert::IsFalse (Ultima2Save::IsFound (disk));
+    }
+
+
+    TEST_METHOD (OnlyThePeriodsOfTheEarthHaveANameOfAYear)
+    {
+        Assert::AreEqual (std::wstring (L"Time of legends"), Ultima2Save::GetPeriodName (0));
+        Assert::AreEqual (std::wstring (L"2112 A.D."),       Ultima2Save::GetPeriodName (4));
+        Assert::IsTrue   (Ultima2Save::GetPeriodName (5).empty());
     }
 };

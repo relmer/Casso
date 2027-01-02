@@ -33,6 +33,8 @@ public:
         int                      GetPictureLineRow   (int line) const override { return (line == 0) ? 0 : 1; }
         int                      GetPictureLineTopPx (int line) const override { return kPadPx + line * kLinePx; }
         int                      GetPictureLineAtPx  (int y) const override    { return (y >= kPadPx && y < kPadPx + kLines * kLinePx) ? (y - kPadPx) / kLinePx : -1; }
+        int                      GetPictureTopLine   () const override         { return topLine; }
+        int                      GetPictureLineCap   () const override         { return lineCap; }
         int                      GetPictureRowCount  () const override         { return 2; }
         const DxuiTextPicture  * GetRowPicture       (int row) const override  { return (row == 1) ? picture.get() : nullptr; }
         float                    GetPictureLeftPx    () const override         { return (float) kPadPx; }
@@ -40,6 +42,8 @@ public:
         const DxuiDpiScaler    & GetPictureScaler    () const override         { return m_scaler; }
 
         std::shared_ptr<DxuiTextPicture>  picture = std::make_shared<DxuiTextPicture>();
+        int                               topLine = 0;
+        int                               lineCap = kLines;
 
     private:
         DxuiDpiScaler  m_scaler;
@@ -140,6 +144,28 @@ public:
 
         Assert::IsFalse  (rig.pictures.IsPanning());
         Assert::AreEqual (0L, rig.pictures.GetMapOrigin().x);
+    }
+
+
+    //  A right-click copies the map under it, and the keyboard the first map
+    //  in view.
+    TEST_METHOD (GetMapRow_FindsAZoomablePictureOnly)
+    {
+        Rig  rig;
+
+        Assert::AreEqual (1,  rig.pictures.GetMapRowAt (POINT { 6 + 3, 6 + 16 + 5 }));
+        Assert::AreEqual (-1, rig.pictures.GetMapRowAt (POINT { 6 + 3, 6 + 4 }), L"on text");
+        Assert::AreEqual (1,  rig.pictures.GetMapRowInView());
+
+        rig.host.lineCap = 1;
+        Assert::AreEqual (-1, rig.pictures.GetMapRowInView(), L"the map is below the view");
+
+        rig.host.topLine = 3;
+        Assert::AreEqual (1,  rig.pictures.GetMapRowInView(), L"the map's last line is in view");
+
+        rig.picture->zoom = false;
+        Assert::AreEqual (-1, rig.pictures.GetMapRowInView());
+        Assert::AreEqual (-1, rig.pictures.GetMapRowAt (POINT { 6 + 3, 6 + 16 + 5 }), L"a picture that isn't a map");
     }
 
 

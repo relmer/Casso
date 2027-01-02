@@ -67,6 +67,9 @@ private:
     void  LoadPlan         (const IDxuiControl * editing);
     void  FillSpells       ();
     void  OnExperienceText (const std::wstring & text);
+    bool  TryReadNumber    (const std::wstring & text, uint64_t & outValue);
+
+    std::vector<DxuiTextInput *>  GetInputs();
 
     static constexpr int  s_kWidthDip      = 640;
     static constexpr int  s_kHeightDip     = 780;
@@ -114,4 +117,5 @@ private:
     DxuiLabel                   m_rerollNote;
     DxuiLabel                   m_note;
     WizardryLevelPanel        * m_body   = nullptr;
+    DxuiButton                * m_ok     = nullptr;
 };

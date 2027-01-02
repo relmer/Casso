@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Panes/Preview/PreviewView.h"
+#include "Ui/Debugger/SourceSyntax.h"
 
 struct PreviewContent;
 
@@ -66,15 +67,17 @@ public:
     static constexpr int  s_kWideTableDip = 640;
 
 private:
-    std::vector<DxuiPopupMenuItem>  GetMenuRows () const;
+    std::vector<DxuiPopupMenuItem>  GetMenuRows (const DxuiContextMenuRequest & request);
 
-    bool  HandleTextMouse  (const DxuiMouseEvent & ev);
-    bool  IsWide           () const;
-    void  FillRows         (const PreviewContent & preview, bool keepPlace = false);
-    void  GetPlace         (int & outParagraph, float & outWithin) const;
-    void  SetPlace         (int paragraph, float within);
-    int   GetLineParagraph (int line) const;
-    void  ArmPing          ();
+    void  CopyMap           (int row);
+    bool  HandleTextMouse   (const DxuiMouseEvent & ev);
+    bool  IsWide            () const;
+    void  FillRows          (const PreviewContent & preview, bool keepPlace = false);
+    void  GetPlace          (int & outParagraph, float & outWithin) const;
+    void  SetPlace          (int paragraph, float within);
+    int   GetLineParagraph  (int line) const;
+    void  ArmPing           ();
+    int   FindLegendColumns (const PreviewContent & preview, const SourceSyntax::Colors & colors, int entries);
 
     static int  GetLegendEntryCount (const PreviewContent & preview);
 

@@ -443,7 +443,7 @@ public:
 
         Assert::IsFalse (control.TryGetContextMenu (MakeRequest (true), items, at), L"none without a function that supplies rows");
 
-        view.SetOnContextMenu ([]()
+        view.SetOnContextMenu ([] (const DxuiContextMenuRequest &)
         {
             return std::vector<DxuiPopupMenuItem> { DxuiPopupMenuItem::ForCommand (std::make_shared<DxuiCommand>()) };
         });

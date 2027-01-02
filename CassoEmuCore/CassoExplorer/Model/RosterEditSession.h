@@ -27,7 +27,7 @@ class WizardryLevelPlanner;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-enum class RosterField { Password, Alignment, HpLeft, HpMost, Age, Gold, Attribute };
+enum class RosterField { Name, Password, Alignment, HpLeft, HpMost, Age, Gold, Attribute };
 
 
 
@@ -130,6 +130,12 @@ public:
     std::vector<int>       GetStatusChoices    (size_t edit) const;
     std::vector<int>       GetAlignmentChoices (size_t edit) const;
 
+    //  The name, in upper case unless the disk has it with a lower case letter.
+    void                   SetName       (size_t edit, const std::wstring & name);
+
+    //  The edit's problems, and a name that another character has.
+    std::vector<CharacterEdit::Problem>  GetProblems (size_t edit) const;
+
     //  The password as the game reads it from the keyboard, in upper case in
     //  Wizardry III and V.
     void                   SetPassword   (size_t edit, const std::wstring & password);
@@ -211,17 +217,6 @@ public:
     bool                         CanCommit          () const;
     std::vector<Byte>            BuildBytes         () const;
     IRosterWriteTarget::Outcome  Commit             (IRosterWriteTarget & target) const;
-
-    //  Digits, with the thousands separators of the user's locale.
-    static bool  TryParseNumber (const std::wstring & text, uint64_t & outValue);
-
-    //  Writes `after` over `before`, the file as read. Nothing is written when
-    //  the file on the disk isn't `before`.
-    static IRosterWriteTarget::Outcome  WriteFile (IRosterWriteTarget & target, std::span<const Byte> before, std::span<const Byte> after, const std::wstring & fileName);
-
-    //  Why the editor can't open on the file, or empty when it can. The count
-    //  is Wizardry IV's saved games when `isSlots` is set.
-    static std::wstring  GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots = false);
 
 private:
     bool                     IsOnSquare            (const WizardryCharacter & character, const WizardryCharacter & member) const;

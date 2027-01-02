@@ -182,7 +182,7 @@ void DiskOperations::LostSectorCounter::OnSectorRead (size_t sector)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskOperations::Result DiskOperations::OpenVolume (const std::string & imagePath, DiskImageSession::OpenedImage & outOpened)
+DiskOperations::Result DiskOperations::OpenVolume (const std::string & imagePath, DiskImageSession::OpenedImage & outOpened, bool requireFilesystem)
 {
     DiskImageSession   session (m_fileIo);
     DiskCommandResult  command;
@@ -192,7 +192,7 @@ DiskOperations::Result DiskOperations::OpenVolume (const std::string & imagePath
 
     session.SetChosenKind (GetChoice (imagePath));
 
-    result.hr         = session.OpenImage (imagePath, outOpened, command);
+    result.hr         = session.OpenImage (imagePath, outOpened, command, requireFilesystem);
     result.exitStatus = command.exitStatus;
     result.message    = command.diagnostics;
 
@@ -512,6 +512,68 @@ DiskOperations::Result DiskOperations::ReadSectors (const std::string & imagePat
     if (result.Succeeded())
     {
         outSectors = std::move (opened.sectors);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::ReadRawSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::ReadRawSectors (const std::string & imagePath, std::vector<Byte> & outSectors)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result = OpenVolume (imagePath, opened, false);
+
+
+
+    outSectors.clear();
+
+    if (result.Succeeded())
+    {
+        outSectors = std::move (opened.sectors);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::WriteSectors
+//
+//  A write of a WOZ or nibble image changes only the sectors that differ from
+//  the image's. The commit is the one WritePayload makes, so after a failure
+//  the image is as it was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::WriteSectors (const std::string & imagePath, const std::vector<Byte> & edited)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result = OpenVolume (imagePath, opened, false);
+
+
+
+    if (result.Succeeded() && edited.size() != opened.sectors.size())
+    {
+        result.hr      = HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH);
+        result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("Unable to write the sectors: there are {} bytes to write, and the disk has {}", edited.size(), opened.sectors.size()));
+    }
+
+    if (result.Succeeded())
+    {
+        result = CommitEdit (imagePath, opened, edited);
     }
 
     return result;

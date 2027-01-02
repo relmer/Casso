@@ -81,6 +81,34 @@ namespace DxuiTests
         }
 
 
+        TEST_METHOD (HomeAndEndHighlightTheFirstAndLastItems)
+        {
+            DxuiComboBox  combo;
+
+
+
+            combo.SetItems    (MakeItems());
+            combo.SetSelected (1);
+            combo.SetFocused  (true);
+
+            Assert::IsFalse (combo.HandleKey (VK_END), L"a closed drop-down doesn't take the key");
+
+            combo.Open();
+
+            Assert::IsTrue   (combo.HandleKey (VK_END));
+            Assert::AreEqual (3, combo.GetHighlightIndex());
+            Assert::IsTrue   (combo.HandleKey (VK_HOME));
+            Assert::AreEqual (0, combo.GetHighlightIndex());
+
+            combo.SetItemsEnabled ({ false, true, true, false });
+
+            combo.HandleKey  (VK_END);
+            Assert::AreEqual (2, combo.GetHighlightIndex(), L"the last item is disabled");
+            combo.HandleKey  (VK_HOME);
+            Assert::AreEqual (1, combo.GetHighlightIndex(), L"the first item is disabled");
+        }
+
+
         TEST_METHOD (AClickOnADisabledItemChoosesNothing)
         {
             DxuiComboBox   combo;

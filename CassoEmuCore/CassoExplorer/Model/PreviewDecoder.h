@@ -247,6 +247,14 @@ struct PreviewContent
     int                        rosterCharacters = -1;
     bool                       rosterIsSlots    = false;
 
+    //  The game of an Ultima saved game and its characters, which the Ultima
+    //  character editor opens. Empty and -1 for any other file.
+    int                                   ultimaCharacters  = -1;
+    std::optional<UltimaSavedGame::Game>  ultimaGame;
+    bool                                  ultimaIsProtected = false;   // the image file is marked write-protected
+    bool                                  ultimaCanWrite    = true;    // a changed character can be written in the image's format
+    std::wstring                          ultimaImage;                 // the disk image, when it is previewed from its folder
+
     //  A disk image previewed from its folder as its saved game: the image,
     //  the roster file on it and its catalog index, the volume's name, and whether the volume can't
     //  be written. The image is empty when the roster is a file the list has open.

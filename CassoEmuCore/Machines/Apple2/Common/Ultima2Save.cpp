@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima2Save.h"
+#include "Machines/Apple2/Common/UltimaMapPicture.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -22,17 +24,32 @@ static constexpr struct { Byte tile; uint32_t argb; const wchar_t * pszName; } s
 
 static constexpr uint32_t  s_kPlaceTile  = 0xFFDCBE3C;
 static constexpr uint32_t  s_kPartyMark  = 0xFFFFFFFF;
-static constexpr uint32_t  s_kPartyEdge  = 0xFF000000;
 static constexpr int       s_kTilePixels = 6;
 
-//  The inventory's counts, a decimal byte each, by name: weapons from $45,
-//  armor from $65 and items from $A4. These are the PC version's offsets
-//  plus 4, the shift every field checked in the game has.
-static constexpr const wchar_t * s_kWeapons[] = { L"Dagger", L"Mace", L"Axe", L"Bow", L"Sword", L"Great sword", L"Light sword", L"Phaser", L"Quicksword" };
-static constexpr const wchar_t * s_kArmor[]   = { L"Cloth", L"Leather", L"Chain", L"Plate", L"Reflect", L"Power" };
-static constexpr const wchar_t * s_kItems[]   = { L"Rings", L"Wand", L"Staff", L"Boots", L"Cloak", L"Helm", L"Gem", L"Ankh",
-                                                  L"Red gem", L"Skull key", L"Green gem", L"Brass button", L"Blue tassle",
-                                                  L"Strange coin", L"Green idol", L"Tri-lithium" };
+//  The game's names, in the order of their numbers. The first weapon, armor,
+//  and spell are the ones for none.
+static constexpr const wchar_t * s_kWeapons[] =
+{
+    L"Hands", L"Dagger", L"Mace", L"Axe", L"Bow", L"Sword", L"Great sword", L"Light sword", L"Phaser",
+    L"Quick sword"
+};
+
+static constexpr const wchar_t * s_kArmor[] =
+{
+    L"Skin", L"Cloth", L"Leather", L"Chain", L"Plate", L"Reflect", L"Power"
+};
+
+static constexpr const wchar_t * s_kSpells[] =
+{
+    L"None", L"Light", L"Down ladder", L"Up ladder", L"Passwall", L"Surface", L"Prayer", L"Magic missile",
+    L"Blink", L"Kill"
+};
+
+static constexpr const wchar_t * s_kItems[] =
+{
+    L"Ring", L"Wand", L"Staff", L"Boots", L"Cloak", L"Helm", L"Gem", L"Ankh", L"Red gem", L"Skull key",
+    L"Green gem", L"Brass button", L"Blue tassle", L"Strange coin", L"Green idol", L"Tri-lithium"
+};
 
 
 
@@ -110,41 +127,19 @@ bool Ultima2Save::TryParse (std::span<const Byte> record, Character & outCharact
     constexpr Byte    kHighBit    = 0x80;
     constexpr Byte    kFemale     = 'F' | 0x80;
     constexpr Byte    kMale       = 'M' | 0x80;
-    constexpr Byte    kFirstGlyph = 0xC1;
-    constexpr Byte    kLastGlyph  = 0xDA;
-    constexpr size_t  kNameAt     = 0x04;
-    constexpr size_t  kNameBytes  = 16;
-    constexpr size_t  kSexAt      = 0x14;
-    constexpr size_t  kClassAt    = 0x15;
-    constexpr size_t  kRaceAt     = 0x16;
-    constexpr size_t  kStatsAt    = 0x19;
-    constexpr size_t  kStats      = 6;
-    constexpr size_t  kHitsAt     = 0x1F;
-    constexpr size_t  kFoodAt     = 0x21;
-    constexpr size_t  kGoldAt     = 0x26;
-    constexpr size_t  kXAt        = 0x28;
-    constexpr size_t  kYAt        = 0x29;
-    constexpr size_t  kPeriodAt   = 0x17;
-    constexpr size_t  kAreaAt     = 0x18;
-    constexpr size_t  kExpAt      = 0x24;
-    constexpr size_t  kTorchesAt  = 0x32;
-    constexpr size_t  kKeysAt     = 0x33;
-    constexpr size_t  kToolsAt    = 0x34;
-    constexpr size_t  kWeaponsAt  = 0x45;
-    constexpr size_t  kArmorAt    = 0x65;
-    constexpr size_t  kItemsAt    = 0xA4;
+    constexpr Byte    kFirstGlyph = 0xA0;
     constexpr size_t  kWordBytes  = 2;
     constexpr int     kKinds      = 4;
     bool              isValid     = record.size() >= kRecordBytes
-                                    && record[kNameAt] >= kFirstGlyph && record[kNameAt] <= kLastGlyph
+                                    && record[kNameAt] >= kFirstGlyph
                                     && (record[kSexAt] == kFemale || record[kSexAt] == kMale)
                                     && record[kClassAt] < kKinds && record[kRaceAt] < kKinds;
 
 
 
-    for (size_t i = 0; isValid && i < kStats; i++)
+    for (size_t i = 0; isValid && i < kAttributes; i++)
     {
-        isValid = IsBcd (record[kStatsAt + i]);
+        isValid = IsBcd (record[kAttributesAt + i]);
     }
 
     for (size_t at : { kHitsAt, kFoodAt, kGoldAt })
@@ -167,12 +162,12 @@ bool Ultima2Save::TryParse (std::span<const Byte> record, Character & outCharact
     outCharacter.isFemale       = record[kSexAt] == kFemale;
     outCharacter.characterClass = record[kClassAt];
     outCharacter.race           = record[kRaceAt];
-    outCharacter.strength       = ReadBcd (record, kStatsAt,     1);
-    outCharacter.agility        = ReadBcd (record, kStatsAt + 1, 1);
-    outCharacter.stamina        = ReadBcd (record, kStatsAt + 2, 1);
-    outCharacter.charisma       = ReadBcd (record, kStatsAt + 3, 1);
-    outCharacter.wisdom         = ReadBcd (record, kStatsAt + 4, 1);
-    outCharacter.intelligence   = ReadBcd (record, kStatsAt + 5, 1);
+    outCharacter.strength       = ReadBcd (record, kAttributesAt,     1);
+    outCharacter.agility        = ReadBcd (record, kAttributesAt + 1, 1);
+    outCharacter.stamina        = ReadBcd (record, kAttributesAt + 2, 1);
+    outCharacter.charisma       = ReadBcd (record, kAttributesAt + 3, 1);
+    outCharacter.wisdom         = ReadBcd (record, kAttributesAt + 4, 1);
+    outCharacter.intelligence   = ReadBcd (record, kAttributesAt + 5, 1);
     outCharacter.hitPoints      = ReadBcd (record, kHitsAt, kWordBytes);
     outCharacter.food           = ReadBcd (record, kFoodAt, kWordBytes);
     outCharacter.gold           = ReadBcd (record, kGoldAt, kWordBytes);
@@ -185,9 +180,9 @@ bool Ultima2Save::TryParse (std::span<const Byte> record, Character & outCharact
     outCharacter.keys           = ReadBcd (record, kKeysAt,    1);
     outCharacter.tools          = ReadBcd (record, kToolsAt,   1);
 
-    AddInventory (record, kWeaponsAt, s_kWeapons, outCharacter);
-    AddInventory (record, kArmorAt,   s_kArmor,   outCharacter);
-    AddInventory (record, kItemsAt,   s_kItems,   outCharacter);
+    AddInventory (record, kWeaponsAt + 1, std::span (s_kWeapons).subspan (1), outCharacter);
+    AddInventory (record, kArmorsAt + 1,  std::span (s_kArmor).subspan   (1), outCharacter);
+    AddInventory (record, kItemsAt,       s_kItems,                           outCharacter);
 
     return true;
 }
@@ -319,51 +314,18 @@ uint32_t Ultima2Save::GetTileColor (Byte tile)
 
 void Ultima2Save::RenderMap (const std::vector<Byte> & map, int partyX, int partyY, Paragraph & ioMap)
 {
-    int  side = kMapSide * s_kTilePixels;
+    UltimaMapPicture::Source  source;
 
 
 
-    ioMap.width      = side;
-    ioMap.height     = side;
-    ioMap.tipCell    = s_kTilePixels;
-    ioMap.tipLeft    = 0;
-    ioMap.tipTop     = 0;
-    ioMap.tipColumns = kMapSide;
-    ioMap.pingX      = partyX * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.pingY      = partyY * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.canZoom    = true;
-    ioMap.picture.assign ((size_t) side * (size_t) side, s_kPlaceTile);
-    ioMap.tips.assign ((size_t) kMapSide * (size_t) kMapSide, PictureTip());
+    source.side       = kMapSide;
+    source.tilePixels = s_kTilePixels;
+    source.column     = partyX;
+    source.row        = partyY;
+    source.markName   = L"The player";
+    source.tiles      = map;
 
-    for (int y = 0; y < kMapSide; y++)
-    {
-        for (int x = 0; x < kMapSide; x++)
-        {
-            Byte          tile    = map[(size_t) y * kMapSide + (size_t) x];
-            bool          isParty = x == partyX && y == partyY;
-            PictureTip  & tip     = ioMap.tips[(size_t) y * kMapSide + (size_t) x];
-
-            for (int py = 0; py < s_kTilePixels; py++)
-            {
-                for (int px = 0; px < s_kTilePixels; px++)
-                {
-                    bool      isEdge = py == 0 || px == 0 || py == s_kTilePixels - 1 || px == s_kTilePixels - 1;
-                    uint32_t  color  = isParty ? (isEdge ? s_kPartyEdge : s_kPartyMark) : GetTileColor (tile);
-
-                    ioMap.picture[(size_t) (y * s_kTilePixels + py) * (size_t) side + (size_t) (x * s_kTilePixels + px)] = color;
-                }
-            }
-
-            tip.lines.push_back ({ 0, std::format (L"Column {}, row {}", x, y) });
-
-            if (isParty)
-            {
-                tip.lines.push_back ({ s_kPartyMark, L"The player" });
-            }
-
-            tip.lines.push_back ({ GetTileColor (tile), GetTileName (tile) });
-        }
-    }
+    UltimaMapPicture::Render (source, GetTileColor, GetTileName, ioMap);
 }
 
 
@@ -464,6 +426,148 @@ std::wstring Ultima2Save::GetClassName (int characterClass)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ultima2Save::GetWeaponName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima2Save::GetWeaponName (int weapon)
+{
+    bool  isKnown = weapon >= 0 && weapon < (int) std::size (s_kWeapons);
+
+
+
+    return isKnown ? std::wstring (s_kWeapons[weapon]) : std::format (L"Weapon {}", weapon);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima2Save::GetWeaponNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima2Save::GetWeaponNames()
+{
+    return s_kWeapons;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima2Save::GetArmorName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima2Save::GetArmorName (int armor)
+{
+    bool  isKnown = armor >= 0 && armor < (int) std::size (s_kArmor);
+
+
+
+    return isKnown ? std::wstring (s_kArmor[armor]) : std::format (L"Armor {}", armor);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima2Save::GetArmorNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima2Save::GetArmorNames()
+{
+    return s_kArmor;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima2Save::GetSpellName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima2Save::GetSpellName (int spell)
+{
+    bool  isKnown = spell >= 0 && spell < (int) std::size (s_kSpells);
+
+
+
+    return isKnown ? std::wstring (s_kSpells[spell]) : std::format (L"Spell {}", spell);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima2Save::GetSpellNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima2Save::GetSpellNames()
+{
+    return s_kSpells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima2Save::GetItemNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima2Save::GetItemNames()
+{
+    return s_kItems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima2Save::GetPeriodName
+//
+//  Empty for a planet, which has no period.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima2Save::GetPeriodName (int period)
+{
+    switch (period)
+    {
+        case 0:  return L"Time of legends";
+        case 1:  return L"9,000,000 B.C.";
+        case 2:  return L"1423 B.C.";
+        case 3:  return L"1990 A.D.";
+        case 4:  return L"2112 A.D.";
+        default: return std::wstring();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ultima2Save::MakeParagraph
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -477,36 +581,6 @@ Paragraph Ultima2Save::MakeParagraph (std::vector<Run> runs)
     paragraph.runs = std::move (runs);
 
     return paragraph;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima2Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima2Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima2Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima2Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
 }
 
 
@@ -529,7 +603,6 @@ HRESULT Ultima2Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     Character          c;
     std::vector<Byte>  tiles;
     Paragraph          map;
-    std::wstring       items;
     bool               isParsed = sectors.size() == kImageBytes
                                   && TryParse (std::span<const Byte> (sectors).subspan (kRecordAt, kRecordBytes), c);
 
@@ -544,7 +617,7 @@ HRESULT Ultima2Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     CBRFEx (isParsed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = L"The disk doesn't have an Ultima II saved game.");
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima II: Revenge of the Enchantress", true } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"Saved game, the player at column {}, row {}", c.x, c.y), false, false, false, RunColor::Muted } }));
+    outFile.paragraphs.push_back (MakeParagraph ({ Run { UltimaPreview::GetPlaceText (sectors), false, false, false, RunColor::Muted } }));
     if (TryReadMap (sectors, c.period, c.area, tiles))
     {
         RenderMap (tiles, c.x, c.y, map);
@@ -552,29 +625,7 @@ HRESULT Ultima2Save::Decode (const std::vector<Byte> & sectors, std::span<const 
         AddLegend (outFile.paragraphs);
     }
 
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { c.name, true },
-                                                   Run { std::format (L"   {} {}, {}", GetRaceName (c.race), GetClassName (c.characterClass), c.isFemale ? L"female" : L"male"), false, true, false, RunColor::Muted } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"HP "),      MakeValue (std::format (L"{}", c.hitPoints)),
-                                                   MakeLabel (L"   Food "), MakeValue (std::format (L"{}", c.food)),
-                                                   MakeLabel (L"   Gold "), MakeValue (std::format (L"{}", c.gold)),
-                                                   MakeLabel (L"   Exp "),  MakeValue (std::format (L"{}", c.experience)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Str "),     MakeValue (std::format (L"{}", c.strength)),
-                                                   MakeLabel (L"   Agi "),  MakeValue (std::format (L"{}", c.agility)),
-                                                   MakeLabel (L"   Sta "),  MakeValue (std::format (L"{}", c.stamina)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Cha "),     MakeValue (std::format (L"{}", c.charisma)),
-                                                   MakeLabel (L"   Wis "),  MakeValue (std::format (L"{}", c.wisdom)),
-                                                   MakeLabel (L"   Int "),  MakeValue (std::format (L"{}", c.intelligence)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Torches "), MakeValue (std::format (L"{}", c.torches)),
-                                                   MakeLabel (L"   Keys "), MakeValue (std::format (L"{}", c.keys)),
-                                                   MakeLabel (L"   Tools "), MakeValue (std::format (L"{}", c.tools)) }));
-
-    for (const auto & [name, count] : c.inventory)
-    {
-        items += std::format (L"{}{} {}", items.empty() ? L"" : L", ", count, name);
-    }
-
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Inventory "), MakeValue (items.empty() ? L"none" : items) }));
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

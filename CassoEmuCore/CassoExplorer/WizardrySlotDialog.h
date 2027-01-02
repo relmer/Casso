@@ -6,9 +6,9 @@
 #include "CassoExplorer/Model/WizardrySheetLayout.h"
 #include "CassoExplorer/Model/WizardrySlotSession.h"
 
+class CharacterPanel;
 class IDxuiTheme;
 class IRosterWriteTarget;
-class WizardryCharacterPanel;
 
 
 
@@ -29,8 +29,10 @@ class WizardryCharacterPanel;
 class WizardrySlotDialog : public DxuiDialogWindow
 {
 public:
-    //  True when OK wrote the changes.
-    static bool  Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, WizardrySlotSession & session, IRosterWriteTarget & target);
+    //  OK writes the changes and then calls `onWritten`, which doesn't wait for
+    //  another window's dialog to close.
+    static void  Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, WizardrySlotSession & session, IRosterWriteTarget & target,
+                       std::function<void()> onWritten);
 
 protected:
     void  OnCreate () override;
@@ -103,6 +105,7 @@ private:
     const IDxuiTheme          * m_theme        = nullptr;
     WizardrySlotSession       * m_session      = nullptr;
     IRosterWriteTarget        * m_target       = nullptr;
+    std::function<void()>       m_onWritten;
     int                         m_current      = 0;
     int                         m_listRow      = -1;
     bool                        m_loading      = false;
@@ -163,7 +166,7 @@ private:
     AppleFilePropertiesPanel  m_pointsPart;
     AppleFilePropertiesPanel  m_groupsPart;
     AppleFilePropertiesPanel  m_actionsPart;
-    WizardryCharacterPanel  * m_body          = nullptr;
+    CharacterPanel          * m_body          = nullptr;
     DxuiButton              * m_ok            = nullptr;
     DxuiButton              * m_undo          = nullptr;
 };

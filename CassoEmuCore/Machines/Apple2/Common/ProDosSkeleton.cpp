@@ -771,30 +771,25 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProDosReader::ReadFork
+//  ProDosReader::CollectForkBlocks
 //
-//  One fork's bytes from its storage type, key block and length. A zero block
-//  number in an index is a sparse hole, kept in the list and returned as
-//  zeros. A fork whose block structure can't be walked is unreadable rather
-//  than short: returning what was gathered would hand back a truncated file
-//  that looks complete.
+//  A zero block number in an index is a sparse hole, and is in the list. When
+//  the block structure can't be walked, the call fails. The blocks found
+//  before the failure would be a truncated file that looks complete.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ProDosReader::ReadFork (
+HRESULT ProDosReader::CollectForkBlocks (
     const BlockImage     & volume,
     Byte                   storage,
     Word                   keyPointer,
-    uint32_t               eof,
     ISectorReadObserver  * observer,
-    vector<Byte>         & outBytes)
+    vector<Word>         & outBlocks)
 {
     HRESULT       hr       = S_OK;
     bool          keyOk    = IsBlockInRange (volume, keyPointer);
     bool          gathered = true;
-    bool          complete = false;
-    vector<Byte>  data;
-    vector<Word>  dataBlocks;
+    vector<Word>  blocks;
 
 
 
@@ -803,11 +798,11 @@ HRESULT ProDosReader::ReadFork (
     switch (storage)
     {
         case ProDosSkeleton::kStorageSeedling:
-            dataBlocks.push_back (keyPointer);
+            blocks.push_back (keyPointer);
             break;
 
         case ProDosSkeleton::kStorageSapling:
-            gathered = AppendIndexedBlocks (volume, keyPointer, dataBlocks, observer);
+            gathered = AppendIndexedBlocks (volume, keyPointer, blocks, observer);
             break;
 
         case ProDosSkeleton::kStorageTree:
@@ -825,7 +820,7 @@ HRESULT ProDosReader::ReadFork (
 
                 if (indexBlock != 0)
                 {
-                    gathered = AppendIndexedBlocks (volume, indexBlock, dataBlocks, observer);
+                    gathered = AppendIndexedBlocks (volume, indexBlock, blocks, observer);
                 }
                 else
                 {
@@ -833,7 +828,7 @@ HRESULT ProDosReader::ReadFork (
 
                     for (hole = 0; hole < (int) ProDosSkeleton::kPointersPerIndex; hole++)
                     {
-                        dataBlocks.push_back (0);
+                        blocks.push_back (0);
                     }
                 }
             }
@@ -847,6 +842,43 @@ HRESULT ProDosReader::ReadFork (
     }
 
     CBREx (gathered, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+
+    outBlocks = std::move (blocks);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosReader::ReadFork
+//
+//  One fork's bytes from its storage type, key block and length. A sparse
+//  block is returned as zeros.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProDosReader::ReadFork (
+    const BlockImage     & volume,
+    Byte                   storage,
+    Word                   keyPointer,
+    uint32_t               eof,
+    ISectorReadObserver  * observer,
+    vector<Byte>         & outBytes)
+{
+    HRESULT       hr       = S_OK;
+    bool          complete = false;
+    vector<Byte>  data;
+    vector<Word>  dataBlocks;
+
+
+
+    hr = CollectForkBlocks (volume, storage, keyPointer, observer, dataBlocks);
+    CHR (hr);
 
     for (Word block : dataBlocks)
     {

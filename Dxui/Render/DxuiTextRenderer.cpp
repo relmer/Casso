@@ -2211,6 +2211,71 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MeasurePlaces
+//
+//  From the clusters of one layout of the whole text. A place inside a
+//  cluster, as between the halves of a surrogate pair, is the cluster's start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiTextRenderer::MeasurePlaces (
+    const std::wstring  & text,
+    float                 fontSizeDip,
+    const wchar_t       * fontFamily,
+    DxuiFontWeight        weight,
+    std::vector<float>  & outPlaces)
+{
+    HRESULT                             hr            = S_OK;
+    ComPtr<IDWriteTextLayout>           layout;
+    IDWriteTextLayout                 * rawLayout     = nullptr;
+    std::vector<DWRITE_CLUSTER_METRICS> clusters (text.size());
+    UINT32                              count         = 0;
+    size_t                              place         = 0;
+    float                               width         = 0.0f;
+    constexpr float                     kUnboundedDip = 1.0e6f;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    outPlaces.assign (text.size() + 1, 0.0f);
+
+    CBR (m_dwriteFactory);
+    BAIL_OUT_IF (text.empty(), S_OK);
+
+    hr = EnsureLayout (text.c_str(), fontFamily, fontSizeDip, weight,
+                       DxuiTextHAlign::Left, DxuiTextVAlign::Top, false,
+                       kUnboundedDip, kUnboundedDip, &rawLayout);
+    CHRA (hr);
+
+    layout.Attach (rawLayout);
+
+    hr = layout->GetClusterMetrics (clusters.data(), (UINT32) clusters.size(), &count);
+    CHRA (hr);
+
+    for (UINT32 cluster = 0; cluster < count; cluster++)
+    {
+        for (UINT16 i = 0; i < clusters[cluster].length && place < text.size(); i++)
+        {
+            outPlaces[place++] = width;
+        }
+
+        width += clusters[cluster].width;
+    }
+
+    //  A character past an embedded null has no cluster.
+    std::fill (outPlaces.begin() + (ptrdiff_t) place, outPlaces.end(), width);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetLineMetrics
 //
 //  A line's height and its baseline below the line's top, from the same
