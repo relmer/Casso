@@ -24,6 +24,7 @@ Machines\Apple2\Common\GutenbergVolume.cpp
 Machines\Apple2\Common\RdosVolume.cpp
 Machines\Apple2\Common\Ultima1981Save.cpp
 Machines\Apple2\Common\Ultima1Map.cpp
+Machines\Apple2\Common\Ultima1Save.cpp
 Machines\Apple2\Common\Ultima2Save.cpp
 Machines\Apple2\Common\Ultima4Save.cpp
 Machines\Apple2\Common\Ultima5Save.cpp
