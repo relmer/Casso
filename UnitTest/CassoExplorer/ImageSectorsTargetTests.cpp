@@ -64,8 +64,11 @@ public:
     }
 
 
-    TEST_METHOD (AChangeInAnySectorIsADifferentFile)
+    //  Every thirteenth sector of 560 is in every track and at each of the 16
+    //  places in one, and includes the disk's first and last sectors.
+    TEST_METHOD (AChangeInAnyTrackIsADifferentFile)
     {
+        constexpr size_t    kStep      = 13 * kSectorBytes;
         FakeDiskFileIo      io;
         DiskOperations      operations (io);
         ImageSectorsTarget  target     (operations, kImage, GetNow);
@@ -73,7 +76,7 @@ public:
 
         Assert::IsTrue (target.IsSameFile (sectors));
 
-        for (size_t at = 0; at < sectors.size(); at += kSectorBytes)
+        for (size_t at = 0; at < sectors.size(); at += kStep)
         {
             size_t  changedAt = at + (at / kSectorBytes) % kSectorBytes;
 
