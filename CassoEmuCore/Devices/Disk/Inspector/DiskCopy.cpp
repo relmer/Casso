@@ -8,20 +8,51 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  QuarterTrackMap::MakeFromImage
+//
+//  Both maps of quarter tracks to records: the record read at each quarter
+//  track, and the one the map has for it even when that record is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const QuarterTrackMap> QuarterTrackMap::MakeFromImage (const DiskImage & image)
+{
+    auto  layout = std::make_shared<QuarterTrackMap>();
+    int   qt     = 0;
+
+
+
+    layout->generation = image.GetLayoutGeneration();
+    layout->trackCount = image.GetTrackCount();
+
+    for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+    {
+        layout->playedSlot[qt] = image.ResolveQuarterTrack (qt);
+        layout->mappedSlot[qt] = image.GetMappedSlot (qt);
+    }
+
+    return layout;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskCopy::MakeFromImage
 //
-//  Every record, both maps of quarter tracks to records (what each quarter
-//  track plays, and what the map gives it even when that has nothing), and
-//  everything about the file the inspector shows. The caller makes it where
+//  Every record, the track layout, and everything about the file the
+//  inspector shows. The caller makes it where
 //  nothing can change the image meanwhile.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::shared_ptr<const DiskCopy> DiskCopy::MakeFromImage (const DiskImage & image, uint64_t mediaId, const std::string & fileName, uint64_t fileSize, bool isReadOnly)
 {
-    auto  copy = std::make_shared<DiskCopy>();
-    int   slot = 0;
-    int   qt   = 0;
+    auto                                    copy   = std::make_shared<DiskCopy>();
+    std::shared_ptr<const QuarterTrackMap>  layout = QuarterTrackMap::MakeFromImage (image);
+    int                                     slot   = 0;
 
 
 
@@ -35,6 +66,9 @@ std::shared_ptr<const DiskCopy> DiskCopy::MakeFromImage (const DiskImage & image
     copy->hasCrcMismatch       = image.HasSourceCrcMismatch();
     copy->woz                  = image.GetWozMetadata();
     copy->writeProtect         = image.GetWriteProtectInfo();
+    copy->playedSlot           = layout->playedSlot;
+    copy->mappedSlot           = layout->mappedSlot;
+    copy->layoutGeneration     = layout->generation;
 
     for (const WozMetaEntry & entry : copy->woz.layout.metaEntries)
     {
@@ -48,16 +82,76 @@ std::shared_ptr<const DiskCopy> DiskCopy::MakeFromImage (const DiskImage & image
         }
     }
 
-    for (slot = 0; slot < image.GetTrackCount(); slot++)
+    for (slot = 0; slot < layout->trackCount; slot++)
     {
         copy->tracks.push_back (TrackCopy::MakeFromImage (image, slot));
     }
 
-    for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+    return copy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCopy::MakeUpdated
+//
+//  Records not in `newer` are shared with this copy. A record the layout adds
+//  that `newer` lacks is an empty one, so no entry of tracks is null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DiskCopy> DiskCopy::MakeUpdated (const vector<std::shared_ptr<const TrackCopy>> & newer, const QuarterTrackMap * layout, std::set<int> & outSlots, std::set<int> & outQuarterTracks) const
+{
+    auto  copy  = std::make_shared<DiskCopy> (*this);
+    int   qt    = 0;
+    int   slot  = 0;
+    int   count = 0;
+
+
+
+    outSlots.clear();
+    outQuarterTracks.clear();
+
+    if (layout != nullptr)
     {
-        copy->playedSlot[qt] = image.ResolveQuarterTrack (qt);
-        copy->mappedSlot[qt] = image.GetMappedSlot (qt);
+        for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+        {
+            if (layout->playedSlot[qt] != playedSlot[qt] || layout->mappedSlot[qt] != mappedSlot[qt])
+            {
+                outQuarterTracks.insert (qt);
+                outSlots.insert ({ playedSlot[qt], mappedSlot[qt], layout->playedSlot[qt], layout->mappedSlot[qt] });
+            }
+        }
+
+        copy->playedSlot       = layout->playedSlot;
+        copy->mappedSlot       = layout->mappedSlot;
+        copy->layoutGeneration = layout->generation;
+        copy->tracks.resize (layout->trackCount);
+
+        for (slot = static_cast<int> (tracks.size()); slot < layout->trackCount; slot++)
+        {
+            auto  empty = std::make_shared<TrackCopy>();
+
+            empty->slot        = slot;
+            copy->tracks[slot] = empty;
+        }
     }
+
+    count = static_cast<int> (copy->tracks.size());
+
+    for (const std::shared_ptr<const TrackCopy> & track : newer)
+    {
+        if (track != nullptr && track->slot >= 0 && track->slot < count)
+        {
+            copy->tracks[track->slot] = track;
+            outSlots.insert (track->slot);
+        }
+    }
+
+    std::erase_if (outSlots, [count] (int s) { return s < 0 || s >= count; });
 
     return copy;
 }

@@ -120,26 +120,24 @@ public:
     void  EndEdit   ();
 
     bool                 IsEditing     () const { return m_editing; }
-
-    //  Whether focus shows a ring. Focus from the keyboard does; a click gives
-    //  the bar focus without one, as Explorer's does.
-    void                 SetFocusCue   (bool show) { m_focusCue = show; }
     bool                 IsInteracting () const { return m_pressed.part != Part::None || m_clearPressed; }
     bool                 WantsTick     () const { return m_chevronAngle != m_chevronTarget; }
     const std::wstring & GetEditText   () const { return m_input.GetText(); }
     int                  GetFirstShown () const { return m_firstShown; }
     Hit                  HitTest       (int x, int y) const;
 
-    void                Layout            (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
-    void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
-    bool                OnMouse           (const DxuiMouseEvent & ev) override;
-    bool                OnKey             (const DxuiKeyEvent   & ev) override;
-    void                OnFocusChanged    (bool focused) override;
-    void                Tick              (int64_t nowMs) override;
-    bool                QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override { return m_editing && m_input.QueryCommand (command, outEnabled); }
-    bool                InvokeCommand     (DxuiStandardCommand command) override                      { return m_editing && m_input.InvokeCommand (command); }
-    std::wstring        GetAccessibleName () const override { return m_path; }
-    DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::TextInput; }
+    void                Layout                (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
+    void                Paint                 (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool                OnMouse               (const DxuiMouseEvent & ev) override;
+    bool                OnKey                 (const DxuiKeyEvent   & ev) override;
+    bool                TryGetContextMenu     (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+    void                OnFocusChanged        (bool focused) override;
+    void                OnWindowActiveChanged (bool active) override { m_input.SetWindowActive (active); }
+    void                Tick                  (int64_t nowMs) override;
+    bool                QueryCommand          (DxuiStandardCommand command, bool & outEnabled) const override { return m_editing && m_input.QueryCommand (command, outEnabled); }
+    bool                InvokeCommand         (DxuiStandardCommand command) override                      { return m_editing && m_input.InvokeCommand (command); }
+    std::wstring        GetAccessibleName     () const override { return m_path; }
+    DxuiAccessibleRole  GetAccessibleRole     () const override { return DxuiAccessibleRole::TextInput; }
 
 private:
     static constexpr float  s_kChevronDip       = 12.0f;
@@ -205,7 +203,6 @@ private:
     EditFn         m_onEditText;
     EditKeyFn      m_onEditKey;
     bool           m_focused       = false;
-    bool           m_focusCue      = true;
     int            m_chevronIndex  = -1;
     float          m_chevronAngle  = 0.0f;
     float          m_chevronTarget = 0.0f;

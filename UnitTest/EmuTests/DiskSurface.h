@@ -28,16 +28,16 @@ public:
     static void AssertSame (const vector<Byte> & sectors, const vector<Byte> & po)
     {
         DiskImageStore  fromDsk;
-        DiskImageStore  fromPo;
+        auto            fromPo   = std::make_unique<DiskImageStore>();
         DiskImage     * dskImage = nullptr;
         DiskImage     * poImage  = nullptr;
         int             track    = 0;
 
         AssertSucceeded (fromDsk.MountFromBytes (6, 0, "merlin.dsk", DiskFormat::Dsk, sectors));
-        AssertSucceeded (fromPo.MountFromBytes  (6, 0, "merlin.po",  DiskFormat::Po,  po));
+        AssertSucceeded (fromPo->MountFromBytes (6, 0, "merlin.po",  DiskFormat::Po,  po));
 
         dskImage = fromDsk.GetImage (6, 0);
-        poImage  = fromPo.GetImage  (6, 0);
+        poImage  = fromPo->GetImage (6, 0);
 
         Assert::IsNotNull (dskImage);
         Assert::IsNotNull (poImage);

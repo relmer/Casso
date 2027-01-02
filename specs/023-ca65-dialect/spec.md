@@ -4,7 +4,12 @@
 
 **Created**: 2026-08-15
 
-**Status**: Draft
+**Status**: Implemented. `064-cc65-linker` replaces part of it: `ca65` writes an
+object file in cc65's format instead of a finished program, `--start-addr`,
+`--dos-bin`, `--flat` and the disk options are on `ld65` and `cl65`, every
+segment and import is supported, and `run --ca65` links as `cl65` does. The
+requirements below about one absolute image and the subset without a linker are
+the design of the first version.
 
 **Input**: User description: "Accept ca65 source, the modern Apple II and 6502 cross-development standard, as a dialect profile on top of the dialect mechanism built for Merlin." (Split out of `019-assembler-dialects`; seeded by GitHub issue #92.)
 
@@ -34,7 +39,7 @@ That leaves three honest options:
    published ca65 projects will not assemble unmodified*, they use `.segment` and
    `.import` as a matter of course.
 2. **Add relocatable output and a linker.** Full compatibility, and a much larger
-   feature. Relocatable object output is already tracked as GitHub issue #58.
+   feature, tracked as GitHub issue #112.
 3. **Do nothing.** ca65 users keep using ca65.
 
 The risk with option 1 taken alone is reputational rather than technical: a
@@ -44,7 +49,37 @@ worse outcome than not claiming ca65 support at all.
 
 This specification therefore treats **how the subset is communicated** as a
 first-class requirement, not a documentation afterthought, and leaves the
-question of whether to pursue option 2 open, tied to issue #58.
+question of whether to pursue option 2 open, tied to issue #112.
+
+## Clarifications
+
+### Session 2026-12-21
+
+The draft predates issue #112, which now tracks relocatable output and the
+linker in place of #58, and issue #141, which tracks the corpus survey. Neither
+is part of this feature. The answers below come from issue #92, from `ca65` and
+`ld65` themselves, and from Casso's code. The ones marked **(owner)** are
+recommendations the owner can change before the merge.
+
+- Q: How much of `.segment`, `.import` and `.export` fits in one image? A: The
+  segments `CODE`, `RODATA`, `DATA`, `BSS` and `ZEROPAGE` are supported and laid
+  out in the order `ld65` uses. Any other segment name needs a linker
+  configuration and is refused. `.export`, `.exportzp`, `.global` and
+  `.globalzp` are accepted for symbols defined in the same source. `.import` is
+  accepted until the source uses the imported symbol; the use is refused.
+- Q: Where does source with no `.org` load? A: **(owner)** At `$0803`, the
+  default of cc65's `apple2-asm.cfg`. `-S <address>` changes it, as it does for
+  `cl65` and `ld65`.
+- Q: What does `.org` do to the output? A: What `ca65` does. It changes the
+  program counter, adds no bytes, and the output stays contiguous. The load
+  address of the image is the address of its first byte.
+- Q: Which processors can the source select? A: **(owner)** 6502, 65SC02 and
+  65C02, the ones Casso emulates. Any other processor is refused.
+- Q: Does ca65 fit the line-based engine behind AS65 and Merlin? A: No. ca65 is
+  a token language: `.define` replaces tokens anywhere on a line, macro bodies
+  are token lists, and segments have separate program counters. ca65 gets an
+  assembly engine of its own behind the same dialect selection, command line
+  and result type. SC-006 is amended to match.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -94,12 +129,12 @@ confirm every one produces a specific, accurate diagnostic naming it.
 
 **Acceptance Scenarios**:
 
-1. **Given** ca65 source using `.import` or `.export`, **When** it is assembled,
-   **Then** it is rejected with a message naming the directive and explaining that
-   cross-module symbol resolution requires a linker Casso does not have.
-2. **Given** ca65 source using `.segment` with a name that a linker configuration
-   would place, **When** it is assembled, **Then** the refusal explains the
-   difference between a named segment and Casso's absolute output.
+1. **Given** ca65 source that uses a symbol it only imports, **When** it is
+   assembled, **Then** every use is rejected with a message that identifies the
+   symbol and explains that it needs a linker.
+2. **Given** ca65 source using `.segment` with a name other than the five
+   standard segments, **When** it is assembled, **Then** the refusal explains
+   that placing that segment needs a linker configuration.
 3. **Given** any refusal for exceeding the subset, **When** it is emitted, **Then**
    it points at the file, line, and column, and is distinguishable from a syntax
    error.
@@ -142,15 +177,17 @@ unsupported.
   resolve all three; this feature adds the third meaning and MUST NOT special-case
   it against the other two.
 - What happens when source uses `.segment` with a name whose placement happens to
-  be unambiguous? It MUST still be refused unless the feature explicitly defines a
-  supported interpretation, silently guessing a location is worse than refusing.
+  be unambiguous? It MUST still be refused unless it is one of the five standard
+  segments; silently guessing a location is worse than refusing.
+- What happens when source exports a symbol that nothing else reads? It
+  assembles. Publishing a symbol needs no linker; reading one from elsewhere does.
 - What happens when a cheap local is referenced outside the scope of its enclosing
   named label? It MUST be reported as out of scope rather than treated as an
   undefined symbol.
 - What happens when `.repeat` or a macro expands to something that exceeds the
   subset? The diagnostic MUST point at the source construct that caused it, not at
   an expansion the developer never wrote.
-- What happens if relocatable output (issue #58) later lands? The subset boundary
+- What happens if relocatable output (issue #112) later lands? The subset boundary
   moves. This feature MUST NOT encode the boundary in a way that makes widening it
   a rewrite.
 
@@ -219,23 +256,22 @@ unsupported.
   verified by test rather than by review.
 - **SC-005**: Merlin and AS65 output remain byte-for-byte identical, verified
   against the corpora from `019-assembler-dialects`.
-- **SC-006**: Adding ca65 requires no change to the dialect mechanism itself, if
-  the mechanism needs modifying, that is a defect in 019's design, recorded as
-  such.
+- **SC-006**: Adding ca65 changes no AS65 or Merlin code path. The dialect
+  mechanism gains one optional hook, through which a profile supplies its own
+  assembly engine; a profile that leaves the hook alone gets the shared engine.
 
 ## Assumptions
 
 - The dialect mechanism from `019-assembler-dialects` exists and is capable of more
-  than two profiles. This feature is a profile, not an extension of the mechanism;
-  SC-006 makes that testable.
+  than two profiles. Its line-based engine does not fit ca65; see Clarifications.
 - Full ca65 compatibility is out of scope and requires relocatable object output
-  plus a linker, tracked as GitHub issue #58. Whether to pursue it is an open
+  plus a linker, tracked as GitHub issue #112. Whether to pursue it is an open
   question this feature deliberately does not answer.
 - The reference for correctness is byte-identical output from ca65 itself, not
   agreement with its documentation.
 - The absolute subset is expected to exclude most published ca65 projects. That is
   an accepted limitation of this feature, which is why communicating the boundary
   is a requirement rather than a nicety.
-- Should issue #58 ever land, the subset boundary widens. The boundary is therefore
+- Should issue #112 ever land, the subset boundary widens. The boundary is therefore
   specified as data (FR-012) rather than as scattered checks.
 - No new third-party dependency is introduced.

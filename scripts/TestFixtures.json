@@ -2,7 +2,7 @@
   "FetchCiderPressTestFiles.ps1": [
     "ArchiveTests", "BlockModeTests", "CassoLinkCaptureScenarioTests", "CassoLinkThirteenSectorScenarioTests",
     "Dos32Tests", "FileTypeFixtureTests", "FormatStampRealDiskTests", "GuestVisiblePascalTests",
-    "LargeVolumeTests", "NestedContainerTests", "PartitionTests",
+    "LargeVolumeTests", "NestedContainerTests", "NibbleGuestRewriteTests", "PartitionTests",
     "RdosTests", "ResourceForkTests", "SosTests"
   ],
   "FetchAsimovSamples.ps1": [

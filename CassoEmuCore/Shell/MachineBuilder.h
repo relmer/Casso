@@ -21,6 +21,7 @@ class MemoryDevice;
 class SlotRomPage;
 class DriveAudioMixer;
 class IHostNetwork;
+class IHostSerialPorts;
 class Disk2AudioSource;
 class JsonValue;
 class PrinterAudioSource;
@@ -29,7 +30,9 @@ class PrinterCard;
 class SuperSerialCard;
 class MemoryExpansionCard;
 class WasapiAudio;
+class Z80Card;
 
+struct PortConfig;
 struct SlotConfig;
 
 
@@ -74,10 +77,12 @@ struct MachineBuildServices
 
     PrinterWorker  *  printerWorker           = nullptr;
 
-    //  The PC's network stack, for the Uthernet II. With null, the card has no
-    //  PC connectivity.
-    IHostNetwork   *  hostNetwork             = nullptr;
-    uint64_t       *  printerAutoOpenActivity = nullptr;
+    //  The PC's network stack, for the Uthernet II and the serial TCP and
+    //  modem attachments, and its serial ports, for the COM port attachment.
+    //  With null, those have no PC connectivity.
+    IHostNetwork      *  hostNetwork             = nullptr;
+    IHostSerialPorts  *  hostSerialPorts         = nullptr;
+    uint64_t          *  printerAutoOpenActivity = nullptr;
 
     //  Whether the firewall admits a port the Uthernet II listens on. With
     //  null, every port opens.
@@ -88,11 +93,7 @@ struct MachineBuildServices
     const float  *  driveHeadVolume   = nullptr;
     const float  *  driveDoorVolume   = nullptr;
 
-    //  Opens the stream for a serial port's device (a TCP port, a COM
-    //  port). Without one, every serial port loops back on itself.
-    class IByteStreamFactory  *  streamFactory = nullptr;
-
-    //  Writes the bytes on every bridged serial port, for --serial-log.
+    //  Writes the bytes on every serial port, for --serial-log.
     const std::unique_ptr<class SerialTrafficLog> *  serialLog = nullptr;
 
     //  Command-line options that reach machine construction: the CPU trace
@@ -122,7 +123,7 @@ struct MachineBuildServices
 //  Turns a MachineConfig into a working machine on a MachineHost: every
 //  MemoryDevice the config calls for, the language-card and //c ROM-bank
 //  splits over the same address range, the page table the MMU banks
-//  through, the five video-mode renderers, and the CPU.
+//  through, the video-mode renderers, and the CPU.
 //
 //  It is separate from the host for the reason DiskManager is separate from
 //  the disk: the wiring is long, it is specific to the Apple II, and it
@@ -149,28 +150,47 @@ public:
     //  they used to run separate copies of it that drifted.
     HRESULT  Build                (const MachineConfig & config);
 
+    //  One drive sound source for each slot 6 drive, registered with the
+    //  mixer, the controller's sounds on drive 1's. The drives past the
+    //  ones with a stored pan take the last one's.
+    void     WireDriveAudio       (int driveCount);
+
+    static constexpr int  kPannedDriveCount = 2;
+
     HRESULT         CreateMemoryDevices (const MachineConfig & config);
+    void            WireDiskControllers (const MachineConfig & config);
     void            WireLanguageCard    ();
+    void            WireAuxCard         (const MachineConfig & config);
     void            WireBankedRom       ();
     static HRESULT  ReadRomFileBytes    (const std::string & path, std::vector<Byte> & out);
 
     //  Starts the printer drain on the host's ring unless it is running.
     static void  StartPrinterDrain   (MachineHost & host, PrinterWorker * worker, uint64_t * autoOpenActivity);
     void         WirePageTable       ();
+    void         WireFloatingBus     ();
     void         MarkVideoWatchPages ();
-    void         RebuildBankingPages ();
+    //  Static so the banking callback, which outlives the builder, captures
+    //  only the host.
+    static void  RebuildBankingPages (MachineHost & host);
     void         CreateVideoModes    ();
     HRESULT      CreateCpu           (const MachineConfig & config);
     void         WireJoyport         ();
     void         WireCassettePort    ();
     void         AttachSerialDevices (const MachineConfig & config);
+    void         WireGsSerialPorts   (const MachineConfig & config);
+    void         WireGsClock         ();
     HRESULT      WireMockingboards   ();
     HRESULT      WireUthernet        (const MachineConfig & config);
 
     Byte *   GetAuxRamBuffer      ();
     Byte *   GetMainRamBuffer     ();
 
-    void     SelectVideoMode      ();
+    //  The mode for the live switches, or for a ScanlineSwitchTable state, set
+    //  as the active one. PrepareVideoMode only sets the state's page and
+    //  character set on its mode and returns it.
+    void                 SelectVideoMode  ();
+    void                 SelectVideoMode  (Byte displayState);
+    class VideoOutput *  PrepareVideoMode (Byte displayState);
 
     //  Puts a card's $Cn00 page and its share of the $C800-$CFFF expansion
     //  space on the machine.
@@ -185,6 +205,9 @@ private:
     bool  IsOtherDiskMotorOn    (const class Disk2Controller * controller) const;
     void  WireMemoryExpansion   (const SlotConfig & slot, MemoryExpansionCard & card);
     void  WireSuperSerialCard   (const SlotConfig & slot, SuperSerialCard & card);
+    void  WireSoftCard          (const MachineConfig & config, Z80Card & card);
+    void  WireZRam              (const MachineConfig & config);
+    void  WirePremiumSoftCard   (const MachineConfig & config);
     void  AttachSerialEndpoint  (const SlotConfig & slot, SuperSerialCard & card);
 
     MachineHost          &  m_host;

@@ -32,4 +32,16 @@ namespace Utils
     {
         return (count == 1) ? singular : plural;
     }
+
+
+
+    inline std::string  ToUpperCase (std::string text)
+    {
+        for (char & c : text)
+        {
+            c = (char) toupper ((Byte) c);
+        }
+
+        return text;
+    }
 }

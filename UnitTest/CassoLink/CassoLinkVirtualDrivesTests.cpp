@@ -2,7 +2,12 @@
 
 #include "../EhmTestHelper.h"
 #include "../EmuTests/FakeDiskFileIo.h"
+#include "InMemoryCassoLinkFolder.h"
+#include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
+#include "CassoLink/LinkProgram.h"
+#include "Seams/InProcessByteStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -119,6 +124,62 @@ public:
         Assert::AreEqual (CassoLinkVirtualDrives::kNoError, drives.WriteBlock (2, 1, block));
         Assert::IsTrue (std::equal (block.begin(), block.begin() + 256, file.begin() + 13 * 256), L"the first half is sector 13");
         Assert::IsTrue (std::equal (block.begin() + 256, block.end(), file.begin() + 12 * 256), L"the second half is sector 12");
+    }
+
+
+    //  The driver reads each reply's bytes as they are, so a block with the
+    //  stream rules' reserved values has no escape, even after a Ready from
+    //  the program with those rules on the same line.
+    TEST_METHOD (ABlockSentToTheDriver_IsPlain_AfterTheProgramsReady)
+    {
+        FakeDiskFileIo                        io;
+        CassoLinkVirtualDrives                drives (io);
+        InMemoryCassoLinkFolder               folder;
+        std::shared_ptr<InProcessByteStream>  hostEnd;
+        std::shared_ptr<InProcessByteStream>  driverEnd;
+        std::vector<Byte>                     block = MakeBlock (0);
+        std::vector<Byte>                     ready = { (Byte) LinkProgram::kProgramVersion, (Byte) (LinkProgram::kProgramVersion >> 8), LinkProgram::kShimVersion, 0x03 };
+        std::vector<Byte>                     wire;
+        std::vector<Byte>                     payload;
+        std::vector<Byte>                     expected;
+        std::vector<Byte>                     got (4096);
+        size_t                                read  = 0;
+        Word                                  crc   = CassoLinkCodec::ComputeCrc (block);
+
+
+
+        AddImage (io, "C:\\Disks\\One.po", kImageSize, 0);
+        drives.SetImage (1, "C:\\Disks\\One.po");
+        Assert::AreEqual (CassoLinkVirtualDrives::kNoError, drives.WriteBlock (1, 5, block));
+
+        InProcessByteStream::CreateVirtualPair (hostEnd, driverEnd, true);
+
+        CassoLinkHost  host (hostEnd, folder, [] () { return std::array<Byte, 4> {}; });
+
+        host.SetVirtualDrives (&drives);
+        host.SetStreamRulesVersion (LinkProgram::kProgramVersion);
+
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kReady, ready, wire));
+        AssertSucceeded (driverEnd->Write (wire.data(), wire.size()));
+        AssertSucceeded (host.ServeOne (100));
+        Assert::IsTrue (host.HasStreamRules());
+        AssertSucceeded (driverEnd->Read (got.data(), got.size(), 0, read));
+
+        wire.clear();
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kVirtualBlock, std::vector<Byte> { 1, CassoLinkCodec::kVirtualRead, 5, 0 }, wire));
+        AssertSucceeded (driverEnd->Write (wire.data(), wire.size()));
+        AssertSucceeded (host.ServeOne (100));
+        AssertSucceeded (driverEnd->Read (got.data(), got.size(), 0, read));
+
+        payload.push_back (CassoLinkVirtualDrives::kNoError);
+        payload.insert (payload.end(), block.begin(), block.end());
+        payload.push_back ((Byte) (crc & 0xFF));
+        payload.push_back ((Byte) (crc >> 8));
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kVirtualBlock, payload, expected));
+
+        got.resize (read);
+        Assert::IsTrue (got == expected, L"the reply, byte for byte");
+        Assert::IsFalse (host.HasStreamRules());
     }
 
 

@@ -1,6 +1,10 @@
 #include "Pch.h"
 
 #include "InterruptController.h"
+#include "StateReader.h"
+#include "StateWriter.h"
+#include "ICpu.h"
+#include "Debugger/Events/ICommEventSink.h"
 
 
 
@@ -76,9 +80,43 @@ void InterruptController::Assert (IrqSourceId source)
 
     mask = static_cast<uint32_t> (1u) << source;
 
-    m_aggregate |= mask;
+    SetSources (m_aggregate | mask);
 
     UpdateLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssertAt
+//
+//  Assert, with the CPU cycle on which the source pulls the line low. The CPU
+//  uses the earliest cycle if another source has the line asserted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::AssertAt (IrqSourceId source, uint64_t cycle)
+{
+    uint32_t    mask = 0;
+
+
+
+    if (source >= m_nextSource)
+    {
+        return;
+    }
+
+    mask = static_cast<uint32_t> (1u) << source;
+
+    SetSources (m_aggregate | mask, cycle);
+
+    if (m_cpu != nullptr)
+    {
+        m_cpu->AssertInterruptLineAt (CpuInterruptKind::kMaskable, cycle);
+    }
 }
 
 
@@ -104,9 +142,210 @@ void InterruptController::Clear (IrqSourceId source)
 
     mask = static_cast<uint32_t> (1u) << source;
 
-    m_aggregate &= ~mask;
+    SetSources (m_aggregate & ~mask);
 
     UpdateLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearAt
+//
+//  Clear, with the first CPU cycle on which the source no longer pulls the line
+//  low. The line is released only when no source asserts it, so the cycle that
+//  applies is that of the last source to clear.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::ClearAt (IrqSourceId source, uint64_t cycle)
+{
+    uint32_t    mask = 0;
+
+
+
+    if (source >= m_nextSource)
+    {
+        return;
+    }
+
+    mask = static_cast<uint32_t> (1u) << source;
+
+    SetSources (m_aggregate & ~mask);
+
+    if (m_cpu != nullptr && m_aggregate == 0)
+    {
+        m_cpu->ReleaseInterruptLineAt (CpuInterruptKind::kMaskable, cycle);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DescribeSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::DescribeSource (
+    IrqSourceId  source,
+    IrqDevice    device,
+    Byte         slot,
+    Byte         number)
+{
+    if (source < m_labels.size())
+    {
+        m_labels[source] = { device, slot, number };
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRequests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<IoEvent> InterruptController::GetRequests() const
+{
+    std::vector<IoEvent>  requests;
+
+
+
+    for (IrqSourceId source = 0; source < kMaxSources; source++)
+    {
+        const SourceLabel  & label = m_labels[source];
+        IoEvent              event;
+
+        if ((m_aggregate & (1u << source)) != 0)
+        {
+            event.kind  = IoEventKind::InterruptOn;
+            event.chip  = (Byte) label.device;
+            event.slot  = label.slot;
+            event.reg   = label.number;
+            event.value = label.cause;
+
+            requests.push_back (event);
+        }
+    }
+
+    return requests;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeEvent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IoEvent InterruptController::MakeEvent (IrqSourceId source, IoEventKind kind) const
+{
+    IoEvent  event;
+
+
+
+    event.kind = kind;
+    event.slot = m_labels[source].slot;
+    event.chip = (Byte) m_labels[source].device;
+    event.reg  = m_labels[source].number;
+
+    return event;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteMissed
+//
+//  A timer with a short period can run out thousands of times during one
+//  request, so only the first is an entry, and the end of the request has the
+//  count.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::NoteMissed (IrqSourceId source, uint32_t count)
+{
+    constexpr uint32_t  kMostCounted = 0xFFFF;
+
+
+
+    if (source >= m_nextSource || m_commSink == nullptr || count == 0)
+    {
+        return;
+    }
+
+    if (m_missed[source] == 0)
+    {
+        m_commSink->OnCommEvent (MakeEvent (source, IoEventKind::InterruptMissed), {});
+    }
+
+    m_missed[source] = (uint16_t) std::min (m_missed[source] + count, kMostCounted);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSources
+//
+//  The sources requesting an interrupt now, with an interrupt log entry for each
+//  that was not and each that was. `cycle` is when a request began, or 0 when
+//  the source has no cycle for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::SetSources (uint32_t aggregate, uint64_t cycle)
+{
+    uint32_t     changed = m_aggregate ^ aggregate;
+    IrqSourceId  source  = 0;
+    IoEvent      event;
+
+
+
+    m_aggregate = aggregate;
+
+    if (m_commSink == nullptr || changed == 0)
+    {
+        return;
+    }
+
+    for (source = 0; source < m_nextSource; source++)
+    {
+        if (((changed >> source) & 1) != 0)
+        {
+            event = MakeEvent (source, (((aggregate >> source) & 1) != 0) ? IoEventKind::InterruptOn : IoEventKind::InterruptOff);
+
+            if (event.kind == IoEventKind::InterruptOn)
+            {
+                event.value = m_labels[source].cause;
+                event.cycle = cycle;
+            }
+            else
+            {
+                event.length = m_missed[source];
+            }
+
+            m_missed[source] = 0;
+            m_commSink->OnCommEvent (event, {});
+        }
+    }
 }
 
 
@@ -149,7 +388,7 @@ void InterruptController::UpdateLine()
 
 void InterruptController::SoftReset()
 {
-    m_aggregate = 0;
+    SetSources (0);
 
     UpdateLine();
 }
@@ -179,6 +418,24 @@ void InterruptController::PowerCycle()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetCause
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::SetCause (IrqSourceId source, uint8_t cause)
+{
+    if (source < m_labels.size())
+    {
+        m_labels[source].cause = cause;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ResetSources
 //
 //  Machine-teardown path: reclaim every source token and clear the
@@ -191,6 +448,71 @@ void InterruptController::ResetSources()
 {
     m_aggregate  = 0;
     m_nextSource = 0;
+    m_labels     = {};
 
     UpdateLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT InterruptController::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteUInt32 (m_nextSource);
+    writer.WriteUInt32 (m_aggregate);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Fails with ERROR_INVALID_DATA when the saved machine allocated a different
+//  number of sources, or a saved bit holds a source this machine never
+//  allocated: the bits would then belong to other devices.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT InterruptController::LoadState (StateReader & reader)
+{
+    HRESULT   hr          = S_OK;
+    uint16_t  version     = 0;
+    uint32_t  sourceCount = 0;
+    uint32_t  aggregate   = 0;
+    uint64_t  validMask   = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadUInt32 (sourceCount);
+    reader.ReadUInt32 (aggregate);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    validMask = (static_cast<uint64_t> (1) << m_nextSource) - 1;
+
+    CBREx (sourceCount == m_nextSource,   HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx ((aggregate & ~validMask) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_aggregate = aggregate;
+
+Error:
+    return hr;
 }

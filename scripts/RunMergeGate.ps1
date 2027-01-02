@@ -2,7 +2,8 @@
 .SYNOPSIS
     Runs the pre-merge gate: the style sweep, all four configurations rebuilt
     (the ARM64 ones without the test projects) and x64 Debug analyzed, the Debug and Release unit suites, the scenario suite
-    and the unit suite under Debug AddressSanitizer.
+    and the unit suite under Debug AddressSanitizer. It also checks the Release
+    build for copies that stall the processor, and its event log speed tests.
 
 .DESCRIPTION
     By default the independent steps overlap. Each step starts when the steps
@@ -83,8 +84,13 @@ $steps = @(
     (New-Step 'scenario-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug', '-Scenario') + $shardArg) -Needs 'build-x64-debug', 'fetch-fixtures')
     (New-Step 'tests-asan'          'RunTests.ps1'   (@('-Configuration', 'Debug', '-Sanitize') + $shardArg) -Needs 'build-asan', 'fetch-fixtures')
     (New-Step 'tests-release'       'RunTests.ps1'   (@('-Configuration', 'Release') + $shardArg) -Needs 'build-x64-release', 'fetch-fixtures')
+    (New-Step 'store-stalls'        'CheckStoreStalls.ps1' @() -Needs 'build-x64-release')
     (New-Step 'build-arm64-debug'   'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly') -Needs 'build-x64-debug', 'build-x64-release' -IsBuild)
     (New-Step 'build-arm64-release' 'Build.ps1'      @('-Configuration', 'Release', '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly') -Needs 'build-x64-debug', 'build-x64-release' -IsBuild)
+
+    #  Only a Release build is checked against the speed limits. It waits for
+    #  every other step, since a build running beside it would skew the times.
+    (New-Step 'speed-release'       'RunTests.ps1'   @('-Configuration', 'Release', '-Scenario', '-Serial', '-Filter', 'FullyQualifiedName~IoLogCostTests') -Needs 'style-tree', 'scenario-debug', 'tests-debug', 'tests-asan', 'tests-release', 'store-stalls', 'build-arm64-debug', 'build-arm64-release')
 )
 
 $gateTimer = [System.Diagnostics.Stopwatch]::StartNew()

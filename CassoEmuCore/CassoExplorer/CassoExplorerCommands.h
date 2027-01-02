@@ -206,6 +206,10 @@ public:
         //  A picture preview drawn through the CRT pass or as its pixels.
         kPictureCrt,
 
+        //  The preview bar's one monitor button, which switches between the
+        //  monochrome and color pictures.
+        kPictureMonitor,
+
         //  The IIgs fonts downloaded, for a picture's text.
         kGetFonts,
 
@@ -484,6 +488,7 @@ private:
         { kAddLink,           Menu::Count, L"Add a CassoLink connection...", nullptr, false },
         { kSavePicture,       Menu::Count, L"&Save picture as...", nullptr,     false },
         { kPictureCrt,        Menu::Count, L"CRT effect",          nullptr,     true  },
+        { kPictureMonitor,    Menu::Count, L"Monitor",             nullptr,     true  },
         { kGetFonts,          Menu::Count, L"Get fonts",           nullptr,     false },
         { kEditWozMetadata,   Menu::Count, L"&Edit metadata...",   nullptr,     false },
         { kEditCharacters,    Menu::Count, L"&Edit characters...", nullptr,     false },
@@ -632,9 +637,8 @@ private:
         //  The Go to and search boxes, which the host supplies as custom entries.
         { kGoToOffset,        DxuiToolbar::Kind::Command, 0, nullptr,             L"Go to",         L""                                                       },
         { kFind,              DxuiToolbar::Kind::Command, 1, nullptr,             L"Search",        L"",                                                       false, true },
-        { kPictureMonochrome, DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Contrast,  L"Monochrome",    L"Draw the picture as its bits, on a monochrome monitor" },
-        { kPictureColor,      DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Palette,   L"Color",         L"Draw the picture in color, on the color monitor"      },
-        { kPictureCrt,        DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Monitor,   L"CRT",           L"Apply CRT effects" },
+        { kPictureMonitor,    DxuiToolbar::Kind::Command, 0, s_kpszMdl2Palette,   L"Monitor",       L"Show the image in color",                               true },
+        { kPictureCrt,        DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Monitor,   L"CRT",           L"Apply CRT effects",                                     true },
         { kEditWozMetadata,   DxuiToolbar::Kind::Command, 0, s_kpszMdl2Edit,      L"Edit metadata", L"Edit the image's title, publisher and other metadata" },
         { kEditCharacters,    DxuiToolbar::Kind::Command, 0, s_kpszMdl2Edit,      L"Edit characters...", L"Edit the characters on the disk" },
         { kTextEncoding,      DxuiToolbar::Kind::DropDown, 0, nullptr,            L"Text encoding", L"Text encoding"                                         },

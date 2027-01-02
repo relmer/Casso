@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Disks in the tree mockups</title>
+<style>
+body{background:#141a21;font-family:"Segoe UI",sans-serif;max-width:860px;margin:20px auto;color:#e8edf2}
+.sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.w{background:#1f2630;border:1px solid #38485a;border-radius:12px;margin:0 0 20px;overflow:hidden;font-size:13px;line-height:1.5}
+.h{background:#10293f;padding:9px 14px;font-size:14px}
+.row{display:flex}
+.t{flex:0 0 270px;background:#1a2028;border-right:1px solid #38485a;padding:8px 0}
+.t div{padding:5px 10px;display:flex;justify-content:space-between;white-space:nowrap}
+.t .g{color:#c3ced9}
+.t .sel{background:#2c3e55}
+.t i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-top:5px}
+.l1{padding-left:28px!important}.l2{padding-left:48px!important}.l3{padding-left:68px!important}.l4{padding-left:88px!important}.l5{padding-left:108px!important}
+.p{flex:1;padding:16px;min-width:0}
+.v{font-size:18px;font-weight:500;margin:10px 0 6px}
+.w p{margin:0 0 8px;color:#c3ced9}
+.w button{background:#2c3e55;color:#e8edf2;border:1px solid #4d6885;border-radius:5px;padding:6px 14px;font-size:13px;margin:4px 6px 0 0}
+.w button.m{background:#44719f}
+.pics{display:flex;gap:20px;justify-content:center;text-align:center;color:#c3ced9}
+.f{display:flex;gap:10px;justify-content:space-between;border-top:1px solid #38485a;padding:5px 0;color:#c3ced9}
+.bar{background:#22364b;border:1px solid #4d6885;border-radius:6px;padding:8px 12px;margin:8px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.dlg{background:#1a2028;border:1px solid #4d6885;border-radius:8px;padding:14px;max-width:380px;margin:6px auto 4px}
+.dlg label{display:block;margin:6px 0}
+.dlg input[type=text]{background:#141a21;color:#e8edf2;border:1px solid #4d6885;border-radius:4px;padding:4px 8px;width:190px}
+.dlg .ls{border:1px solid #38485a;border-radius:4px;margin:4px 0 4px 22px}
+.dlg .ls div{padding:4px 8px}.dlg .ls .sel{background:#2c3e55}
+a{color:#6fb3f2}
+</style>
+</head>
+<body>
+<h2 class="sr-only">Three mockups: the Disks group in the tree with a disk's page, the disk choice on a read test's results, and the dialog for choosing a disk.</h2>
+
+<div class="w"><div class="h">Drive test: a disk in the tree</div>
+<div class="row">
+<div class="t" role="tree" aria-label="Computers and disks">
+<div class="g"><span>&#9662; Apple //c</span><i style="background:#2f8f4a"></i></div>
+<div class="g l1"><span>&#9656; Built-in</span><i style="background:#8a949e"></i></div>
+<div class="g l1"><span>&#9656; Disk ][ from Doug</span><i style="background:#2f8f4a"></i></div>
+<div class="g"><span>&#9662; Disks</span><span></span></div>
+<div class="l1"><span>&#9662; Old CassoLink boot</span><i style="background:#ff6b6b"></i></div>
+<div class="l2"><span>&#9662; Side A</span><i style="background:#2f8f4a"></i></div>
+<div class="l3"><span>&#9662; Apple //c</span><span></span></div>
+<div class="l4"><span>&#9656; Disk ][ from Doug</span><i style="background:#2f8f4a"></i></div>
+<div class="l2 sel"><span>&#9662; Side B</span><i style="background:#ff6b6b"></i></div>
+<div class="l3"><span>&#9662; Apple //c</span><span></span></div>
+<div class="l4"><span>&#9656; Built-in</span><i style="background:#ff6b6b"></i></div>
+<div class="l4"><span>&#9662; Disk ][ from Doug</span><i style="background:#ff6b6b"></i></div>
+<div class="l5 g"><span>Dec 26, read test</span><i style="background:#ff6b6b"></i></div>
+<div class="l1 g"><span>&#9656; Scratch disk 1</span><i style="background:#2f8f4a"></i></div>
+<div class="l1 g"><span>&#9656; Scratch disk 2</span><i style="background:#2f8f4a"></i></div>
+</div>
+<div class="p">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:20px">Old CassoLink boot, side B</span><span><button>Rename</button></span></div>
+<p>Read in 2 drives. Never formatted by Casso Explorer.</p>
+<div class="pics">
+<div><canvas id="a" width="400" height="400" style="width:200px;height:200px" role="img" aria-label="Built-in: 13 unreadable sectors on tracks 28 to 34"></canvas><div>Built-in: 13 unreadable</div></div>
+<div><canvas id="b" width="400" height="400" style="width:200px;height:200px" role="img" aria-label="Disk ][ from Doug: 12 unreadable sectors on tracks 28 to 34"></canvas><div>Disk ][ from Doug: 12 unreadable</div></div>
+</div>
+<p class="v">It's the disk, not the drive</p>
+<p>Both drives have errors in the same places on tracks 28 to 34.</p>
+<div class="f"><span>Files affected</span><span>None, all in free space</span></div>
+<div class="f"><span>Side A</span><span>Passed format and verify on Dec 25</span></div>
+<button class="m">Read test</button><button>Show as grid</button>
+</div></div></div>
+
+<div class="w"><div class="h">Read test results: which disk this is</div>
+<div class="p">
+<p style="color:#e8edf2;font-size:15px">Read test: Built-in</p>
+<div class="f" style="border-top:0"><span>Disk</span><span>No name &nbsp; <a href="#" onclick="return false">Choose disk</a></span></div>
+<div class="bar" role="status"><span>This looks like "Old CassoLink boot", side B. 541 of 547 sectors match its last read.</span><span><button class="m">Yes, add it</button><button>Choose another</button></span></div>
+<p>With no match, only the Disk line is on the page. A disk that Casso Explorer formatted has its name here with no question.</p>
+</div></div>
+
+<div class="w"><div class="h">The dialog from "Choose disk"</div>
+<div class="p"><div class="dlg" role="dialog" aria-label="Choose disk">
+<div style="font-size:15px;margin-bottom:6px">Which disk is this?</div>
+<label><input type="radio" name="d"> A new disk</label>
+<div style="margin-left:22px">Name <span style="color:#ff6b6b">*</span> <input type="text" value="" aria-label="Name"></div>
+<label><input type="radio" name="d" checked> A disk in the list</label>
+<div class="ls" role="listbox" aria-label="Disks"><div class="sel">Old CassoLink boot</div><div>Scratch disk 1</div><div>Scratch disk 2</div></div>
+<div style="margin:8px 0 0 22px">Side &nbsp; <label style="display:inline"><input type="radio" name="s"> A</label> &nbsp; <label style="display:inline"><input type="radio" name="s" checked> B</label></div>
+<div style="text-align:right;margin-top:10px"><button class="m">OK</button><button>Cancel</button></div>
+</div></div></div>
+
+<script>
+const G='#27693a',X='#ff6b6b';
+const A={28:[2,3],29:[7,8],30:[13],31:[1,2,15],32:[7],33:[7,11],34:[12,15]},B={28:[2,3],29:[7,8],30:[13],31:[1,2],32:[7],33:[7,11],34:[12,15]};
+function draw(id,bad){const c=document.getElementById(id).getContext('2d'),R=t=>190-t*3.7;
+c.fillStyle='#141a21';c.beginPath();c.arc(200,200,197,0,7);c.fill();
+for(let t=0;t<35;t++)for(let s=0;s<16;s++){const a=(s-5*(t-28))*Math.PI/8-Math.PI/2+.4,e=.02;c.beginPath();c.arc(200,200,R(t),a+e,a+Math.PI/8-e);c.arc(200,200,R(t)-3,a+Math.PI/8-e,a+e,true);c.closePath();
+const b=bad[t]&&bad[t].includes(s);c.fillStyle=b?X:G;c.fill();if(b){c.strokeStyle='#fff';c.lineWidth=1.5;c.stroke()}}
+c.fillStyle='#1f2630';c.beginPath();c.arc(200,200,40,0,7);c.fill();c.strokeStyle='#4d6885';c.lineWidth=2;c.stroke()}
+draw('a',A);draw('b',B);
+</script>
+</body>
+</html>

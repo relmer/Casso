@@ -3,7 +3,7 @@
 #include "Pch.h"
 
 
-struct DisassemblyOptions;
+struct DisassemblyContext;
 
 
 
@@ -55,7 +55,7 @@ class AddressNames
 {
 public:
     static const AddressNameTables &  Get        (AddressNameOs os);
-    static void                       SetOptions (const AddressNameTables & tables, DisassemblyOptions & ioOptions);
+    static void                       SetOptions (const AddressNameTables & tables, DisassemblyContext & ioOptions);
 
 private:
     static AddressNameTables  Make         (AddressNameOs os);

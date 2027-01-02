@@ -346,6 +346,7 @@ public:
         Assert::AreEqual (std::wstring (L"PRINT \"HI\":REM X"),  BusinessBasic::ListLine (std::vector<Byte> { 0xD9, '"', 'H', 'I', '"', ':', 0xC0, ' ', 'X' }));
         Assert::AreEqual (std::wstring (L"LET A=LEN(B$)"),       BusinessBasic::ListLine (std::vector<Byte> { 0xB9, 'A', '=', 0xFF, 0xC6, 'B', '$', ')' }));
         Assert::AreEqual (std::wstring (L"GOTO 10"),             BusinessBasic::ListLine (std::vector<Byte> { 0xBA, '1', '0' }));
+        Assert::AreEqual (std::wstring (L"PRINT PROGPREFIX$"),   BusinessBasic::ListLine (std::vector<Byte> { 0xD9, 0xA6 }));
         Assert::AreEqual (std::wstring (L"{$8A}"),               BusinessBasic::ListLine (std::vector<Byte> { 0x8A }));
     }
 

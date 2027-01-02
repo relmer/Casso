@@ -4,6 +4,7 @@
 #include "CppUnitTest.h"
 
 #include "Ui/DriveWidgetState.h"
+#include "HResultAssert.h"
 
 
 
@@ -219,6 +220,11 @@ public:
         // Wide-string fidelity matters; force a non-ASCII codepoint
         // through the pipe to prove fWide=TRUE is being honored.
         ExpectRoundTrip (L"C:\\Disks\\\u00C5pple\\caf\u00E9.dsk");
+    }
+
+    TEST_METHOD (ExtractFirstHDropPath_RoundTrips_PathBeyondMaxPath)
+    {
+        ExpectRoundTrip (L"C:\\Disks\\" + std::wstring (300, L'a') + L"\\work.dsk");
     }
 
     TEST_METHOD (ExtractFirstHDropPath_NullDataObject_ReturnsInvalidArg)

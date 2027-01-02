@@ -12,6 +12,8 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "HResultAssert.h"
+#include "Machines/Apple2/Common/VolumeTypes.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"

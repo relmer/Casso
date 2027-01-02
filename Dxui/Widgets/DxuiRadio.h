@@ -19,7 +19,7 @@
 //  Keyboard contract on the focused group:
 //      Left  / Up   -> select previous (wraps)
 //      Right / Down -> select next     (wraps)
-//      Space        -> no-op (already selected)
+//      Space        -> select the first option when none is
 //      Enter        -> commit (no-op when no change handler)
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -86,6 +86,7 @@ public:
     int                              GetHoverIndex () const { return m_hover;    }
 
     int   HitTest        (int x, int y) const;
+    int   GetLabelLeft   (int index) const;
     int   GetLabelRight  (int index, IDxuiTextRenderer & text) const;
     void  SetMouseHover  (int x, int y);
     bool  OnLButtonDown  (int x, int y);

@@ -2,6 +2,7 @@
 
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/LinkSourceReader.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/DirectBootBuilder.h"
 #include "Assembler.h"
@@ -17,6 +18,11 @@
 #include "RawWrite.s.h"
 #include "ThirteenSector.s.h"
 #include "Sider.s.h"
+#include "Measure.s.h"
+#include "DriveTest.s.h"
+#include "StepTest.s.h"
+#include "DiskScan.s.h"
+#include "DiagCommon.s.h"
 #include "VirtualDrive.s.h"
 #include "W5100Net.s.h"
 #include "SosInterp.s.h"
@@ -773,6 +779,40 @@ HRESULT LinkProgram::BuildRawWriteModule (std::vector<Byte> & outModule, LinkChi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkProgram::GetMeasureModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetMeasureModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kMeasureModuleSource), sizeof (s_kMeasureModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildMeasureModule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildMeasureModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    std::string  errors;
+
+
+
+    return AssembleModule (GetMeasureModuleSource(), outModule, errors, chip, faults);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkProgram::GetSiderModuleSource
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -808,6 +848,173 @@ HRESULT LinkProgram::BuildSiderModule (std::vector<Byte> & outModule, LinkChip c
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetDriveTestModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetDriveTestModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kDriveTestModuleSource), sizeof (s_kDriveTestModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildDriveTestModule
+//
+//  The SOS build doesn't load modules, so it has no drive test module.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildDriveTestModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    HRESULT      hr = S_OK;
+    std::string  errors;
+
+
+
+    CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = AssembleModule (GetDriveTestModuleSource(), outModule, errors, chip, faults);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetStepTestModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetStepTestModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kStepTestModuleSource), sizeof (s_kStepTestModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildStepTestModule
+//
+//  The SOS build doesn't load modules, so it has no step test module.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildStepTestModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    HRESULT      hr = S_OK;
+    std::string  errors;
+
+
+
+    CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = AssembleModule (GetStepTestModuleSource(), outModule, errors, chip, faults);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetDiskScanModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetDiskScanModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kDiskScanModuleSource), sizeof (s_kDiskScanModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildDiskScanModule
+//
+//  The SOS build doesn't load modules, so it has no disk scan module.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildDiskScanModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    HRESULT      hr = S_OK;
+    std::string  errors;
+
+
+
+    CBREx (chip != LinkChip::Sos, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = AssembleModule (GetDiskScanModuleSource(), outModule, errors, chip, faults);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetDiagCommonSource
+//
+//  The code every diagnostics module includes, through LinkSourceReader.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetDiagCommonSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kDiagCommonSource), sizeof (s_kDiagCommonSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::IsDiagnosticsModule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkProgram::IsDiagnosticsModule (Byte id, Byte version)
+{
+    bool  isDriveTest = id == kDriveTestModuleId && version == kDriveTestModuleVersion;
+    bool  isStepTest  = id == kStepTestModuleId  && version == kStepTestModuleVersion;
+    bool  isDiskScan  = id == kDiskScanModuleId  && version == kDiskScanModuleVersion;
+
+
+
+    return isDriveTest || isStepTest || isDiskScan;
 }
 
 
@@ -1358,6 +1565,8 @@ std::string LinkProgram::GetChipLines (LinkChip chip)
 //  is given FAULTS the same way.
 //  The commands' numbers are given ahead of it too, from GetCommandLines.
 //  An error's line is the source's, after the lines put ahead of it.
+//  An .include is read from the sources compiled into the core
+//  (LinkSourceReader).
 //
 //  Each text assembled is cached, so a program loaded again, or built again
 //  for its symbols, isn't assembled again.
@@ -1366,18 +1575,17 @@ std::string LinkProgram::GetChipLines (LinkChip chip)
 
 HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults, std::unordered_map<std::string, Word> * outSymbols)
 {
-    static const Cpu                                        s_cpu;
-    static std::mutex                                       s_cacheLock;
-    static std::unordered_map<std::string, AssemblyResult>  s_cache;
-    HRESULT                                                 hr          = S_OK;
-    std::string                                             chipLine    = GetChipLines (chip);
-    std::string      faultLine = faults ? "FAULTS = 1\n" : "";
-    std::string      prefix    = std::format ("PROGVER = {}\nSHIMVER = {}\n", kProgramVersion, kShimVersion) + chipLine + faultLine + GetCommandLines();
-    std::string      text      = prefix + source;
-    int              ahead     = (int) std::count (prefix.begin(), prefix.end(), '\n');
-    AssemblyResult   result;
-    bool             placed    = false;
-    bool             isCached  = false;
+    static const Cpu                                                               s_cpu;
+    static std::mutex                                                              s_cacheLock;
+    static std::unordered_map<std::string, std::shared_ptr<const AssemblyResult>>  s_cache;
+    HRESULT                                                                        hr        = S_OK;
+    std::string                                                                    chipLine  = GetChipLines (chip);
+    std::string                                                                    faultLine = faults ? "FAULTS = 1\n" : "";
+    std::string                                                                    prefix    = std::format ("PROGVER = {}\nSHIMVER = {}\n", kProgramVersion, kShimVersion) + chipLine + faultLine + GetCommandLines();
+    std::string                                                                    text      = prefix + source;
+    int                                                                            ahead     = (int) std::count (prefix.begin(), prefix.end(), '\n');
+    std::shared_ptr<const AssemblyResult>                                          result;
+    bool                                                                           placed    = false;
 
 
 
@@ -1385,15 +1593,19 @@ HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip
         std::lock_guard<std::mutex>  guard (s_cacheLock);
         auto                         found = s_cache.find (text);
 
-        isCached = found != s_cache.end();
-        result   = isCached ? found->second : AssemblyResult();
+        result = (found != s_cache.end()) ? found->second : nullptr;
     }
 
-    if (!isCached)
+    if (result == nullptr)
     {
-        Assembler  assembler (InstructionSetProvider (s_cpu.GetInstructionSet()));
+        LinkSourceReader  reader;
+        AssemblerOptions  options   = MakeAssemblerOptions (reader);
+        Assembler         assembler (InstructionSetProvider (s_cpu.GetInstructionSet()), options);
 
-        result = assembler.Assemble (text);
+
+
+
+        result = std::make_shared<const AssemblyResult> (assembler.Assemble (text));
 
         std::lock_guard<std::mutex>  guard (s_cacheLock);
 
@@ -1403,25 +1615,46 @@ HRESULT LinkProgram::Assemble (const std::string & source, Word origin, LinkChip
     outBytes.clear();
     outErrors.clear();
 
-    for (const AssemblyError & error : result.errors)
+    for (const AssemblyError & error : result->errors)
     {
         outErrors += std::format ("line {}: {}\n", error.lineNumber - ahead, error.message);
     }
 
-    CBREx (result.success, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (result->success, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    placed = result.startAddress == origin;
+    placed = result->startAddress == origin;
     CBREx (placed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    outBytes = result.bytes;
+    outBytes = result->bytes;
 
     if (outSymbols != nullptr)
     {
-        *outSymbols = result.symbols;
+        *outSymbols = result->symbols;
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::MakeAssemblerOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AssemblerOptions LinkProgram::MakeAssemblerOptions (FileReader & reader)
+{
+    AssemblerOptions  options;
+
+
+
+    options.fileReader = &reader;
+
+    return options;
 }
 
 
@@ -1435,23 +1668,45 @@ Error:
 //  The program is assembled first for its symbols. The module's length in
 //  its header must be its size, and the CRC covers the bytes after the CRC.
 //
+//  Each module built is cached, since a disk read builds its module again for
+//  every track. A build for the symbols isn't taken from the cache.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byte> & outBytes, std::string & outErrors, LinkChip chip, bool faults,
                                      std::unordered_map<std::string, Word> * outSymbols)
 {
-    HRESULT                                 hr      = S_OK;
-    std::vector<Byte>                       program;
-    std::unordered_map<std::string, Word>   symbols;
-    std::vector<std::string>                exported;
-    std::string                             imports;
-    Word                                    crc     = 0;
-    bool                                    fits    = false;
-    bool                                    sized   = false;
+    static std::mutex                                          s_moduleLock;
+    static std::unordered_map<std::string, std::vector<Byte>>  s_modules;
+    HRESULT                                                    hr       = S_OK;
+    std::string                                                key      = std::format ("{} {}\n", (int) chip, faults) + source;
+    std::vector<Byte>                                          program;
+    std::unordered_map<std::string, Word>                      symbols;
+    std::vector<std::string>                                   exported;
+    std::string                                                imports;
+    Word                                                       crc      = 0;
+    bool                                                       fits     = false;
+    bool                                                       sized    = false;
+    bool                                                       isCached = false;
 
 
 
     outBytes.clear();
+
+    if (outSymbols == nullptr)
+    {
+        std::lock_guard<std::mutex>  guard (s_moduleLock);
+        auto                         found = s_modules.find (key);
+
+        if (found != s_modules.end())
+        {
+            outBytes = found->second;
+            isCached = true;
+            outErrors.clear();
+        }
+    }
+
+    BAIL_OUT_IF (isCached, S_OK);
 
     hr = Assemble (GetProgramSource(), kProgramAddress, chip, program, outErrors, faults, &symbols);
     CHR (hr);
@@ -1487,6 +1742,12 @@ HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byt
 
     outBytes[kModuleCrcOffset]     = (Byte) (crc & 0xFF);
     outBytes[kModuleCrcOffset + 1] = (Byte) (crc >> 8);
+
+    {
+        std::lock_guard<std::mutex>  guard (s_moduleLock);
+
+        s_modules.emplace (std::move (key), outBytes);
+    }
 
 Error:
     return hr;

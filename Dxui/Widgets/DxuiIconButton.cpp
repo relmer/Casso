@@ -2,6 +2,9 @@
 #include "Theme/DxuiTheme.h"
 
 #include "DxuiIconButton.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Render/IDxuiPainter.h"
+#include "Core/DxuiEvents.h"
 
 
 
@@ -262,7 +265,7 @@ void DxuiIconButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
                           DxuiTextVAlign::Center);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (m_focused && m_focusCueVisible)
+    if (m_focused && IsFocusCueVisible())
     {
         painter.OutlineRoundedRect (x + focusInset,
                                     y + focusInset,

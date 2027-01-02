@@ -3,8 +3,10 @@
 #include "Shell/ShellInspectorHost.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 
 
 
@@ -20,6 +22,38 @@ ShellInspectorHost::ShellInspectorHost (CpuManager & cpuManager, MachineHost & m
     m_cpuManager (cpuManager),
     m_machine    (machine)
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetDriveCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetDriveCount() const
+{
+    return static_cast<int> (GetBaySlots().size()) * GetDrivesPerCard();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetDrivesPerCard
+//
+//  Two for a Disk II card, and the Apple ///'s four.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetDrivesPerCard() const
+{
+    return InspectorStatusPublisher::GetDriveCount (m_machine.GetRefs().apple3Disk);
 }
 
 
@@ -163,10 +197,10 @@ void ShellInspectorHost::PublishStatus()
 
     for (int slot : GetBaySlots())
     {
-        controllers.push_back (m_machine.FindDiskController (slot));
+        controllers.push_back (m_machine.GetStorage().FindDiskController (slot));
     }
 
-    m_publisher.Publish (controllers, *this);
+    m_publisher.Publish (controllers, *this, m_machine.GetRefs().apple3Disk);
 }
 
 
@@ -188,8 +222,6 @@ const DiskImage * ShellInspectorHost::GetImage (int drive, InspectorDiskIdentity
 {
     DiskImageStore &  store      = m_machine.GetDiskStore();
     const DiskImage * image      = nullptr;
-    std::error_code   error;
-    DWORD             attributes = INVALID_FILE_ATTRIBUTES;
     uint64_t          mediaId    = 0;
     int               slot       = GetBaySlot  (drive);
     int               port       = GetBayDrive (drive);
@@ -200,23 +232,44 @@ const DiskImage * ShellInspectorHost::GetImage (int drive, InspectorDiskIdentity
     {
         InspectorDiskIdentity &  identity = m_identities[drive];
 
-        image   = store.GetImage   (slot, port);
-        mediaId = store.GetMediaId (slot, port);
+        image   = store.GetImage         (slot, port);
+        mediaId = store.GetViewerMediaId (slot, port);
 
         if (identity.mediaId != mediaId)
         {
-            identity.mediaId    = mediaId;
-            identity.fileName   = store.GetSourcePath (slot, port);
-            identity.fileSize   = std::filesystem::file_size (std::filesystem::path (identity.fileName), error);
-            identity.fileSize   = error ? 0 : identity.fileSize;
-            attributes          = GetFileAttributesW (std::filesystem::path (identity.fileName).c_str());
-            identity.isReadOnly = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0;
+            identity.mediaId  = mediaId;
+            identity.fileName = store.GetSourcePath (slot, port);
+
+            ReadFileFacts (identity);
         }
 
         outIdentity = identity;
     }
 
     return image;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::ReadFileFacts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellInspectorHost::ReadFileFacts (InspectorDiskIdentity & inOutIdentity) const
+{
+    std::filesystem::path  path       = inOutIdentity.fileName;
+    std::error_code        error;
+    uint64_t               size       = std::filesystem::file_size (path, error);
+    DWORD                  attributes = GetFileAttributesW (path.c_str());
+
+
+
+    inOutIdentity.fileSize   = error ? 0 : size;
+    inOutIdentity.isReadOnly = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0;
 }
 
 
@@ -267,26 +320,27 @@ DiskImage * ShellInspectorHost::GetImageForEdit (int drive)
 //  ShellInspectorHost::GetMotion
 //
 //  A drive turns while the motor runs, its spin-down included, and it is
-//  the selected drive; it is writing while the write mode is on.
+//  the selected drive; it is writing while the write mode is on. An Apple ///
+//  external drive that is not connected does not turn.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 InspectorDriveMotion ShellInspectorHost::GetMotion (int drive)
 {
-    Disk2Controller *     controller = m_machine.FindDiskController (GetBaySlot (drive));
-    int                   port       = GetBayDrive (drive);
+    Disk2Controller *     controller = m_machine.GetStorage().FindDiskController (GetBaySlot (drive));
+    int                   line       = InspectorStatusPublisher::GetLine (m_machine.GetRefs().apple3Disk, GetBayDrive (drive));
     InspectorDriveMotion  motion;
 
 
 
     motion.isPaused = m_cpuManager.IsPaused();
 
-    if (controller != nullptr && drive >= 0)
+    if (controller != nullptr && line >= 0)
     {
-        const Disk2NibbleEngine &  engine = controller->GetEngine (port);
+        const Disk2NibbleEngine &  engine = controller->GetDrive (line).GetEngine();
 
-        motion.isTurning    = controller->IsMotorOn() && controller->GetActiveDrive() == port;
-        motion.isWriting    = motion.isTurning && controller->IsQ7();
+        motion.isTurning    = controller->GetLines().IsMotorOn() && controller->GetLines().GetActiveDrive() == line;
+        motion.isWriting    = motion.isTurning && controller->GetLines().IsQ7();
         motion.slot         = engine.GetSlot();
         motion.angle        = engine.GetAngle();
         motion.writeNibbles = engine.GetWriteNibbles();
@@ -305,28 +359,37 @@ InspectorDriveMotion ShellInspectorHost::GetMotion (int drive)
 //
 //  Casso's usual save, with its checks (FR-104). When the file changed
 //  outside Casso, the save goes to a preserved copy and the drive moves to
-//  it, so the drive's path afterward differs from the one before.
+//  it, so the drive's path afterward differs from the one before. An insert
+//  can end during the save, and the path and the dirty flag are then another
+//  disk's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 InspectorSaveResult ShellInspectorHost::SaveDrive (int drive)
 {
-    DiskImageStore &     store  = m_machine.GetDiskStore();
-    int                  slot   = GetBaySlot  (drive);
-    int                  port   = GetBayDrive (drive);
-    std::string          before = store.GetSourcePath (slot, port);
+    DiskImageStore &     store   = m_machine.GetDiskStore();
+    int                  slot    = GetBaySlot  (drive);
+    int                  port    = GetBayDrive (drive);
+    std::string          before  = store.GetSourcePath (slot, port);
+    uint64_t             mediaId = store.GetViewerMediaId (slot, port);
+    bool                 isSame  = false;
     InspectorSaveResult  result;
 
 
 
     result.hr   = store.GetFlusher().Flush (slot, port);
-    result.path = store.GetSourcePath (slot, port);
+    isSame      = store.GetViewerMediaId (slot, port) == mediaId;
+    result.path = isSame ? store.GetSourcePath (slot, port) : before;
 
-    if (FAILED (result.hr))
+    if (FAILED (result.hr) && store.GetFlusher().IsBehindLive())
+    {
+        result.reason = DiskStoreMessages::FormatBehindLiveSaveMessage();
+    }
+    else if (FAILED (result.hr))
     {
         result.reason = TextEncoding::NarrowToWide (std::system_category().message (result.hr));
     }
-    else if (store.GetImage (slot, port) != nullptr && store.GetImage (slot, port)->IsDirty())
+    else if (isSame && store.GetImage (slot, port) != nullptr && store.GetImage (slot, port)->IsDirty())
     {
         //  A save the store withheld, such as one waiting on the answer to a
         //  question about the file, has not been written to the file.
@@ -352,6 +415,24 @@ InspectorSaveResult ShellInspectorHost::SaveDrive (int drive)
 void ShellInspectorHost::SetMachinePaused (bool isPaused)
 {
     m_cpuManager.SetPaused (isPaused);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::OnDiskEdited
+//
+//  The change isn't made by the guest, so a replay has it only from a
+//  keyframe taken now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellInspectorHost::OnDiskEdited()
+{
+    m_machine.GetDiskStore().NotifyMediaChanged();
 }
 
 
@@ -426,7 +507,7 @@ int ShellInspectorHost::GetDriveIndex (int slot, int port) const
 
 
 
-    return (found != slots.end()) ? static_cast<int> (found - slots.begin()) * kDrivesPerCard + port : -1;
+    return (found != slots.end()) ? static_cast<int> (found - slots.begin()) * GetDrivesPerCard() + port : -1;
 }
 
 
@@ -444,11 +525,26 @@ int ShellInspectorHost::GetDriveIndex (int slot, int port) const
 int ShellInspectorHost::GetBaySlot (int drive) const
 {
     vector<int>  slots = GetBaySlots();
-    int          card  = drive / kDrivesPerCard;
+    int          card  = drive / GetDrivesPerCard();
 
 
 
     return (drive >= 0 && card < static_cast<int> (slots.size())) ? slots[card] : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetBayDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetBayDrive (int drive) const
+{
+    return drive % GetDrivesPerCard();
 }
 
 
@@ -469,7 +565,7 @@ std::wstring ShellInspectorHost::GetDriveName (int drive) const
 
 
 
-    if (GetDriveCount() <= kDrivesPerCard)
+    if (GetDriveCount() <= GetDrivesPerCard())
     {
         return IDiskInspectorHost::GetDriveName (drive);
     }

@@ -19,6 +19,10 @@
 #include "Core/TextEncoding.h"
 #include "Core/AppMessages.h"
 #include "Seams/Win32IntentChannel.h"
+#include "Core/MachineConfig.h"
+#include "Config/GlobalUserPrefs.h"
+#include "Core/PathResolver.h"
+#include "Core/JsonParser.h"
 
 
 
@@ -244,6 +248,7 @@ int ExplorerCassoTarget::GetDefaultMachineDriveCount()
     std::string            jsonText;
     std::string            error;
     MachineConfig          config;
+    const StockMachine   * stock       = nullptr;
     int                    drives      = 0;
 
 
@@ -281,7 +286,10 @@ int ExplorerCassoTarget::GetDefaultMachineDriveCount()
                                     config, error);
     CHR (hr);
 
-    drives = config.AttachedDiskIiDriveCount();
+    //  The Apple ///'s built-in drive and its external ones.
+    stock  = StockMachines::Find (TextEncoding::WideToNarrow (machine));
+    drives = (stock != nullptr && stock->romBoot == RomBoot::BuiltInDrive) ? std::min (1 + config.externalDrives, Win32IntentChannel::kMaxDriveCount)
+                                                                           : config.AttachedDiskIiDriveCount();
 
     if (drives > 0)
     {

@@ -14,6 +14,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "../Devices/Acia6551.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
@@ -26,6 +27,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple2/Common/Z80Card.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 
 
@@ -95,7 +97,7 @@ bool ComponentRegistry::IsRegistered (const string & typeName) const
 
 vector<string> ComponentRegistry::GetRegisteredTypes() const
 {
-    vector<string> types;
+    vector<string>  types;
 
 
 
@@ -142,5 +144,7 @@ void ComponentRegistry::RegisterBuiltinDevices (ComponentRegistry & registry)
     registry.Register (kpszSiderCardDevice,     SiderCard::Create);
     registry.Register ("uthernet2",            UthernetCard::Create);
     registry.Register (kpszMemoryExpansionDevice, MemoryExpansionCard::Create);
+    registry.Register (kpszRamWorksDevice,     RamWorksCard::Create);
     registry.Register (kpszThunderClockDevice, ThunderClockCard::Create);
+    registry.Register (kpszSoftCardDevice,     Z80Card::Create);
 }

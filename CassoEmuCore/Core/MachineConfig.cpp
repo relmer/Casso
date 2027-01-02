@@ -6,6 +6,9 @@
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinitions.h"
+#include "Core/DeviceDisplayNames.h"
+#include "Core/JsonValue.h"
+#include "Machines/MachineDefinition.h"
 
 
 static constexpr int    kMinSlot       = 1;
@@ -723,11 +726,78 @@ void MachineConfigLoader::ParsePortArray (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadSerialDevice
+//
+//  A key that is absent or of the wrong type keeps its default: TCP port
+//  1977, connecting out, Telnet off for TCP and on for the modem, and no
+//  modem listen port. A port number out of range, TCP connecting out with
+//  no host, or a COM attachment with no port is written as read, so the
+//  device fails to parse and the port reports it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+string MachineConfigLoader::ReadSerialDevice (const JsonValue & entry, const string & device)
+{
+    static constexpr const char  * kpszComPort     = "serial-com-port";
+    static constexpr const char  * kpszTcp         = "serial-tcp";
+    static constexpr const char  * kpszModem       = "serial-modem";
+    static constexpr int           kDefaultTcpPort = 1977;
+    string                         comPort;
+    string                         host;
+    int                            tcpPort         = kDefaultTcpPort;
+    bool                           listen          = false;
+    bool                           telnet          = false;
+    bool                           hasTelnet       = false;
+    int                            listenPort      = 0;
+    string                         text            = device;
+
+
+
+    (void) entry.HasString ("comPort",    comPort);
+    (void) entry.HasString ("host",       host);
+    (void) entry.HasInt    ("port",       tcpPort);
+    (void) entry.HasBool   ("listen",     listen);
+    (void) entry.HasInt    ("listenPort", listenPort);
+
+    hasTelnet = entry.HasBool ("telnet", telnet);
+
+    if (device == kpszTcp)
+    {
+        text = "tcp:" + (listen ? std::string() : host + ":") + std::to_string (tcpPort);
+
+        if (hasTelnet && telnet)
+        {
+            text += "?telnet";
+        }
+    }
+    else if (device == kpszModem)
+    {
+        text = (listenPort != 0) ? "modem:" + std::to_string (listenPort) : std::string ("modem");
+
+        if (hasTelnet && !telnet)
+        {
+            text += "?telnet=0";
+        }
+    }
+    else if (device == kpszComPort)
+    {
+        text = "com:" + comPort;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ParsePort
 //
-//  One port in the object form: its name, device, host file, disk image,
-//  real timing switch, and, for a //c disk port, the chain of drives on it
-//  in the same forms as a `ports` array.
+//  One port in the object form: its name, device, host file, serial
+//  attachment options, disk image, real timing switch, and, for a //c disk
+//  port, the chain of drives on it in the same forms as a `ports` array.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -748,6 +818,8 @@ void MachineConfigLoader::ParsePort (const JsonValue & entry, PortConfig & outPo
     IGNORE_RETURN_VALUE (hrPath,   S_OK);
     IGNORE_RETURN_VALUE (hrImage,  S_OK);
     IGNORE_RETURN_VALUE (hrTiming, S_OK);
+
+    outPort.device = ReadSerialDevice (entry, outPort.device);
 
     if (hasChain)
     {
@@ -866,6 +938,12 @@ bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
 
 
 
+    // The Apple ///'s built-in drive and its external drives.
+    if (memoryK != 0)
+    {
+        return slot != kDiskPortSlot || drive < 1 + externalDrives;
+    }
+
     if (systemRom.romBankSize != 0)
     {
         if (slot == kDiskPortSlot)
@@ -887,6 +965,38 @@ bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
     }
 
     return attached;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::GetJoystickPortPlayer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> MachineConfig::GetJoystickPortPlayer (const string & device, size_t port)
+{
+    std::optional<size_t>  player = port;
+
+
+
+    if (device == kpszJoystickPlayer1)
+    {
+        player = 0;
+    }
+    else if (device == kpszJoystickPlayer2)
+    {
+        player = 1;
+    }
+    else if (device == kpszJoystickNone)
+    {
+        player = std::nullopt;
+    }
+
+    return player;
 }
 
 
@@ -923,6 +1033,40 @@ int MachineConfig::GetDiskIiSlot() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineConfig::RemoveDiskImages
+//
+//  The drives in a //c disk port's chain are entries under the port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfig::RemoveDiskImages()
+{
+    auto  clearPort = [] (PortConfig & port)
+    {
+        port.image.clear();
+
+        for (PortConfig & entry : port.chain)
+        {
+            entry.image.clear();
+        }
+    };
+
+
+
+    for (SlotConfig & slot : slots)
+    {
+        std::for_each (slot.ports.begin(), slot.ports.end(), clearPort);
+    }
+
+    std::for_each (ports.begin(), ports.end(), clearPort);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineConfig::SetDiskPortAttached
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -946,6 +1090,142 @@ bool MachineConfig::SetDiskPortAttached (bool attached)
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::FindEnabledCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SlotConfig * MachineConfig::FindEnabledCard (int slot, const string & device)
+{
+    SlotConfig  * found = nullptr;
+
+
+
+    for (SlotConfig & entry : slots)
+    {
+        if (found == nullptr && entry.enabled && entry.slot == slot && entry.device == device)
+        {
+            found = &entry;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetSerialDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetSerialDevice (int port, const string & device, const string & path)
+{
+    SlotConfig  * card  = FindEnabledCard (port, kpszSuperSerialCardDevice);
+    string        name  = std::format ("serial{}", port);
+    bool          found = card != nullptr;
+
+
+
+    if (card != nullptr)
+    {
+        card->ports = { PortConfig { string(), device, path } };
+    }
+
+    for (PortConfig & entry : ports)
+    {
+        if (!found && (entry.name == name || (port == 1 && entry.name == kpszApple3SerialPortName)))
+        {
+            entry.device = device;
+            entry.path   = path;
+            found        = true;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetParallelPrinter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetParallelPrinter (int slot, bool attached)
+{
+    SlotConfig  * card = FindEnabledCard (slot, kpszParallelPrinterDevice);
+
+
+
+    if (card != nullptr)
+    {
+        card->ports = { PortConfig { string(), attached ? kpszImageWriterDevice : string() } };
+    }
+
+    return card != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetSerialCardSwitches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetSerialCardSwitches (int slot, const string & sw1, const string & sw2)
+{
+    SlotConfig  * card = FindEnabledCard (slot, kpszSuperSerialCardDevice);
+
+
+
+    if (card != nullptr)
+    {
+        card->switchesSw1 = sw1;
+        card->switchesSw2 = sw2;
+    }
+
+    return card != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetNetworkCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetNetworkCard (int slot, const NetworkCardSettings & settings)
+{
+    SlotConfig  * card = FindEnabledCard (slot, DeviceDisplayNames::kpszNetworkCardDevice);
+
+
+
+    if (card != nullptr)
+    {
+        card->network = settings;
+    }
+
+    return card != nullptr;
 }
 
 
@@ -1253,7 +1533,7 @@ void MachineConfigLoader::ParseSwitches (const JsonValue & owner, SlotConfig & s
 //  The capability default is OPTIONAL here -- a card is something the user may
 //  unplug -- which is the reverse of LoadInternalDevices.
 //
-//  `enabled` defaults to true and is written as false by Settings > Hardware;
+//  `enabled` defaults to true and is written as false by Machine configuration;
 //  the machine builder then skips installing this slot's device and ROM
 //  entirely, which is how a slot is emptied without editing the config's
 //  contents.
@@ -1369,7 +1649,7 @@ HRESULT MachineConfigLoader::LoadSlots (
         }
 
         // Optional: enabled (default true). A user disabling the slot in
-        // Settings > Hardware writes "enabled": false; the machine builder
+        // Machine configuration writes "enabled": false; the machine builder
         // then skips installing this slot's device + ROM.
         {
             HRESULT hrEnabled = entry.GetBool ("enabled", slot.enabled);
@@ -1610,6 +1890,7 @@ HRESULT MachineConfigLoader::Load (
     HRESULT              hrAccelerator  = S_OK;
     HRESULT              hrFastFloppies = S_OK;
     HRESULT              hrMemory       = S_OK;
+    HRESULT              hrAuxCard      = S_OK;
 
 
 
@@ -1677,12 +1958,15 @@ HRESULT MachineConfigLoader::Load (
                         outConfig, outError, missingRoms);
     CHR (hr);
 
-    // Optional: characterRom (object)
+    // Optional: characterRom (object). A machine with banked memory has its
+    // character set in RAM, and LoadBankedMachine reports the key.
     {
-        const JsonValue * pOpt = nullptr;
-        HRESULT           hrOpt = root.GetObject ("characterRom", pOpt);
+        const JsonValue *          pOpt       = nullptr;
+        HRESULT                    hrOpt      = root.GetObject ("characterRom", pOpt);
+        const MachineDefinition *  definition = MachineDefinitions::Find (machineName);
+        bool                       isBanked   = definition != nullptr && definition->hasBankedMemory;
 
-        if (SUCCEEDED (hrOpt))
+        if (SUCCEEDED (hrOpt) && !isBanked)
         {
             hr = LoadCharacterRom (*pOpt, machineName, searchPaths, resolver,
                                    outConfig, outError, missingRoms);
@@ -1738,6 +2022,18 @@ HRESULT MachineConfigLoader::Load (
         LoadKeyboardConfig (*pKeyboard, outConfig);
     }
 
+    {
+        const MachineDefinition *  definition = MachineDefinitions::Find (machineName);
+
+
+
+        if (definition != nullptr && definition->hasBankedMemory)
+        {
+            hr = LoadBankedMachine (root, *definition, outConfig, outError);
+            CHR (hr);
+        }
+    }
+
     outConfig.languageCard = false;
     hrLanguageCard         = root.GetBool (kpszLanguageCardKey, outConfig.languageCard);
     IGNORE_RETURN_VALUE (hrLanguageCard, S_OK);
@@ -1748,6 +2044,22 @@ HRESULT MachineConfigLoader::Load (
 
     outConfig.memoryExpansionKB = 0;
     hrMemory                    = root.GetInt (kpszMemoryExpansionKBKey, outConfig.memoryExpansionKB);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+    outConfig.zramModel = 0;
+    hrMemory            = root.GetInt (kpszZRamModelKey, outConfig.zramModel);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+    outConfig.zramKB = 0;
+    hrMemory         = root.GetInt (kpszZRamKBKey, outConfig.zramKB);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+    outConfig.auxCard.clear();
+    hrAuxCard = root.GetString (kpszAuxCardKey, outConfig.auxCard);
+    IGNORE_RETURN_VALUE (hrAuxCard, S_OK);
+
+    outConfig.auxMemoryKB = 0;
+    hrMemory              = root.GetInt (kpszAuxMemoryKBKey, outConfig.auxMemoryKB);
     IGNORE_RETURN_VALUE (hrMemory, S_OK);
 
     outConfig.accelerator = true;
@@ -1763,6 +2075,102 @@ HRESULT MachineConfigLoader::Load (
     // from its definition in code, whatever the document just said.
     //
     ApplyMachineDefinition (machineName, outConfig);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfigLoader::LoadBankedMachine
+//
+//  `memory` must be one of the machine's options and `externalDrives` within
+//  what its drive port takes (zero when absent). `apple2Emulation`, when
+//  present, must be a language. A `characterRom` key is an
+//  error rather than ignored, since the file then lists hardware the
+//  machine doesn't have. A slot, 1 to the machine's slot count, is empty or
+//  has the ProFile interface card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineConfigLoader::LoadBankedMachine (
+    const JsonValue          & root,
+    const MachineDefinition  & definition,
+    MachineConfig            & outConfig,
+    string                   & outError)
+{
+    HRESULT             hr             = S_OK;
+    const JsonValue   * pCharRom       = nullptr;
+    HRESULT             hrCharRom      = root.GetObject ("characterRom", pCharRom);
+    bool                isKnown        = false;
+    string              memory;
+    string              options;
+    int                 externalDrives = 0;
+    uint32_t            memoryK        = 0;
+    HRESULT             hrDrives       = S_OK;
+    bool                hasCharRom     = false;
+    string              emulation;
+    HRESULT             hrEmulation    = S_OK;
+    bool                isLanguage     = false;
+
+
+
+    hasCharRom = SUCCEEDED (hrCharRom);
+
+    CBRF (!hasCharRom, outError = format ("Invalid field: 'characterRom' (the {} has its character set in RAM)", outConfig.name));
+
+    hr = root.GetString ("memory", memory);
+    CHRF (hr, outError = "Missing or invalid field: 'memory'");
+
+    for (const string & option : definition.memoryOptions)
+    {
+        options += (options.empty() ? "" : " or ") + option;
+        isKnown  = isKnown || option == memory;
+    }
+
+    CBRF (isKnown, outError = format ("Invalid memory: '{}' ({} {})", memory, definition.memoryOptions.size() == 1 ? "the option is" : "the options are", options));
+
+    std::from_chars (memory.data(), memory.data() + memory.size(), memoryK);
+    outConfig.memoryK = memoryK;
+
+    hrDrives = root.GetInt ("externalDrives", externalDrives);
+
+    if (SUCCEEDED (hrDrives))
+    {
+        CBRF (externalDrives >= 0 && externalDrives <= definition.maxExternalDrives,
+              outError = format ("Invalid externalDrives: {} (the range is 0 to {})", externalDrives, definition.maxExternalDrives));
+    }
+
+    outConfig.externalDrives = externalDrives;
+
+    hrEmulation = root.GetString ("apple2Emulation", emulation);
+
+    if (SUCCEEDED (hrEmulation))
+    {
+        isLanguage = Apple2EmulationLanguages::TryParse (emulation, outConfig.apple2Emulation);
+
+        CBRF (isLanguage, outError = format ("Invalid apple2Emulation: '{}' (the options are {} or {})", emulation,
+                                             Apple2EmulationLanguages::kpszApplesoft, Apple2EmulationLanguages::kpszIntegerBasic));
+    }
+
+    for (const SlotConfig & slot : outConfig.slots)
+    {
+        bool  isEmpty   = slot.device.empty();
+        bool  isProFile = slot.device == kpszApple3ProFileCardDevice;
+        bool  isInRange = slot.slot >= 1 && slot.slot <= definition.slotCount;
+
+
+
+        CBRF (isInRange,
+              outError = format ("Invalid slot: {} (the range is 1 to {})", slot.slot, definition.slotCount));
+
+        CBRF (isEmpty || isProFile,
+              outError = format ("Unsupported device in slot {}: '{}' (the slot can be empty or have '{}')", slot.slot, slot.device, kpszApple3ProFileCardDevice));
+    }
 
 Error:
     return hr;
@@ -1901,14 +2309,14 @@ void MachineConfigLoader::LoadKeyboardConfig (const JsonValue & keyboard, Machin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineConfig::FindPrinterConnection
+//  MachineConfig::GetPrinterConnections
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-PrinterConnection MachineConfig::FindPrinterConnection() const
+vector<PrinterConnection> MachineConfig::GetPrinterConnections() const
 {
-    PrinterConnection  found;
-    const PortConfig * port = nullptr;
+    vector<PrinterConnection>  found;
+    const PortConfig         * port = nullptr;
 
 
 
@@ -1919,22 +2327,30 @@ PrinterConnection MachineConfig::FindPrinterConnection() const
         bool  serial   = entry.device == kpszSuperSerialCardDevice
                       && !entry.ports.empty() && entry.ports.front().device == kpszImageWriterDevice;
 
-        if (found.kind == PrinterConnection::Kind::None && entry.enabled && (parallel || serial))
+        if (entry.enabled && (parallel || serial))
         {
-            found.kind   = parallel ? PrinterConnection::Kind::ParallelCard : PrinterConnection::Kind::SerialCard;
-            found.number = entry.slot;
+            found.push_back ({ parallel ? PrinterConnection::Kind::ParallelCard : PrinterConnection::Kind::SerialCard, entry.slot });
         }
     }
 
-    for (int number = 1; found.kind == PrinterConnection::Kind::None && number <= 2; number++)
+    stable_sort (found.begin(), found.end(), [] (const PrinterConnection & a, const PrinterConnection & b) { return a.number < b.number; });
+
+    for (int number = 1; number <= 2; number++)
     {
         port = FindPort (std::format ("serial{}", number));
 
         if (port != nullptr && port->device == kpszImageWriterDevice)
         {
-            found.kind   = PrinterConnection::Kind::SerialPort;
-            found.number = number;
+            found.push_back ({ PrinterConnection::Kind::SerialPort, number });
         }
+    }
+
+    //  The Apple ///'s one port, "serial", is port 1.
+    port = FindPort (kpszApple3SerialPortName);
+
+    if (port != nullptr && port->device == kpszImageWriterDevice)
+    {
+        found.push_back ({ PrinterConnection::Kind::SerialPort, 1 });
     }
 
     return found;

@@ -56,7 +56,9 @@ public:
 
     //  Keys, and focus. The address being edited has its keys first.
     bool  IsEditing        () const { return m_address->IsEditing(); }
-    void  ShowFocusCue     () { m_address->SetFocusCue (true); }
+
+    IDxuiControl *  GetControl () const { return m_address; }
+
     bool  IsCaretOn        () const { return m_findBox->IsCaretOn(); }
     RECT  GetAddressBounds () const { return m_address->GetBounds(); }
     RECT  GetSearchBounds  () const { return m_findBox->GetBounds(); }
@@ -93,6 +95,7 @@ public:
     std::vector<std::wstring>                  GetAddressHistory          () const;
     static std::vector<std::wstring>           GetCompletions             (const std::wstring & typed);
     void                                       ShowAddressContextMenu     (int x, int y);
+    bool                                       ShowKeyboardMenu           ();
     static std::vector<std::wstring>           ReadExplorerTypedPaths     ();
     static void                                WriteExplorerTypedPath     (const std::wstring & path);
     void                                       ShowHistoryMenu            (bool forward, const RECT & anchor);
@@ -108,8 +111,9 @@ public:
     //  The search box's earlier queries, newest first, that contain `typed`.
     static std::vector<std::wstring>  GetSearchSuggestions (const std::vector<std::wstring> & history, const std::wstring & typed);
 
-private:
     void  NavigateFromAddress (const Location & location);
+
+private:
     bool  TrySelectPickedFile (const std::wstring & path);
     bool  HandleAddressMouse  (const DxuiMouseEvent & ev);
     bool  HandleFindBoxMouse  (const DxuiMouseEvent & ev);
@@ -119,7 +123,8 @@ private:
     void  RemoveSearchHistory (const std::wstring & query);
 
     ExplorerContext  & m_context;
-    DxuiAddressBar   * m_address = nullptr;
+    DxuiAddressBar   * m_address   = nullptr;
+    bool               m_menuArmed = false;   // a right press on the bar, whose menu opens on the release
 
     //  Explorer's search box, at the address bar's right: a search over the
     //  folder shown and below it.

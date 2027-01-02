@@ -108,6 +108,31 @@ public:
 
 
 
+    //  The kind of the first sector's boot code is read from the image.
+    TEST_METHOD (AnAppleIIIDiskGivesItsChip)
+    {
+        const Byte           kSos[]      = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
+        const Byte           kRegister[] = { 0x78, 0xD8, 0xA9, 0x77, 0x8D, 0xDF, 0xFF };
+        vector<Byte>         sos         = FileMapTestImages::MakeProDos();
+        vector<Byte>         machine     (sos.size());
+        DiskThumbnailResult  result;
+
+
+
+        std::copy (std::begin (kSos),      std::end (kSos),      sos.begin());
+        std::copy (std::begin (kRegister), std::end (kRegister), machine.begin());
+
+        result = DiskThumbnailWorker::BuildFromBytes (sos, L"C:\\Disks\\basic.po");
+        Assert::IsFalse  (result.chips.empty());
+        Assert::AreEqual (std::wstring (L"SOS"), result.chips[0].text);
+
+        result = DiskThumbnailWorker::BuildFromBytes (machine, L"C:\\Disks\\confidence.dsk");
+        Assert::IsFalse  (result.chips.empty());
+        Assert::AreEqual (std::wstring (L"Apple ///"), result.chips[0].text);
+    }
+
+
+
     TEST_METHOD (AnImageThatDoesNotOpenGetsNoThumbnail)
     {
         DiskThumbnailResult  result = DiskThumbnailWorker::BuildFromBytes (vector<Byte> (300, 0x42), L"C:\\Disks\\junk.woz");

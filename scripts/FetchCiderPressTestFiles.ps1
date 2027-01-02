@@ -216,7 +216,11 @@ if ($Extract) {
         $extracted = Join-Path $destRoot "extracted/$stem"
         $partial   = "$extracted.partial"
 
-        if ((Test-Path -LiteralPath $extracted) -and -not $Force) {
+        #  `git clean` deletes the extracted files but not an empty folder that
+        #  was extracted with them, so a folder with no files is extracted again.
+        $files = Get-ChildItem -LiteralPath $extracted -Recurse -File -Force -ErrorAction Ignore | Select-Object -First 1
+
+        if ($files -and -not $Force) {
             continue
         }
 

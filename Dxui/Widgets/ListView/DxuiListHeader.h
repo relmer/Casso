@@ -53,8 +53,30 @@ public:
     //  The filterable column whose chevron is under the point, and the
     //  chevron's rect, in the list's pixels; -1 for none.
     int   HitTestFilterChevron (int xPx, int yPx, RECT & outChevron) const;
+    RECT  GetFilterChevronRect (size_t column) const;
+    bool  IsFilterAlwaysShown  () const { return m_isFilterShown; }
 
     static constexpr int  s_kChevronDip = 16;
+
+    //  Half the width and height of a filtered heading's funnel.
+    static constexpr float  s_kFunnelHalfDip = 4.0f;
+
+    //  Whether a heading has the funnel a host's filter draws on a column
+    //  that isn't filterable, and whether the sort chevron fits above the
+    //  titles. A header set shorter than the default has it at the right
+    //  end of the heading instead, left of any funnel.
+    bool  HasFunnel        (size_t column) const;
+    void  PaintFunnel      (IDxuiPainter & painter, float cx, float cy, uint32_t ink) const;
+    bool  IsSortAboveTitle () const;
+
+    //  The width a funnel takes, with room on its left; the width a sort
+    //  chevron at a heading's right end takes; the space above a centered
+    //  title that a chevron over it takes; and a title's line height as a
+    //  share of its font.
+    static constexpr float  s_kFilterGlyphDip = 12.0f;
+    static constexpr float  s_kSortGlyphDip   = 10.0f;
+    static constexpr float  s_kSortAboveDip   = 2.0f;
+    static constexpr float  s_kTitleLineEm    = 1.3f;
 
     //  File Explorer's box in the name column's header, with item check
     //  boxes, that selects every row or none. Its rect is from the header's
@@ -138,6 +160,7 @@ private:
     int                  m_headerPressCol = -1;
     int                  m_hoverCol       = -1;
     int                  m_openFilterCol  = -1;
+    bool                 m_isFilterShown  = false;
     int                  m_headerPressXPx = 0;
     int                  m_headerDragXPx  = 0;
     bool                 m_headerDragging = false;

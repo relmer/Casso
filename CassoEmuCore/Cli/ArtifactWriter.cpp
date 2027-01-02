@@ -5,6 +5,9 @@
 #include "Assembler.h"
 #include "CommandLineParser.h"
 #include "OutputFormats.h"
+#include "DialectReporting.h"
+#include "Debugger/DebugFileWriter.h"
+#include "Debugger/DebugFile.h"
 
 
 
@@ -204,6 +207,34 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ArtifactSink::WriteText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ArtifactSink::WriteText (const std::string & path, const std::string & text)
+{
+    HRESULT        hr   = S_OK;
+    bool           isOk = false;
+    std::ofstream  file (path);
+
+
+
+    file << text;
+    file.close();
+
+    isOk = !file.fail();
+    CBRFEx (isOk, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT), CliOutput::PrintMessage ("Error: Cannot write file: " + path + "\n"));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ArtifactSink::GetDiagnostics
 //
 //  Nothing, for a sink that says its own piece as it goes. The one that writes
@@ -297,6 +328,17 @@ AssemblyResult ArtifactWriter::ForOutput (const AssemblyResult & result, size_t 
     one.bytes        = span.bytes;
     one.startAddress = span.loadAddress;
     one.endAddress   = (Word) (span.loadAddress + span.bytes.size());
+    one.sourceTexts  = result.sourceTexts;
+
+    for (const DebugLineRecord & record : result.debugLines)
+    {
+        bool beyond = (record.outputIndex >= result.savePoints.size()) && isLast;
+
+        if (beyond || record.outputIndex == index)
+        {
+            one.debugLines.push_back (record);
+        }
+    }
 
     for (const AssemblyLine & line : result.listing)
     {
@@ -398,10 +440,9 @@ HRESULT ArtifactWriter::WriteBinary (const AssemblyResult & result,
 
         if (!fitsDos)
         {
-            CliOutput::PrintLine (stderr,
-                                  "Error: {} bytes is too large for a DOS 3.3 binary (limit {})",
-                                  spanBytes,
-                                  OutputFormats::kMaxDosBinaryLength);
+            CliOutput::PrintMessage (std::format ("Error: {} bytes is too large for a DOS 3.3 binary (limit {})\n",
+                                                  spanBytes,
+                                                  OutputFormats::kMaxDosBinaryLength));
             reported = true;
         }
     }
@@ -437,7 +478,7 @@ Error:
     // twice.
     if (FAILED (hr) && !reported)
     {
-        std::cerr << "Error: Cannot write output file: " << options.outputFile << "\n";
+        CliOutput::PrintMessage ("Error: Cannot write output file: " + options.outputFile + "\n");
     }
 
     return hr;
@@ -496,13 +537,20 @@ HRESULT ArtifactWriter::WriteListing (const AssemblyResult & result,
 
         if (!isOpen)
         {
-            std::cerr << "Error: Cannot write listing file: " << path << "\n";
+            CliOutput::PrintMessage ("Error: Cannot write listing file: " + path + "\n");
         }
 
         CBR (isOpen);
 
         listOut = &listFile;
     }
+
+    for (const std::string & row : result.listingRows)
+    {
+        *listOut << row << "\n";
+    }
+
+    BAIL_OUT_IF (!result.listingRows.empty(), S_OK);
 
     // The dialect and CPU in effect belong INSIDE the listing rather than on a
     // line beside it, so a reader of the listing finds them where a header
@@ -541,6 +589,21 @@ HRESULT ArtifactWriter::WriteListing (const AssemblyResult & result,
         }
     }
 
+    //  Merlin ends a listing with its symbol table and AS65 does not, so this
+    //  turns on the dialect rather than on a flag: asking for a listing in a
+    //  dialect is asking for that dialect's listing.
+    if (options.dialect == DialectId::Merlin)
+    {
+        std::set<std::string>  omit = result.builtinSymbols;
+
+        //  Merlin's table holds the source's top-level symbols. It prints no
+        //  local label, so neither does this.
+        omit.insert (result.localSymbols.begin(),  result.localSymbols.end());
+        omit.insert (result.macroSymbols.begin(),  result.macroSymbols.end());
+
+        *listOut << Assembler::FormatMerlinSymbolTable (result.symbols, omit);
+    }
+
 Error:
     return hr;
 }
@@ -572,24 +635,74 @@ void ArtifactWriter::WriteSymbolTable (const AssemblyResult & result)
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ArtifactWriter::WriteDebugInfo (const AssemblyResult & result,
-                                           const std::string & debugFile)
+                                        const std::string & debugFile,
+                                        const std::string & inputFile)
 {
-    HRESULT  hr     = S_OK;
-    bool     isOpen = false;
-    std::ofstream  dbgFile (debugFile);
+    HRESULT        hr     = S_OK;
+    bool           isOpen = false;
+    std::ofstream  dbgFile (debugFile, std::ios::binary);
+    DebugFile      debug  = DebugFileWriter::Build (result, GetDebugSourceNames (result, debugFile, inputFile));
 
 
 
     isOpen = dbgFile.is_open();
     if (!isOpen)
     {
-        std::cerr << "Error: Cannot write debug file: " << debugFile << "\n";
+        CliOutput::PrintMessage ("Error: Cannot write debug file: " + debugFile + "\n");
     }
 
     CBR (isOpen);
 
-    dbgFile << Assembler::FormatDebugInfo (result.symbols);
+    dbgFile << DebugFileWriter::Format (debug);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ArtifactWriter::GetDebugSourceNames
+//
+//  The top-level input is the file the command line named; an include is
+//  found beside it, as the assembler found it. Each is recorded relative to
+//  the debug file's folder, so the pair can move together.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::map<std::string, DebugSourceName> ArtifactWriter::GetDebugSourceNames (const AssemblyResult & result,
+                                                                           const std::string & debugFile,
+                                                                           const std::string & inputFile)
+{
+    std::map<std::string, DebugSourceName>  names;
+    std::error_code                         ec;
+    fs::path                                input    = fs::absolute (fs::path (inputFile), ec);
+    fs::path                                debugDir = fs::absolute (fs::path (debugFile), ec).parent_path();
+
+
+
+    for (const auto & text : result.sourceTexts)
+    {
+        fs::path            source    = text.first.empty() ? input : input.parent_path() / fs::path (text.first);
+        std::error_code     nameError;
+        std::error_code     timeError;
+        fs::path            relative  = fs::relative (source, debugDir, nameError);
+        fs::file_time_type  written   = fs::last_write_time (source, timeError);
+        DebugSourceName     each;
+
+        each.name = (nameError || relative.empty()) ? source.generic_string() : relative.generic_string();
+
+        if (!timeError)
+        {
+            each.mtime = (uint64_t) std::chrono::duration_cast<std::chrono::seconds> (
+                             std::chrono::clock_cast<std::chrono::system_clock> (written).time_since_epoch()).count();
+        }
+
+        names[text.first] = each;
+    }
+
+    return names;
 }

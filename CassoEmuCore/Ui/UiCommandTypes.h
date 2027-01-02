@@ -12,7 +12,7 @@
 //  ColorMode
 //
 //  Video output color treatment selected by the user. Wired from the
-//  View menu / Settings panel into VideoOutput so the framebuffer is
+//  View menu / Machine configuration into VideoOutput so the framebuffer is
 //  re-shaded on the next frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -52,11 +52,33 @@ enum class SpeedMode
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SpeedChooser
+//
+//  Who changed the speed: the user, from the menu, the settings or their
+//  saved preferences, or the emulator itself, raising it for a while to get
+//  through something slow and putting it back afterward. Recording history
+//  pauses only at a Maximum speed the user chose.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class SpeedChooser
+{
+    User,
+    Automatic
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlowdownReason
 //
 //  Why an accelerated CPU is running at the machine's clock: an access to the disk
 //  port or a serial port, a speaker toggle, a paddle trigger, an access to another
-//  slot, or the accelerator turned off.
+//  slot, or the accelerator turned off. SlowClock is the Apple ///'s 1 MHz mode,
+//  which software selects: the CPU runs at half the machine's clock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -69,6 +91,7 @@ enum class SlowdownReason
     Speaker,
     Paddle,
     Slot,
+    SlowClock,
     Off
 };
 

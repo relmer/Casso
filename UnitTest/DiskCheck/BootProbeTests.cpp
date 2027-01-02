@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
 #include "Cpu.h"
 #include "DiskCheck/BootProbe.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -244,9 +245,8 @@ public:
 
 
 
-    //  A CP/M loader stops at the monitor after its message that no Z-80
-    //  card was found. Casso doesn't emulate the card, so the disk isn't
-    //  tested.
+    //  A CP/M loader stops at the monitor after its message that no Z80
+    //  card was found.
     TEST_METHOD (Judge_ACpmLoaderWithNoZ80Card_IsNotTested)
     {
         BootProbe::Limits  limits;
@@ -256,12 +256,45 @@ public:
 
 
 
-        cpm.rows   = { "NO Z-80 CARD FOUND", "*" };
         crash.rows = { "", "*" };
 
-        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::NotTested);
-        Assert::AreEqual (std::string (BootProbe::kpszNoZ80), reason);
+        for (const char * message : { "NO Z-80 CARD FOUND", "NO A.E. Z-80 PLUS CARD", "CAN'T FIND STUPID CARD." })
+        {
+            cpm.rows = { message, "*" };
+
+            Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::NotTested);
+            Assert::AreEqual (std::string (BootProbe::kpszNoZ80), reason);
+        }
+
         Assert::IsTrue (BootProbe::Judge (crash, limits, reason) == BootVerdict::DidNotBoot);
+    }
+
+
+    //  CP/M's A> prompt on a machine with a Z80 card is a boot. The 6502
+    //  doesn't move while the Z80 runs, which without the prompt is a short
+    //  loop. On another machine, and in the middle of a line, A> isn't a prompt.
+    TEST_METHOD (Judge_TheCpmPrompt_IsABoot)
+    {
+        BootProbe::Limits  limits;
+        std::string        reason;
+        BootProbe::Trace   cpm    = MakeTrace (100, 1, 11, 22, 40);
+
+
+
+        cpm.hasZ80    = true;
+        cpm.rows      = { "44K CP/M VERS. 2.23", "", "A>_", "" };
+        cpm.endPcs    = { 0x0E10, 0x0E10 };
+        cpm.loopBytes = { 0x8D, 0x00, 0xC4 };
+
+        Assert::IsTrue   (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Booted);
+        Assert::AreEqual (std::string ("CP/M booted to the A> prompt."), reason);
+
+        cpm.rows[2] = "A>DIR";
+        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Unclear, L"A> isn't the end of the screen");
+
+        cpm.rows[2] = "A>";
+        cpm.hasZ80  = false;
+        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Unclear, L"No Z80 card");
     }
 
 
@@ -394,4 +427,66 @@ public:
 private:
 
     static constexpr size_t  k800KBytes = 1600 * 512;
+
+    //  The messages SOS's loader, SOS and the Apple /// ROM print when a boot
+    //  fails. A program's error with some of the same words is a boot, and so
+    //  is a prompt that is an error on an Apple II.
+    TEST_METHOD (Judge_TheMessagesOfSos_OnAnAppleIII)
+    {
+        struct Case
+        {
+            std::vector<std::string>  rows;
+            BootVerdict               verdict = BootVerdict::Unclear;
+        };
+
+        BootProbe::Limits        limits;
+        std::string              reason;
+        BootProbe::Trace         trace  = MakeTrace (100, 1, 11, 22, 40);
+        const std::vector<Case>  kCases =
+        {
+            { { "", "        FILE 'SOS.KERNEL' NOT FOUND" },  BootVerdict::NotBootable },
+            { { "", "INTERPRETER FILE NOT FOUND" },           BootVerdict::NotBootable },
+            { { "", "DRIVER FILE NOT FOUND" },                BootVerdict::NotBootable },
+            { { "", "                I/O ERROR" },            BootVerdict::NotBootable },
+            { { "RETRY" },                                    BootVerdict::NotBootable },
+            { { "INVALID KERNEL FILE:" },                     BootVerdict::DidNotBoot  },
+            { { "INCOMPATIBLE INTERPRETER" },                 BootVerdict::DidNotBoot  },
+            { { "SYSTEM FAILURE = $01" },                     BootVerdict::DidNotBoot  },
+            { { "Business BASIC", "?FILE NOT FOUND ERROR", ")" }, BootVerdict::Booted  },
+            { { "Business BASIC", "?I/O ERROR", ")" },        BootVerdict::Booted      },
+            { { "Menu", "", "*" },                            BootVerdict::Booted      },
+        };
+
+
+
+        trace.isAppleIII = true;
+
+        for (const Case & each : kCases)
+        {
+            trace.rows = each.rows;
+
+            Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == each.verdict, TextEncoding::NarrowToWide (each.rows.back() + ": " + reason).c_str());
+        }
+    }
+
+    //  SOS runs at $C100 and up, where an Apple II has its boot ROMs.
+    TEST_METHOD (CountCrashSigns_OnAnAppleIII_CountsNoBootRomEntries)
+    {
+        BootProbe::Trace           trace;
+        std::vector<CpuTraceStep>  steps (4);
+
+
+
+        for (CpuTraceStep & step : steps)
+        {
+            step.pc = 0xC600;
+        }
+
+        BootProbe::CountCrashSigns (steps, [] (Byte) { return true; }, trace);
+        Assert::AreEqual ((uint64_t) 4, trace.endBootRomEntries);
+
+        trace.isAppleIII = true;
+        BootProbe::CountCrashSigns (steps, [] (Byte) { return true; }, trace);
+        Assert::AreEqual ((uint64_t) 0, trace.endBootRomEntries);
+    }
 };

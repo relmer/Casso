@@ -1,6 +1,8 @@
 #include "Pch.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/WozLoader.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -270,6 +272,36 @@ public:
     }
 
 
+    //  The stepper test's writes: at each quarter track, one half a track to
+    //  each side, then one at the position. The quarter tracks beside each write
+    //  read it, after every slot has been used.
+    TEST_METHOD (WritesAtEveryQuarterTrack_EachReachTheQuarterTracksBeside)
+    {
+        constexpr int  kLast  = DiskImage::kDefaultTrackCount * 4 - 1;
+        constexpr int  kReach = 2;
+        DiskImage      img;
+        int            slot   = 0;
+
+
+
+        MakeTracks (img);
+
+        for (int position = 0; position <= kLast; position++)
+        {
+            (void) img.PrepareQuarterTrackWrite (position - kReach, 64);
+            (void) img.PrepareQuarterTrackWrite (position + kReach, 64);
+
+            slot = img.PrepareQuarterTrackWrite (position, 64);
+
+            Assert::AreEqual (slot, img.ResolveQuarterTrack (position));
+            Assert::AreEqual (slot, img.ResolveQuarterTrack (position + 1), std::format (L"above {}", position).c_str());
+            Assert::AreEqual (slot, (position > 0) ? img.ResolveQuarterTrack (position - 1) : slot, std::format (L"below {}", position).c_str());
+        }
+
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount(), L"every slot was used");
+    }
+
+
     //  A write at track 2.5 for a quarter of a turn from its middle: tracks 2
     //  and 3 lose that stretch, and the bits before and after it are as they
     //  were written.
@@ -368,5 +400,37 @@ public:
         Assert::AreEqual ((size_t) 500, img.GetTrackBitCount (slot));
         Assert::AreEqual (slot, img.ResolveQuarterTrack (142));
         Assert::AreEqual (-1,   img.ResolveQuarterTrack (144), L"track 36 has no data");
+    }
+
+
+    //  An image with every slot in use, where quarter tracks 8 and 12 share one
+    //  and slot 12 is free. The data at 8 is the same after a write at 12.
+    TEST_METHOD (AWriteToASharedSlotOfAFullImage_GetsTheFreeSlot)
+    {
+        DiskImage  img;
+        int        slot = 0;
+        int        qt   = 0;
+
+
+
+        img.ClearQuarterTrackMap();
+        img.EnsureTrackSlots (DiskImage::kQuarterTrackCount);
+
+        for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+        {
+            img.ResizeTrack         (qt, 64);
+            img.SetQuarterTrackSlot (qt, qt == 12 ? 8 : qt);
+        }
+
+        img.WriteBit (8, 0, 1);
+
+        slot = img.PrepareQuarterTrackWrite (12, 64);
+        img.WriteBit (slot, 0, 0);
+
+        Assert::AreEqual (12, slot);
+        Assert::AreEqual (12, img.ResolveQuarterTrack (12));
+        Assert::AreEqual (8,  img.ResolveQuarterTrack (8));
+        Assert::AreEqual ((uint8_t) 1, img.ReadBit (8, 0), L"the data at 8");
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount());
     }
 };

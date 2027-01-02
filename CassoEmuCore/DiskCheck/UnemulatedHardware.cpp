@@ -5,7 +5,6 @@
 #include "DiskCheck/BootImage.h"
 #include "DiskCheck/BootProbe.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
-#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosStartup.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -18,42 +17,56 @@
 //
 //  UnemulatedHardware::Find
 //
-//  A ProDOS-order image larger than a 5.25-inch disk is its blocks as they
-//  are. Every other image is read as the disk tools read a file of its
-//  format, so a WOZ or nibble image is decoded to sectors. One that doesn't
-//  decode, as a copy-protected disk often doesn't, is booted.
+//  A disk that doesn't decode to sectors, as a copy-protected one often
+//  doesn't, is booted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string UnemulatedHardware::Find (const std::vector<Byte> & disk, DiskFormat format)
 {
-    HRESULT             hr        = S_OK;
-    std::vector<Byte>   sectors;
-    SectorDecodeReport  decoded;
-    std::string         reason;
-    const char        * extension = format == DiskFormat::Woz ? "woz"
-                                  : format == DiskFormat::Nib ? "nib"
-                                  : format == DiskFormat::App ? "app"
-                                  : format == DiskFormat::Do  ? "do"
-                                  : format == DiskFormat::Po  ? "po"
-                                                              : "dsk";
+    HRESULT            hr      = S_OK;
+    std::vector<Byte>  sectors;
+    std::string        reason;
 
 
 
-    if (format == DiskFormat::Po && disk.size() != s_k525Bytes)
-    {
-        sectors = disk;
-    }
-    else
-    {
-        hr = VolumeImage::Load (disk, std::format ("disk.{}", extension), sectors, decoded);
-        BAIL_OUT_IF (FAILED (hr), S_OK);
-    }
+    hr = BootImage::ReadSectors (disk, format, sectors);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
 
     reason = FindInSectors (sectors);
 
 Error:
     return reason;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UnemulatedHardware::IsCpmDisk
+//
+//  A sector image of an Apple /// CP/M disk begins with Apple /// boot code,
+//  and isn't one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UnemulatedHardware::IsCpmDisk (const std::vector<Byte> & disk, DiskFormat format)
+{
+    HRESULT            hr      = S_OK;
+    std::vector<Byte>  sectors;
+    bool               isCpm   = false;
+
+
+
+    hr = BootImage::ReadSectors (disk, format, sectors);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    isCpm = IsCpmSystem (sectors) && !BootImage::IsAppleIIIBoot (sectors);
+
+Error:
+    return isCpm;
 }
 
 
@@ -72,96 +85,12 @@ std::string UnemulatedHardware::FindInSectors (const std::vector<Byte> & sectors
 
 
 
-    if (sectors.size() == s_k525Bytes && IsAppleIIIBoot (sectors, DiskFormat::Dsk))
-    {
-        reason = BootProbe::kpszNoApple3;
-    }
-    else if (IsCpmSystem (sectors))
-    {
-        reason = BootProbe::kpszNoZ80;
-    }
-    else if (IsGsOsBoot (sectors))
+    if (IsGsOsBoot (sectors))
     {
         reason = BootProbe::kpszNoIIgs;
     }
 
     return reason;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UnemulatedHardware::IsAppleIIIBoot
-//
-//  A flat sector image's first 256 bytes are its first sector in DOS and
-//  ProDOS order alike. The scan reads each byte as an opcode, so it finds
-//  the absolute addresses of most instructions in the first kScanBytes.
-//
-//  An Apple II starts the sector at its second byte, and its first is the
-//  count of sectors to load, 1 on every Apple II disk. The Apple /// starts
-//  at the first byte, so a sector that begins with 1 is an Apple II's, even
-//  when the text after its code has bytes that read as $A0xx addresses.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool UnemulatedHardware::IsAppleIIIBoot (const std::vector<Byte> & image, DiskFormat format)
-{
-    constexpr size_t  kSectorBytes   = 256;
-    constexpr size_t  kScanBytes     = 64;
-    constexpr Byte    kSectorCount   = 0x01;
-    constexpr Byte    kJsr           = 0x20;
-    constexpr Byte    kJmp           = 0x4C;
-    constexpr Byte    kLdaAbsolute   = 0xAD;
-    constexpr Byte    kLdaAbsoluteX  = 0xBD;
-    constexpr Byte    kLdaAbsoluteY  = 0xB9;
-    constexpr Byte    kStaAbsolute   = 0x8D;
-    constexpr Byte    kStaAbsoluteX  = 0x9D;
-    constexpr Byte    kStaAbsoluteY  = 0x99;
-    constexpr Byte    kAppleIIIFirst = 0xA0;
-    constexpr Byte    kAppleIIILast  = 0xA1;
-    constexpr Byte    kAppleIIPage   = 0x08;
-    constexpr int     kMinAddresses  = 2;
-    bool              isFlat         = format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po;
-    int               appleIII       = 0;
-    int               appleII        = 0;
-
-
-
-    if (!isFlat || image.size() < kSectorBytes || BootProbe::IsThreeAndAHalf (image, format) || BootImage::IsHardDisk (image, format))
-    {
-        return false;
-    }
-
-    if (ProDosStartup::IsSosLoader (std::span<const Byte> (image.data(), kSectorBytes)))
-    {
-        return true;
-    }
-
-    if (image[0] == kSectorCount)
-    {
-        return false;
-    }
-
-    for (size_t at = 0; at + 2 < kScanBytes; at++)
-    {
-        Byte  op         = image[at];
-        Byte  high       = image[at + 2];
-        bool  isAbsolute = op == kJsr || op == kJmp || op == kLdaAbsolute || op == kLdaAbsoluteX || op == kLdaAbsoluteY
-                           || op == kStaAbsolute || op == kStaAbsoluteX || op == kStaAbsoluteY;
-
-        if (!isAbsolute)
-        {
-            continue;
-        }
-
-        appleIII += (high >= kAppleIIIFirst && high <= kAppleIIILast) ? 1 : 0;
-        appleII  += (high == kAppleIIPage) ? 1 : 0;
-    }
-
-    return appleIII >= kMinAddresses && appleII == 0;
 }
 
 
@@ -181,8 +110,7 @@ bool UnemulatedHardware::IsAppleIIIBoot (const std::vector<Byte> & image, DiskFo
 
 bool UnemulatedHardware::IsCpmSystem (const std::vector<Byte> & sectors)
 {
-    constexpr size_t       kSystemBytes = (size_t) CpmVolume::kDirectoryTrack * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
-    bool                   isCpm        = sectors.size() == s_k525Bytes && VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm && CpmVolume::HasSystemTracks (sectors);
+    bool                   isCpm  = sectors.size() == s_k525Bytes && VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm && CpmVolume::HasSystemTracks (sectors);
     std::span<const Byte>  system;
 
 
@@ -192,9 +120,38 @@ bool UnemulatedHardware::IsCpmSystem (const std::vector<Byte> & sectors)
         return false;
     }
 
-    system = std::span<const Byte> (sectors.data(), kSystemBytes);
+    system = std::span<const Byte> (sectors.data(), s_kCpmSystemBytes);
 
     return HasText (system, "CP/M") || HasText (system, "CP/AM");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UnemulatedHardware::IsPremiumSoftCardDisk
+//
+//  The card's CP/M prints "Softcard //e CP/M" when it starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UnemulatedHardware::IsPremiumSoftCardDisk (const std::vector<Byte> & disk, DiskFormat format)
+{
+    HRESULT            hr        = S_OK;
+    std::vector<Byte>  sectors;
+    bool               isPremium = false;
+
+
+
+    hr = BootImage::ReadSectors (disk, format, sectors);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    isPremium = IsCpmSystem (sectors) && HasText (std::span<const Byte> (sectors.data(), s_kCpmSystemBytes), "Softcard //e");
+
+Error:
+    return isPremium;
 }
 
 

@@ -12,7 +12,7 @@
 class MemoryBus;
 class Microcode;
 struct AddressNameTables;
-struct DisassembledLine;
+struct DisassembledInstruction;
 enum class VolumeKind;
 struct ApplesoftListingError;
 
@@ -194,6 +194,10 @@ struct PreviewContent
     //  from Applesoft's.
     bool                       integerBasic = false;
 
+    //  Set for an Apple /// Business BASIC listing, which has no bytes to find
+    //  its lines' addresses in and no caret escapes.
+    bool                       businessBasic = false;
+
     //  Set for a text preview of an assembler's source, drawn with its line
     //  numbers.
     bool                       source = false;
@@ -334,10 +338,11 @@ public:
                                   MemoryBus          & bus,
                                   PreviewContent     & outContent,
                                   PicturePreview::Monitor  monitor,
-                                  uint32_t                 customArgb);
+                                  uint32_t                 customArgb,
+                                  bool                     drawPictures = true);
 
     //  A decoded file as a preview.
-    static void  FromDecoded (const DecodedFile & decoded, PreviewContent & outContent);
+    static void  FromDecoded (DecodedFile decoded, PreviewContent & outContent);
 
     //  A disk image's catalog, for an image selected in the file list.
     static void  RenderCatalog (const VolumeListing & listing, VolumeKind kind, PreviewContent & outContent);
@@ -395,6 +400,8 @@ public:
     static void  SplitAppleText (std::span<const Byte> bytes, std::vector<std::wstring> & outLines);
 
 private:
+    static std::wstring  ExtractFileSystem (std::vector<std::pair<std::wstring, std::wstring>> & ioDetails);
+
     static bool  IsApplesoftType (Byte type, VolumeKind kind);
     static bool  IsIntegerType   (Byte type, VolumeKind kind);
     static bool  IsTextType      (Byte type, VolumeKind kind);
@@ -433,7 +440,7 @@ private:
     static const Microcode  * GetNmosTable   ();
     static const Microcode  * GetCmosTable   ();
 
-    static void  AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledLine> & ioLines);
+    static void  AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledInstruction> & ioLines);
 
     //  The MLI's entry, on ProDOS's global page.
     static constexpr Word          s_kMliEntry = 0xBF00;

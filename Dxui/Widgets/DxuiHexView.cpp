@@ -3,8 +3,7 @@
 #include "DxuiHexView.h"
 
 #include "Core/DxuiClipboard.h"
-#include "Widgets/DxuiContextMenu.h"
-#include "Window/DxuiHwndSource.h"
+#include "Widgets/DxuiPopupMenu.h"
 #include "Theme/DxuiColor.h"
 #include "Render/IDxuiPainter.h"
 
@@ -118,24 +117,43 @@ void DxuiHexView::BuildContextMenu (std::vector<DxuiPopupMenuItem> & items)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiHexView::ShowContextMenu
+//  DxuiHexView::TryGetContextMenu  (IDxuiControl override)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiHexView::ShowContextMenu (POINT atDip)
+bool DxuiHexView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
 {
-    DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (m_hwnd);
-    std::vector<DxuiPopupMenuItem>  items;
+    HitResult  hit;
+    RECT       cell = {};
 
 
 
-    if (host == nullptr)
+    if (m_layout.GetRowCount() == 0)
     {
-        return;
+        return false;
     }
 
-    BuildContextMenu (items);
-    DxuiContextMenu::Show (*host, atDip.x, atDip.y, std::move (items));
+    if (request.isKeyboard)
+    {
+        m_scroll.EnsureByteVisible (GetCaret());
+
+        cell  = GetByteRect (GetCaret(), GetActiveColumn());
+        outAt = IsRectEmpty (&cell) ? POINT { m_boundsDip.left, m_boundsDip.top } : POINT { cell.left, cell.bottom };
+    }
+    else
+    {
+        hit   = m_layout.HitTestPoint (request.pointPx);
+        outAt = request.pointPx;
+    }
+
+    if (!request.isKeyboard && !hit.hit)
+    {
+        return false;
+    }
+
+    BuildContextMenu (outItems);
+
+    return true;
 }
 
 
@@ -228,6 +246,28 @@ bool DxuiHexView::TryGetByteTipAt (POINT clientDip, RECT & outCellDip, std::wstr
     }
 
     outCellDip = GetByteRect (hit.offset, hit.column);
+
+    return outCellDip.right > outCellDip.left;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexView::TryGetCaretTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHexView::TryGetCaretTip (RECT & outCellDip, std::wstring & outTip) const
+{
+    if (m_source == nullptr || IsDragging() || m_sourceEdit.HasPendingDigits() || !m_source->TryGetByteTip (GetCaret(), outTip))
+    {
+        return false;
+    }
+
+    outCellDip = GetByteRect (GetCaret(), GetActiveColumn());
 
     return outCellDip.right > outCellDip.left;
 }
@@ -541,9 +581,9 @@ uint64_t DxuiHexView::GetLastOffset() const
 //
 //  DxuiHexView::OnMouse  (IDxuiControl override)
 //
-//  A press goes to the scrollbars, then to the byte under it: a right-click
-//  selects and runs the host's menu callback, or the view's menu without
-//  one. A drag goes to a thumb being dragged, then to the selection.
+//  A press goes to the scrollbars, then to the byte under it. A right-press
+//  selects, and its release is left to the window, which opens the menu. A
+//  drag goes to a thumb being dragged, then to the selection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -573,15 +613,6 @@ bool DxuiHexView::OnMouse (const DxuiMouseEvent & ev)
         {
             m_selection.OnContextPress (hit);
 
-            if (m_onContextMenu)
-            {
-                m_onContextMenu (ev.positionDip);
-            }
-            else
-            {
-                ShowContextMenu (ev.positionDip);
-            }
-
             return true;
         }
 
@@ -600,6 +631,11 @@ bool DxuiHexView::OnMouse (const DxuiMouseEvent & ev)
         return m_scroll.OnDrag (ev) || m_selection.OnDrag (ev);
 
     case DxuiMouseEventKind::Up:
+        if (ev.button == DxuiMouseButton::Right)
+        {
+            return false;
+        }
+
         if (m_scroll.TryRelease (handled))
         {
             return handled;
@@ -882,9 +918,9 @@ void DxuiHexView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
     if (m_regions.IsDrawn())
     {
-        painter.PushClipRect (x, y, width, height);
-        m_regions.Paint      (painter, text, theme);
-        painter.PopClipRect  ();
+        painter.PushClip  (x, y, width, height);
+        m_regions.Paint   (painter, text, theme);
+        painter.PopClip   ();
     }
 
     for (int row = 0; row < cap; row++)
@@ -901,6 +937,8 @@ void DxuiHexView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
         m_painter.PaintRow (text, theme, index, count);
     }
+
+    m_painter.DrawOutlines (text, (LONG) y, (LONG) (y + height));
 
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);

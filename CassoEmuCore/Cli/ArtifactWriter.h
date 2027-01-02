@@ -2,7 +2,11 @@
 
 #include "AssemblerTypes.h"
 #include "CommandLineOptions.h"
-#include "DialectReporting.h"
+
+struct DebugSourceName;
+class DebugFileWriter;
+struct DialectReportLine;
+class DialectReporting;
 
 
 
@@ -73,6 +77,10 @@ public:
     //  non-zero and said nothing. The tests could not see it, because what they
     //  assert is that the sink PRODUCES the text.
     virtual const std::string &  GetDiagnostics() const;
+
+    //  A text file for the build tools. It is always a host file, also when the
+    //  program is written to a disk image.
+    virtual HRESULT  WriteText (const std::string & path, const std::string & text);
 };
 
 
@@ -140,11 +148,19 @@ public:
     //  The symbol table, to stdout.
     static void     WriteSymbolTable (const AssemblyResult & result);
 
-    //  The debug file: addresses by name and again by address.
+    //  The debug file, in cc65's format: source lines, spans and symbols. Its
+    //  file records name each source relative to the debug file's folder.
     static HRESULT  WriteDebugInfo   (const AssemblyResult & result,
-                                      const std::string & debugFile);
+                                      const std::string & debugFile,
+                                      const std::string & inputFile);
 
 private:
+    //  How each assembled file is recorded: its path from the debug file's
+    //  folder, and its last-write time.
+    static std::map<std::string, DebugSourceName>  GetDebugSourceNames (const AssemblyResult & result,
+                                                                         const std::string & debugFile,
+                                                                         const std::string & inputFile);
+
     //  Which of the four formats this invocation asked for, extension included.
     static CommandLineOptions::OutputFormat  ResolveOutputFormat   (const CommandLineOptions & options);
 

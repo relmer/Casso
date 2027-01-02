@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/FluxTrack.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -9,6 +10,9 @@
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "Machines/Apple2/Common/TrackWritability.h"
+#include "Machines/Apple2/Common/WozLoader.h"
+#include "HResultAssert.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -196,6 +200,30 @@ public:
         Assert::AreEqual (DiskImage::kDefaultTrackCount, img.GetTrackCount());
         Assert::IsTrue (img.GetTrackBitCount (0) > 0,
             L"Track 0 must have bit data after nibblization");
+    }
+
+    //  A track made from sectors is one turn of a drive at 300 rpm. The
+    //  Apple /// dealer diagnostics time the rotation, and the formatter of
+    //  the System Utilities measures the track that is on the disk. It needs
+    //  16 sectors of at least 3,177 bits, or it reports that the drive is too
+    //  fast.
+    TEST_METHOD (NibblizeDsk_TracksAreOneTurn)
+    {
+        constexpr size_t  kTrackBits           = 51024;
+        constexpr size_t  kFormatterSectorBits = 3177;
+        DiskImage         img;
+        HRESULT           hr                   = Nibblizer::NibblizeDsk (MakeAllValueImage (0), img);
+
+
+
+        AssertSucceeded (hr);
+
+        for (int track = 0; track < img.GetTrackCount(); track++)
+        {
+            Assert::AreEqual (kTrackBits, img.GetTrackBitCount (track));
+        }
+
+        Assert::IsTrue (kTrackBits >= kFormatterSectorBits * NibbleFormat::kSectorsPerTrack, L"the formatter's sectors fit");
     }
 
     TEST_METHOD (NibblizeDsk_RejectsShortImage)
@@ -1264,6 +1292,47 @@ public:
                 L"a write that avoids the damage must be allowed");
             Assert::IsFalse (writability.AreTracksWritable (includes),
                 L"a write that needs the damaged track must be refused");
+        }
+    }
+
+
+    //  A track the guest created past the last track of a sector image does
+    //  not stop the host tools from writing the image.
+    TEST_METHOD (TrackWritability_GuestCreatedTracks_KeepTheImageWritable)
+    {
+        constexpr int       kCreated = 36;
+        DiskImage           sectors;
+        DiskImage           img;
+        vector<Byte>        raw      = MakePinnedRandomImage (0x5EED1234u);
+        vector<Byte>        woz;
+        vector<Byte>        recovered;
+        SectorDecodeReport  report;
+        int                 slot     = -1;
+        size_t              i        = 0;
+
+
+
+        AssertSucceeded (Nibblizer::NibblizeDsk (raw, sectors));
+        AssertSucceeded (WozLoader::Serialize (sectors, woz));
+
+        img.LoadFromBytes (DiskFormat::Woz, woz, "created.woz");
+        Assert::IsTrue (img.IsLoaded(), L"the WOZ loads");
+
+        slot = img.PrepareQuarterTrackWrite (4 * kCreated, 51200);
+        Assert::IsTrue (slot >= 0, L"the guest creates track 36");
+
+        for (i = 0; i < 64; i++)
+        {
+            img.WriteBit (slot, i, 1);
+        }
+
+        AssertSucceeded (Denibblizer::Denibblize (img, DiskFormat::Dsk, recovered, report));
+
+        {
+            TrackWritability  writability = TrackWritability::Evaluate (img, report);
+
+            Assert::IsTrue (writability.IsImageWritable(), L"the image is writable");
+            Assert::IsTrue (writability.IsTrackWritable (0), L"and so is track 0");
         }
     }
 

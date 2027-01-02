@@ -170,7 +170,6 @@ bool ThirteenSectorCodec::IsThirteenSector (const DiskImage & image)
 
     vector<LocatedField>  fields;
     FieldMarks            marks    = MakeMarks();
-    FormatStamp           stamp;
     int                   thirteen = 0;
     int                   sixteen  = 0;
 
@@ -185,28 +184,80 @@ bool ThirteenSectorCodec::IsThirteenSector (const DiskImage & image)
 
         LocateTrack (image, track, marks, fields);
 
-        for (const LocatedField & f : fields)
-        {
-            if (f.role == FieldRole::Address && f.isAddressChecksumGood)
-            {
-                thirteen += (f.kind == DiskFieldKind::Thirteen) ? 1 : 0;
-                sixteen  += (f.kind == DiskFieldKind::Sixteen)  ? 1 : 0;
-            }
-        }
+        CountAddressFields (fields, thirteen, sixteen);
     }
 
     //  With no address field the standard marks match, the format stamp's
     //  encodings settle it.
-    if (thirteen + sixteen == 0 && StampedTrackMarks::TryLoadStamp (image.GetWozMetadata(), stamp))
+    return (thirteen + sixteen > 0) ? thirteen > sixteen : IsStampedThirteen (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::CountAddressFields
+//
+//  Adds the track's good address fields of each format to the counts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ThirteenSectorCodec::CountAddressFields (const vector<LocatedField> & fields, int & ioThirteen, int & ioSixteen)
+{
+    for (const LocatedField & f : fields)
     {
-        for (const StampTrack & entry : stamp.tracks)
+        if (f.role == FieldRole::Address && f.isAddressChecksumGood && !f.IsNoiseAddress())
+        {
+            ioThirteen += (f.kind == DiskFieldKind::Thirteen) ? 1 : 0;
+            ioSixteen  += (f.kind == DiskFieldKind::Sixteen)  ? 1 : 0;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::IsStampedThirteen
+//
+//  True when the format stamp lists more than half of the formatted whole
+//  tracks as 13-sector. On a protected 16-sector disk, a few nonstandard
+//  tracks, and noise between tracks, can be stamped as 13-sector by chance.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThirteenSectorCodec::IsStampedThirteen (const DiskImage & image)
+{
+    FormatStamp  stamp;
+    int          thirteen  = 0;
+    int          formatted = 0;
+
+
+
+    if (!StampedTrackMarks::TryLoadStamp (image.GetWozMetadata(), stamp))
+    {
+        return false;
+    }
+
+    for (const StampTrack & entry : stamp.tracks)
+    {
+        bool  isWhole     = entry.position % DiskImage::kQuarterTracksPerWholeTrack == 0;
+        bool  isFormatted = entry.encoding != StampEncoding::Empty && entry.encoding != StampEncoding::Unformatted;
+
+
+
+        if (isWhole && isFormatted)
         {
             thirteen += (entry.encoding == StampEncoding::Thirteen) ? 1 : 0;
-            sixteen  += (entry.encoding == StampEncoding::Sixteen)  ? 1 : 0;
+            formatted++;
         }
     }
 
-    return thirteen > sixteen;
+    return thirteen > formatted - thirteen;
 }
 
 
@@ -225,29 +276,45 @@ bool ThirteenSectorCodec::IsThirteenSector (const DiskImage & image)
 
 bool ThirteenSectorCodec::IsThirteenSectorBoot (const DiskImage & image)
 {
+    int   slot       = image.ResolveWholeTrack (0);
+    bool  isThirteen = false;
+    bool  isSettled  = slot >= 0 && TryReadBootTrack (*TrackCopy::MakeFromImage (image, slot), isThirteen);
+
+
+
+    return isSettled ? isThirteen : IsThirteenSector (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::TryReadBootTrack
+//
+//  The answer depends on the track's bits or flux and nothing else, so a
+//  caller can cache it for as long as the track's contents match.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThirteenSectorCodec::TryReadBootTrack (const TrackCopy & track, bool & outIsThirteen)
+{
     vector<LocatedField>  fields;
+    FramedTrack           framed;
     int                   thirteen = 0;
     int                   sixteen  = 0;
 
 
 
-    LocateTrack (image, 0, MakeMarks(), fields);
+    LatchFramer::Frame (track, framed);
+    FieldLocator::Locate (framed, MakeMarks(), fields);
 
-    for (const LocatedField & f : fields)
-    {
-        if (f.role == FieldRole::Address && f.isAddressChecksumGood)
-        {
-            thirteen += (f.kind == DiskFieldKind::Thirteen) ? 1 : 0;
-            sixteen  += (f.kind == DiskFieldKind::Sixteen)  ? 1 : 0;
-        }
-    }
+    CountAddressFields (fields, thirteen, sixteen);
 
-    if (thirteen + sixteen == 0)
-    {
-        return IsThirteenSector (image);
-    }
+    outIsThirteen = thirteen > 0 && sixteen == 0;
 
-    return thirteen > 0 && sixteen == 0;
+    return thirteen + sixteen > 0;
 }
 
 

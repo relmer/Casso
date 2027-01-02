@@ -2,6 +2,7 @@
 
 #include "Window/DxuiWindowSizer.h"
 #include "Window/DxuiHwndSource.h"
+#include "Core/DxuiDisplay.h"
 #include "Core/DxuiWindowSizeMath.h"
 
 
@@ -14,35 +15,51 @@
 //
 //  Clamps the OS minimum track size to the minimum client size scaled to the
 //  current DPI, and the maximum to what the content reports, never below the
-//  minimum. Borderless, so client size and window size coincide. False when
-//  neither applies.
+//  minimum. The maximum is a client size, so the frame around a resizable
+//  window's client is added to it. False when neither applies.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWindowSizer::GetMinMax (MINMAXINFO & info) const
 {
-    DxuiHwndSource  * source  = m_host.GetSizerSource();
-    UINT              dpi     = source != nullptr ? source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI;
-    SIZE              maxPx   = {};
-    SIZE              minPx   = {};
-    bool              hasMax  = m_host.GetMaxTrackSizePx (maxPx);
-    bool              hasMin  = m_host.GetMinClientSizePx (minPx);
-    bool              applied = DxuiWindowSizeMath::TryApplyTrackLimits (m_minSizeDip, dpi, hasMax, maxPx, info);
+    DxuiHwndSource  * source = m_host.GetSizerSource();
+    UINT              dpi    = source != nullptr ? source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI;
+    SIZE              maxPx  = {};
+    SIZE              minPx  = {};
+    bool              isSet  = false;
 
 
+
+    if (m_minSizeDip.cx > 0 || m_minSizeDip.cy > 0)
+    {
+        info.ptMinTrackSize.x = MulDiv (m_minSizeDip.cx, (int) dpi, USER_DEFAULT_SCREEN_DPI);
+        info.ptMinTrackSize.y = MulDiv (m_minSizeDip.cy, (int) dpi, USER_DEFAULT_SCREEN_DPI);
+        isSet = true;
+    }
+
+    if (m_host.GetMaxTrackSizePx (maxPx))
+    {
+        maxPx = AddFrameSizePx (maxPx);
+
+        info.ptMaxTrackSize.x = std::max (maxPx.cx, info.ptMinTrackSize.x);
+        info.ptMaxTrackSize.y = std::max (maxPx.cy, info.ptMinTrackSize.y);
+        isSet = true;
+    }
 
     //  The content's minimum raises the fixed one, and the maximum never
     //  falls below it.
-    if (hasMin)
+    if (m_host.GetMinClientSizePx (minPx))
     {
+        minPx = AddFrameSizePx (minPx);
+
         info.ptMinTrackSize.x = std::max (info.ptMinTrackSize.x, minPx.cx);
         info.ptMinTrackSize.y = std::max (info.ptMinTrackSize.y, minPx.cy);
         info.ptMaxTrackSize.x = std::max (info.ptMaxTrackSize.x, info.ptMinTrackSize.x);
         info.ptMaxTrackSize.y = std::max (info.ptMaxTrackSize.y, info.ptMinTrackSize.y);
-        applied               = true;
+        isSet = true;
     }
 
-    return applied;
+    return isSet;
 }
 
 
@@ -138,11 +155,20 @@ void DxuiWindowSizer::ResizeToMaxSize (MaxSizeMode mode)
     hasMax = m_host.GetMaxClientSizePx (maxPx);
     BAIL_OUT_IF (!hasMax, S_OK);
 
+    //  Windows computes a borderless window's resize borders only at a frame
+    //  change, and a hidden window has had none since its creation: its
+    //  client fills the window and the frame measures zero. A frame change is
+    //  forced first.
+    done = SetWindowPos (hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    CWRA (done);
+
+    maxPx = AddFrameSizePx (maxPx);
+
     done = GetWindowRect (hwnd, &rect);
     CWRA (done);
 
-    monitor = MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
-    done    = GetMonitorInfoW (monitor, &info);
+    monitor = DxuiDisplay::Get().MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
+    done    = DxuiDisplay::Get().GetMonitorInfoW (monitor, &info);
     CWRA (done);
 
     if (mode == MaxSizeMode::Grow)
@@ -175,4 +201,39 @@ void DxuiWindowSizer::ResizeToMaxSize (MaxSizeMode mode)
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindowSizer::AddFrameSizePx
+//
+//  A client size as the window size around it: a resizable window has
+//  invisible resize borders outside its client, and a window size without
+//  them makes the client that much smaller. Before the window has a client
+//  to measure, the client size is returned as given.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SIZE DxuiWindowSizer::AddFrameSizePx (const SIZE & clientPx) const
+{
+    DxuiHwndSource  * source = m_host.GetSizerSource();
+    HWND              hwnd   = source != nullptr ? source->GetHwnd() : nullptr;
+    RECT              window = {};
+    RECT              client = {};
+    SIZE              sizePx = clientPx;
+
+
+
+    if (hwnd != nullptr && GetWindowRect (hwnd, &window) && GetClientRect (hwnd, &client) &&
+        client.right > 0 && client.bottom > 0)
+    {
+        sizePx.cx += (window.right - window.left) - client.right;
+        sizePx.cy += (window.bottom - window.top) - client.bottom;
+    }
+
+    return sizePx;
 }

@@ -78,6 +78,7 @@ enum class LinkOperationKind
     CaptureDisk,
     ListBlockDevices,
     SiderReport,
+    DriveTest,
 };
 
 enum class LinkOperationState
@@ -152,7 +153,7 @@ struct LinkOperation
     //  The devices a List block devices found, for the Apple's history.
     size_t                           devicesFound     = 0;
 
-    //  Sider report: its work, run on the session's thread with the host.
+    //  Sider report and Drive test: its work, run on the session's thread with the host.
     //  report sets the progress in percent, and isCanceled is true once
     //  Cancel is pressed.
     using HostWorkFn = std::function<HRESULT (CassoLinkHost & host, LinkOperation & operation, const std::function<void (int percent)> & report, const std::function<bool ()> & isCanceled)>;
@@ -232,6 +233,10 @@ public:
     //  A packet on the line, as CassoLinkPacketText describes it, for the log
     //  file alone; sent is false for one received.
     virtual void  OnTrace        (bool sent, const std::string & text)                 { UNREFERENCED_PARAMETER (sent); UNREFERENCED_PARAMETER (text); }
+
+    //  An operation's bytes on the line each way, its time and the line's busy
+    //  share, for the log file alone.
+    virtual void  OnThroughput   (const std::string & text)                            { UNREFERENCED_PARAMETER (text); }
 
     //  An operation finished, for the log with the time it started.
     virtual void  OnFinished     (const LinkOperation & operation, const std::string & text) { UNREFERENCED_PARAMETER (operation); OnActivity (text); }

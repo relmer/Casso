@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "FakeThumbnailFiles.h"
+#include "DiskCheck/BootProbe.h"
 #include "DiskCheck/ThumbnailStore.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -241,6 +242,65 @@ public:
         Assert::AreEqual (ThumbnailRecord::kVersion, record.version);
         Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false));
         Assert::IsTrue   (ThumbnailStore::IsCurrent (ThumbnailRecord(), false), L"A new record is from the current boot check");
+
+        record.reason = BootProbe::kpszNoApple3;
+        Assert::IsFalse  (ThumbnailStore::IsCurrent (record, false), L"An Apple /// disk from before the boot check had the machine");
+        record.reason = BootProbe::kpszNoIIgs;
+        Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false), L"An Apple IIgs disk");
+    }
+
+    //  The boot check before the current one had no machine with a Z80 card.
+    //  Its record is current unless the disk is for one.
+    TEST_METHOD (ARecordFromBeforeZ80Cards_IsCurrent_UnlessTheDiskIsForOne)
+    {
+        ThumbnailRecord  record;
+
+
+
+        record.version = ThumbnailRecord::kVersionNoZ80s;
+        record.verdict = "booted";
+        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"A disk that booted");
+
+        record.verdict = "not-tested";
+        record.reason  = BootProbe::kpszNoApple3;
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"A disk for an Apple ///, which the boot check now has");
+
+        record.reason  = BootProbe::kpszNoZ80Before;
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"A disk for a Z80 card");
+        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, true),  L"A thumbnail the user set");
+
+        record.version = ThumbnailRecord::kVersion;
+        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"The current boot check's result");
+
+        record.version = ThumbnailRecord::kVersionNoZ80s + 1;
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"From before the Premium SoftCard IIe");
+
+        record.version = ThumbnailRecord::kVersionNoZ80s - 1;
+        record.reason.clear();
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"An older boot check's");
+    }
+
+    //  An earlier boot check could boot a protected 16-sector disk as a
+    //  13-sector one, which left the result unclear.
+    TEST_METHOD (AnUnclearResult_FromAnEarlierCheck_IsNotCurrent)
+    {
+        ThumbnailRecord  record;
+
+
+
+        for (int version : { ThumbnailRecord::kVersionNoZ80s, ThumbnailRecord::kVersionNoiseThirteen })
+        {
+            record.version = version;
+            record.verdict = "unclear";
+            Assert::IsFalse (ThumbnailStore::IsCurrent (record, false));
+
+            record.verdict = "booted";
+            Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false));
+        }
+
+        record.version = ThumbnailRecord::kVersion;
+        record.verdict = "unclear";
+        Assert::IsTrue (ThumbnailStore::IsCurrent (record, false));
     }
 
     //  Removing the thumbnail the user set from an image with no booted one

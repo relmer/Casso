@@ -145,8 +145,8 @@ private:
 
     static constexpr NamedType  kDos33SpareTypes[] =
     {
-        { 0x20, L"A", L"Applesoft (second A)" },
-        { 0x40, L"B", L"Binary (second B)"    },
+        { 0x20, L"A", L"Applesoft BASIC (second A)" },
+        { 0x40, L"B", L"Binary (second B)"          },
     };
 
     static constexpr NamedType  kProDosTypes[] =
@@ -162,7 +162,7 @@ private:
         { 0xFA, L"INT", L"Integer BASIC"           },
         { 0xFB, L"IVR", L"Integer BASIC variables" },
         { 0xFC, L"BAS", L"Applesoft BASIC"         },
-        { 0xFD, L"VAR", L"Applesoft variables"     },
+        { 0xFD, L"VAR", L"Applesoft BASIC variables" },
         { 0xFE, L"REL", L"Relocatable"             },
         { 0xFF, L"SYS", L"System"                  },
     };

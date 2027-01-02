@@ -5,6 +5,13 @@
 #include "resource.h"
 #include "Core/MachineConfig.h"
 #include "Core/UnicodeSymbols.h"
+#include "InputGlyphIcons.h"
+#include "Machines/Apple3/Apple2EmulationLanguage.h"
+#include "Shell/Input/EmulatorShortcuts.h"
+#include "Shell/Input/IKeyboardLayoutInfo.h"
+#include "Shell/Input/ShortcutSet.h"
+#include "Shell/Input/ShortcutText.h"
+#include "Ui/AppleKeyText.h"
 
 #include "PrinterStatusLed.h"
 #include "VolumeFlyout.h"
@@ -20,77 +27,94 @@
 // documented 3+ line exception rather than moving onto the class.
 static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
 {
-    { IDM_PRINTER_PREVIEW,          MainMenuId::File,    L"Show &printer preview",  nullptr          },
-    { IDM_PRINTER_COPY,             MainMenuId::File,    L"&Copy printout to clipboard",    nullptr   },
-    { IDM_PRINTER_DISCARD,          MainMenuId::File,    L"&Discard printout (tear off)",   nullptr   },
-    { 0,                            MainMenuId::File,    nullptr,                   nullptr          },
-    { IDM_FILE_EXIT,                MainMenuId::File,    L"E&xit",                  nullptr          },
-    { IDM_EDIT_COPY_TEXT,           MainMenuId::Edit,    L"&Copy text",             L"Ctrl+Shift+C"  },
-    { IDM_EDIT_COPY_SCREENSHOT,     MainMenuId::Edit,    L"Copy &screenshot",       L"Ctrl+Alt+C"    },
-    { IDM_EDIT_PASTE,               MainMenuId::Edit,    L"&Paste",                 L"Ctrl+V"        },
-    { IDM_MACHINE_RESET,            MainMenuId::Machine, L"&Reset",                 L"Ctrl+F12"      },
-    { IDM_MACHINE_POWERCYCLE,       MainMenuId::Machine, L"Po&wer cycle",           L"Ctrl+Alt+P"    },
-    { IDM_MACHINE_PAUSE,            MainMenuId::Machine, L"P&ause",                 L"Pause"         },
-    { IDM_MACHINE_ARROWS_JOYSTICK,  MainMenuId::Machine, L"Map arrows to &joystick", L"Ctrl+Shift+J",  true   },
-    { IDM_MACHINE_ARROWS_PADDLE,    MainMenuId::Machine, L"Map mouse to &paddle",   nullptr,          true   },
-    { 0,                            MainMenuId::Machine, nullptr,                   nullptr          },
-    { IDM_VIEW_CONTROLLER_SETTINGS, MainMenuId::Machine, L"&Controller settings...", nullptr         },
-    { IDM_DISK_INSERT1,             MainMenuId::Disk,    L"&Insert drive 1...",     L"Ctrl+1"        },
-    { IDM_DISK_EJECT1,              MainMenuId::Disk,    L"Eject dri&ve 1",         L"Ctrl+Shift+1"  },
-    { IDM_DISK_WP1,                 MainMenuId::Disk,    L"&Write-protect disk 1",  nullptr          },
-    { IDM_DISK_SALVAGE1,            MainMenuId::Disk,    L"Sa&lvage readable sectors...", nullptr    },
-    { IDM_DISK_INSPECT1,            MainMenuId::Disk,    L"Inspect &disk 1...",     nullptr          },
-    { IDM_DISK_THUMBNAIL1,          MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail", nullptr },
-    { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
-    { IDM_STORAGE_ATTACH_APPLE35,   MainMenuId::Disk,    L"Attac&h a 3.5-inch drive", nullptr        },
-    { IDM_STORAGE_ATTACH_FLOPPY,    MainMenuId::Disk,    L"&Attach a 5.25-inch drive", nullptr       },
-    { IDM_STORAGE_DRIVE2,           MainMenuId::Disk,    L"Attac&h drive 2",        nullptr          },
-    { IDM_DISK_INSERT2,             MainMenuId::Disk,    L"I&nsert drive 2...",     L"Ctrl+2"        },
-    { IDM_DISK_EJECT2,              MainMenuId::Disk,    L"Eje&ct drive 2",         L"Ctrl+Shift+2"  },
-    { IDM_DISK_WP2,                 MainMenuId::Disk,    L"Write-&protect disk 2",  nullptr          },
-    { IDM_DISK_SALVAGE2,            MainMenuId::Disk,    L"Salvage readable sec&tors...", nullptr    },
-    { IDM_DISK_INSPECT2,            MainMenuId::Disk,    L"Inspect dis&k 2...",     nullptr          },
-    { IDM_DISK_THUMBNAIL2,          MainMenuId::Disk,    L"Save screenshot as disk 2's thum&bnail", nullptr },
-    { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
-    { IDM_DISK_INSERT3,             MainMenuId::Disk,    L"In&sert drive 3...",     L"Ctrl+3"        },
-    { IDM_DISK_EJECT3,              MainMenuId::Disk,    L"Eject d&rive 3",         L"Ctrl+Shift+3"  },
-    { IDM_DISK_WP3,                 MainMenuId::Disk,    L"&Write-protect disk 3",  nullptr          },
-    { IDM_DISK_SALVAGE3,            MainMenuId::Disk,    L"Sa&lvage readable sectors...", nullptr    },
-    { IDM_DISK_INSPECT3,            MainMenuId::Disk,    L"Inspect &disk 3...",     nullptr          },
-    { IDM_DISK_THUMBNAIL3,          MainMenuId::Disk,    L"Save screenshot as disk 3's thu&mbnail", nullptr },
-    { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
-    { IDM_STORAGE_RECORDER,         MainMenuId::Disk,    L"Attach ca&ssette recorder", nullptr       },
-    { IDM_TAPE_INSERT,              MainMenuId::Disk,    L"Insert t&ape...",        nullptr          },
-    { IDM_TAPE_PLAY,                MainMenuId::Disk,    L"Pla&y tape",             nullptr          },
-    { IDM_TAPE_STOP,                MainMenuId::Disk,    L"St&op tape",             nullptr          },
-    { IDM_TAPE_REWIND,              MainMenuId::Disk,    L"&Rewind tape",           nullptr          },
-    { IDM_TAPE_FASTFORWARD,         MainMenuId::Disk,    L"&Fast-forward tape",     nullptr          },
-    { IDM_TAPE_EJECT,               MainMenuId::Disk,    L"E&ject tape",            nullptr          },
-    { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
-    { IDM_DISK_OPEN_CASSO_EXPLORER, MainMenuId::Disk,    L"Browse disks in Casso &Explorer...", nullptr },
-    { IDM_VIEW_FULLSCREEN,          MainMenuId::View,    L"&Full screen",           L"Alt+Enter"     },
-    { IDM_VIEW_AUTOHIDE_DRIVES,     MainMenuId::View,    L"&Auto-hide drives",      nullptr,          true   },
-    { IDM_VIEW_FLOPPIES_ON_DESK,    MainMenuId::View,    L"Show f&loppy drives on the desk", nullptr     },
-    { IDM_VIEW_HARD_DISKS_ON_DESK,  MainMenuId::View,    L"Show &hard disks on the desk", nullptr        },
-    { IDM_VIEW_RECORDER_ON_DESK,    MainMenuId::View,    L"Show the &cassette recorder on the desk", nullptr },
-    { IDM_VIEW_FLOPPY_PAIR_BESIDE,  MainMenuId::View,    L"Show floppy drives beside the &monitor", nullptr },
-    { IDM_VIEW_DRIVE_STRIP,         MainMenuId::View,    L"Drive &strip",           L"F8"            },
-    { IDM_VIEW_STATUS_BAR,          MainMenuId::View,    L"Status &bar",            nullptr,          true   },
-    { IDM_VIEW_MONITOR_FRAME,       MainMenuId::View,    L"Hide mo&nitor frame",    nullptr          },
-    { IDM_VIEW_SWITCH_BAR,          MainMenuId::View,    L"Hide //c s&witch bar",   nullptr          },
-    { IDM_VIEW_ZOOM_IN,             MainMenuId::View,    L"Zoom &in",               L"Ctrl++"        },
-    { IDM_VIEW_ZOOM_OUT,            MainMenuId::View,    L"Zoom &out",              L"Ctrl+-"        },
-    { IDM_VIEW_RESET_SIZE,          MainMenuId::View,    L"&Reset view",            L"Ctrl+0"        },
-    { IDM_VIEW_FRAME_RATE,          MainMenuId::View,    L"Frame &rate",            nullptr,          true   },
-    { IDM_VIEW_SCENE_VIEW,          MainMenuId::View,    L"Scene &pose",            nullptr,          true   },
-    { 0,                            MainMenuId::View,    nullptr,                   nullptr          },
-    { IDM_VIEW_SETTINGS,            MainMenuId::View,    L"Se&ttings...",           L"Ctrl+,"        },
-    { IDM_HELP_KEYMAP,              MainMenuId::Help,    L"&Keyboard map",          L"F1"            },
-    { IDM_HELP_CHECK_UPDATES,       MainMenuId::Help,    L"&Check for updates...",  nullptr          },
-    { IDM_HELP_ABOUT,               MainMenuId::Help,    L"&About Casso...",        nullptr          },
-    { IDM_MACHINE_STEP,             MainMenuId::Debug,   L"&Step",                  L"F11"           },
-    { 0,                            MainMenuId::Debug,   nullptr,                   nullptr          },
-    { IDM_DEBUG_SAVE_TRACE,         MainMenuId::Debug,   L"Save CPU &trace",        nullptr          },
+    { IDM_FILE_SAVE_STATE,              MainMenuId::File,    L"&Save state..."                                                   },
+    { IDM_FILE_LOAD_STATE,              MainMenuId::File,    L"&Load state..."                                                   },
+    { 0,                                MainMenuId::File,    nullptr                                                             },
+    { IDM_PRINTER_PREVIEW,              MainMenuId::File,    L"Show &printer preview"                                            },
+    { IDM_PRINTER_COPY,                 MainMenuId::File,    L"&Copy printout to clipboard"                                      },
+    { IDM_PRINTER_DISCARD,              MainMenuId::File,    L"&Discard printout (tear off)"                                     },
+    { 0,                                MainMenuId::File,    nullptr                                                             },
+    { IDM_FILE_EXIT,                    MainMenuId::File,    L"E&xit"                                                            },
+    { IDM_EDIT_COPY_TEXT,               MainMenuId::Edit,    L"&Copy text"                                                       },
+    { IDM_EDIT_COPY_SCREENSHOT,         MainMenuId::Edit,    L"Copy &screenshot"                                                 },
+    { IDM_EDIT_PASTE,                   MainMenuId::Edit,    L"&Paste"                                                           },
+    { IDM_MACHINE_RESET,                MainMenuId::Machine, L"&Reset"                                                           },
+    { IDM_MACHINE_POWERCYCLE,           MainMenuId::Machine, L"Po&wer cycle"                                                     },
+    { IDM_MACHINE_REBOOT,               MainMenuId::Machine, L"Re&boot"                                                          },
+    { IDM_MACHINE_PAUSE,                MainMenuId::Machine, L"P&ause"                                                           },
+    { IDM_MACHINE_ARROWS_JOYSTICK,      MainMenuId::Machine, L"Map arrows to &joystick",                           true          },
+    { IDM_MACHINE_ARROWS_PADDLE,        MainMenuId::Machine, L"Map mouse to &paddle",                              true          },
+    { 0,                                MainMenuId::Machine, nullptr                                                             },
+    { IDM_MACHINE_CONFIGURATION,        MainMenuId::Machine, L"Co&nfiguration..."                                                },
+    { IDM_VIEW_CONTROLLER_SETTINGS,     MainMenuId::Machine, L"&Controller settings..."                                          },
+    { IDM_DISK_INSERT1,                 MainMenuId::Disk,    L"&Insert drive 1...",                                false, true   },
+    { IDM_DISK_EJECT1,                  MainMenuId::Disk,    L"Eject dri&ve 1",                                    false, true   },
+    { IDM_DISK_WP1,                     MainMenuId::Disk,    L"&Write-protect disk 1",                             false, true   },
+    { IDM_DISK_SALVAGE1,                MainMenuId::Disk,    L"Sa&lvage readable sectors...",                      false, true   },
+    { IDM_DISK_INSPECT1,                MainMenuId::Disk,    L"Inspect &disk 1...",                                false, true   },
+    { IDM_DISK_THUMBNAIL1,              MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail",            false, true   },
+    { IDM_DISK_INSERT2,                 MainMenuId::Disk,    L"I&nsert drive 2...",                                false, true   },
+    { IDM_DISK_EJECT2,                  MainMenuId::Disk,    L"Eje&ct drive 2",                                    false, true   },
+    { IDM_DISK_WP2,                     MainMenuId::Disk,    L"Write-&protect disk 2",                             false, true   },
+    { IDM_DISK_SALVAGE2,                MainMenuId::Disk,    L"Salvage readable sec&tors...",                      false, true   },
+    { IDM_DISK_INSPECT2,                MainMenuId::Disk,    L"Inspect dis&k 2...",                                false, true   },
+    { IDM_DISK_THUMBNAIL2,              MainMenuId::Disk,    L"Save screenshot as disk 2's thum&bnail",            false, true   },
+    { IDM_DISK_INSERT3,                 MainMenuId::Disk,    L"In&sert drive 3...",                                false, true   },
+    { IDM_DISK_EJECT3,                  MainMenuId::Disk,    L"Eject d&rive 3",                                    false, true   },
+    { IDM_DISK_WP3,                     MainMenuId::Disk,    L"&Write-protect disk 3",                             false, true   },
+    { IDM_DISK_SALVAGE3,                MainMenuId::Disk,    L"Sa&lvage readable sectors...",                      false, true   },
+    { IDM_DISK_INSPECT3,                MainMenuId::Disk,    L"Inspect &disk 3...",                                false, true   },
+    { IDM_DISK_THUMBNAIL3,              MainMenuId::Disk,    L"Save screenshot as disk 3's thu&mbnail",            false, true   },
+    { IDM_DISK_INSERT4,                 MainMenuId::Disk,    L"Insert drive &4...",                                false, true   },
+    { IDM_DISK_EJECT4,                  MainMenuId::Disk,    L"E&ject drive 4",                                    false, true   },
+    { IDM_DISK_WP4,                     MainMenuId::Disk,    L"Write-pr&otect disk 4",                             false, true   },
+    { IDM_DISK_SALVAGE4,                MainMenuId::Disk,    L"Salva&ge readable sectors...",                      false, true   },
+    { IDM_DISK_INSPECT4,                MainMenuId::Disk,    L"Inspect disk 4...",                                 false, true   },
+    { IDM_DISK_THUMBNAIL4,              MainMenuId::Disk,    L"Save screenshot as disk 4's th&umbnail",            false, true   },
+    { IDM_STORAGE_ATTACH_APPLE35,       MainMenuId::Disk,    L"Attac&h a 3.5-inch drive"                                         },
+    { IDM_STORAGE_ATTACH_FLOPPY,        MainMenuId::Disk,    L"&Attach a 5.25-inch drive"                                        },
+    { IDM_STORAGE_DRIVE2,               MainMenuId::Disk,    L"Attac&h drive 2"                                                  },
+    { 0,                                MainMenuId::Disk,    nullptr                                                             },
+    { IDM_STORAGE_RECORDER,             MainMenuId::Disk,    L"Attach ca&ssette recorder"                                        },
+    { IDM_TAPE_INSERT,                  MainMenuId::Disk,    L"Insert t&ape..."                                                  },
+    { IDM_TAPE_PLAY,                    MainMenuId::Disk,    L"Pla&y tape"                                                       },
+    { IDM_TAPE_STOP,                    MainMenuId::Disk,    L"St&op tape"                                                       },
+    { IDM_TAPE_REWIND,                  MainMenuId::Disk,    L"&Rewind tape"                                                     },
+    { IDM_TAPE_FASTFORWARD,             MainMenuId::Disk,    L"&Fast-forward tape"                                               },
+    { IDM_TAPE_EJECT,                   MainMenuId::Disk,    L"E&ject tape"                                                      },
+    { 0,                                MainMenuId::Disk,    nullptr                                                             },
+    { IDM_DISK_OPEN_CASSO_EXPLORER,     MainMenuId::Disk,    L"Browse disks in Casso &Explorer..."                               },
+    { IDM_VIEW_FULLSCREEN,              MainMenuId::View,    L"&Full screen"                                                     },
+    { IDM_VIEW_ZOOM_IN,                 MainMenuId::View,    L"Zoom &in"                                                         },
+    { IDM_VIEW_ZOOM_OUT,                MainMenuId::View,    L"Zoom &out"                                                        },
+    { IDM_VIEW_RESET_SIZE,              MainMenuId::View,    L"&Reset view"                                                      },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_AUTOHIDE_DRIVES,         MainMenuId::View,    L"&Auto-hide drives",                                 true          },
+    { IDM_VIEW_DRIVE_STRIP,             MainMenuId::View,    L"Drive &strip"                                                     },
+    { IDM_VIEW_FLOPPIES_ON_DESK,        MainMenuId::View,    L"Show f&loppy drives on the desk"                                  },
+    { IDM_VIEW_FLOPPY_PAIR_BESIDE,      MainMenuId::View,    L"Show floppy drives beside the &monitor"                           },
+    { IDM_VIEW_HARD_DISKS_ON_DESK,      MainMenuId::View,    L"Show &hard disks on the desk"                                     },
+    { IDM_VIEW_RECORDER_ON_DESK,        MainMenuId::View,    L"Show the &cassette recorder on the desk"                          },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_MONITOR_FRAME,           MainMenuId::View,    L"Hide mo&nitor frame"                                              },
+    { IDM_VIEW_APPLE3_CASE,             MainMenuId::View,    L"Hide Apple /// &case"                                             },
+    { IDM_VIEW_SWITCH_BAR,              MainMenuId::View,    L"Hide //c s&witch bar"                                             },
+    { IDM_VIEW_STATUS_BAR,              MainMenuId::View,    L"Status &bar",                                       true          },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_FRAME_RATE,              MainMenuId::View,    L"Fram&e rate",                                       true          },
+    { IDM_VIEW_SCENE_VIEW,              MainMenuId::View,    L"Scene &pose",                                       true          },
+    { 0,                                MainMenuId::View,    nullptr                                                             },
+    { IDM_VIEW_SETTINGS,                MainMenuId::View,    L"Se&ttings..."                                                     },
+    { IDM_HELP_KEYMAP,                  MainMenuId::Help,    L"&Keyboard map"                                                    },
+    { IDM_HELP_CHECK_UPDATES,           MainMenuId::Help,    L"&Check for updates..."                                            },
+    { IDM_HELP_ABOUT,                   MainMenuId::Help,    L"&About Casso..."                                                  },
+    { IDM_MACHINE_STEP,                 MainMenuId::Debug,   L"&Step"                                                            },
+    { IDM_VIEW_DISK2_LOG,               MainMenuId::Debug,   L"&Disk log"                                                        },
+    { IDM_VIEW_INPUT_LOG,               MainMenuId::Debug,   L"&Input log"                                                       },
+    { IDM_VIEW_DEBUGGER,                MainMenuId::Debug,   L"Debugger..."                                                      },
+    { IDM_DEBUG_RESTART,                MainMenuId::Debug,   L"&Restart under debugger"                                          },
+    { 0,                                MainMenuId::Debug,   nullptr                                                             },
+    { IDM_DEBUG_SAVE_TRACE,             MainMenuId::Debug,   L"Save CPU &trace"                                                  },
 };
 
 // The entries of the toolbar under the menu and of the status bar along the
@@ -121,9 +145,11 @@ struct ToolbarRow
 
 // Segoe MDL2 Assets codepoints.
 static constexpr const wchar_t * s_kGlyphSettings   = L"\uE713";   // gear
+static constexpr const wchar_t * s_kGlyphConfigure  = L"\uE9E9";   // three sliders
 static constexpr const wchar_t * s_kGlyphScreenshot = L"\uE722";   // camera
 static constexpr const wchar_t * s_kGlyphReset      = L"\uE72C";   // refresh arrow
 static constexpr const wchar_t * s_kGlyphPower      = L"\uE7E8";   // power symbol
+static constexpr const wchar_t * s_kGlyphReboot     = L"\uE895";   // two arrows in a loop
 static constexpr const wchar_t * s_kGlyphVolume     = L"\uE767";   // speaker
 static constexpr const wchar_t * s_kGlyphMuted      = L"\uE74F";   // muted speaker
 static constexpr const wchar_t * s_kGlyphPrint      = L"\uE749";   // printer (monoline, matches the set)
@@ -182,30 +208,33 @@ static constexpr DxuiVectorIcon  s_kSlotCardIcon =
 
 static constexpr ToolbarRow  s_kToolbarRows[] =
 {
-    { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr, 9, 9, false },
-    { IDM_MACHINE_RESET,            DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",          nullptr, 8, 8, false },
-    { IDM_MACHINE_PAUSE,            DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",          nullptr, 2, 2, false },
-    { IDM_DISK_OPEN_CASSO_EXPLORER, DxuiToolbar::Kind::Command,  1, s_kGlyphExplorer,   L"Casso Explorer", nullptr, 7, 7, false },
-    { IDM_EDIT_PASTE,               DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",          nullptr, 3, 3, false },
-    { IDM_EDIT_COPY_SCREENSHOT,     DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",     nullptr, 4, 4, false },
-    { IDM_VIEW_FULLSCREEN,          DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen",    nullptr, 6, 6, false },
-    { IDM_PRINTER_PREVIEW,          DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",        nullptr, 5, 5, false },
-    { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr, 0, 0, true  },
+    { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr,  9,  9, false },
+    { IDM_MACHINE_RESET,            DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",          nullptr,  8,  8, false },
+    { IDM_MACHINE_REBOOT,           DxuiToolbar::Kind::Command,  0, s_kGlyphReboot,     L"Reboot",         nullptr, 10, 10, false },
+    { IDM_MACHINE_PAUSE,            DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",          nullptr,  2,  2, false },
+    { IDM_DISK_OPEN_CASSO_EXPLORER, DxuiToolbar::Kind::Command,  1, s_kGlyphExplorer,   L"Casso Explorer", nullptr,  7,  7, false },
+    { IDM_EDIT_PASTE,               DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",          nullptr,  3,  3, false },
+    { IDM_EDIT_COPY_SCREENSHOT,     DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",     nullptr,  4,  4, false },
+    { IDM_VIEW_FULLSCREEN,          DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen",    nullptr,  6,  6, false },
+    { IDM_PRINTER_PREVIEW,          DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",        nullptr,  5,  5, false },
+    { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr,  0,  0, true  },
 };
 
-// The machine, speed and zoom cells have no glyph, so they are labeled at
-// every width. The monitor color cell has one, and its priority of -1 keeps
-// the color's label beside it.
+// The machine, speed, emulation, and zoom cells have no glyph, so they are
+// labeled at every width. The monitor color cell has one, and with its priority
+// of -1 the color's label is always beside it.
 static constexpr ToolbarRow  s_kStatusRows[] =
 {
-    { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, 5, false },
-    { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, 6, false },
-    { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, 7, false },
-    { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       1, 1, false },
-    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, s_kGlyphMonitor, nullptr,     L"Monitor color",              -1, 4, false },
-    { EmulatorCommands::kIdTheme,   DxuiToolbar::Kind::DropDown, 5, s_kGlyphColor,  nullptr,      L"Theme",                       3, 3, false },
-    { EmulatorCommands::kIdVolume,  DxuiToolbar::Kind::Flyout,   6, s_kGlyphVolume, L"Volume",    L"Mute",                        0, 9, true  },
-    { EmulatorCommands::kIdZoom,    DxuiToolbar::Kind::DropDown, 7, nullptr,        nullptr,      L"Zoom",                       -1, 8, true  },
+    { EmulatorCommands::kIdMachine,   DxuiToolbar::Kind::DropDown, 0, nullptr,           nullptr,       L"Machine",                    -1, 5, false },
+    { IDM_MACHINE_CONFIGURATION,      DxuiToolbar::Kind::Command,  0, s_kGlyphConfigure, nullptr,       nullptr,                        0, 0, false },
+    { EmulatorCommands::kIdSpeed,     DxuiToolbar::Kind::DropDown, 1, nullptr,           nullptr,       L"Speed",                      -1, 6, false },
+    { EmulatorCommands::kIdEmulation, DxuiToolbar::Kind::DropDown, 2, nullptr,           nullptr,       L"Apple II emulation",         -1, 2, false },
+    { EmulatorCommands::kIdPaddle,    DxuiToolbar::Kind::DropDown, 3, nullptr,           L"Controller", L"Joystick and paddle source", -1, 7, false },
+    { EmulatorCommands::kIdMouse,     DxuiToolbar::Kind::Toggle,   4, s_kGlyphMouse,     L"Mouse",      L"Mouse",                       1, 1, false },
+    { EmulatorCommands::kIdColor,     DxuiToolbar::Kind::DropDown, 5, s_kGlyphMonitor,   nullptr,       L"Monitor color",              -1, 4, false },
+    { EmulatorCommands::kIdTheme,     DxuiToolbar::Kind::DropDown, 6, s_kGlyphColor,     nullptr,       L"Theme",                       3, 3, false },
+    { EmulatorCommands::kIdVolume,    DxuiToolbar::Kind::Flyout,   7, s_kGlyphVolume,    L"Volume",     L"Mute",                        0, 9, true  },
+    { EmulatorCommands::kIdZoom,      DxuiToolbar::Kind::DropDown, 8, nullptr,           nullptr,       L"Zoom",                       -1, 8, true  },
 };
 
 // The speed picker's rows: the command each dispatches and its multiple of the
@@ -284,11 +313,10 @@ EmulatorCommands::EmulatorCommands()
             continue;
         }
 
-        cmd              = std::make_shared<DxuiCommand>();
-        cmd->id          = commandId;
-        cmd->label       = e.label;
-        cmd->accelerator = (e.accelerator != nullptr) ? std::wstring (e.accelerator) : std::wstring();
-        staticLabel      = cmd->label;
+        cmd         = std::make_shared<DxuiCommand>();
+        cmd->id     = commandId;
+        cmd->label  = e.label;
+        staticLabel = cmd->label;
 
         cmd->dispatch = [this, commandId] ()
         {
@@ -394,6 +422,24 @@ EmulatorCommands::EmulatorCommands()
         m_speedRows.push_back (std::move (cmd));
     }
 
+    for (Apple2EmulationLanguage language : Apple2EmulationLanguages::kChoices)
+    {
+        std::shared_ptr<DxuiCommand>  cmd = std::make_shared<DxuiCommand>();
+
+        cmd->id        = (int) language;
+        cmd->label     = Apple2EmulationLanguages::GetLabel (language);
+        cmd->isChecked = [this, language] () { return IsEmulationActive (language); };
+        cmd->dispatch  = [this, language] ()
+        {
+            if (m_onApple2EmulationPicked && !IsEmulationActive (language))
+            {
+                m_onApple2EmulationPicked (language);
+            }
+        };
+
+        m_emulationRows.push_back (std::move (cmd));
+    }
+
     RebuildActionTips();
 }
 
@@ -413,11 +459,13 @@ EmulatorCommands::EmulatorCommands()
 
 void EmulatorCommands::BindStatusFaces()
 {
-    std::shared_ptr<DxuiCommand>  machine = FindMutable (kIdMachine);
-    std::shared_ptr<DxuiCommand>  speed   = FindMutable (kIdSpeed);
-    std::shared_ptr<DxuiCommand>  color   = FindMutable (kIdColor);
-    std::shared_ptr<DxuiCommand>  theme   = FindMutable (kIdTheme);
-    std::shared_ptr<DxuiCommand>  zoom    = FindMutable (kIdZoom);
+    std::shared_ptr<DxuiCommand>  machine   = FindMutable (kIdMachine);
+    std::shared_ptr<DxuiCommand>  configure = FindMutable (IDM_MACHINE_CONFIGURATION);
+    std::shared_ptr<DxuiCommand>  speed     = FindMutable (kIdSpeed);
+    std::shared_ptr<DxuiCommand>  emulation = FindMutable (kIdEmulation);
+    std::shared_ptr<DxuiCommand>  color     = FindMutable (kIdColor);
+    std::shared_ptr<DxuiCommand>  theme     = FindMutable (kIdTheme);
+    std::shared_ptr<DxuiCommand>  zoom      = FindMutable (kIdZoom);
 
 
 
@@ -427,10 +475,25 @@ void EmulatorCommands::BindStatusFaces()
         machine->labelText = [this] () { return m_machineName.empty() ? std::wstring (L"Machine") : m_machineName; };
     }
 
+    // The menu row's label is "Configuration...", under the Machine menu, so
+    // the button's tip has the window's full title.
+    if (configure != nullptr)
+    {
+        configure->tipText = [cell = configure.get()] () { return cell->accelerator.empty() ? std::wstring (L"Machine configuration")
+                                                                                            : L"Machine configuration (" + cell->accelerator + L")"; };
+    }
+
     if (speed != nullptr)
     {
-        speed->tip       = speed->label;
-        speed->labelText = [this, cell = speed.get()] () { cell->tip = GetSpeedTip(); return GetSpeedLabel(); };
+        speed->tip              = speed->label;
+        speed->labelText        = [this, cell = speed.get()] () { cell->tip = GetSpeedTip(); return GetSpeedLabel (false); };
+        speed->compactLabelText = [this] () { return GetSpeedLabel (true); };
+    }
+
+    if (emulation != nullptr)
+    {
+        emulation->tip       = L"Apple II emulation (a change restarts the machine)";
+        emulation->labelText = [this] () { return GetEmulationLabel(); };
     }
 
     if (color != nullptr)
@@ -463,19 +526,22 @@ void EmulatorCommands::BindStatusFaces()
 //  The speed cell's face: the checked speed row's label. While the CPU runs at
 //  another speed, the label is followed by that speed, with an icon for the
 //  reason: "4 MHz (disk 1 MHz)" when the accelerator is slowed, and
-//  "1 MHz (disk Max)" during a fast load. A checked Max is the whole label.
+//  "1 MHz (disk Max)" during a fast load. The Apple ///'s 1 MHz mode is
+//  "2 MHz (1 MHz software requested)", half the machine's clock, or
+//  "2 MHz (1 MHz SW REQ)" when compact. A checked Max is the whole label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring EmulatorCommands::GetSpeedLabel() const
+std::wstring EmulatorCommands::GetSpeedLabel (bool isCompact) const
 {
-    TurboReason       turbo    = m_turboReason ? m_turboReason() : TurboReason::None;
-    SlowdownReason    slowdown = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
-    uint32_t          clockHz  = m_machineClockHz ? m_machineClockHz() : kAppleCpuClock;
-    const SpeedRow  * selected = &s_kSpeedRows[0];
-    const wchar_t   * icon     = nullptr;
-    std::wstring      label;
-    std::wstring      actual;
+    constexpr uint32_t  kSlowClockDivisor = 2;
+    TurboReason         turbo             = m_turboReason ? m_turboReason() : TurboReason::None;
+    SlowdownReason      slowdown          = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
+    uint32_t            clockHz           = m_machineClockHz ? m_machineClockHz() : kAppleCpuClock;
+    const SpeedRow    * selected          = &s_kSpeedRows[0];
+    const wchar_t     * icon              = nullptr;
+    std::wstring        label;
+    std::wstring        actual;
 
 
 
@@ -512,7 +578,12 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
     }
     else if (slowdown != SlowdownReason::None)
     {
-        actual = FormatMhz (clockHz, selected->multiple);
+        actual = FormatMhz ((slowdown == SlowdownReason::SlowClock) ? clockHz / kSlowClockDivisor : clockHz, selected->multiple);
+
+        if (slowdown == SlowdownReason::SlowClock)
+        {
+            return std::format (L"{} ({} {})", label, actual, isCompact ? L"SW REQ" : L"software requested");
+        }
 
         switch (slowdown)
         {
@@ -673,6 +744,62 @@ std::wstring EmulatorCommands::GetMonitorColorLabel() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorCommands::IsEmulationActive
+//
+//  Whether the machine is running as `language` starts it. A machine whose
+//  mode differs from its setting has no active language, so any pick
+//  restarts it: one that booted the emulation disk with the setting off, or
+//  one whose emulation disk was missing when it started.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorCommands::IsEmulationActive (Apple2EmulationLanguage language) const
+{
+    bool  isPicked = m_apple2Emulation && m_apple2Emulation() == language;
+
+
+
+    return isPicked && IsApple2Mode() == (language != Apple2EmulationLanguage::None);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetEmulationLabel
+//
+//  The mode the machine is in now. It is "Apple II" for emulation that a boot
+//  of the emulation disk started, since the setting has no language then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::GetEmulationLabel() const
+{
+    Apple2EmulationLanguage  language = m_apple2Emulation ? m_apple2Emulation().value_or (Apple2EmulationLanguage::None) : Apple2EmulationLanguage::None;
+    const wchar_t          * state    = Apple2EmulationLanguages::GetLabel (language);
+
+
+
+    if (!IsApple2Mode())
+    {
+        state = Apple2EmulationLanguages::GetLabel (Apple2EmulationLanguage::None);
+    }
+    else if (language == Apple2EmulationLanguage::None)
+    {
+        state = L"Apple II";
+    }
+
+    return std::format (L"Emulation: {}", state);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorCommands::GetStatusFaceKey
 //
 //  Every status cell's label in one string, so the host can lay the bar out
@@ -688,9 +815,10 @@ std::wstring EmulatorCommands::GetStatusFaceKey() const
 
     for (const ToolbarRow & row : s_kStatusRows)
     {
-        std::shared_ptr<const DxuiCommand>  cmd = Find (row.id);
+        std::shared_ptr<const DxuiCommand>  cmd       = Find (row.id);
+        bool                                isPresent = row.id != kIdEmulation || HasApple2Emulation();
 
-        if (cmd != nullptr)
+        if (cmd != nullptr && isPresent)
         {
             key += cmd->GetShortText();
             key += L'\n';
@@ -895,15 +1023,16 @@ std::string EmulatorCommands::EmitParityMarkdown()
 
     for (const EmulatorMenuEntry & e : s_kMenuEntries)
     {
-        char            buf[256]      = {};
-        const wchar_t * menuName      = GetMenuName (e.menu);
-        std::wstring    menuStripped;
-        std::wstring    labelStripped;
-        int             mnIdx         = -1;
-        wchar_t         mnCh          = 0;
-        char            menuBuf[32]   = {};
-        char            labelBuf[128] = {};
-        char            accelBuf[64]  = {};
+        const ShortcutCommand  * command       = EmulatorShortcuts::Find (e.commandId);
+        char                     buf[256]      = {};
+        const wchar_t          * menuName      = GetMenuName (e.menu);
+        std::wstring             menuStripped;
+        std::wstring             labelStripped;
+        int                      mnIdx         = -1;
+        wchar_t                  mnCh          = 0;
+        char                     menuBuf[32]   = {};
+        char                     labelBuf[128] = {};
+        char                     accelBuf[64]  = {};
 
         if (IsSeparator (e))
         {
@@ -916,9 +1045,11 @@ std::string EmulatorCommands::EmitParityMarkdown()
         WideCharToMultiByte (CP_UTF8, 0, menuStripped.c_str(),  -1, menuBuf,  sizeof (menuBuf),  nullptr, nullptr);
         WideCharToMultiByte (CP_UTF8, 0, labelStripped.c_str(), -1, labelBuf, sizeof (labelBuf), nullptr, nullptr);
 
-        if (e.accelerator != nullptr)
+        if (command != nullptr && !command->defaults.empty())
         {
-            WideCharToMultiByte (CP_UTF8, 0, e.accelerator, -1, accelBuf, sizeof (accelBuf), nullptr, nullptr);
+            std::wstring  text = ShortcutText::Format (command->defaults.front(), NullKeyboardLayoutInfo());
+
+            WideCharToMultiByte (CP_UTF8, 0, text.c_str(), -1, accelBuf, sizeof (accelBuf), nullptr, nullptr);
         }
 
         snprintf (buf, sizeof (buf), "| %u | %s | %s | %s |\n", (unsigned) e.commandId, menuBuf, labelBuf, accelBuf);
@@ -926,6 +1057,32 @@ std::string EmulatorCommands::EmitParityMarkdown()
     }
 
     return os.str();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::SetShortcutText
+//
+//  A menu row shows one shortcut, so a command with several shows its first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorCommands::SetShortcutText (const ShortcutSet & shortcuts, const IKeyboardLayoutInfo & layout)
+{
+    for (const ShortcutCommand & shortcut : EmulatorShortcuts::GetCommands())
+    {
+        const std::vector<DxuiKeyStroke>  & strokes = shortcuts.GetStrokes (shortcut.commandId);
+        std::shared_ptr<DxuiCommand>        command = FindMutable (shortcut.commandId);
+
+        if (command != nullptr)
+        {
+            command->accelerator = strokes.empty() ? std::wstring() : ShortcutText::Format (strokes.front(), layout);
+        }
+    }
 }
 
 
@@ -1003,21 +1160,25 @@ std::shared_ptr<DxuiCommand> EmulatorCommands::FindMutable (int commandId)
 //  Reset and Power say which machine they act on, so the tips are composed
 //  rather than fixed. Reset's also carries the reboot chord on a line of its
 //  own, written as the two keycaps and nothing else: a chord is a picture of
-//  what to hold. Which host key stands in for the apple is the keyboard map's
-//  job, and repeating it in every tip that mentions the key made each one wrap.
+//  which keys to press. The PC key used for the Apple key is on the Keyboard tab
+//  in Settings, and repeating it in every tip with that key made each one wrap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorCommands::RebuildActionTips()
 {
     std::wstring                  machine = m_machineName.empty() ? std::wstring (L"machine") : m_machineName;
-    std::wstring                  apple   = DxuiTextRenderer::HasSymbolFont()
-                                                ? std::wstring (s_kpszOpenApple)
-                                                : std::wstring (L"Open Apple");
+    std::wstring                  apple   = AppleKeyText::GetOpen();
     std::shared_ptr<DxuiCommand>  reset   = FindMutable (IDM_MACHINE_RESET);
     std::shared_ptr<DxuiCommand>  power   = FindMutable (IDM_MACHINE_POWERCYCLE);
+    std::shared_ptr<DxuiCommand>  reboot  = FindMutable (IDM_MACHINE_REBOOT);
 
 
+
+    if (reboot != nullptr)
+    {
+        reboot->tip = L"Reboot the " + machine;
+    }
 
     if (reset != nullptr)
     {
@@ -1026,7 +1187,7 @@ void EmulatorCommands::RebuildActionTips()
 
     if (power != nullptr)
     {
-        power->tip = L"Power-cycle the " + machine;
+        power->tip = L"Power-cycle the " + machine + L" (Ctrl+click)";
     }
 }
 
@@ -1187,6 +1348,30 @@ std::vector<DxuiPopupMenuItem> EmulatorCommands::GetSpeedItems() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorCommands::GetEmulationItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EmulatorCommands::GetEmulationItems() const
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    for (const std::shared_ptr<DxuiCommand> & cmd : m_emulationRows)
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (cmd));
+    }
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorCommands::GetZoomItems
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1307,6 +1492,13 @@ std::vector<DxuiMenuBarItem> EmulatorCommands::BuildMenuItems() const
 
         topItem.label = GetMenuName ((MainMenuId) m);
 
+        if ((MainMenuId) m == MainMenuId::Disk)
+        {
+            topItem.submenu = BuildStorageItems ({}, false);
+            items.push_back (std::move (topItem));
+            continue;
+        }
+
         for (const EmulatorMenuEntry & e : s_kMenuEntries)
         {
             if (e.menu != (MainMenuId) m)
@@ -1326,6 +1518,56 @@ std::vector<DxuiMenuBarItem> EmulatorCommands::BuildMenuItems() const
 
         items.push_back (std::move (topItem));
     }
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::BuildStorageItems
+//
+//  A drive's access key is the digit its title ends with, the drive number or
+//  SCSI ID, when no earlier drive has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EmulatorCommands::BuildStorageItems (std::vector<StorageDriveMenu> drives, bool isDrive2Attached) const
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    for (StorageDriveMenu & drive : drives)
+    {
+        std::shared_ptr<DxuiCommand>  parent = std::make_shared<DxuiCommand>();
+
+        parent->label = drive.title;
+
+        if (!drive.title.empty() && iswdigit (drive.title.back()))
+        {
+            parent->label.insert (drive.title.size() - 1, 1, L'&');
+        }
+
+        items.push_back (DxuiPopupMenuItem::ForSubmenu (parent, std::move (drive.rows)));
+    }
+
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+
+    for (const EmulatorMenuEntry & e : s_kMenuEntries)
+    {
+        if (e.menu != MainMenuId::Disk || e.isInDriveMenu || (e.commandId == IDM_STORAGE_DRIVE2 && isDrive2Attached))
+        {
+            continue;
+        }
+
+        items.push_back (IsSeparator (e) ? DxuiPopupMenuItem::ForSeparator() : DxuiPopupMenuItem::ForCommand (Find (e.commandId)));
+    }
+
+    DxuiAccessKeys::MakeUnique (items);
 
     return items;
 }
@@ -1775,8 +2017,8 @@ std::vector<DxuiPopupMenuItem> EmulatorCommands::GetPaddlePickerItems() const
 //
 //  EmulatorCommands::MakeEntries
 //
-//  One strip entry per row. The settings gear is pinned at the right edge
-//  and never labeled.
+//  One strip entry per row. The settings gear is pinned at the right edge.
+//  It and the Machine configuration button are never labeled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1797,7 +2039,7 @@ std::vector<DxuiToolbar::Entry> EmulatorCommands::MakeEntries (std::span<const T
         e.overflowPriority = row.rank;
         e.vectorIcon       = (row.id == IDM_DISK_OPEN_CASSO_EXPLORER) ? &s_kExplorerIcon : nullptr;
         e.trailing      = row.trailing;
-        e.iconOnly      = row.id == IDM_VIEW_SETTINGS;
+        e.iconOnly      = row.id == IDM_VIEW_SETTINGS || row.id == IDM_MACHINE_CONFIGURATION;
         e.pinned        = row.trailing;
 
         entries.push_back (std::move (e));
@@ -1815,7 +2057,8 @@ std::vector<DxuiToolbar::Entry> EmulatorCommands::MakeEntries (std::span<const T
 //  EmulatorCommands::BuildToolbar
 //
 //  The actions. The printer entry follows card presence: no card, no
-//  printer button.
+//  printer button. The power button needs Ctrl, since one click would discard
+//  the machine's memory and history, and its tip is the hint without Ctrl.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1836,6 +2079,11 @@ void EmulatorCommands::BuildToolbar (DxuiToolbar & toolbar, PrinterStatusLed & l
         if (e.command != nullptr && e.command->id == IDM_PRINTER_PREVIEW)
         {
             e.decoration = led.MakeDecoration();
+        }
+        else if (e.command != nullptr && e.command->id == IDM_MACHINE_POWERCYCLE)
+        {
+            e.needsCtrl     = true;
+            e.onWithoutCtrl = [this, command = e.command] () { if (m_onHint) { m_onHint (command->tip); } };
         }
     }
 
@@ -1888,6 +2136,10 @@ void EmulatorCommands::BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume)
         {
             e.iconOnly = true;
         }
+        else if (id == kIdEmulation)
+        {
+            e.isPresent = [this] () { return HasApple2Emulation(); };
+        }
     }
 
     bar.SetLabelCollapse   (true);
@@ -1901,12 +2153,13 @@ void EmulatorCommands::BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume)
     bar.SetEntries         (std::move (entries));
     bar.SetFlyoutControl   (kIdVolume, &volume, VolumeFlyout::kPanelDp);
     bar.SetInlineIcon      (s_kchSlotCard, &s_kSlotCardIcon);
-    bar.SetDropDownItems   (kIdMachine, GetMachineItems());
-    bar.SetDropDownItems   (kIdSpeed,   GetSpeedItems());
-    bar.SetDropDownItems   (kIdTheme,   GetThemeItems());
-    bar.SetDropDownItems   (kIdColor,   GetMonitorItems());
-    bar.SetDropDownItems   (kIdPaddle,  GetPaddlePickerItems());
-    bar.SetDropDownItems   (kIdZoom,    GetZoomItems());
+    bar.SetDropDownItems   (kIdMachine,   GetMachineItems());
+    bar.SetDropDownItems   (kIdSpeed,     GetSpeedItems());
+    bar.SetDropDownItems   (kIdEmulation, GetEmulationItems());
+    bar.SetDropDownItems   (kIdTheme,     GetThemeItems());
+    bar.SetDropDownItems   (kIdColor,     GetMonitorItems());
+    bar.SetDropDownItems   (kIdPaddle,    GetPaddlePickerItems());
+    bar.SetDropDownItems   (kIdZoom,      GetZoomItems());
 }
 
 

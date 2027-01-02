@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Core/LongPath.h"
 
 #include "Config/Win32FileSystem.h"
 
@@ -249,13 +250,141 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32FileSystem::AppendAllText
+//
+//  The bytes are written at the end of the file in place, so an append
+//  writes only `content`, not the whole file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32FileSystem::AppendAllText (
+    const std::wstring  & path,
+    const std::string   & content)
+{
+    HRESULT  hr           = S_OK;
+    HANDLE   file         = INVALID_HANDLE_VALUE;
+    DWORD    bytesWritten = 0;
+    BOOL     fWrote       = FALSE;
+    bool     isWhole      = false;
+
+
+
+    file = CreateFileW (path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    CWR (file != INVALID_HANDLE_VALUE);
+
+    if (!content.empty())
+    {
+        fWrote = WriteFile (file, content.data(), static_cast<DWORD> (content.size()), &bytesWritten, nullptr);
+        CWR (fWrote);
+
+        isWhole = bytesWritten == content.size();
+        CBR (isWhole);
+    }
+
+Error:
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle (file);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLockName
+//
+//  A path is longer than a mutex name can be, and has backslashes, which a
+//  mutex name can't. So the name is an FNV-1a hash of the path in lower case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Win32FileSystem::GetLockName (const std::wstring & path)
+{
+    constexpr uint64_t  kFnvOffset = 14695981039346656037ull;
+    constexpr uint64_t  kFnvPrime  = 1099511628211ull;
+
+
+
+    uint64_t  hash = kFnvOffset;
+
+
+
+    for (wchar_t ch : path)
+    {
+        hash ^= (uint64_t) towlower (ch == L'/' ? L'\\' : ch);
+        hash *= kFnvPrime;
+    }
+
+    return std::format (L"Local\\Casso-File-{:016x}", hash);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunLocked
+//
+//  Uses a mutex, so the lock is released when its process ends, and one thread
+//  can take it twice. An abandoned mutex is as good as a free one here, since
+//  WriteAllText replaces a file whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32FileSystem::RunLocked (
+    const std::wstring             & path,
+    const std::function<HRESULT()> & work)
+{
+    HRESULT  hr       = S_OK;
+    HANDLE   lock     = nullptr;
+    DWORD    waited   = WAIT_FAILED;
+    bool     isLocked = false;
+
+
+
+    lock = CreateMutexW (nullptr, FALSE, GetLockName (path).c_str());
+    CWR (lock != nullptr);
+
+    waited   = WaitForSingleObject (lock, kLockTimeoutMs);
+    isLocked = waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED;
+    CBREx (isLocked, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+
+    hr = work();
+    CHR (hr);
+
+Error:
+    if (isLocked)
+    {
+        ReleaseMutex (lock);
+    }
+
+    if (lock != nullptr)
+    {
+        CloseHandle (lock);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Exists
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Win32FileSystem::Exists (const std::wstring & path)
 {
-    DWORD  attrs = GetFileAttributesW (path.c_str());
+    DWORD  attrs = GetFileAttributesW (LongPath::ToWin32 (path).c_str());
 
 
 
@@ -369,7 +498,9 @@ HRESULT Win32FileSystem::EnumerateFiles (
 
     outFilenames.clear();
 
-    pattern = directory + L"\\*";
+    // An empty directory is the current one, as a relative path read from it
+    // is; "\*" alone would list the root of the current drive.
+    pattern = directory.empty() ? std::wstring (L"*") : directory + L"\\*";
 
     hFind = FindFirstFileW (pattern.c_str(), &findData);
 
@@ -437,7 +568,9 @@ HRESULT Win32FileSystem::EnumerateDirectories (
 
     outDirNames.clear();
 
-    pattern = directory + L"\\*";
+    // An empty directory is the current one, as a relative path read from it
+    // is; "\*" alone would list the root of the current drive.
+    pattern = directory.empty() ? std::wstring (L"*") : directory + L"\\*";
 
     hFind = FindFirstFileW (pattern.c_str(), &findData);
 
@@ -528,8 +661,6 @@ HRESULT Win32FileSystem::EnumerateAllEntries (
 //  ListEntries
 //
 //  Non-recursive listing of files AND sub-directories with metadata.
-//  modifiedUnix converts the FILETIME last-write stamp (100ns ticks since
-//  1601, converted to seconds) to Unix seconds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -538,20 +669,19 @@ HRESULT Win32FileSystem::ListEntries (
     bool                            includeHidden,
     std::vector<FileSystemEntry>  & outEntries)
 {
-    // FILETIME epoch (1601-01-01) to Unix epoch (1970-01-01), in seconds.
-    constexpr int64_t  kFiletimeToUnixSeconds  = 11644473600LL;
-    constexpr int64_t  kFiletimeTicksPerSecond = 10000000LL;
-    HRESULT            hr                      = S_OK;
-    HANDLE             hFind                   = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATAW   findData                = {};
-    std::wstring       pattern;
-    DWORD              err                     = 0;
+    HRESULT           hr       = S_OK;
+    HANDLE            hFind    = INVALID_HANDLE_VALUE;
+    WIN32_FIND_DATAW  findData = {};
+    std::wstring      pattern;
+    DWORD             err      = 0;
 
 
 
     outEntries.clear();
 
-    pattern = directory + L"\\*";
+    // An empty directory is the current one, as a relative path read from it
+    // is; "\*" alone would list the root of the current drive.
+    pattern = directory.empty() ? std::wstring (L"*") : directory + L"\\*";
 
     hFind = FindFirstFileW (pattern.c_str(), &findData);
 
@@ -569,10 +699,6 @@ HRESULT Win32FileSystem::ListEntries (
 
     do
     {
-        FileSystemEntry  entry;
-        ULARGE_INTEGER   size  = {};
-        ULARGE_INTEGER   ticks = {};
-
         if (!includeHidden && (findData.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0)
         {
             continue;
@@ -586,26 +712,104 @@ HRESULT Win32FileSystem::ListEntries (
             continue;
         }
 
-        size.LowPart   = findData.nFileSizeLow;
-        size.HighPart  = findData.nFileSizeHigh;
-        ticks.LowPart  = findData.ftLastWriteTime.dwLowDateTime;
-        ticks.HighPart = findData.ftLastWriteTime.dwHighDateTime;
-
-        entry.name         = findData.cFileName;
-        entry.isFolder     = (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        entry.sizeBytes    = entry.isFolder ? 0 : size.QuadPart;
-        entry.modifiedUnix = (int64_t) (ticks.QuadPart / kFiletimeTicksPerSecond)
-                           - kFiletimeToUnixSeconds;
-        entry.isHidden     = (findData.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)     != 0;
-        entry.isSystem     = (findData.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)     != 0;
-        entry.isCompressed = (findData.dwFileAttributes & FILE_ATTRIBUTE_COMPRESSED) != 0;
-        entry.isEncrypted  = (findData.dwFileAttributes & FILE_ATTRIBUTE_ENCRYPTED)  != 0;
-        entry.isReadOnly   = (findData.dwFileAttributes & FILE_ATTRIBUTE_READONLY)   != 0;
-
-        outEntries.push_back (std::move (entry));
+        outEntries.push_back (MakeEntry (findData));
     }
     while (FindNextFileW (hFind, &findData));
 
+
+Error:
+    if (hFind != INVALID_HANDLE_VALUE)
+    {
+        FindClose (hFind);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeEntry
+//
+//  modifiedUnix converts the FILETIME last-write stamp (100ns ticks since
+//  1601, converted to seconds) to Unix seconds.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FileSystemEntry Win32FileSystem::MakeEntry (const WIN32_FIND_DATAW & findData)
+{
+    // FILETIME epoch (1601-01-01) to Unix epoch (1970-01-01), in seconds.
+    constexpr int64_t  kFiletimeToUnixSeconds  = 11644473600LL;
+    constexpr int64_t  kFiletimeTicksPerSecond = 10000000LL;
+    FileSystemEntry    entry;
+    ULARGE_INTEGER     size                    = {};
+    ULARGE_INTEGER     ticks                   = {};
+
+
+
+    size.LowPart   = findData.nFileSizeLow;
+    size.HighPart  = findData.nFileSizeHigh;
+    ticks.LowPart  = findData.ftLastWriteTime.dwLowDateTime;
+    ticks.HighPart = findData.ftLastWriteTime.dwHighDateTime;
+
+    entry.name         = findData.cFileName;
+    entry.isFolder     = (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    entry.sizeBytes    = entry.isFolder ? 0 : size.QuadPart;
+    entry.modifiedUnix = (int64_t) (ticks.QuadPart / kFiletimeTicksPerSecond)
+                       - kFiletimeToUnixSeconds;
+    entry.isHidden     = (findData.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)     != 0;
+    entry.isSystem     = (findData.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)     != 0;
+    entry.isCompressed = (findData.dwFileAttributes & FILE_ATTRIBUTE_COMPRESSED) != 0;
+    entry.isEncrypted  = (findData.dwFileAttributes & FILE_ATTRIBUTE_ENCRYPTED)  != 0;
+    entry.isReadOnly   = (findData.dwFileAttributes & FILE_ATTRIBUTE_READONLY)   != 0;
+
+    return entry;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32FileSystem::FindEntry (
+    const std::wstring  & directory,
+    const std::wstring  & name,
+    FileSystemEntry     & outEntry,
+    bool                & outFound)
+{
+    HRESULT           hr       = S_OK;
+    HANDLE            hFind    = INVALID_HANDLE_VALUE;
+    WIN32_FIND_DATAW  findData = {};
+    std::wstring      path     = (std::filesystem::path (directory) / name).wstring();
+    DWORD             err      = 0;
+
+
+
+    outEntry = FileSystemEntry();
+    outFound = false;
+
+    hFind = FindFirstFileW (path.c_str(), &findData);
+
+    if (hFind == INVALID_HANDLE_VALUE)
+    {
+        err = GetLastError();
+
+        CBRF (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND,
+              hr = HRESULT_FROM_WIN32 (err));
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    outEntry = MakeEntry (findData);
+    outFound = true;
 
 Error:
     if (hFind != INVALID_HANDLE_VALUE)
@@ -637,7 +841,7 @@ HRESULT Win32FileSystem::GetReadOnlyAttribute (
 
     outReadOnly = false;
 
-    attrs = GetFileAttributesW (path.c_str());
+    attrs = GetFileAttributesW (LongPath::ToWin32 (path).c_str());
     CWR (attrs != INVALID_FILE_ATTRIBUTES);
 
     outReadOnly = (attrs & FILE_ATTRIBUTE_READONLY) != 0;
@@ -670,7 +874,7 @@ HRESULT Win32FileSystem::SetReadOnlyAttribute (
 
 
 
-    attrs = GetFileAttributesW (path.c_str());
+    attrs = GetFileAttributesW (LongPath::ToWin32 (path).c_str());
     CWR (attrs != INVALID_FILE_ATTRIBUTES);
 
     newAttrs = readOnly ? (attrs | FILE_ATTRIBUTE_READONLY)
@@ -678,7 +882,7 @@ HRESULT Win32FileSystem::SetReadOnlyAttribute (
 
     if (newAttrs != attrs)
     {
-        fSet = SetFileAttributesW (path.c_str(), newAttrs);
+        fSet = SetFileAttributesW (LongPath::ToWin32 (path).c_str(), newAttrs);
         CWR (fSet);
     }
 

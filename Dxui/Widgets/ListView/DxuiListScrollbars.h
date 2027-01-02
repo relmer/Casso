@@ -30,6 +30,7 @@ public:
     int   GetVisibleRowCapacity () const;
     int   GetMaxTopRow          () const;
     void  SetTopRow             (int topRow);
+    void  SetScrollPlace        (int topRow, bool isLifted);
     void  MoveTopRow            (int topRow);            // by whole rows, keeping the rows' lift and any hold
     void  ScrollByWheelDelta    (int wheelDelta, int linesPerNotch);
     int   GetWheelLinesPerNotch () const;
@@ -59,6 +60,11 @@ public:
 
     int   GetRequiredRowsForHeightPx (int heightPx) const;
     int   GetRequiredHeightPx        () const;
+
+    //  A host's scroll range in place of the rows, and a line up or down in
+    //  whichever is in force.
+    void  SetVertModel               (const std::optional<SCROLLINFO> & model, std::function<void (int sbCode, int pos)> onScroll);
+    void  ScrollVertLines            (int delta);
     static constexpr int      s_kMinThumbPx       = 16;
 
     // Scrollbar auto-repeat cadence (ms), mirroring typical key-repeat:
@@ -128,6 +134,11 @@ private:
 
     //  A thumb being dragged, and an arrow or the track held down.
     bool                             m_vertDragging = false;
+
+    //  The host's scroll range and its scroll call, while one is set.
+    bool                                       IsVertModelScrollable () const;
+    std::optional<SCROLLINFO>                  m_vertModel;
+    std::function<void (int sbCode, int pos)>  m_onVertModel;
     bool                             m_horzDragging = false;
     DxuiListViewTypes::ScrollRepeat  m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::None;
 };

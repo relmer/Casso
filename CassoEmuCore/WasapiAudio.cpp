@@ -6,6 +6,7 @@
 #include "Audio/AudioGenerator.h"
 #include "Audio/DriveAudioMixer.h"
 #include "Core/MachineConfig.h"
+#include "Audio/AudioEndpointNotifier.h"
 
 #pragma comment(lib, "ole32.lib")
 
@@ -753,6 +754,8 @@ void WasapiAudio::RenderPump()
     BYTE    * buffer    = nullptr;
 
 
+
+    ThreadName::Set (L"Casso audio render");
 
     SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 

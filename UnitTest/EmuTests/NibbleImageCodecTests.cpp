@@ -8,7 +8,7 @@
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
-#include "../HResultAssert.h"
+#include "HResultAssert.h"
 
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "GuestWriteFixtures.h"
@@ -341,13 +341,44 @@ public:
 
 
 
+    //  A write a quarter track above track 5 moves the track to a new slot,
+    //  and the file gets what was written there.
+    TEST_METHOD (Serialize_SavesATrackMovedToANewSlot)
+    {
+        constexpr int   kTrack  = 5;
+        constexpr Byte  kNibble = 0xD5;
+        DiskImage       img;
+        vector<Byte>    raw     = MakeImage (NibbleImageCodec::kNibTrackSize);
+        vector<Byte>    out;
+        size_t          offset  = kTrack * NibbleImageCodec::kNibTrackSize;
+        int             slot    = 0;
+
+
+
+        AssertSucceeded (NibbleImageCodec::Load (raw, img));
+
+        slot = img.PrepareQuarterTrackWrite (kTrack * 4 + 1, NibbleImageCodec::kNibTrackSize * 8);
+
+        Assert::AreNotEqual (kTrack, slot);
+        Assert::AreEqual    (slot, img.ResolveWholeTrack (kTrack));
+
+        std::fill (img.GetTrackBitsForWrite (slot).begin(), img.GetTrackBitsForWrite (slot).end(), kNibble);
+
+        AssertSucceeded (NibbleImageCodec::Serialize (img, raw, out));
+
+        Assert::IsTrue (std::all_of (out.begin() + offset, out.begin() + offset + NibbleImageCodec::kNibTrackSize, [] (Byte each) { return each == kNibble; }));
+        Assert::AreEqual (0, memcmp (raw.data(), out.data(), offset), L"the tracks below are copied");
+    }
+
+
+
     TEST_METHOD (Serialize_DerivedTrackNeverOverflowsItsBlock)
     {
         DiskImage     img;
         vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0xE7);
         vector<Byte>  out;
 
-        //  Real GCR tracks, self-sync and all: 50,624 bits carrying 6,224
+        //  Real GCR tracks, self-sync and all: 51,024 bits with 6,264
         //  bytes, which is the shape a guest write leaves behind and the case
         //  where the derived count falls well short of the 6,656-byte block.
         AssertSucceeded (Nibblizer::NibblizeDsk (sectors, img));
@@ -1080,8 +1111,7 @@ public:
                                     std::span<const Byte> (sectors.data() + kGuestBase, ThirteenSectorCodec::kSectorByteSize));
 
         AssertSucceeded (mounted.Serialize (saved));
-        mounted.ClearDirty();
-        mounted.SetSavedBytes (saved);
+        mounted.MarkSaved (saved);
 
         std::fill_n (sectors.begin() + kEditedBase, ThirteenSectorCodec::kSectorByteSize, kEditFill);
         edit.track  = kTrack;
@@ -1102,7 +1132,6 @@ public:
 
         Fixtures::AssertThirteenSectorDiskReads (reloaded, sectors);
     }
-
 
 
     TEST_METHOD (GuestWrite_SixteenSectorTrackReadsOnFromTheWrite)
@@ -1160,6 +1189,45 @@ public:
         AssertSucceeded  (NibbleImageCodec::Load (file, reloaded));
 
         Fixtures::AssertSixteenSectorDiskReads (reloaded, sectors);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckTracksBesideHalfTrack (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes()), Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackOfAThirteenSectorDiskErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckTracksBesideHalfTrack (kNib, MakeThirteenSectorNib (Fixtures::MakeThirteenSectorBytes()), Fixtures::kDos32Write, ThirteenSectorCodec::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_AtAHalfTrackOfAnNb2ErasesOnlyWhatItOverlaps)
+    {
+        vector<Byte>  file = MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes(), NibbleImageCodec::kNb2TrackSize);
+
+        Assert::AreEqual (NibbleImageCodec::kNb2ImageSize, file.size());
+
+        Fixtures::CheckTracksBesideHalfTrack (kNib, file, Fixtures::kDos33Write, NibbleFormat::kSectorsPerTrack);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_BesideAHalfTrackErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckHalfTrackBesideWholeTrack (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes()), Fixtures::kDos33Write);
+    }
+
+
+
+    TEST_METHOD (GuestWrite_BesideAHalfTrackOfAnNb2ErasesOnlyWhatItOverlaps)
+    {
+        Fixtures::CheckHalfTrackBesideWholeTrack (kNib, MakeSixteenSectorNib (Fixtures::MakeSixteenSectorBytes(), NibbleImageCodec::kNb2TrackSize), Fixtures::kDos33Write);
     }
 
 

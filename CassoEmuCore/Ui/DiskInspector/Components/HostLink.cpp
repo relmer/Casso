@@ -256,7 +256,7 @@ void HostLink::StartDisk (std::shared_ptr<const DiskCopy> copy, const std::wstri
         m_session.analysis.mediaId     = copy->mediaId;
         m_session.analysis.copy        = copy;
         m_session.analysis.settings    = settings;
-        m_session.analysis.headLimit   = Disk2Controller::kMaxQuarterTrack;
+        m_session.analysis.headLimit   = Disk2Drive::kMaxQuarterTrack;
         m_session.analysis.isCpmChosen = m_session.host->IsReadAsCpm();
         m_session.analysis.tracks.resize (copy->tracks.size());
         DiskAnalyzer::Assemble (m_session.analysis);
@@ -300,7 +300,8 @@ void HostLink::StartDisk (std::shared_ptr<const DiskCopy> copy, const std::wstri
 //  HostLink::TakeResults
 //
 //  Every result that arrived since the last frame is stored, then the disk
-//  is rebuilt once.
+//  is rebuilt once. The disk's copy is the window's newest one, which can be
+//  newer than the one a result was made from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -316,7 +317,7 @@ void HostLink::TakeResults()
     {
         if (result.mediaId == m_session.analysis.mediaId)
         {
-            DiskAnalyzer::Accept (result.copy, result.slot, std::move (result.analysis), m_session.analysis);
+            DiskAnalyzer::Accept (m_session.analysis.copy, result.slot, std::move (result.analysis), m_session.analysis);
             m_session.changedSlots.insert (result.slot);
             m_session.levels[result.slot]       = nullptr;
             m_session.timingLevels[result.slot] = nullptr;
@@ -505,45 +506,56 @@ void HostLink::SelectHeadTrack (int quarterTrack)
 //
 //  HostLink::RequestWrittenTracks
 //
-//  The records the guest has written since the window's copy, from the
-//  published write counts, copied again at most twice a second so a track
-//  being written continuously is redrawn within half a second (FR-069).
+//  The records that changed since the window's copy are copied again at most
+//  twice a second, so a track being written continuously is redrawn within
+//  half a second. The published generations are compared with the copy's
+//  because a guest's write also erases part of the tracks beside it, which
+//  adds nothing to their write counts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HostLink::RequestWrittenTracks()
 {
-    const DriveHeadState *  state = m_session.headState.get();
-    int64_t                 now   = static_cast<int64_t> (GetTickCount64());
+    const DriveHeadState *  state           = m_session.headState.get();
+    int64_t                 now             = static_cast<int64_t> (GetTickCount64());
     InspectorRequest        request;
-    size_t                  slot  = 0;
+    size_t                  slot            = 0;
+    bool                    isOurs          = state != nullptr && m_session.analysis.copy != nullptr && state->mediaId == m_session.analysis.mediaId && m_session.IsWindowDiskA();
+    bool                    isLayoutChanged = isOurs && state->layoutGeneration != m_session.analysis.copy->layoutGeneration;
 
 
 
-    if (state != nullptr && m_session.analysis.copy != nullptr && state->mediaId == m_session.analysis.mediaId && m_session.IsWindowDiskA() && state->countsGeneration != m_countsGeneration)
+    if (isOurs && state->countsGeneration != m_countsGeneration)
     {
-        for (slot = 0; slot < state->recordWriteCounts.size() && slot < m_session.analysis.copy->tracks.size(); slot++)
-        {
-            if (slot >= m_session.writeCounts.size() || state->recordWriteCounts[slot] != m_session.writeCounts[slot])
-            {
-                m_session.writtenSlots.insert (static_cast<int> (slot));
-            }
-        }
-
         m_session.writeCounts   = state->recordWriteCounts;
         m_countsGeneration      = state->countsGeneration;
         m_session.isTablesDirty = true;
     }
 
-    if (!m_session.writtenSlots.empty() && m_trackRequest == 0 && now - m_trackRequestMs >= s_kRecopyMs)
+    m_session.writtenSlots.clear();
+
+    for (slot = 0; isOurs && slot < state->trackGenerations.size() && slot < m_session.analysis.copy->tracks.size(); slot++)
+    {
+        if (state->trackGenerations[slot] != m_session.analysis.copy->tracks[slot]->generation)
+        {
+            m_session.writtenSlots.insert (static_cast<int> (slot));
+        }
+    }
+
+    if ((isLayoutChanged || !m_session.writtenSlots.empty()) && m_trackRequest == 0 && now - m_trackRequestMs >= s_kRecopyMs)
     {
         request.kind     = InspectorRequestKind::CopyTracks;
         request.drive    = m_session.drive;
         request.mediaId  = m_session.analysis.mediaId;
         request.slots.assign (m_session.writtenSlots.begin(), m_session.writtenSlots.end());
+
+        if (m_session.analysis.copy != nullptr)
+        {
+            request.trackCount = static_cast<int> (m_session.analysis.copy->tracks.size());
+        }
+
         m_trackRequest   = m_session.host->PostInspectorRequest (request);
         m_trackRequestMs = now;
-        m_session.writtenSlots.clear();
     }
 }
 
@@ -556,14 +568,17 @@ void HostLink::RequestWrittenTracks()
 //  HostLink::TakeWrittenTracks
 //
 //  The written records go into a new copy of the disk, sharing every other
-//  record with the old one, and only they are analyzed again. A reply for a
-//  disk no longer in the drive starts the window over on the new one.
+//  record with the old one, and only they are analyzed again. When quarter
+//  tracks map to other records than before, the disk is rebuilt at once, so
+//  nothing in it refers to a record that is gone. A reply for a disk no longer
+//  in the drive starts the window over on the new one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void HostLink::TakeWrittenTracks (const InspectorReply & reply)
 {
-    vector<int>  slots;
+    std::set<int>  slots;
+    std::set<int>  quarterTracks;
 
 
 
@@ -571,22 +586,22 @@ void HostLink::TakeWrittenTracks (const InspectorReply & reply)
     {
         RequestCopy();
     }
-    else if (m_session.analysis.copy != nullptr && reply.mediaId == m_session.analysis.mediaId && !reply.tracks.empty())
+    else if (m_session.analysis.copy != nullptr && reply.mediaId == m_session.analysis.mediaId && (reply.layout != nullptr || !reply.tracks.empty()))
     {
-        auto  copy = std::make_shared<DiskCopy> (*m_session.analysis.copy);
-
-        for (const std::shared_ptr<const TrackCopy> & track : reply.tracks)
-        {
-            if (track != nullptr && track->slot >= 0 && track->slot < static_cast<int> (copy->tracks.size()))
-            {
-                copy->tracks[track->slot] = track;
-                slots.push_back (track->slot);
-            }
-        }
-
-        m_session.analysis.copy = copy;
-        m_session.scheduler->Update (copy, slots);
+        m_session.analysis.copy = m_session.analysis.copy->MakeUpdated (reply.tracks, reply.layout.get(), slots, quarterTracks);
+        m_session.scheduler->Update (m_session.analysis.copy, vector<int> (slots.begin(), slots.end()));
         m_session.isTablesDirty = true;
+
+        if (!quarterTracks.empty())
+        {
+            m_session.analysis.tracks.resize (m_session.analysis.copy->tracks.size());
+            m_session.changedSlots.insert (slots.begin(), slots.end());
+
+            DiskAnalyzer::Assemble (m_session.analysis);
+            m_session.model.SetAnalysis (&m_session.analysis);
+            m_session.comparison.MarkAChanged (quarterTracks);
+            m_host.NotifyAnalysisChanged();
+        }
     }
 }
 

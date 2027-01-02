@@ -3,6 +3,7 @@
 #include "Shell/DiskPortChainRule.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/MachineDefinition.h"
 
 
 

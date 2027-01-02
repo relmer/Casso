@@ -1,0 +1,360 @@
+newmtl case
+Ka 0 0 0 
+Kd 0.905 0.84 0.7
+d 1
+
+newmtl faceplate
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl cavity
+Ka 0 0 0 
+Kd 0.06 0.055 0.05
+d 1
+
+newmtl logo_plate
+Ka 0 0 0 
+Kd 0.235 0.195 0.158
+d 1
+
+newmtl name_plate
+Ka 0 0 0 
+Kd 0.235 0.195 0.158
+d 1
+
+newmtl badge0
+Ka 0 0 0 
+Kd 0.380392 0.733333 0.27451
+d 1
+
+newmtl badge1
+Ka 0 0 0 
+Kd 0.992157 0.721569 0.152941
+d 1
+
+newmtl badge2
+Ka 0 0 0 
+Kd 0.960784 0.509804 0.121569
+d 1
+
+newmtl badge3
+Ka 0 0 0 
+Kd 0.878431 0.227451 0.243137
+d 1
+
+newmtl badge4
+Ka 0 0 0 
+Kd 0.588235 0.239216 0.592157
+d 1
+
+newmtl badge5
+Ka 0 0 0 
+Kd 0 0.615686 0.862745
+d 1
+
+newmtl name_word
+Ka 0 0 0 
+Kd 0.92 0.92 0.9
+d 1
+
+newmtl name_slashes
+Ka 0 0 0 
+Kd 0.92 0.92 0.9
+d 1
+
+newmtl contrast_knob
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl switch_frame
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl switch_rocker
+Ka 0 0 0 
+Kd 0.045 0.045 0.05
+d 1
+
+newmtl lamp_frame
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl lamp
+Ka 0 0 0 
+Kd 0.56 0.11 0.09
+d 1
+
+newmtl legend_contrast
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_contrast_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_contrast_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl legend_on
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_on_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_on_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl legend_off
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_off_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_off_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl back
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl vent_back
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
+newmtl neck_recess
+Ka 0 0 0 
+Kd 0.235 0.195 0.158
+d 1
+
+newmtl neck_label
+Ka 0 0 0 
+Kd 0.79 0.785 0.765
+d 1
+
+newmtl neck_label_print
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark0
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark1
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark2
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark3
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark4
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark5
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl input_plate
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl input_plate_gap
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
+newmtl cord_relief
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl video_input
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl video_input_insul
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl legend_video_in
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_video_in_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_video_in_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl input_screw_recess
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
+newmtl input_screw
+Ka 0 0 0 
+Kd 0.19 0.185 0.18
+d 1
+
+newmtl vertical_size_hole
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
+newmtl vertical_size
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl legend_vertical_size
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_vertical_size_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_vertical_size_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl vertical_hold_hole
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
+newmtl vertical_hold
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl legend_vertical_hold
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_vertical_hold_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_vertical_hold_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl brightness_hole
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
+newmtl brightness
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl legend_brightness
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_brightness_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_brightness_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl caution_label
+Ka 0 0 0 
+Kd 0.79 0.785 0.765
+d 1
+
+newmtl caution_label_print
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl foot_00
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_01
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_10
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_11
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl glass
+Ka 0 0 0 
+Kd 0.05 0.09 0.07
+d 1
+
+newmtl tube_skirt
+Ka 0 0 0 
+Kd 0.06 0.055 0.05
+d 1
+
+newmtl rest_tilt_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.24
+d 1
+

@@ -163,19 +163,21 @@ def encode_dhgr(get_dot):
 
 
 def decode_dhgr(aux, main):
-    """Unpack 8 KB aux + 8 KB main back into a CELLS x ROWS index image.
+    """Unpack 8 KB aux + 8 KB main back into a DOTS x ROWS index image.
 
-    Mirrors AppleDoubleHiResMode: a cell is four dots, and dot j carries
-    bit (j + 1) & 3 of the color. The preview is built from this rather
-    than from the cell canvas, so a cell nibble packed in the wrong order
-    reaches the preview instead of hiding behind it.
+    Mirrors AppleDoubleHiResMode: four dots span one subcarrier period and
+    dot j of a period contributes bit (j + 1) & 3 of the color. A dot
+    within any four consecutive lit dots is white at every phase; every
+    other dot takes the color of its phase-aligned period. The preview is
+    built from this rather than from the cell canvas, so a nibble packed in
+    the wrong order is visible in the preview instead of hidden behind it.
 
     That is the whole of what it checks. The row offsets, the aux/main
     interleave and the seven dots per byte come from encode_dhgr, so an
     error in any of those is made twice and cancels: the preview would
     still look right, and Casso, which addresses rows itself, would draw
     something else entirely."""
-    img = Image.new("P", (Layout.CELLS, Layout.ROWS))
+    img = Image.new("P", (Layout.DOTS, Layout.ROWS))
     px  = img.load()
 
     for row in range(Layout.ROWS):
@@ -185,9 +187,17 @@ def decode_dhgr(aux, main):
             src  = aux if (byte_idx & 1) == 0 else main
             byte = src[base + (byte_idx >> 1)]
             dots.extend((byte >> bit) & 1 for bit in range(7))
-        for cell in range(Layout.CELLS):
-            d = dots[cell * 4:cell * 4 + 4]
-            px[cell, row] = (d[0] << 1) | (d[1] << 2) | (d[2] << 3) | d[3]
+
+        lit = [all(dots[s:s + 4]) for s in range(Layout.DOTS - 3)]
+
+        for dot in range(Layout.DOTS):
+            first = max(0, dot - 3)
+            last  = min(dot, Layout.DOTS - 4)
+            if any(lit[s] for s in range(first, last + 1)):
+                px[dot, row] = CELL_WHITE
+                continue
+            d = dots[dot - dot % 4:dot - dot % 4 + 4]
+            px[dot, row] = (d[0] << 1) | (d[1] << 2) | (d[2] << 3) | d[3]
 
     return img
 

@@ -57,6 +57,23 @@ public:
     }
 
 
+    //  SOS drops to 1 MHz for a moment around a disk access, and a program
+    //  can select it for good.
+    TEST_METHOD (Apple3SlowClock_ShownOnlyWhenItLasts)
+    {
+        AcceleratorSlowdownGovernor  governor;
+
+
+
+        Feed (governor, AcceleratorSlowdownGovernor::kShowFrames - 1, true, SlowdownReason::SlowClock);
+        Feed (governor, AcceleratorSlowdownGovernor::kWindowFrames, false, SlowdownReason::SlowClock);
+        Assert::IsTrue (governor.GetShownReason() == SlowdownReason::None, L"a short drop");
+
+        Feed (governor, AcceleratorSlowdownGovernor::kShowFrames, true, SlowdownReason::SlowClock);
+        Assert::IsTrue (governor.GetShownReason() == SlowdownReason::SlowClock, L"a lasting 1 MHz mode");
+    }
+
+
     TEST_METHOD (ReasonFollowsTheLatestSlowFrame)
     {
         AcceleratorSlowdownGovernor  governor;

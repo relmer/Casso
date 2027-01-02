@@ -84,7 +84,6 @@ HRESULT CassoLinkFullSend::Run (LinkOperation & operation)
 
 
 
-    m_canceled  = false;
     m_operation = &operation;
     m_verifying = operation.verifyReads;
 
@@ -138,13 +137,15 @@ HRESULT CassoLinkFullSend::Run (LinkOperation & operation)
 
 HRESULT CassoLinkFullSend::CheckStop()
 {
-    HRESULT  hr      = S_OK;
-    bool     quit    = m_session.m_host->TakeQuit();
+    HRESULT  hr   = S_OK;
+    bool     quit = m_session.m_host->TakeQuit();
 
 
 
-    CBREx (!quit,       kQuit);
-    CBREx (!m_canceled, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+    CBREx (!quit, kQuit);
+
+    hr = m_session.CheckCanceled();
+    CHR (hr);
 
     //  V takes effect at the next track, and the screen says so at once.
     if (m_session.m_host->TakeVerifyToggle())
@@ -235,7 +236,7 @@ std::vector<FullSendDrive> CassoLinkFullSend::GetBlockDrives()
 Error:
     if (FAILED (hr))
     {
-        Report ("The Apple's block devices could not be listed, so only its 5.25-inch drives are sent.");
+        Report ("The computer's block devices could not be listed, so only its 5.25-inch drives are sent.");
         drives.clear();
         m_disks35.clear();
     }
@@ -365,9 +366,9 @@ HRESULT CassoLinkFullSend::ReadBlocks (int drive, uint32_t first, uint32_t count
         CHR (hr);
 
         //  A disk's read, not a check's, has the progress on the drive's row.
-        if (count > (uint32_t) FullSendDrive::kBootBlocks)
+        if (m_blocksTotal != 0)
         {
-            m_session.m_host->SetProgress ((Byte) ((first + done) * 100 / device->blocks), (Byte) ((first + done + run) * 100 / device->blocks));
+            m_session.m_host->SetProgress ((Byte) ((m_blocksDone + done) * 100 / m_blocksTotal), (Byte) ((m_blocksDone + done + run) * 100 / m_blocksTotal));
             m_session.m_host->SetBarDrive ((Byte) drive);
         }
 
@@ -629,7 +630,7 @@ HRESULT CassoLinkFullSend::ReadThirteenDisk (int drive, std::vector<Byte> & outS
     {
         quit = quit || m_session.m_host->TakeQuit();
 
-        return quit || m_canceled.load();
+        return quit || m_session.m_canceled.load();
     }, outSectors, report, status, true, &outBlanks);
 
     CBREx (!quit, kQuit);
@@ -1038,7 +1039,7 @@ HRESULT CassoLinkFullSend::CaptureRaw (int drive, bool withEarlier, std::vector<
 
     hr = CassoLinkCapture::Capture (*m_session.m_host, (Byte) drive, module, date,
                                     [this, drive] (const CassoLinkCapture::Progress & where) { NoteCapture (drive, where); }, result,
-                                    CassoLinkCapture::kTracks - 1, [this] () { return m_canceled.load(); });
+                                    CassoLinkCapture::kTracks - 1, [this] () { return m_session.m_canceled.load(); });
     CHR (hr);
 
     //  A disk captured again has the reads of both captures for each
@@ -1149,9 +1150,10 @@ std::string CassoLinkFullSend::GetModelName()
 //
 //  The result arrives from the thread that boots the image. With none by the
 //  time limit, the session goes on, and the result is in the window when it
-//  arrives. Each slice checks for a stop and sends a busy Idle after the
-//  program's Ready (CassoLinkHost::AnswerBusy): the program counts the PC as gone
-//  after a few seconds with no packet, and a boot can take longer.
+//  arrives. Each slice checks for a stop and sends the busy Idle and the
+//  heartbeats that are due (CassoLinkHost::AnswerBusy): the program counts the
+//  PC as gone after a few seconds with nothing from it, and a boot can take
+//  longer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

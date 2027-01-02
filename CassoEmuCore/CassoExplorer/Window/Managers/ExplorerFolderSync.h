@@ -49,17 +49,22 @@ public:
     bool            HasCheckedMedia             () const { return m_mediaWatch.HasLooked(); }
     void            UpdateWatchedFolders        ();
     void            RefreshChangedFolders       ();
-    bool            IsShownFolderIn             (const std::vector<std::wstring> & folders) const;
-    bool            RefreshOpenTreeFolders      (const std::vector<std::wstring> & folders);
-    static bool     IsSameFolder                (const std::wstring & a, const std::wstring & b);
-    void            RefreshAfterHostChange      (const std::wstring & select = std::wstring());
-    void            RefreshTreeFolder           (const std::wstring & folder);
-    void            ReloadKnownFolders          ();
-    void            ReloadKnownFoldersIfChanged ();
-    void            RefreshQuickAccessIfChanged ();
-    static int64_t  GetQuickAccessStamp         (const std::wstring & directory);
-    static int64_t  GetFileStamp                (const std::wstring & path);
-    void            CheckDrives                 ();
+    void            UpdateList                  (const FolderChanges & changes);
+
+    //  The changes in the folder the list shows, or null. Inside a disk image,
+    //  they are the ones in the image's folder, when the image changed.
+    const FolderChanges  * FindShownChanges            (const std::vector<FolderChanges> & changes) const;
+    bool                   RefreshOpenTreeFolders      (const std::vector<FolderChanges> & changes);
+    bool                   FollowRenames               (std::vector<FolderChanges> & inOutChanges);
+    static bool            IsSameFolder                (const std::wstring & a, const std::wstring & b);
+    void                   RefreshAfterHostChange      (const std::wstring & select = std::wstring());
+    void                   RefreshTreeFolder           (const std::wstring & folder);
+    void                   ReloadKnownFolders          ();
+    void                   ReloadKnownFoldersIfChanged ();
+    void                   RefreshQuickAccessIfChanged ();
+    static int64_t         GetQuickAccessStamp         (const std::wstring & directory);
+    static int64_t         GetFileStamp                (const std::wstring & path);
+    void                   CheckDrives                 ();
 
     //  The timer's look: the drives and cards listed again only when the
     //  drive letters changed. And a device attached or removed, which lists

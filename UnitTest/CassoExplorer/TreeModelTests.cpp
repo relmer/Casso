@@ -766,6 +766,157 @@ public:
 
 
 
+    static std::vector<std::wstring> GetLabels (TreeModel & model, const std::wstring & id)
+    {
+        std::vector<TreeNode>      nodes;
+        std::vector<std::wstring>  labels;
+
+        AssertSucceeded (model.GetChildren (id, nodes));
+
+        for (const TreeNode & node : nodes)
+        {
+            labels.push_back (node.label);
+        }
+
+        return labels;
+    }
+
+
+
+    static FolderChanges MakeChanges (const std::wstring & directory, std::initializer_list<FolderChange> changes)
+    {
+        FolderChanges  merged (directory);
+
+        for (const FolderChange & change : changes)
+        {
+            merged.Merge (change);
+        }
+
+        return merged;
+    }
+
+
+
+    TEST_METHOD (HostUpdate_OfAnOrdinaryFile_LeavesTheNodesAlone)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::wstring           id     = TreeModel::MakeFolderId (true, kDisks);
+        int                    before = 0;
+
+        SeedHost (fs);
+        Configure (model);
+        GetLabels (model, id);
+        before = model.GetFetchCount();
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\notes.txt", "a new plain file"));
+
+        Assert::IsTrue   (model.UpdateHostListing (id, MakeChanges (L"c:\\disks", { { FolderChange::Kind::Added, L"notes.txt" }, { FolderChange::Kind::Modified, L"readme.txt" }, { FolderChange::Kind::Removed, L"gone.txt" } })) == TreeModel::HostUpdate::Current);
+        Assert::AreEqual (before, model.GetFetchCount());
+    }
+
+
+
+    TEST_METHOD (HostUpdate_ChangesOnlyTheNodesAffected_InOrder)
+    {
+        InMemoryFileSystem         fs;
+        HostFolderReader           hostFolders;
+        TreeModel                  model (fs, hostFolders);
+        std::wstring               id = TreeModel::MakeFolderId (true, kDisks);
+        std::vector<std::wstring>  labels;
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Alpha\\x.txt", "x"));
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Gamma\\x.txt", "x"));
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\b.dsk",       "b"));
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\d.dsk",       "d"));
+        Configure (model);
+        GetLabels (model, id);
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Beta\\x.txt", "x"));
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\c.dsk",      "c"));
+        AssertSucceeded (fs.Delete       (L"C:\\Disks\\b.dsk"));
+
+        Assert::IsTrue   (model.UpdateHostListing (id, MakeChanges (L"c:\\disks", { { FolderChange::Kind::Added, L"Beta" }, { FolderChange::Kind::Added, L"c.dsk" }, { FolderChange::Kind::Removed, L"b.dsk" } })) == TreeModel::HostUpdate::Updated);
+
+        labels = GetLabels (model, id);
+        Assert::IsTrue   (labels == std::vector<std::wstring> { L"Alpha", L"Beta", L"Gamma", L"c.dsk", L"d.dsk" });
+        Assert::AreEqual (1, model.GetFetchCount(), L"The folder isn't read again");
+        Assert::IsTrue   (model.IsHostListingCurrent (id), L"The nodes match a full read");
+    }
+
+
+
+    TEST_METHOD (HostUpdate_KeepsTheExpanderOfAFolderOpenedBeforeItsCheck)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::wstring           id = TreeModel::MakeFolderId (true, kDisks);
+        std::vector<TreeNode>  nodes;
+
+        model.GetChildChecks().SetManualRun (true);
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Alpha\\Inner\\x.txt", "x"));
+        Configure (model);
+
+        GetLabels (model, id);
+        GetLabels (model, TreeModel::MakeFolderId (true, L"C:\\Disks\\Alpha"));
+        model.GetChildChecks().RunQueued();
+        model.ApplyChildChecks();
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Beta\\x.txt", "x"));
+        Assert::IsTrue  (model.UpdateHostListing (id, MakeChanges (L"c:\\disks", { { FolderChange::Kind::Added, L"Beta" } })) == TreeModel::HostUpdate::Updated);
+
+        AssertSucceeded  (model.GetChildren (id, nodes));
+        Assert::AreEqual ((size_t) 2, nodes.size());
+        Assert::IsTrue   (nodes[0].canExpand, L"Alpha is open");
+    }
+
+
+
+    TEST_METHOD (HostUpdate_WithoutTheEntries_HasToBeRead)
+    {
+        InMemoryFileSystem  fs;
+        HostFolderReader    hostFolders;
+        TreeModel           model (fs, hostFolders);
+        std::wstring        id = TreeModel::MakeFolderId (true, kDisks);
+
+        SeedHost (fs);
+        Configure (model);
+
+        Assert::IsTrue (model.UpdateHostListing (id, MakeChanges (kDisks, { { FolderChange::Kind::Modified, L"readme.txt" } })) == TreeModel::HostUpdate::Unread, L"Nothing is cached");
+
+        GetLabels (model, id);
+        Assert::IsTrue (model.UpdateHostListing (id, MakeChanges (kDisks, { FolderChange() })) == TreeModel::HostUpdate::Unread);
+    }
+
+
+
+    TEST_METHOD (MoveHostItem_MovesTheCachedNodesOfARenamedFolder)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::vector<TreeNode>  nodes;
+        int                    fetches = 0;
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\Old\\Sub\\x.txt", "x"));
+        Configure (model);
+        GetLabels (model, TreeModel::MakeFolderId (true, kDisks));
+        GetLabels (model, TreeModel::MakeFolderId (true, L"C:\\Disks\\Old"));
+        fetches = model.GetFetchCount();
+
+        Assert::IsFalse  (model.MoveHostItem (HostPathMove (L"c:\\disks", L"Old", L"New")), L"No known folder was renamed");
+
+        AssertSucceeded  (model.GetChildren (TreeModel::MakeFolderId (true, L"C:\\Disks\\New"), nodes));
+        Assert::AreEqual ((size_t) 1, nodes.size());
+        Assert::AreEqual (TreeModel::MakeFolderId (true, L"C:\\Disks\\New\\Sub"), nodes[0].id);
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\New\\Sub"), nodes[0].location.path);
+        Assert::AreEqual (fetches, model.GetFetchCount(), L"The renamed folder isn't read again");
+    }
+
+
+
     TEST_METHOD (ThisPc_ListsDrivesAndTheirFolders)
     {
         InMemoryFileSystem     fs;
@@ -952,18 +1103,52 @@ public:
         model.SetLinks ({ apple });
         model.SetFullSendFolder (L"C:\\Box");
         AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, nodes));
-        Assert::AreEqual ((size_t) 2, nodes.size(), L"the connection and the row that adds one");
+        Assert::AreEqual ((size_t) 3, nodes.size(), L"the connection, Drive Test, and the row that adds one");
 
         AssertSucceeded (fs.WriteAllText (L"C:\\Box\\0001.dsk", "x"));
 
         model.SetFullSendFolder (L"C:\\Box");
         AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, nodes));
 
-        Assert::AreEqual ((size_t) 3, nodes.size());
-        Assert::AreEqual (std::wstring (L"Full Send"), nodes[1].label);
-        Assert::IsTrue   (nodes[1].location == Location::MakeHostFolder (L"C:\\Box"));
-        Assert::IsTrue   (nodes[2].kind == TreeNode::Kind::AddLink);
+        Assert::AreEqual ((size_t) 4, nodes.size());
+        Assert::AreEqual (std::wstring (L"Full Send"), nodes[2].label);
+        Assert::IsTrue   (nodes[2].location == Location::MakeHostFolder (L"C:\\Box"));
+        Assert::IsTrue   (nodes[3].kind == TreeNode::Kind::AddLink);
     }
+
+
+    //  Drive Test follows the connections, and is there with none.
+    TEST_METHOD (CassoLink_ListsDriveTest_WithAndWithoutAConnection)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::vector<TreeNode>  nodes;
+        std::vector<TreeNode>  children;
+
+
+
+        AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, nodes));
+
+        Assert::AreEqual ((size_t) 2, nodes.size(), L"Drive Test and the row that adds a connection");
+        Assert::IsTrue   (nodes[0].kind == TreeNode::Kind::DriveTest);
+        Assert::AreEqual (std::wstring (L"Drive Test"), nodes[0].label);
+        Assert::IsTrue   (nodes[0].location == Location::MakeRoot (TreeModel::kDriveTestId));
+        Assert::IsFalse  (nodes[0].canExpand);
+
+        AssertSucceeded (model.GetChildren (nodes[0].id, children));
+        Assert::IsTrue (children.empty());
+
+        model.SetLinks (TwoLinks());
+        AssertSucceeded (model.GetChildren (TreeModel::kLinkCopyTag + std::wstring (TreeModel::kCassoLinkRootId), nodes));
+
+        Assert::AreEqual ((size_t) 4, nodes.size());
+        Assert::IsTrue   (nodes[2].kind == TreeNode::Kind::DriveTest, L"after the two connections");
+        Assert::AreEqual (std::wstring (L"top:drivetest:"), nodes[2].id);
+        Assert::IsTrue   (nodes[2].location == Location::MakeRoot (TreeModel::kDriveTestId), L"both copies open the same page");
+    }
+
+
 
     //  "Sample disks" after the stock and demo disks, as a host folder, once
     //  the folder exists (FR-026).
@@ -1091,7 +1276,7 @@ public:
         model.SetLinks (TwoLinks());
         AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, links));
 
-        Assert::AreEqual ((size_t) 3, links.size(), L"the links, then Add a CassoLink connection");
+        Assert::AreEqual ((size_t) 4, links.size(), L"the links, Drive Test, then Add a CassoLink connection");
         Assert::IsTrue   (links[0].kind == TreeNode::Kind::CassoLinkConnection);
         Assert::AreEqual (std::wstring (L"link:Apple II (COM3)"), links[0].id);
         Assert::IsTrue   (links[0].location == Location::MakeRoot (L"link:Apple II (COM3)"));
@@ -1099,7 +1284,7 @@ public:
 
         AssertSucceeded (model.GetChildren (TreeModel::kLinkCopyTag + std::wstring (TreeModel::kCassoLinkRootId), links));
 
-        Assert::AreEqual ((size_t) 3, links.size());
+        Assert::AreEqual ((size_t) 4, links.size());
         Assert::AreEqual (std::wstring (L"top:link:Apple II (COM3)"), links[0].id);
         Assert::IsTrue   (links[0].location == Location::MakeRoot (L"link:Apple II (COM3)"), L"both copies open the same link");
         Assert::AreEqual (std::wstring (L"Apple II (Casso)"), links[1].label);

@@ -454,31 +454,31 @@ void SelectionPart::CopySector()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SelectionPart::ShowContextMenu
+//  SelectionPart::GetMenuRows
 //
 //  The Sector data, Nibbles and Tracks tabs' right-click menu: Copy, "Copy
-//  sector" in the Sector data tab, and "Export..." (FR-057, FR-058).
+//  sector" in the Sector data tab, and "Export..." (FR-057, FR-058). None
+//  without a disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SelectionPart::ShowContextMenu (POINT pointPx)
+std::vector<DxuiPopupMenuItem> SelectionPart::GetMenuRows (KeyTarget target)
 {
-    DxuiHwndSource                  * host   = m_host.GetPopupHost();
-    std::vector<DxuiPopupMenuItem>    items;
-    std::shared_ptr<DxuiCommand>      copy   = std::make_shared<DxuiCommand>();
-    std::shared_ptr<DxuiCommand>      sector = std::make_shared<DxuiCommand>();
-    std::shared_ptr<DxuiCommand>      save   = std::make_shared<DxuiCommand>();
+    std::vector<DxuiPopupMenuItem>  items;
+    std::shared_ptr<DxuiCommand>    copy   = std::make_shared<DxuiCommand>();
+    std::shared_ptr<DxuiCommand>    sector = std::make_shared<DxuiCommand>();
+    std::shared_ptr<DxuiCommand>    save   = std::make_shared<DxuiCommand>();
 
 
 
-    if (host != nullptr && m_session.keyTarget == KeyTarget::SectorData && m_session.views.sectors->TryShowHexMenu (pointPx, *host))
+    if (!m_session.context.hasDisk)
     {
-        return;
+        return items;
     }
 
     copy->label          = L"Copy";
     copy->accelerator    = L"Ctrl+C";
-    copy->dispatch       = [this] () { Copy(); };
+    copy->dispatch       = [this, target] () { m_session.keyTarget = target; Copy(); };
     sector->label        = L"Copy sector";
     sector->accelerator  = L"Ctrl+Shift+C";
     sector->dispatch     = [this] () { CopySector(); };
@@ -488,7 +488,7 @@ void SelectionPart::ShowContextMenu (POINT pointPx)
 
     items.push_back (DxuiPopupMenuItem::ForCommand (copy));
 
-    if (m_session.keyTarget == KeyTarget::SectorData)
+    if (target == KeyTarget::SectorData)
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (sector));
     }
@@ -496,12 +496,7 @@ void SelectionPart::ShowContextMenu (POINT pointPx)
     items.push_back (DxuiPopupMenuItem::ForSeparator());
     items.push_back (DxuiPopupMenuItem::ForCommand (save));
 
-    m_menuCommands = { copy, sector, save };
-
-    if (host != nullptr)
-    {
-        DxuiContextMenu::Show (*host, pointPx.x, pointPx.y, std::move (items));
-    }
+    return items;
 }
 
 

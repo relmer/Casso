@@ -57,6 +57,9 @@ public:
                                       const vector<Byte>  &  sourceBytes,
                                       vector<Byte>        &  out);
 
+    //  Whether a guest wrote data between the tracks Serialize would write.
+    static bool     HasWriteBetweenTracks (const DiskImage & img, const vector<Byte> & sourceBytes);
+
     //  The description field, with the padding trimmed.
     static string   GetDescription   (const vector<Byte> & raw);
 

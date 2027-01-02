@@ -17,6 +17,8 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/CassoNscInstaller.h"
 #include "Machines/Apple2/Common/StockBootDisks.h"
+#include "Machines/MachineDefinition.h"
+#include "Machines/MachineDefinitions.h"
 #include "FileTypes/QuickDrawFontLibrary.h"
 #include "EmbeddedMachineConfigs.h"
 #include "External/StbVorbisWrapper.h"
@@ -26,6 +28,9 @@
 #include "Ui/DriveWidgetState.h"
 #include "Ui/Dialogs/StartupDownloadDialog.h"
 #include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/PickerBodyPanel.h"
+#include "Ui/PickerDialog.h"
+#include "Core/LongPath.h"
 #include "Core/UnicodeSymbols.h"
 #include "Net/WinHttpClient.h"
 #include "Assets/AssetCatalog.h"
@@ -73,6 +78,7 @@ static std::wstring MachineDisplayName (std::string_view machineId)
     else if (machineId == "Apple2eEnhanced") { name = L"Apple //e Enhanced"; }
     else if (machineId == "Apple2c")         { name = L"Apple //c"; }
     else if (machineId == "Apple2cPlus")     { name = L"Apple //c Plus"; }
+    else if (machineId == "Apple2eGs")       { name = L"Apple // Franken-GS"; }
 
     return name;
 }
@@ -225,6 +231,9 @@ static const MachineConfigPriorHash s_kPriorDefaultHashes[] =
     { "Apple2Plus",      "e720b2281ffde29bc2067f8947ab54862cf8d40c247d037f5fd88bffaee29d0d" },
     { "Apple2e",         "9d51db710ea374ee1ce47865ea7f25669cfd3fc7f994a526098974860ee7b5eb" },
     { "Apple2eEnhanced", "4c83153f08222e05af6f25dcaa1310014d2c98d579d4588483b2899381c4b702" },
+    // The //c and the //c Plus before the ImageWriter II on port 1.
+    { "Apple2c",         "323b30760a2e87382b86c9be4bde25558b19ce4f4d33ca39a2a97cd6e86b60f8" },
+    { "Apple2cPlus",     "ecd4aa783427ba27b2d436707540a97db6479f1766e070449319249d4579e209" },
     // The ][+ before the Language Card in slot 0: Apple2Plus v17.
     { "Apple2Plus",      "af00e700ba79999bd3a6012f6a264272e50a4d957fccec6c28a20924476cc431" },
 };
@@ -567,6 +576,27 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsUnrequestedExperiment
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsUnrequestedExperiment (std::string_view machineName, const std::string & requestedMachine)
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (std::string (machineName));
+
+
+
+    return definition != nullptr
+           && definition->isExperimental
+           && _stricmp (requestedMachine.c_str(), definition->id.c_str()) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EnsureMachineConfigs
 //
 //  Make sure at least one Machines/ directory exists with the stock
@@ -575,10 +605,14 @@ Error:
 //  bits (read on-disk content, compute SHA-256 via BCrypt, perform
 //  the backup rename, write the resource bytes).
 //
+//  An experimental machine's config is written only when it is
+//  `requestedMachine` or an earlier launch wrote it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT AssetBootstrap::EnsureMachineConfigs (
-    HINSTANCE hInstance)
+    HINSTANCE             hInstance,
+    const std::string   & requestedMachine)
 {
     HRESULT     hr           = S_OK;
     fs::path    machinesDir;
@@ -641,9 +675,14 @@ HRESULT AssetBootstrap::EnsureMachineConfigs (
 
 
 
-        fs::create_directories (machineSubdir, ec);
-
         diskExists = fs::exists (target, ec);
+
+        if (!diskExists && IsUnrequestedExperiment (cfg.machineName, requestedMachine))
+        {
+            continue;
+        }
+
+        fs::create_directories (machineSubdir, ec);
 
         if (diskExists)
         {
@@ -1128,52 +1167,35 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ApplyThemeTypography
+//  GetBodyFaceBytes
 //
-//  Sets the process-wide body face and text glow from a theme. The face is
-//  read from the module image rather than from the extracted theme folder,
-//  for the same reason as RegisterSymbolFont: chrome text has to draw
-//  whatever became of the asset directory.
-//
-//  Non-asserting when the resource is missing: a test host links this code
-//  without Casso's resources. The body face is cleared, and the chrome is
-//  drawn in the system face.
+//  The face is read from the module image rather than from the extracted
+//  theme folder, for the same reason as RegisterSymbolFont: chrome text has
+//  to draw whatever became of the asset directory. The resource is looked
+//  for first, without the assertion ExtractResource has for a missing one,
+//  since a test host links this code without Casso's resources.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT AssetBootstrap::ApplyThemeTypography (HINSTANCE hInstance, const CassoTheme & theme)
+span<const Byte> AssetBootstrap::GetBodyFaceBytes (CassoTheme::BodyFace face)
 {
-    HRESULT           hr           = S_OK;
+    HRESULT           hr        = S_OK;
+    HINSTANCE         hInstance = GetModuleHandleW (nullptr);
+    bool              isVt323   = (face == CassoTheme::BodyFace::Vt323);
+    bool              embedded  = false;
     span<const Byte>  bytes;
-    bool              isSystemFace = (theme.bodyFace == CassoTheme::BodyFace::System);
-    bool              embedded     = false;
 
 
 
-    DxuiTextRenderer::SetTextGlow               (theme.textGlowAlpha, theme.textGlowRadiusEm);
-    DxuiTextRenderer::SetMonochromeGlyphsForced (theme.monochromeGlyphs);
+    CBR (isVt323);
 
-    if (isSystemFace)
-    {
-        DxuiTextRenderer::ClearBodyFace();
-    }
-
-    BAIL_OUT_IF (isSystemFace, S_OK);
-
-    bytes    = ExtractResource (hInstance, IDR_THEME_PHOSPHOR_FONT_TTF);
-    embedded = !bytes.empty();
+    embedded = FindResourceW (hInstance, MAKEINTRESOURCEW (IDR_THEME_PHOSPHOR_FONT_TTF), RT_RCDATA) != nullptr;
     CBR (embedded);
 
-    hr = DxuiTextRenderer::SetBodyFace (bytes.data(), bytes.size(), theme.bodyFaceScale);
-    CHR (hr);
+    bytes = ExtractResource (hInstance, IDR_THEME_PHOSPHOR_FONT_TTF);
 
 Error:
-    if (FAILED (hr))
-    {
-        DxuiTextRenderer::ClearBodyFace();
-    }
-
-    return hr;
+    return bytes;
 }
 
 
@@ -1228,6 +1250,31 @@ fs::path AssetBootstrap::GetDiskDirectory()
 
     fs::create_directories (disks, ec);
     return disks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetStateDirectory
+//
+//  Returns <localAppData>\Casso\SavedState\ -- the default folder for machine
+//  state files, and the folder of the automatic states. Created on demand.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+fs::path AssetBootstrap::GetStateDirectory()
+{
+    fs::path     base   = GetAssetBaseDirectory();
+    error_code   ec;
+    fs::path     states = base / L"SavedState";
+
+
+
+    fs::create_directories (states, ec);
+    return states;
 }
 
 
@@ -1473,15 +1520,16 @@ void AssetBootstrap::AppendSiblingDisksFromFolders (
     {
         error_code  ecDir;
 
-        for (const fs::directory_entry & entry : fs::directory_iterator (dir, ecDir))
+        for (const fs::directory_entry & entry : fs::directory_iterator (fs::path (LongPath::ToWin32 (dir.wstring())), ecDir))
         {
             error_code  ecFile;
+            fs::path    found = LongPath::FromWin32 (entry.path().wstring());
 
             if (entry.is_regular_file (ecFile) &&
-                isWanted (entry.path().wstring()) &&
-                !IsForeignCheckoutDisk (entry.path()))
+                isWanted (found.wstring()) &&
+                !IsForeignCheckoutDisk (found))
             {
-                discovered.push_back (entry.path().lexically_normal());
+                discovered.push_back (found.lexically_normal());
             }
         }
     }
@@ -1498,7 +1546,7 @@ void AssetBootstrap::AppendSiblingDisksFromFolders (
 
         for (const DiskMru::Entry & existing : mountable)
         {
-            if (fs::equivalent (existing.path, disk, ecDup))
+            if (fs::equivalent (fs::path (LongPath::ToWin32 (existing.path.wstring())), fs::path (LongPath::ToWin32 (disk.wstring())), ecDup))
             {
                 already = true;
                 break;
@@ -1748,6 +1796,26 @@ bool AssetBootstrap::HasEmbeddedConfig (const wstring & machineName)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AssetBootstrap::IsMachineListed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AssetBootstrap::IsMachineListed (const wstring & machineName, bool showExperimental)
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (TextEncoding::WideToUtf8 (machineName));
+    bool                       isHidden   = definition != nullptr && definition->isExperimental && !showExperimental;
+
+
+
+    return HasEmbeddedConfig (machineName) && !isHidden;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LoadEmbeddedJson
 //
 //  Find the embedded RCDATA resource for `machineName`, narrow-copy a
@@ -1843,7 +1911,7 @@ Error:
 //
 //  The machine `machineName` as the user currently has it configured: the
 //  embedded default config with the user's per-machine delta folded in, so
-//  a slot the user disabled in Settings > Machine ("enabled": false) reads
+//  a slot the user disabled in Machine configuration ("enabled": false) reads
 //  as it does when the machine is built (MachineConfig::Parse). Falls back
 //  to the embedded config if the merge fails.
 //
@@ -1900,7 +1968,7 @@ Error:
 //
 //  True iff the machine `machineName`, as the user currently has it
 //  configured, has an ENABLED Disk ][ controller slot. A slot the user
-//  disabled in Settings > Machine is reported as absent -- otherwise we'd
+//  disabled in Machine configuration is reported as absent -- otherwise we'd
 //  offer a boot-disk download / pop the boot-disk picker for a machine the
 //  user deliberately stripped of its controller. Used to gate the boot-disk
 //  flow.
@@ -2208,6 +2276,8 @@ const AssetSpec * AssetBootstrap::FindStockBootDiskAsset (StockBootDisk disk)
         case AssetBootstrap::StockBootDisk::CpamBootDisk:       id = "CpamBootDisk";       break;
         case AssetBootstrap::StockBootDisk::SoftCardBootDisk:   id = "SoftCardBootDisk";   break;
         case AssetBootstrap::StockBootDisk::SosSystemDisk:      id = "SosSystemDisk";      break;
+        case AssetBootstrap::StockBootDisk::SosDriverDisk:      id = "SosDriverDisk";      break;
+        case AssetBootstrap::StockBootDisk::Apple2EmulationDisk: id = "Apple2EmulationDisk"; break;
         case AssetBootstrap::StockBootDisk::SiderWareInstaller: id = "SiderWareInstaller"; break;
         case AssetBootstrap::StockBootDisk::SiderWareDos33:     id = "SiderWareDos33";     break;
         case AssetBootstrap::StockBootDisk::SiderWareProDos:    id = "SiderWareProDos";    break;
@@ -3019,6 +3089,53 @@ HRESULT AssetBootstrap::OfferOptionalRomDownload (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OfferApple2EmulationDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AssetBootstrap::OfferApple2EmulationDisk (HWND owner, const IDxuiTheme * theme)
+{
+    HRESULT  hr     = S_OK;
+    int      answer = IDOK;
+    wstring  path;
+    string   error;
+    wstring  message;
+
+
+
+    if (IsStockBootDiskCached (StockBootDisk::Apple2EmulationDisk))
+    {
+        return true;
+    }
+
+    answer = DxuiMessageBox (owner, theme,
+                             L"Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now?",
+                             L"Apple II emulation", MB_OKCANCEL | MB_ICONQUESTION, { L"Download", L"Cancel" });
+
+    if (answer != IDOK)
+    {
+        return false;
+    }
+
+    hr = EnsureStockBootDisk (StockBootDisk::Apple2EmulationDisk, path, error);
+
+    if (FAILED (hr))
+    {
+        message = L"The Apple II Emulation disk could not be downloaded. " + TextEncoding::NarrowToWide (error);
+
+        DxuiMessageBox (owner, theme, message.c_str(),
+                        L"Apple II emulation", MB_OK | MB_ICONWARNING);
+    }
+
+    return SUCCEEDED (hr);
 }
 
 

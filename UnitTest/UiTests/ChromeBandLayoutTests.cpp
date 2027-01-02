@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Shell/Layout/ChromeBandLayout.h"
+#include "Shell/MachineChromeFacts.h"
+#include "EmuTests/TestMachine.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -25,6 +28,209 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (ChromeBandLayoutTests)
 {
 public:
+
+    ////////////////////////////////////////////////////////////////////////
+    //
+    //  The layout's copy of the machine. A switch rewrites the config and the
+    //  device references under the machine's lifetime lock, so the copy is
+    //  taken only under it, and a capture made without the lock changes
+    //  nothing.
+    //
+    ////////////////////////////////////////////////////////////////////////
+
+    TEST_METHOD (ChromeFactsTakenDuringARebuildKeepTheMachineTheyHad)
+    {
+        TestMachine         machine ("Apple2e");
+        TestMachine         next    ("Apple2c");
+        MachineChromeFacts  facts;
+        bool                connected = false;
+        std::atomic<bool>   isLocked  { false };
+        std::atomic<bool>   isRelease { false };
+        bool                isTaken   = false;
+
+
+
+        Assert::IsTrue (MachineChromeFacts::TryCapture (machine, connected, facts), L"the first capture");
+        Assert::IsTrue  (facts.hasDiskController);
+        Assert::IsFalse (facts.hasCaseSwitches);
+        Assert::AreEqual (2, facts.GetDeskSceneDriveCount());
+
+        std::thread  rebuild ([&]
+        {
+            std::unique_lock<std::shared_mutex>  lock (machine.GetLifetimeLock());
+
+            machine.GetConfig()               = next.GetConfig();
+            machine.GetRefs().diskController  = nullptr;
+            isLocked                          = true;
+
+            while (!isRelease)
+            {
+                std::this_thread::yield();
+            }
+        });
+
+        while (!isLocked)
+        {
+            std::this_thread::yield();
+        }
+
+        isTaken = MachineChromeFacts::TryCapture (machine, connected, facts);
+
+        isRelease = true;
+        rebuild.join();
+
+        Assert::IsFalse (isTaken, L"a capture during the rebuild does not get the lock");
+        Assert::IsFalse (facts.hasCaseSwitches, L"and the facts are the //e's");
+        Assert::IsTrue  (facts.hasDiskController);
+        Assert::AreEqual (2, facts.GetDeskSceneDriveCount());
+
+        Assert::IsTrue  (MachineChromeFacts::TryCapture (machine, connected, facts), L"the capture after it");
+        Assert::IsTrue  (facts.hasCaseSwitches, L"has the //c");
+        Assert::IsFalse (facts.hasDiskController);
+    }
+
+
+
+    //  A Disk II card in slot 6 with the given connectors.
+    static MachineConfig MakeCardConfig (std::initializer_list<const char *> ports)
+    {
+        MachineConfig  config;
+        SlotConfig     slot;
+
+
+
+        slot.slot   = 6;
+        slot.device = "disk-ii";
+
+        for (const char * port : ports)
+        {
+            slot.ports.push_back ({ "", port });
+        }
+
+        config.slots.push_back (slot);
+
+        return config;
+    }
+
+
+
+    TEST_METHOD (AnExternalDriveOnTheIIcFollowsTheConnectedFlag)
+    {
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineConfig                     config;
+        MachineRefs                       refs;
+
+
+
+        config.machineId             = "Apple2c";
+        config.systemRom.romBankSize = 0x4000;
+        refs.diskController          = controller.get();
+
+        Assert::IsFalse (MachineChromeFacts::Capture (config, refs, false).ShouldShowExternalDrive());
+        Assert::AreEqual (1, MachineChromeFacts::Capture (config, refs, false).GetDeskSceneDriveCount(), L"the internal drive");
+        Assert::IsTrue  (MachineChromeFacts::Capture (config, refs, true).ShouldShowExternalDrive());
+        Assert::AreEqual (2, MachineChromeFacts::Capture (config, refs, true).GetDeskSceneDriveCount(), L"and the external one");
+    }
+
+
+
+    TEST_METHOD (ADetachedSecondPortHidesTheExternalDrive)
+    {
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineRefs                       refs;
+        MachineChromeFacts                facts;
+
+
+
+        refs.diskController = controller.get();
+        facts               = MachineChromeFacts::Capture (MakeCardConfig ({ "disk-ii-drive", "" }), refs, true);
+
+        Assert::AreEqual (1, facts.GetDeskSceneDriveCount());
+        Assert::IsFalse (facts.ShouldShowExternalDrive(), L"the connected flag is the //c's");
+    }
+
+
+
+    TEST_METHOD (AnAppleThreeShowsItsExternalDrives)
+    {
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineRefs                       refs;
+        MachineConfig                     config;
+
+
+
+        refs.diskController   = controller.get();
+        config.machineId      = "Apple3";
+        config.externalDrives = 0;
+
+        Assert::AreEqual (1, MachineChromeFacts::Capture (config, refs, true).GetDeskSceneDriveCount(), L"the built-in drive");
+        Assert::IsFalse  (MachineChromeFacts::Capture (config, refs, true).ShouldShowExternalDrive());
+
+        config.externalDrives = 3;
+
+        Assert::AreEqual (4, MachineChromeFacts::Capture (config, refs, false).GetDeskSceneDriveCount());
+        Assert::IsTrue   (MachineChromeFacts::Capture (config, refs, false).ShouldShowExternalDrive());
+    }
+
+
+
+    TEST_METHOD (AnAppleThreesProFileCardsAreListedBySlot)
+    {
+        MachineRefs       refs;
+        MachineConfig     config;
+        std::vector<int>  slots;
+
+
+
+        config.machineId = "Apple3";
+        config.slots.resize (3);
+        config.slots[0].slot    = 1;
+        config.slots[0].device  = "apple3-profile-card";
+        config.slots[1].slot    = 2;
+        config.slots[1].device  = "apple3-profile-card";
+        config.slots[1].enabled = false;
+        config.slots[2].slot    = 4;
+        config.slots[2].device  = "apple3-profile-card";
+
+        slots = MachineChromeFacts::Capture (config, refs, false).apple3ProFileSlots;
+
+        Assert::IsTrue (slots == std::vector<int> { 1, 4 }, L"a card that is turned off isn't listed");
+
+        config.slots[0].device = "profile-card";
+        config.slots[2].device.clear();
+
+        Assert::IsTrue (MachineChromeFacts::Capture (config, refs, false).apple3ProFileSlots.empty());
+    }
+
+
+
+    TEST_METHOD (ACardWithUndeclaredPortsShowsBothDrives)
+    {
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineRefs                       refs;
+        MachineChromeFacts                facts;
+
+
+
+        refs.diskController = controller.get();
+        facts               = MachineChromeFacts::Capture (MakeCardConfig ({}), refs, false);
+
+        Assert::AreEqual (2, facts.GetDeskSceneDriveCount());
+        Assert::IsTrue (facts.ShouldShowExternalDrive());
+    }
+
+
+
+    TEST_METHOD (NoControllerMeansNoDrives)
+    {
+        MachineRefs  refs;
+
+
+
+        Assert::AreEqual (0, MachineChromeFacts::Capture (MakeCardConfig ({}), refs, true).GetDeskSceneDriveCount());
+    }
+
+
 
     TEST_METHOD (AMachineWithoutAControllerHasNoDriveBand)
     {
@@ -61,6 +267,35 @@ public:
 
         Assert::AreEqual (ChromeBandLayout::kDriveBarRowDp, ChromeBandLayout::DriveBandDp (inputs),
                           L"hard disks alone get the bar, at the window's scale, not the zoomed-out scene's");
+    }
+
+
+    //  With the monitor hidden, the desk's drives are above the bar.
+    TEST_METHOD (DrivesOnTheDeskAndOnTheBar_GetABandForBoth)
+    {
+        ChromeBandInputs  inputs = Typical();
+        int               bar    = 0;
+        int               drives = 0;
+
+
+
+        inputs.crtMonitorActive    = false;
+        inputs.driveBarThicknessDp = 180;
+        inputs.drivesOnBar         = false;
+        inputs.hasDriveRow         = true;
+        drives                     = ChromeBandLayout::DriveBandDp (inputs);
+
+        inputs.drivesOnBar = true;
+        inputs.hasDriveRow = false;
+        bar                = ChromeBandLayout::DriveBandDp (inputs);
+
+        inputs.hasDriveRow = true;
+
+        Assert::AreEqual (bar + drives, ChromeBandLayout::DriveBandDp (inputs));
+        Assert::AreEqual (bar, ChromeBandLayout::GetDriveBarRowDp (inputs));
+
+        inputs.drivesOnStrip = true;
+        Assert::AreEqual (0, ChromeBandLayout::DriveBandDp (inputs), L"auto-hide has no band");
     }
 
 

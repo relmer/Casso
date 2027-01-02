@@ -247,7 +247,7 @@ void BlockInspectorWindow::TransferRaw (bool isSave)
 //
 //  Whether the shimmer's band can be drawn in the top layer over the rest of
 //  the window, with the marquee. A flight moves the map, so its frames are
-//  painted whole, as are the image tabs' swap and an opening context menu.
+//  painted whole, as is the image tabs' swap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -258,7 +258,7 @@ bool BlockInspectorWindow::CanSweepOnTop() const
 
 
     return GetPopupHost() != nullptr && GetPopupHost()->HasTopLayerHook() && (map.HasShimmer() || map.HasMarquee()) && !map.IsFlying()
-           && !m_panel->GetImageTabs().IsAnimating() && !GetPopupHost()->GetContextMenu().WantsTick();
+           && !m_panel->GetImageTabs().IsAnimating();
 }
 
 
@@ -359,7 +359,6 @@ void BlockInspectorWindow::RenderIfChanged()
     m_edits->RecompareAfterEdits ((int64_t) GetTickCount64());
     m_session.UpdateTitle();
     DxuiPanel::Tick ((int64_t) GetTickCount64());
-    m_menus.Tick ((int64_t) GetTickCount64());
     //  The cursor is read once for the frame: each read waits on the window
     //  manager.
     isCursor = GetCursorPos (&cursor) && ScreenToClient (GetHwnd(), &cursor);
@@ -375,14 +374,6 @@ void BlockInspectorWindow::RenderIfChanged()
     }
 
     m_tips->Tick ((int64_t) GetTickCount64());
-
-    //  The window's context menus open with an animation each frame
-    //  advances, as the disk inspector's do.
-    if (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        GetPopupHost()->GetContextMenu().Tick ((int64_t) GetTickCount64());
-        m_isDirty = true;
-    }
 
     if (m_panel->GetMap().IsFlying())
     {
@@ -574,6 +565,24 @@ bool BlockInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorWindow::GetKeyboardControl
+//
+//  None while the toolbar's Go to box has the keys. The focused control is
+//  then the last one used in the panel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * BlockInspectorWindow::GetKeyboardControl() const
+{
+    return m_panel->GetToolbarRow().IsGoToFocused() ? nullptr : DxuiWindow::GetKeyboardControl();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorWindow::OnKey
 //
 //  The menus first, then the Go to box, then the window's keys, then text
@@ -631,12 +640,6 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return DxuiPanel::OnKey (ev);
     }
 
-    //  Left and Right open and close the selected Contents row.
-    if (focused == (IDxuiControl *) &m_panel->GetContents().GetList() && m_panel->GetContents().OnArrowKey (ev))
-    {
-        return true;
-    }
-
     //  Keys in either hex view act on that view's image.
     if (m_panel->SelectEditView (focused) && m_panel->IsEditing() && m_edits->HandleKey (ev))
     {
@@ -656,7 +659,20 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return focused != nullptr && focused->OnKey (ev);
     }
 
-    return SendKeyToFocused (focused, ev);
+    if (SendKeyToFocused (focused, ev))
+    {
+        return true;
+    }
+
+    //  Tab and Shift+Tab move the focus from control to control, in the order
+    //  the controls are laid out now.
+    if (ev.vk == VK_TAB && !ev.ctrl && !ev.alt)
+    {
+        RefreshFocusOrder (nullptr);
+        return GetFocusManager().HandleKey (ev.shift ? DxuiFocusKey::ShiftTab : DxuiFocusKey::Tab);
+    }
+
+    return false;
 }
 
 
@@ -734,6 +750,29 @@ bool BlockInspectorWindow::ConfirmClose()
     m_worker.Cancel();
 
     return m_edits->ConfirmUnsaved();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::GetSessionBlockReason
+//
+//  While two images are compared, one line for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockInspectorWindow::GetSessionBlockReason() const
+{
+    std::wstring  reason = (m_isClosed || m_edits == nullptr) ? std::wstring() : m_edits->BuildUnsavedText();
+
+
+
+    std::ranges::replace (reason, L'\n', L' ');
+
+    return reason;
 }
 
 

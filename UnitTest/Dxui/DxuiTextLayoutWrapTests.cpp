@@ -30,11 +30,11 @@ public:
 
 
 
-        layout.SetProportional   (true);
-        layout.SetCellSize       ((int) kCharPx, 16);
-        layout.SetRows           ({ row });
-        layout.MeasureCharacters (renderer, DxuiFontHandle());
-        layout.BuildProportionalLines ((float) characters * kCharPx, 1.0f);
+        layout.SetProportional (true);
+        layout.SetCellSize     ((int) kCharPx, kCharPx, 16);
+        layout.SetRows         ({ row });
+        layout.Measure         (renderer, DxuiFontHandle());
+        layout.Wrap            ((float) characters * kCharPx, characters, 1.0f);
 
         for (const DxuiTextLayout::Line & line : layout.GetLines())
         {

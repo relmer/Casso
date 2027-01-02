@@ -72,10 +72,7 @@ HRESULT TrackLayoutWriter::BuildTrack (const std::vector<Byte> & sectors, int tr
 
     outBits.resize (bits.size());
 
-    for (size_t at = 0; at < bits.size(); at++)
-    {
-        outBits[at] = bits[(at + (size_t) shift) % bits.size()];
-    }
+    std::rotate_copy (bits.begin(), bits.begin() + shift, bits.end(), outBits.begin());
 
 Error:
     return hr;
@@ -125,11 +122,7 @@ HRESULT TrackLayoutWriter::BuildWoz (const std::vector<Byte> & sectors, const st
         CHR (hr);
 
         image.ResizeTrack (track, bits.size());
-
-        for (size_t at = 0; at < bits.size(); at++)
-        {
-            image.WriteBit (track, at, bits[at]);
-        }
+        PackBits          (bits, image.GetTrackBitsForWrite (track));
     }
 
     hr = WozLoader::Serialize (image, outWoz);
@@ -137,6 +130,33 @@ HRESULT TrackLayoutWriter::BuildWoz (const std::vector<Byte> & sectors, const st
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackLayoutWriter::PackBits
+//
+//  Eight bits to a byte, the first bit in the high one. outBytes is all
+//  zeros, as after DiskImage::ResizeTrack.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackLayoutWriter::PackBits (std::span<const uint8_t> bits, std::span<Byte> outBytes)
+{
+    const uint8_t  * from  = bits.data();
+    Byte           * to    = outBytes.data();
+    size_t           count = std::min (bits.size(), outBytes.size() * 8);
+
+
+
+    for (size_t at = 0; at < count; at++)
+    {
+        to[at >> 3] = (Byte) (to[at >> 3] | (from[at] << (7 - (at & 7))));
+    }
 }
 
 
@@ -175,12 +195,18 @@ bool TrackLayoutWriter::IsFeasible (const TrackLayout & layout)
 
 void TrackLayoutWriter::PutNibble (std::vector<uint8_t> & ioBits, Byte nibble, int zeros)
 {
+    size_t     start = ioBits.size();
+    uint8_t  * to    = nullptr;
+
+
+
+    ioBits.resize (start + 8 + (size_t) zeros);   // the bits after the nibble's are zeros
+    to = ioBits.data() + start;
+
     for (int bit = 7; bit >= 0; bit--)
     {
-        ioBits.push_back ((uint8_t) ((nibble >> bit) & 1));
+        *to++ = (uint8_t) ((nibble >> bit) & 1);
     }
-
-    ioBits.insert (ioBits.end(), (size_t) zeros, (uint8_t) 0);
 }
 
 

@@ -80,7 +80,7 @@ public:
     CodeWalk6502 (std::span<const Byte>       bytes,
                   Word                        origin,
                   const Microcode           * instructionSet,
-                  const DisassemblyOptions  & options,
+                  const DisassemblyContext  & options,
                   const CodeWalkHints       & hints);
 
     void  FindCode ();
@@ -106,10 +106,10 @@ public:
 
     bool                                    IsInProgram     (uint32_t address) const { return address >= m_origin && address < m_origin + m_bytes.size(); }
 
-    static bool  IsBranch (const DisassembledLine & line);
+    static bool  IsBranch (const DisassembledInstruction & line);
 
     //  Whether execution never goes on to the next instruction, as after RTS.
-    static bool  EndsPath (const DisassembledLine & line);
+    static bool  EndsPath (const DisassembledInstruction & line);
 
     static constexpr Byte  kMliBytes = 3;
 
@@ -129,7 +129,7 @@ private:
         const CodeWalk6502  & m_walk;
     };
 
-    bool  TryDecode  (uint32_t address, DisassembledLine & outLine) const;
+    bool  TryDecode  (uint32_t address, DisassembledInstruction & outLine) const;
     void  FollowPath (CodeTracer & ioTracer, uint32_t start) const;
     bool  AddSkips   ();
 
@@ -150,7 +150,7 @@ private:
     std::span<const Byte>             m_bytes;
     Word                              m_origin         = 0;
     const Microcode                 * m_instructionSet = nullptr;
-    const DisassemblyOptions        & m_options;
+    const DisassemblyContext        & m_options;
     const CodeWalkHints             & m_hints;
     std::map<uint32_t, CodeWidths>    m_code;
     std::set<uint32_t>                m_mliCalls;

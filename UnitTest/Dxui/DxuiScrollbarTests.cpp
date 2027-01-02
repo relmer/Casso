@@ -80,6 +80,8 @@ public:
             {
                 markedW = call.width;
             }
+
+            Assert::IsTrue (call.kind != RecordedPaintKind::OutlineRoundedRect, L"no outline around the puck");
         }
 
         Assert::AreEqual ((size_t) 2, tops.size(), L"a line for each mark");

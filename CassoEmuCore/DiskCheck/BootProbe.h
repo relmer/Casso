@@ -66,10 +66,13 @@ struct BootReport
 //  or the trace at the end has direct evidence of a crash. Not bootable:
 //  the screen has ProDOS's message that it found no system file. Not
 //  tested: the screen has a GS/OS or CP/M loader's message that the Apple
-//  IIgs or the Z-80 card it needs isn't there, for a disk that
-//  UnemulatedHardware couldn't read. Any other end, such as a short loop
+//  IIgs or the Z80 card it needs isn't there. On a machine with a Z80
+//  card, CP/M's A> prompt is a boot. Any other end, such as a short loop
 //  with no I/O, is unclear. The run ends once booted has been true for
 //  bootedSlices slices.
+//
+//  On an Apple ///, the messages are those of SOS and its loader. Its CPU
+//  clock is counted in ticks of 2 MHz, two for each of sliceCycles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -105,6 +108,8 @@ public:
         bool                      isTextMode   = true;
         bool                      isBlank      = false;     // the screen at the end, by IsBlank
         bool                      hasDos       = true;      // $3D0 has the JMP that DOS 3.3 and BASIC.SYSTEM put there
+        bool                      isAppleIII   = false;
+        bool                      hasZ80       = false;     // the machine has a Z80 card
 
         //  The program counter at short intervals once the boot ended, and
         //  the memory from the lowest to the highest of them and of the
@@ -163,6 +168,11 @@ public:
     //  loader.
     static bool         IsBlockZeroEmpty (const std::vector<Byte> & image);
 
+    //  Whether a 5.25-inch image's boot sector starts with a zero, which is a
+    //  BRK. True for an image whose sectors can't be read, so the screen
+    //  alone is judged.
+    static bool         IsBootSectorEmpty (const std::vector<Byte> & image, const std::string & path);
+
     //  The SCSI ID of the first drive on the config's SCSI card.
     static int          FindScsiDrive    (const MachineConfig & config);
 
@@ -178,7 +188,8 @@ public:
     static bool  DoesRespondToKey (MachineHost & host, MachineBuilder & builder, const Trace & trace);
 
     //  Counts the signs of a crash in the traced instructions into the
-    //  trace's end counts. isLegal is false for an undocumented
+    //  trace's end counts. The Apple /// has no boot ROM at $Cn00: SOS and
+    //  its drivers run there. isLegal is false for an undocumented
     //  opcode that real code rarely has.
     static void  CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace);
 
@@ -233,17 +244,39 @@ public:
     //  boots to BASIC has DOS 3.3 or BASIC.SYSTEM, which set $3D0.
     static bool         IsBarePrompt (const Trace & trace);
 
-    //  A not-tested verdict's reasons.
-    static constexpr const char *  kpszNoApple3 = "Apple /// not available";
-    static constexpr const char *  kpszNoIIgs   = "Apple IIgs not available";
-    static constexpr const char *  kpszNoZ80    = "Z-80 card not available";
+    //  A not-tested verdict's reasons. The first is only in records from
+    //  before the boot check had an Apple ///.
+    static constexpr const char *  kpszNoApple3          = "Apple /// not available";
+    static constexpr const char *  kpszNoIIgs            = "Apple IIgs not available";
+    static constexpr const char *  kpszNoZ80             = "Z80 card not available";
+    static constexpr const char *  kpszNoZ80Before       = "Z-80 card not available";    // in a record from before Casso had Z80 cards
+
+    //  The reasons of a disk with no working boot code.
+    static constexpr const char *  kpszNoBootCode   = "The disk has no boot code on it.";
+    static constexpr const char *  kpszNoBootSector = "The disk has no boot code in its first sector.";
+    static constexpr const char *  kpszNoBootLoader = "This hard disk has no boot loader in its first block.";
+    static constexpr const char *  kpszCpmDataDisk  = "The disk is a CP/M data disk, with no system on tracks 0 to 2.";
 
 private:
+    //  Whether the screen has a message, a prompt, or a sign of a crash, and
+    //  its verdict: for an Apple II, and for an Apple ///.
+    static bool         JudgeMessage    (const Trace & trace, BootVerdict & outVerdict, std::string & outReason);
+    static bool         JudgeSosMessage (const Trace & trace, BootVerdict & outVerdict, std::string & outReason);
+
+    //  The trace's rows, and what else Judge reads from the screen.
+    static void         ReadScreen      (MachineHost & host, const std::vector<uint32_t> & frame, Trace & ioTrace);
+
+    //  The CPU's clocks in a count of 1 MHz cycles.
+    static uint64_t     GetClocks       (MachineHost & host, uint64_t cycles);
+
     static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);
+    static bool         IsCpmPrompt     (const std::string & row);
     static bool         HasRow          (const std::vector<std::string> & rows, std::string_view text);
     static bool         HasMonitorError (const std::vector<std::string> & rows);
+    static bool         IsOnlyRow       (const std::vector<std::string> & rows, std::string_view text);
 
     static constexpr const char *  s_kpszNothingAppeared = "Nothing appeared on the screen after the disk began to load.";
+    static constexpr const char *  s_kpszAtMonitor       = "The machine stopped at the monitor prompt, usually indicating an error or crash.";
 
     static constexpr Word  s_kDosVector = 0x03D0;
     static constexpr Byte  s_kJmp       = 0x4C;
@@ -254,6 +287,7 @@ private:
     static constexpr size_t  s_kOneSidedBytes     = 800 * 512;
     static constexpr int     s_kQuartersPerTrack  = 4;
     static constexpr size_t  s_kBlockBytes        = 512;
+    static constexpr size_t  s_kBootEntry         = 1;         // the first instruction's offset in the boot sector
 
     static constexpr uint32_t  s_kTextArgb         = 0xFFFFFFFF;
     static constexpr Word      s_kTextPage1        = 0x0400;

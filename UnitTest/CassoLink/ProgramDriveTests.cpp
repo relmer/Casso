@@ -6,6 +6,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "PlacedProgramRig.h"
+#include "ProgramLine.h"
 #include "ProgramRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -37,6 +38,7 @@ public:
     static constexpr int       kTracks       = 35;
     static constexpr int       kWritten[]    = { 0, 17, 34 };
     static constexpr size_t    kNibTrack     = 6656;
+    static constexpr uint64_t  kSettle       = 3 * kClockHz / 2; // the drive turns for a second after its motor is off
 
     static std::vector<Byte>  Dos33()
     {
@@ -102,6 +104,15 @@ public:
 
 
 
+    static void  ReadASector (ProgramLine & line)
+    {
+        line.Send (CassoLinkCodec::kReadSectors, { 1, kCatalogTrack, 1, 0, 0, 0 });
+        line.Run (3 * kClockHz);
+        line.AssertReceived ({ CassoLinkCodec::kSectorData, CassoLinkCodec::kStatus, CassoLinkCodec::kReady }, L"the read");
+    }
+
+
+
     //  A PC that takes a few seconds before its next request, as a capture's
     //  analysis between reads does, finds the drive spinning, so the read
     //  doesn't wait for it to come up to speed. A PC gone stops it.
@@ -110,21 +121,77 @@ public:
         static constexpr uint64_t  kPause = 2 * kClockHz;
         static constexpr uint64_t  kGone  = 8 * kClockHz;
 
-        ProgramRig         rig (Dos33());
-        const Byte         sector[] = { 0 };
-        std::vector<Byte>  data;
-        CassoLinkStatus    status;
+        ProgramLine  line (Dos33());
 
 
 
-        AssertSucceeded (rig.host->SetSpeed (kFastControl));
-        AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
+        ReadASector (line);
+        line.Beat (3);
 
-        rig.machine.RunCycles (kPause);
-        Assert::IsTrue (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor runs while the PC pauses");
+        line.Run (kPause);
+        Assert::IsTrue (line.IsMotorOn(), L"the motor runs while the PC pauses");
 
-        rig.machine.RunCycles (kGone - kPause);
-        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor stops once the PC is gone");
+        line.Run (kGone - kPause);
+        Assert::IsFalse (line.IsMotorOn(), L"the motor stops once the PC is gone");
+    }
+
+
+
+    //  The motor runs on for the same count of heartbeats after a read, and
+    //  after the Idle that ends the user's operation. A resync doesn't start the
+    //  count again.
+    TEST_METHOD (TheMotorsRunOn_IsCountedInHeartbeats)
+    {
+        static constexpr int  kRunOn = 40;
+        ProgramLine           line (Dos33());
+
+
+
+        ReadASector (line);
+        line.Beat (kRunOn - 1);
+        line.Run (kSettle);
+        Assert::IsTrue (line.IsMotorOn(), L"on before the last heartbeat");
+        line.Beat (1);
+        line.Run (kSettle);
+        Assert::IsFalse (line.IsMotorOn(), L"off at the last heartbeat");
+
+        ReadASector (line);
+        line.Beat (kRunOn / 2);
+        line.Send (CassoLinkCodec::kIdle);
+        line.Run (ProgramLine::kSettleCycles);
+        line.Beat (kRunOn - 1);
+        line.Run (kSettle);
+        Assert::IsTrue (line.IsMotorOn(), L"the count starts again at the operation's end");
+
+        line.SendRaw ({ CassoLinkCodec::kStreamResync });
+        line.Run (ProgramLine::kSettleCycles);
+        Assert::IsTrue (line.IsMotorOn(), L"the motor is on after a resync");
+        line.Beat (1);
+        line.Run (kSettle);
+        Assert::IsFalse (line.IsMotorOn(), L"and the count where it was");
+    }
+
+
+
+    //  While the PC is at work between an operation's requests, the motor has
+    //  no run-on limit, until the next Idle.
+    TEST_METHOD (AnIdleWithAByte_LeavesTheMotorOn)
+    {
+        static constexpr int  kBeats = 100;
+        ProgramLine           line (Dos33());
+
+
+
+        ReadASector (line);
+        line.Send (CassoLinkCodec::kIdle, { 1 });
+        line.Run (ProgramLine::kSettleCycles);
+        line.Beat (kBeats);
+        Assert::IsTrue (line.IsMotorOn(), L"on while the PC works");
+
+        line.Send (CassoLinkCodec::kIdle);
+        line.Run (ProgramLine::kSettleCycles);
+        line.Beat (kBeats);
+        Assert::IsFalse (line.IsMotorOn(), L"off after the operation's end");
     }
 
 
@@ -149,11 +216,11 @@ public:
 
         for (int step = 0; step < kSteps; step++)
         {
-            rig.machine.RunCycles (kStep);
+            rig.machine.GetRunner().RunCycles (kStep);
             AssertSucceeded (rig.host->AnswerBusy (0));
         }
 
-        Assert::IsTrue (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor runs while the PC is busy");
+        Assert::IsTrue (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the motor runs while the PC is busy");
 
         AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
         Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, L"the next request is served");

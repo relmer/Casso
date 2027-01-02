@@ -109,7 +109,7 @@ HRESULT InspectorImageLoader::LoadBytes (const vector<Byte> & bytes, const std::
     outCopy = nullptr;
     outReason.clear();
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (utf8Path, format);
+    hr = DiskSourceFormat::GetSourceFormat (utf8Path, bytes, format);
     CHRF (hr, outReason = std::format (L"{} is not a disk image Casso opens.", name));
 
     image.LoadFromBytes (format, bytes, utf8Path);
@@ -155,7 +155,7 @@ HRESULT InspectorImageLoader::ApplyWrites (const vector<Byte> & bytes, const std
     outBytes.clear();
     outReason.clear();
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (utf8Path, format);
+    hr = DiskSourceFormat::GetSourceFormat (utf8Path, bytes, format);
     CHRF (hr, outReason = std::format (L"{} is not a disk image Casso opens.", name));
 
     image.LoadFromBytes (format, bytes, utf8Path);

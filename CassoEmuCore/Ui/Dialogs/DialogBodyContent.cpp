@@ -3,6 +3,8 @@
 #include "DialogBodyContent.h"
 
 #include "Core/UnicodeSymbols.h"
+#include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/Dialogs/IDialogBodyExtra.h"
 
 
 static constexpr int      s_kLineHeightDip = 18;   // == DxuiTheme::BodyLineHeightDip, so a run's block matches real text line flow
@@ -18,6 +20,7 @@ static constexpr int      s_kArrowColDip   = 16;   // the arrow glyph's own colu
 static constexpr int      s_kStripGapDip   = 8;    // between the pieces of a strip run
 static constexpr int      s_kLeadGapDip    = 8;    // between a leading picture and its text
 static constexpr int      s_kPicturePadDip = 3;    // above and below a run with a picture
+static constexpr int      s_kExtraGapDip   = 12;   // between the extra control and the text
 
 
 
@@ -247,6 +250,56 @@ void DialogBodyContent::SetGlyphIcon (wchar_t glyph, uint32_t argb, int sizeDip)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DialogBodyContent::SetBodyExtra
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DialogBodyContent::SetBodyExtra (std::shared_ptr<IDialogBodyExtra> bodyExtra)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (m_bodyExtra != nullptr)
+    {
+        hr = RemoveAdopted (*m_bodyExtra);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    m_bodyExtra = std::move (bodyExtra);
+
+    if (m_bodyExtra != nullptr)
+    {
+        Adopt (*m_bodyExtra);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialogBodyContent::GetBodyExtraDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DialogBodyContent::GetBodyExtraDip() const
+{
+    if (m_bodyExtra == nullptr)
+    {
+        return 0;
+    }
+
+    return m_bodyExtra->GetHeightDip() + s_kExtraGapDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DialogBodyContent::GetPreferredHeightDip
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -263,11 +316,11 @@ int DialogBodyContent::GetPreferredHeightDip() const
     {
         if (m_placement == ImagePlacement::TrailingBeside)
         {
-            besides = m_iconSizeDip;
+            besides = GetIconFitDip().cy;
         }
         else
         {
-            iconTop = m_iconSizeDip + s_kIconGapDip;
+            iconTop = GetIconFitDip().cy + s_kIconGapDip;
         }
     }
 
@@ -281,7 +334,37 @@ int DialogBodyContent::GetPreferredHeightDip() const
         runs = m_glyphSizeDip;
     }
 
-    return iconTop + (std::max) (runs, besides);
+    return GetBodyExtraDip() + iconTop + (std::max) (runs, besides);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialogBodyContent::GetIconFitDip
+//
+//  The picture's size on screen: its longer side is the display size, and
+//  the shorter side is scaled to match, so a picture that is not square is
+//  drawn at its own aspect. A square icon is the display size each way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SIZE DialogBodyContent::GetIconFitDip() const
+{
+    SIZE  fit     = { m_iconSizeDip, m_iconSizeDip };
+    int   longest = (std::max) (m_iconSrcW, m_iconSrcH);
+
+
+
+    if (longest > 0)
+    {
+        fit.cx = MulDiv (m_iconSizeDip, m_iconSrcW, longest);
+        fit.cy = MulDiv (m_iconSizeDip, m_iconSrcH, longest);
+    }
+
+    return fit;
 }
 
 
@@ -359,7 +442,7 @@ bool DialogBodyContent::TryMeasureHeightPx (IDxuiTextRenderer & text, const IDxu
         runs = std::max (runs, m_scaler.ToPx (m_glyphSizeDip));
     }
 
-    heightPx = iconTop + (std::max) (runs, besides);
+    heightPx = m_scaler.ToPx (GetBodyExtraDip()) + iconTop + (std::max) (runs, besides);
 
 Error:
     return SUCCEEDED (hr);
@@ -447,25 +530,35 @@ void DialogBodyContent::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
     m_iconRectPx  = {};
     m_glyphRectPx = {};
 
+    if (m_bodyExtra != nullptr && m_bodyExtra->GetPlacement() == DialogExtraPlacement::Above)
+    {
+        int  abovePx = scaler.ToPx (m_bodyExtra->GetHeightDip());
+
+        m_bodyExtra->Layout (RECT { boundsPx.left, y, boundsPx.right, y + abovePx }, scaler);
+        y += abovePx + scaler.ToPx (s_kExtraGapDip);
+    }
+
     if (!m_iconPixels.empty() && m_iconSizeDip > 0)
     {
-        int  iconPx = scaler.ToPx (m_iconSizeDip);
-        int  cx     = (boundsPx.left + boundsPx.right) / 2;
+        SIZE  fitDip  = GetIconFitDip();
+        int   iconWPx = scaler.ToPx (fitDip.cx);
+        int   iconHPx = scaler.ToPx (fitDip.cy);
+        int   cx      = (boundsPx.left + boundsPx.right) / 2;
 
         if (m_placement == ImagePlacement::TrailingBeside)
         {
-            m_iconRectPx.left   = boundsPx.right - iconPx;
+            m_iconRectPx.left   = boundsPx.right - iconWPx;
             m_iconRectPx.top    = y;
             m_iconRectPx.right  = boundsPx.right;
-            m_iconRectPx.bottom = y + iconPx;
+            m_iconRectPx.bottom = y + iconHPx;
         }
         else
         {
-            m_iconRectPx.left   = cx - iconPx / 2;
+            m_iconRectPx.left   = cx - iconWPx / 2;
             m_iconRectPx.top    = y;
-            m_iconRectPx.right  = cx + iconPx / 2;
-            m_iconRectPx.bottom = y + iconPx;
-            y += iconPx + scaler.ToPx (s_kIconGapDip);
+            m_iconRectPx.right  = m_iconRectPx.left + iconWPx;
+            m_iconRectPx.bottom = y + iconHPx;
+            y += iconHPx + scaler.ToPx (s_kIconGapDip);
         }
     }
 
@@ -566,6 +659,19 @@ void DialogBodyContent::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
         }
 
         y += hPx + gapPx;
+    }
+
+    //  Below the text, the glyph and a picture beside it, whichever is
+    //  lowest.
+    if (m_bodyExtra != nullptr && m_bodyExtra->GetPlacement() == DialogExtraPlacement::Below)
+    {
+        int  belowPx = scaler.ToPx (m_bodyExtra->GetHeightDip());
+
+        y  = m_items.empty() ? y : y - gapPx;
+        y  = (std::max) ({ y, (int) m_glyphRectPx.bottom, (int) m_iconRectPx.bottom });
+        y += scaler.ToPx (s_kExtraGapDip);
+
+        m_bodyExtra->Layout (RECT { boundsPx.left, y, boundsPx.right, y + belowPx }, scaler);
     }
 }
 

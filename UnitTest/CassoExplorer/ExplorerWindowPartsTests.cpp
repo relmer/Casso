@@ -1,6 +1,12 @@
 #include "Pch.h"
 #include "ExplorerWindowPartsRig.h"
+#include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/DriveTestPage.h"
+#include "DriveTestWalkAsserts.h"
+#include "FakeDriveTestHost.h"
+#include "CassoLink/CassoLinkSession.h"
 #include "../ThreadCpuTime.h"
+#include "CassoExplorer/Model/FocusRing.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
@@ -25,6 +31,267 @@ TEST_CLASS (ExplorerWindowPartsTests)
 public:
 
     using Rig = ExplorerWindowPartsRig;
+
+
+
+    //  The walk of the page alone, and the window's walk across the tree, the Back
+    //  button of the test, the Export report button, and the page.
+    static void  AssertTabWalk (DriveTestPage & page, const wchar_t * state, bool mayHaveNoStops = false)
+    {
+        DriveTestWalkAsserts::AssertPageWalk (page, state, mayHaveNoStops);
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, true, state);
+    }
+
+
+    //  The drive test page for the rig's Apple, its drives read from Ready.
+    static void  OpenDriveTest (Rig & rig, DriveTestPage & page)
+    {
+        bool  isReady = false;
+
+
+
+        rig.apple.drives[0] = std::vector<Byte> (NibbleFormat::kImageByteSize, 0);
+        rig.apple.drives[1] = std::vector<Byte> (NibbleFormat::kImageByteSize, 0);
+
+        rig.Open();
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        isReady = Rig::WaitFor (rig, [&rig] ()
+        {
+            CassoLinkSession  * session = rig.links->GetSession ("Test");
+
+            return session != nullptr && session->GetDriveMap() != 0;
+        });
+
+        Assert::IsTrue (isReady, L"The Apple is connected");
+
+        page.Create();
+        page.Update (TreeModel::MakeLinkId (L"Test"), true);
+        page.Layout (RECT { 0, 0, 900, 700 });
+    }
+
+
+    //  Tab moves the focus to the page's enabled button `label`, and Enter
+    //  presses it.
+    static void  ClickButton (DriveTestPage & page, const wchar_t * label)
+    {
+        DxuiKeyEvent  key;
+
+
+
+        key.kind = DxuiKeyEventKind::Down;
+        key.vk   = VK_TAB;
+
+        page.HandleFocusEntered (true);
+
+        while (page.GetFocusedControl()->GetAccessibleName() != label)
+        {
+            Assert::IsTrue (page.HandleTabKey (key), std::format (L"Tab moves the focus to {}", label).c_str());
+        }
+
+        key.vk = VK_RETURN;
+        Assert::IsTrue (page.HandleKey (key), std::format (L"Enter presses {}", label).c_str());
+    }
+
+
+    //  Waits until the link has no job queued or running, then runs the
+    //  jobs' completions and refreshes the page, which takes the run's end.
+    static void  AwaitEnd (Rig & rig, DriveTestPage & page)
+    {
+        auto  until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+
+
+        while (!rig.links->GetPendingJobs().empty() && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+        }
+
+        Assert::IsTrue (rig.links->GetPendingJobs().empty(), L"The test ends");
+
+        rig.links->RunCompletions();
+        page.Refresh();
+    }
+
+
+    //  In each state of the drive test page, Tab moves the focus to every control
+    //  that is visible and enabled (FR-015), and the window's walk visits the
+    //  tree, Back, Export report, and the page.
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_WithNoTestRunning)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        page.SetOnHelp ([] (const std::string &) {});
+        OpenDriveTest (rig, page);
+
+        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Stepper, DriveTestKind::Alignment, DriveTestKind::Capture })
+        {
+            page.ShowTest (kind);
+            AssertTabWalk (page, DriveTestPage::GetTitle (kind).c_str());
+        }
+
+        //  Each format shows its field, so the walk has it.
+        page.ShowTest          (DriveTestKind::Verify);
+        page.SelectLeaveFormat (DriveTestKind::Verify, VerifyLeaveFormat::ProDos);
+        AssertTabWalk (page, L"Read/write test, leaving a ProDOS disk");
+
+        page.ShowTest          (DriveTestKind::Stepper);
+        page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::Dos33);
+        AssertTabWalk (page, L"Stepper test, leaving a DOS 3.3 disk");
+    }
+
+
+    //  The page takes a run's end at its next refresh, so each walk straight
+    //  after a button press is of the page with its test running.
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InASpeedTestAndAVerify)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        page.ShowTest (DriveTestKind::Speed);
+        ClickButton (page, L"Start");
+        AssertTabWalk (page, L"The speed test running");
+        ClickButton (page, L"Cancel");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The speed test stopped");
+
+        //  The verify's confirmation opens only after the disk check on the
+        //  Apple, so no box opens when Start is pressed.
+        rig.boxes->answer = IDOK;
+        page.ShowTest (DriveTestKind::Verify);
+        ClickButton (page, L"Start");
+        Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
+        AssertTabWalk (page, L"The verify running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The verify stopped");
+    }
+
+
+    TEST_METHOD (DriveTestPage_TabReachesEveryControl_InAStepperTestAndACapture)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        rig.boxes->answer = IDOK;
+
+        page.ShowTest (DriveTestKind::Stepper);
+        ClickButton (page, L"Start");
+        Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
+        AssertTabWalk (page, L"The stepper test running");
+        ClickButton (page, L"Stop");
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The stepper test stopped");
+
+        page.ShowTest (DriveTestKind::Capture);
+        ClickButton (page, L"Start");
+        AssertTabWalk (page, L"The capture running", true);
+        AwaitEnd (rig, page);
+        AssertTabWalk (page, L"The capture ended");
+    }
+
+
+
+    //  Whether `items` has a command labeled `label`.
+    static bool  HasCommand (const std::vector<DxuiPopupMenuItem> & items, const wchar_t * label)
+    {
+        return std::any_of (items.begin(), items.end(), [label] (const DxuiPopupMenuItem & item) { return item.command != nullptr && item.command->label == label; });
+    }
+
+
+    //  A connected Apple's menu, and each of its 5.25-inch drives' menus,
+    //  in the tree and the list, have Drive test.
+    TEST_METHOD (CassoLinkMenus_HaveDriveTest_ForTheConnectionAndItsDrives)
+    {
+        Rig                             rig;
+        FakeDriveTestHost               host;
+        DriveTestPage                   page (rig.parts->context, host);
+        std::vector<DxuiPopupMenuItem>  connection;
+        std::vector<DxuiPopupMenuItem>  drive;
+        Location                        apple;
+        Location                        disk;
+
+
+
+        OpenDriveTest (rig, page);
+
+        apple.kind = Location::Kind::Root;
+        apple.path = TreeModel::MakeLinkId (L"Test");
+        disk.kind  = Location::Kind::AppleDrive;
+        disk.path  = TreeModel::MakeLinkDriveId (L"Test", 6, 1);
+
+        rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
+        rig.parts->cassoLinkManager.AddConnectionRows (drive,      true, disk);
+
+        Assert::IsTrue (HasCommand (connection, L"Drive &test"), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (drive,      L"Drive &test"), L"The drive's menu has Drive test");
+    }
+
+
+    //  A connection that isn't live, and the CassoLink root, have Drive
+    //  test, so the window opens with nothing connected.
+    TEST_METHOD (CassoLinkMenus_HaveDriveTest_WithNothingConnected)
+    {
+        Rig                             rig;
+        std::vector<DxuiPopupMenuItem>  connection;
+        std::vector<DxuiPopupMenuItem>  root;
+        Location                        apple;
+        Location                        cassoLink;
+
+
+
+        apple.kind     = Location::Kind::Root;
+        apple.path     = TreeModel::MakeLinkId (L"Offline");
+        cassoLink.kind = Location::Kind::Root;
+        cassoLink.path = TreeModel::kCassoLinkRootId;
+
+        rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
+        rig.parts->cassoLinkManager.AddConnectionRows (root,       true, cassoLink);
+
+        Assert::IsTrue (HasCommand (connection, L"Drive &test"), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (root,       L"Drive &test"), L"The CassoLink root's menu has Drive test");
+    }
+
+
+    //  ShowTest creates a page with only that test and focuses its first control,
+    //  and ClearFocus takes the focus off every control.
+    TEST_METHOD (DriveTestPage_ShowTest_HasOnlyThatTest)
+    {
+        Rig                rig;
+        FakeDriveTestHost  host;
+        DriveTestPage      page (rig.parts->context, host);
+
+
+
+        OpenDriveTest (rig, page);
+
+        page.SelectDrive (1);
+        page.ShowTest    (DriveTestKind::Speed);
+
+        Assert::IsTrue   (page.GetKind() == DriveTestKind::Speed);
+        Assert::IsTrue   (page.GetFocusedControl() == page.GetActionButton(), L"the speed test has no settings, so Start is the first stop");
+        Assert::AreEqual (std::wstring (L"Start"), page.GetActionButton()->GetAccessibleName());
+
+        page.ShowTest (DriveTestKind::Verify);
+        Assert::IsFalse (page.GetFocusedControl() == page.GetActionButton(), L"the verify's settings are before Start");
+
+        page.ClearFocus();
+        Assert::IsNull (page.GetFocusedControl());
+    }
 
 
 
@@ -289,6 +556,259 @@ public:
 
 
 
+    //  A delete that fails or is canceled watches the folder again.
+    TEST_METHOD (DeletingAFolder_ClosesTheWatchesInsideItUntilItReturns)
+    {
+        Rig                        rig;
+        std::wstring               subId    = TreeModel::MakeFolderId (true, L"C:\\Disks\\Sub");
+        std::vector<std::wstring>  during;
+        auto                       isInside = [] (const std::wstring & path) { return path.starts_with (L"c:\\disks\\sub"); };
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Sub\\Deeper\\Deepest\\note.txt", "x"));
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks"));
+        rig.parts->treePane.ExpandNode (subId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks\\Sub\\Deeper"));
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        Assert::AreEqual ((ptrdiff_t) 2, std::count_if (rig.watcher.watched.begin(), rig.watcher.watched.end(), isInside), L"Both open folders are watched");
+
+        rig.verbs->onRecycle = [&] () { during = rig.watcher.watched; };
+        rig.browser.GetSelection().SetSelectedRows ({ 0 });
+        rig.parts->deletion.DeleteSelected();
+
+        Assert::AreEqual ((size_t) 1, rig.verbs->recycled.size());
+        Assert::IsFalse  (during.empty(), L"The parent is watched during the delete");
+        Assert::IsTrue   (std::none_of (during.begin(), during.end(), isInside), L"No folder inside is watched during the delete");
+        Assert::AreEqual ((ptrdiff_t) 2, std::count_if (rig.watcher.watched.begin(), rig.watcher.watched.end(), isInside), L"Both are watched again");
+    }
+
+
+
+    TEST_METHOD (AnImageWrittenOutside_IsReadAgainInTheTree)
+    {
+        Rig             rig;
+        std::wstring    image    = L"C:\\Disks\\prodos.po";
+        std::wstring    folderId = TreeModel::MakeDirectoryId (true, image, "SUBDIR");
+        DxuiTreeView  * tree     = nullptr;
+
+
+
+        rig.Seed ("CassoExplorer/prodos.po", image.c_str());
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks"));
+        rig.parts->treePane.ExpandNode (TreeModel::MakeImageId (true, image));
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+        Assert::IsTrue (tree->FindRowById (folderId) >= 0, L"the image's directory is in the tree");
+
+        rig.Seed ("CassoExplorer/dos33.dsk", image.c_str());
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Modified, L"prodos.po" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::IsTrue (tree->FindRowById (folderId) < 0, L"the image has other contents now");
+    }
+
+
+
+    TEST_METHOD (AFolderRenamedOutside_StaysOpenInTheTree)
+    {
+        Rig             rig;
+        std::wstring    disksId = TreeModel::MakeFolderId (true, L"C:\\Disks");
+        std::wstring    oldId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\Old");
+        std::wstring    newId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\New");
+        std::wstring    deepId  = TreeModel::MakeFolderId (true, L"C:\\Disks\\New\\Deeper");
+        DxuiTreeView  * tree    = nullptr;
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt", "x"));
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (disksId);
+        rig.parts->treePane.ExpandNode (oldId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks\\Old\\Deeper"));
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\New\\Deeper\\Deepest\\note.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt"));
+        rig.watcher.Fire (L"c:\\disks",             { { FolderChange::Kind::Renamed, L"New", L"Old" } });
+        rig.watcher.Fire (L"c:\\disks\\old",        { FolderChange() });
+        rig.watcher.Fire (L"c:\\disks\\old\\deeper", { FolderChange() });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+
+        Assert::IsTrue   (tree->FindNodeById (oldId) == nullptr);
+        Assert::IsTrue   (tree->FindNodeById (newId) != nullptr && tree->FindNodeById (newId)->expanded, L"The renamed folder is open");
+        Assert::AreEqual (std::wstring (L"New"), tree->FindNodeById (newId)->label);
+        Assert::IsTrue   (tree->FindNodeById (deepId) != nullptr && tree->FindNodeById (deepId)->expanded, L"So is the folder open inside it");
+        Assert::IsTrue   (std::find (rig.watcher.watched.begin(), rig.watcher.watched.end(), L"c:\\disks\\new\\deeper") != rig.watcher.watched.end(), L"It is watched at its new path");
+    }
+
+
+
+    //  The list is in a folder inside the renamed one, so it moves up to the
+    //  nearest folder that exists. A rename reported as a deletion and an
+    //  addition closes the folder in the tree.
+    TEST_METHOD (AFolderRenamedOutside_AboveTheOneListed_IsStillInTheTree)
+    {
+        for (bool isPaired : { true, false })
+        {
+            Rig             rig;
+            std::wstring    disksId = TreeModel::MakeFolderId (true, L"C:\\Disks");
+            std::wstring    oldId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\Old");
+            std::wstring    newId   = TreeModel::MakeFolderId (true, L"C:\\Disks\\New");
+            DxuiTreeView  * tree   = nullptr;
+            bool            isGone = false;
+
+
+
+            AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt", "x"));
+            rig.Open();
+            rig.parts->folderSync.StartWatch();
+            rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+            rig.browser.GetTreeModel().SetDirectoryProbe ([&isGone] (const std::wstring & path) { return path.find (L"Old") == std::wstring::npos || !isGone; });
+            rig.browser.GetTreeModel().InvalidateAll();
+            rig.parts->treePane.RefreshTree();
+            rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+            rig.parts->treePane.ExpandNode (disksId);
+            rig.parts->treePane.ExpandNode (oldId);
+            rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks\\Old\\Deeper");
+            rig.parts->listPane.FillList();
+            rig.parts->folderSync.UpdateWatchedFolders();
+
+            isGone = true;
+            AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\New\\Deeper\\Deepest\\note.txt", "x"));
+            AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\Old\\Deeper\\Deepest\\note.txt"));
+
+            if (isPaired)
+            {
+                rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Renamed, L"New", L"Old" } });
+            }
+            else
+            {
+                rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Removed, L"Old" }, { FolderChange::Kind::Added, L"New" } });
+            }
+
+            rig.watcher.Fire (L"c:\\disks\\old",         { FolderChange() });
+            rig.watcher.Fire (L"c:\\disks\\old\\deeper", { FolderChange() });
+            rig.parts->folderSync.RefreshChangedFolders();
+
+            tree = static_cast<DxuiTreeView *> (rig.parts->treePane.GetControl());
+
+            Assert::AreEqual (std::wstring (L"C:\\Disks"), rig.browser.GetLocation().path);
+            Assert::IsTrue   (tree->FindNodeById (oldId) == nullptr);
+            Assert::IsTrue   (tree->FindNodeById (newId) != nullptr);
+            Assert::AreEqual (isPaired, tree->FindNodeById (newId)->expanded);
+            Assert::IsTrue   (!tree->FindNodeById (newId)->childrenLoaded || !tree->FindNodeById (newId)->children.empty(), L"The renamed folder has an expander");
+        }
+    }
+
+
+
+    TEST_METHOD (FilesChangedOutside_LeaveTheSelectionOnTheSameFile)
+    {
+        Rig   rig;
+        int   reads       = 0;
+        auto  getSelected = [&rig] ()
+        {
+            const std::vector<int>  & rows = rig.browser.GetSelectedRows();
+
+            return rows.size() == 1 ? rig.browser.GetRows()[(size_t) rows[0]].name : std::wstring();
+        };
+
+
+
+        for (const wchar_t * name : { L"b.txt", L"m.txt", L"z.txt" })
+        {
+            AssertSucceeded (rig.fs.WriteAllText (std::wstring (L"C:\\Disks\\") + name, "x"));
+        }
+
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->listPane.SelectRowNamed (L"m.txt");
+        rig.parts->folderSync.UpdateWatchedFolders();
+        Assert::AreEqual (std::wstring (L"m.txt"), getSelected());
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\a.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\b.txt"));
+        reads = rig.fs.GetFullListingCount();
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Added, L"a.txt" }, { FolderChange::Kind::Removed, L"b.txt" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual (reads, rig.fs.GetFullListingCount(), L"The folder isn't read");
+        Assert::AreEqual ((size_t) 3, rig.browser.GetRows().size());
+        Assert::AreEqual (std::wstring (L"m.txt"), getSelected());
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\renamed.txt", "x"));
+        AssertSucceeded (rig.fs.Delete       (L"C:\\Disks\\m.txt"));
+        rig.watcher.Fire (L"c:\\disks", { { FolderChange::Kind::Renamed, L"renamed.txt", L"m.txt" } });
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual (std::wstring (L"renamed.txt"), getSelected(), L"A renamed file stays selected");
+    }
+
+
+
+    //  Windows drops its record of the changes when there are too many, and the
+    //  folder is read again.
+    TEST_METHOD (LostChanges_ReadTheFolderAgainOnce)
+    {
+        Rig  rig;
+        int  reads = 0;
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\a.txt", "x"));
+
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\b.txt", "x"));
+        reads = rig.fs.GetFullListingCount();
+        rig.watcher.Fire (L"c:\\disks");
+        rig.parts->folderSync.RefreshChangedFolders();
+
+        Assert::AreEqual ((size_t) 2, rig.browser.GetRows().size());
+        Assert::IsTrue   (rig.fs.GetFullListingCount() > reads);
+
+        reads = rig.fs.GetFullListingCount();
+        rig.parts->folderSync.RefreshChangedFolders();
+        Assert::AreEqual (reads, rig.fs.GetFullListingCount(), L"The read doesn't cause another");
+    }
+
+
+
     TEST_METHOD (TreeSelect_MarksAnImageThatDoesNotOpen)
     {
         Rig                   rig;
@@ -502,7 +1022,8 @@ public:
     //  tip: not one labeled with its path, nor a folder or image below one.
     TEST_METHOD (TreeTip_IsTheFullPathOfCassosFoldersShownByName)
     {
-        Rig                        rig;
+        auto                       owned = std::make_unique<Rig>();
+        Rig                      & rig   = *owned;
         std::vector<DxuiTreeNode>  roots;
         std::vector<DxuiTreeNode>  folders;
         std::wstring               disksId;
@@ -649,7 +1170,8 @@ public:
 
     TEST_METHOD (Rename_OfAnImageInAFullSendFolder_RenamesItInTheManifest)
     {
-        Rig                rig;
+        auto               owned = std::make_unique<Rig>();
+        Rig              & rig   = *owned;
         DxuiKeyEvent       key;
         FullSendManifest   manifest;
         FullSendRow        row;
@@ -700,7 +1222,8 @@ public:
     //  and put back when it is restored.
     TEST_METHOD (Delete_OfAnImageInAFullSendFolder_RemovesItFromTheManifestUntilRestored)
     {
-        Rig                rig;
+        auto               owned = std::make_unique<Rig>();
+        Rig              & rig   = *owned;
         FullSendManifest   manifest;
         FullSendRow        row;
         FullSendManifest   read;
@@ -735,7 +1258,8 @@ public:
     //  its confirmation was canceled.
     TEST_METHOD (Delete_ThatLeftTheImage_LeavesTheManifest)
     {
-        Rig                rig;
+        auto               owned = std::make_unique<Rig>();
+        Rig              & rig   = *owned;
         FullSendManifest   manifest;
         FullSendRow        row;
         std::string        path  = "C:\\Sends\\" + std::string (FullSendManifest::kFileName);
@@ -1338,7 +1862,14 @@ public:
         rig.parts->listPane.FillList();
         Assert::IsTrue (bar.GetAction (0)->GetBounds().right > bar.GetAction (0)->GetBounds().left, L"the button has a place in the bar");
 
-        rig.Click (bar.GetAction (1)->GetBounds());
+        //  Tab stops on each button, just before the list.
+        rig.parts->input.SetFocusPane (ExplorerPane::List);
+        PressKey (rig, VK_TAB, false, true);
+        Assert::IsTrue   (rig.parts->input.GetFocusPane() == ExplorerPane::ListBar);
+        Assert::AreEqual (2, bar.GetFocusStop(), L"the close box is last");
+        PressKey (rig, VK_TAB, false, true);
+        Assert::AreEqual (1, bar.GetFocusStop());
+        PressKey (rig, VK_RETURN);
 
         Assert::AreEqual (std::string ("[drives]\nnumber=2\n1=system.po\n"), std::string (rig.io.files["E:\\A2retroNET.txt"].begin(), rig.io.files["E:\\A2retroNET.txt"].end()));
 
@@ -1348,6 +1879,11 @@ public:
         rig.parts->listPane.FillList();
         Assert::IsTrue   (bar.GetSeverity() == DxuiInfoBar::Severity::Info, bar.GetText().c_str());
         Assert::AreEqual ((size_t) 1, bar.GetActionCount(), L"A2retroNET drives alone");
+
+        rig.parts->input.SetFocusStop (FocusStop { FocusStop::Kind::ListBar, 1 });
+        PressKey (rig, VK_ESCAPE);
+        Assert::IsFalse (bar.IsVisible(), L"Esc closes the infobar");
+        Assert::IsTrue  (rig.parts->input.GetFocusPane() == ExplorerPane::List);
 
         Assert::IsTrue  (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
         rig.parts->listPane.FillList();
@@ -1599,6 +2135,156 @@ public:
         Assert::IsTrue  (rig.parts->input.HandleMouse (mouse), L"the tree under the pointer takes the press");
         Assert::IsFalse (rig.parts->rename.IsRenaming(), L"and the rename is over");
         Assert::IsTrue  (rig.parts->input.GetFocusPane() == ExplorerPane::Tree);
+    }
+
+
+    //  F10 moves the keyboard to the command bar's first button, +New, and
+    //  Esc returns it to the list.
+    TEST_METHOD (HandleKey_F10_FocusesNew_AndEscReturns)
+    {
+        Rig  rig;
+
+
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        rig.parts->input.SetFocusPane (ExplorerPane::List);
+
+        PressKey (rig, VK_F10);
+
+        Assert::IsTrue   (rig.parts->input.GetFocusPane() == ExplorerPane::CommandBar);
+        Assert::AreEqual ((int) CassoExplorerCommands::kNew, rig.parts->toolbars.GetCommandBar().GetEntryCommandId (rig.parts->toolbars.GetCommandBar().GetFocusIndex()));
+
+        PressKey (rig, VK_ESCAPE);
+
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::List, L"Esc returns the keyboard to the list");
+    }
+
+
+    //  The pane turned on with no file selected is open, with File
+    //  Explorer's message in it.
+    TEST_METHOD (Preview_OnWithNoFileSelected_IsOpenWithItsMessage)
+    {
+        Rig  rig;
+
+
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        rig.parts->listPane.SetListSelection ({});
+
+        rig.prefs.previewVisible = true;
+        rig.parts->preview.FillPreview();
+
+        Assert::IsTrue   (rig.parts->preview.IsShown());
+        Assert::AreEqual (std::wstring (L"Select a file to preview."), rig.parts->preview.GetMessageText());
+    }
+
+
+    //  The label of the first row of the menu last built; empty when none was.
+    static std::wstring GetMenuLabel (Rig & rig)
+    {
+        auto &  commands = rig.parts->menus.GetMenuCommands();
+
+
+
+        return commands.empty() ? std::wstring() : commands.front()->label;
+    }
+
+
+    //  A right press at `at`, then its release or the pointer leaving the
+    //  window, returning the label of the menu built at each step.
+    static std::pair<std::wstring, std::wstring> RightClick (Rig & rig, POINT at, bool leave)
+    {
+        DxuiMouseEvent  mouse;
+        std::wstring    afterPress;
+
+
+
+        rig.parts->menus.GetMenuCommands().clear();
+
+        mouse.button      = DxuiMouseButton::Right;
+        mouse.kind        = DxuiMouseEventKind::Down;
+        mouse.positionDip = at;
+        rig.parts->input.HandleMouse (mouse);
+        afterPress = GetMenuLabel (rig);
+
+        if (leave)
+        {
+            mouse.kind = DxuiMouseEventKind::Leave;
+            rig.parts->input.HandleMouse (mouse);
+        }
+
+        mouse.kind = DxuiMouseEventKind::Up;
+        rig.parts->input.HandleMouse (mouse);
+
+        return { afterPress, GetMenuLabel (rig) };
+    }
+
+
+    //  A right-click on a tab or on the address bar opens its menu as the
+    //  button comes up, and none when the pointer left the window first.
+    TEST_METHOD (RightClick_TabAndAddressBar_OpenTheirMenusOnTheRelease)
+    {
+        Rig             rig;
+        DxuiHwndSource  popup;
+        RECT            tab     = {};
+        RECT            address = {};
+
+
+
+        rig.window.popupHost = &popup;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+
+        tab     = rig.parts->tabManager.GetTabRect (0);
+        address = rig.parts->addressBar.GetAddressBounds();
+
+        for (const std::pair<RECT, std::wstring> & place : { std::pair { tab, std::wstring (L"&Close tab") }, std::pair { address, std::wstring (L"&Copy Address") } })
+        {
+            const RECT                            & r       = place.first;
+            POINT                                   at      = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+            std::pair<std::wstring, std::wstring>   clicked = RightClick (rig, at, false);
+            std::pair<std::wstring, std::wstring>   left    = RightClick (rig, at, true);
+
+            Assert::AreEqual (std::wstring(), clicked.first, L"no menu on the press");
+            Assert::AreEqual (place.second, clicked.second);
+            Assert::AreEqual (std::wstring(), left.second, L"no menu once the pointer left the window");
+        }
+    }
+
+
+    //  The Menu key and Shift+F10 open the tab strip's and the address bar's
+    //  menus, and the address bar's goes to its text box while it is edited.
+    TEST_METHOD (MenuKey_TabsAndAddressBar_OpenTheirMenus)
+    {
+        Rig             rig;
+        DxuiHwndSource  popup;
+
+
+
+        rig.window.popupHost = &popup;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+
+        rig.parts->menus.GetMenuCommands().clear();
+        rig.parts->input.SetFocusPane (ExplorerPane::Tabs);
+        PressKey (rig, VK_APPS);
+        Assert::AreEqual (std::wstring (L"&Close tab"), GetMenuLabel (rig));
+
+        rig.parts->menus.GetMenuCommands().clear();
+        rig.parts->input.SetFocusPane (ExplorerPane::Address);
+        PressKey (rig, VK_F10, false, true);
+        Assert::AreEqual (std::wstring (L"&Copy Address"), GetMenuLabel (rig));
+
+        rig.parts->addressBar.BeginEdit();
+        Assert::IsFalse (rig.parts->addressBar.ShowKeyboardMenu());
     }
 
 

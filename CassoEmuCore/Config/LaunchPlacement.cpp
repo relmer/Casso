@@ -1,12 +1,14 @@
 #include "Pch.h"
 
 #include "Config/LaunchPlacement.h"
+#include "Config/TemporaryMachine.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceAttachments.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/BootDriveRule.h"
+#include "Machines/MachineDefinition.h"
 
 
 
@@ -118,8 +120,9 @@ DiskImageFacts DiskImageFacts::FromClass (const ImageClass & imageClass)
 //
 //  LaunchPlacement::Place
 //
-//  A plan with a refusal has no config. A copy with less than 64K gets a language
-//  card, since ProDOS requires 64K.
+//  A plan with a refusal has no config. The only disk image in the copy is the
+//  one being opened. A copy with less than 64K gets a language card, since
+//  ProDOS requires 64K.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -135,12 +138,15 @@ LaunchPlan LaunchPlacement::Place (
 
 
 
-    plan.config             = savedConfig;
-    plan.config.isTemporary = true;
+    plan.config = TemporaryMachine::MakeCopy (savedConfig);
 
     if (facts.kind == LaunchImageKind::Unsupported)
     {
         reason = L"it isn't a disk image Casso can boot";
+    }
+    else if (machine.romBoot == RomBoot::BuiltInDrive && facts.kind != LaunchImageKind::Floppy525)
+    {
+        reason = L"it boots only 16-sector 5.25-inch disks";
     }
     else if (!isBlocks)
     {
@@ -224,6 +230,106 @@ LaunchPlan LaunchPlacement::Place (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LaunchPlacement::PlaceSecond
+//
+//  The refusals are complete sentences, for a message box and for the MCP
+//  server. Drive 2 is on drive 1's card or port,
+//  so the first image has to be a 5.25-inch one too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LaunchPlacement::PlaceSecond (
+    LaunchPlan            & plan,
+    const DiskImageFacts  & facts,
+    const std::string     & imagePath,
+    const StockMachine    & machine)
+{
+    std::wstring  reason;
+
+
+
+    if (!facts.IsFloppy525())
+    {
+        reason = L"It isn't a 5.25-inch disk image.";
+    }
+    else if (plan.disk1Path.empty())
+    {
+        reason = L"The first image isn't a 5.25-inch disk image.";
+    }
+    else if (!TryAddDrive2 (plan.config, machine))
+    {
+        reason = std::format (L"The {} takes only one 5.25-inch drive.", machine.label);
+    }
+
+    if (!reason.empty())
+    {
+        plan         = LaunchPlan();
+        plan.refusal = std::format (L"{} can't go in drive 2. {}", fs::path (imagePath).filename().wstring(), reason);
+        return;
+    }
+
+    plan.disk2Path = imagePath;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::TryAddDrive2
+//
+//  Attaches a drive to the second connector of the Disk II card, or a Disk
+//  IIc to the //c's disk port, after any 3.5-inch drives there. The //c Plus
+//  takes one 5.25-inch drive, which is drive 1. An Apple /// without an
+//  external drive gets one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LaunchPlacement::TryAddDrive2 (MachineConfig & config, const StockMachine & machine)
+{
+    bool        isAdded  = false;
+    PortConfig  drive;
+
+
+
+    if (machine.hasSlots)
+    {
+        return config.SetDiskIiPortAttached (1, true);
+    }
+
+    if (!machine.has525)
+    {
+        return false;
+    }
+
+    if (machine.romBoot == RomBoot::BuiltInDrive)
+    {
+        config.externalDrives = std::max (config.externalDrives, 1);
+        return true;
+    }
+
+    isAdded = config.CountDiskPortFloppies() > 0 || config.SetDiskPortAttached (true);
+
+    for (PortConfig & port : config.ports)
+    {
+        if (!isAdded && port.name == "disk")
+        {
+            drive.device = kpszDiskIicDevice;
+            port.chain.push_back (drive);
+            isAdded = true;
+        }
+    }
+
+    return isAdded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LaunchPlacement::PlaceAsIs
 //
 //  The refusal is the picker's line beside the machine, such as "Your Apple
@@ -249,6 +355,10 @@ LaunchPlan LaunchPlacement::PlaceAsIs (
     if (facts.kind == LaunchImageKind::Unsupported)
     {
         reason = L"can't boot this image";
+    }
+    else if (machine.romBoot == RomBoot::BuiltInDrive && facts.kind != LaunchImageKind::Floppy525)
+    {
+        reason = L"boots only 16-sector 5.25-inch disks";
     }
     else if (!isBlocks)
     {

@@ -19,11 +19,17 @@ without touching the loader.
 | `cad_monitor2.py` | `Resources/Models/Monitor2/` | Apple Monitor II A2M2010 (343×348×292) |
 | `cad_rq309ds.py` | `Resources/Models/CassetteRecorder/` | Panasonic RQ-309DS cassette recorder (140×260×70) |
 | `gen_duodisk.py` | `Resources/Models/DuoDisk/` | Apple DuoDisk A9M0106 (386×89×222) — meshkit, not yet migrated |
+| `cad_disk3.py` | `Resources/Models/Disk3/` | Apple Disk /// A3M0004 (160×229×99) |
+| `cad_monitor3.py` | `Resources/Models/Monitor3/` | Apple Monitor /// A3M0039 (437×318×270) |
+| `cad_apple3.py` | `Resources/Models/Apple3/` | Apple /// with its keyboard (445×462×142) |
+| `cad_apple3_switch.py` | `Resources/Models/Apple3Switch/` | The Apple /// Plus's text interlace switch and green "plus", placed on the Apple /// |
+| `cad_apple3_profile_card.py` | `Resources/Models/Apple3ProFileCard/` | The ProFile interface card's DB-25 socket and board edge, in an Apple /// slot opening |
 | `cad_profile.py` | `Resources/Models/ProFile/` | Apple ProFile 5 MB and 10 MB (439×112×224) |
 | `cad_sider.py` | `Resources/Models/Sider/` | First Class Peripherals Sider (86×191×406) |
 | `cad_unidisk35.py` | `Resources/Models/UniDisk35/` | Apple UniDisk 3.5, the Apple 3.5 Drive's case in Snow White, on `cad_floppy35.py` |
 | `cad_apple35.py` | `Resources/Models/Apple35Drive/` | Apple 3.5 Drive (121×210×57), on `cad_floppy35.py`; also drawn for the //c Plus's built-in drive |
 | `cad_badge.py` | (module) | The rainbow Apple badge from `CassoBranding.cpp`, shared by the models |
+| `cad_wordmark.py` | (module) | The "apple", "monitor", "///" and "plus" lettering, drawn from photographs |
 | `cad_champ.py` | (module) | The 50-contact Centronics SCSI receptacle with bail locks, from SCSI-2 figure 7 |
 | `cad_iec.py` | (module) | The IEC C14 mains inlet from its standard sheet, shared by the models with a power inlet |
 | `cad_header.py` | (module) | The 2.54 mm shrouded IDC box header, any even position count |

@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -133,13 +134,13 @@ public:
         Assert::IsTrue (external->GetTrackBitCount (0) > 0,
             L"DOS 3.3 .dsk mount must produce a nibblized track 0");
 
-        bitsBefore = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsBefore = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        machine.RunCycles (kBootCycleBudget);
+        machine.GetRunner().RunCycles (kBootCycleBudget);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        Assert::IsTrue (machine.GetRefs().diskController->IsMotorOn(),
+        Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"Boot ROM must turn the motor on (FR-021, audit §7)");
         Assert::IsTrue (bitsAfter != bitsBefore,
             L"Boot ROM must read at least one bit from track 0 of the .dsk");
@@ -159,11 +160,11 @@ public:
         Assert::IsTrue (external->GetSourceFormat() == DiskFormat::Po,
             L"ProDOS .po mount must record source format");
 
-        machine.RunCycles (kBootCycleBudget);
+        machine.GetRunner().RunCycles (kBootCycleBudget);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        Assert::IsTrue (machine.GetRefs().diskController->IsMotorOn(),
+        Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"Boot ROM must spin up the drive on a .po mount");
         Assert::IsTrue (bitsAfter > 0,
             L"Boot ROM must read at least one bit from a ProDOS-interleave disk");
@@ -189,9 +190,9 @@ public:
         Assert::AreEqual (kWozTrackBitCount, external->GetTrackBitCount (0),
             L"WOZ track 0 must preserve the synthetic 51200-bit length");
 
-        machine.RunCycles (kShortRunCycles);
+        machine.GetRunner().RunCycles (kShortRunCycles);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
         Assert::IsTrue (bitsAfter > 0,
             L"Nibble engine must advance through the WOZ bit stream (FR-022)");
@@ -224,9 +225,9 @@ public:
         Assert::AreEqual (kCpTrackBitCount, external->GetTrackBitCount (0),
             L"CP-style WOZ must preserve the non-standard 50000-bit track length");
 
-        machine.RunCycles (kShortRunCycles);
+        machine.GetRunner().RunCycles (kShortRunCycles);
 
-        Assert::IsTrue (machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition() > 0,
+        Assert::IsTrue (machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition() > 0,
             L"Engine must advance through the variable-length CP track (FR-024)");
     }
 
@@ -304,9 +305,9 @@ public:
 
     //  The machine's store re-points the slot 6 controller on every bay
     //  change, with no SetExternalDisk call from the caller: a mount attaches
-    //  the store's image, and a failed remount, which frees that image, puts
-    //  the drive back on the controller's own empty disk.
-    TEST_METHOD (StoreMounts_RepointTheController_AndAFailedRemountDetachesIt)
+    //  the store's image, and after a failed remount that image is in the bay
+    //  and the drive is on it.
+    TEST_METHOD (StoreMounts_RepointTheController_AndAFailedRemountKeepsTheDisk)
     {
         TestMachine          machine ("Apple2e");
         Disk2Controller   *  disk    = machine.GetRefs().diskController;
@@ -321,13 +322,14 @@ public:
         hr = machine.GetDiskStore().MountFromBytes (kSlot6, kDrive2, "b.dsk", DiskFormat::Dsk, raw);
         AssertSucceeded (hr);
 
-        Assert::IsTrue (disk->GetDisk (kDrive2) == machine.GetDiskStore().GetImage (kSlot6, kDrive2),
+        Assert::IsTrue (disk->GetDrive (kDrive2).GetDisk() == machine.GetDiskStore().GetImage (kSlot6, kDrive2),
                         L"a mount attaches the store's image");
 
         hr = machine.GetDiskStore().MountFromBytes (kSlot6, kDrive2, "junk.dsk", DiskFormat::Dsk, junk);
 
-        Assert::IsTrue  (FAILED (hr),                     L"too few bytes for a .dsk");
-        Assert::IsFalse (disk->HasExternalDisk (kDrive2), L"the freed image is no longer attached");
+        Assert::IsTrue (FAILED (hr), L"too few bytes for a .dsk");
+        Assert::IsTrue (disk->GetDrive (kDrive2).GetDisk() == machine.GetDiskStore().GetImage (kSlot6, kDrive2),
+                        L"the drive is on the disk that stayed");
     }
 };
 

@@ -7,10 +7,13 @@
 #include "Ui/DiskInspector/EditController.h"
 #include "Ui/DiskInspector/IDiskInspectorHost.h"
 
-class EditBar;
-class IInspectorComponentHost;
-class InspectorSession;
-class SectorsView;
+struct ComparisonSource;
+class  DiskCopy;
+class  EditBar;
+class  IDiskInspectorHost;
+class  IInspectorComponentHost;
+class  InspectorSession;
+class  SectorsView;
 
 
 
@@ -51,6 +54,10 @@ public:
     void  FollowEdits         ();
     bool  ConfirmDiscardEdits (const std::wstring & action, std::function<void()> afterSave);
 
+    //  "There are unsaved changes to 2 sectors in mist.dsk.", or empty with
+    //  none.
+    static std::wstring  GetUnsavedText (const InspectorSession & session);
+
     std::function<void()>  TakeDueAction ();
     void  ApplyEdits          ();
     void  Undo                ();
@@ -63,6 +70,9 @@ public:
 
     //  Why the disk cannot be changed now, or empty (FR-102).
     static std::wstring  GetApplyBlock (const InspectorSession & session);
+
+    //  Why side B's sectors cannot be edited, or empty.
+    static std::wstring  GetBEditBlock (const ComparisonSource & source, const DiskCopy * copy, const IDiskInspectorHost & host);
 
 private:
     //  One save's tracks before and after, the guest write counts it left,

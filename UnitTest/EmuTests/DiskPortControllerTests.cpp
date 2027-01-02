@@ -87,7 +87,7 @@ public:
             (void) controller.Read (kQ6Low);
         }
 
-        return controller.GetAccessLog (1).GetNibblesTaken (0);
+        return controller.GetDrive (1).GetAccessLog().GetNibblesTaken (0);
     }
 
 
@@ -102,7 +102,7 @@ public:
         controller->SetPort (&port);
 
         Assert::AreEqual (0u, ReadBytes (*controller, port, false), L"a SmartPort device's bytes");
-        Assert::IsFalse  (controller->IsMotorOn(), L"SmartPort traffic doesn't run the 5.25-inch motor");
+        Assert::IsFalse  (controller->GetLines().IsMotorOn(), L"SmartPort traffic doesn't run the 5.25-inch motor");
     }
 
 

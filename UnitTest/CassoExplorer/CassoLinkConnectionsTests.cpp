@@ -163,7 +163,7 @@ public:
 
         log[0].time       = SYSTEMTIME { 2026, 10, 4, 29, 9, 0, 0, 0 };
         log[0].connection = L"Test";
-        log[0].text       = L"Connected to the Apple";
+        log[0].text       = L"Connected to the computer";
         log[1].started    = SYSTEMTIME { 2026, 10, 4, 29, 9, 1, 0, 0 };
         log[1].time       = SYSTEMTIME { 2026, 10, 4, 29, 9, 2, 30, 0 };
         log[1].operation  = true;
@@ -593,9 +593,9 @@ public:
         server.folder    = L"C:\\Disks";
         server.name      = CassoLinkSettings::MakeName (server);
 
-        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to this PC's address."),
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the computer, and set SERVER IP ADDR in its configuration to this PC's address."),
                           CassoLinkConnectionText::DescribeState (LinkState::Opening, server, L"pc"));
-        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to 10.0.0.5."),
+        Assert::AreEqual (std::wstring (L"Serving ADTPro's client from C:\\Disks.\nStart ADTPro's Ethernet client on the computer, and set SERVER IP ADDR in its configuration to 10.0.0.5."),
                           CassoLinkConnectionText::DescribeState (LinkState::Opening, server, L"pc", false, std::wstring(), L"10.0.0.5"));
     }
 
@@ -1231,8 +1231,8 @@ public:
         link.name                 = "Serial (any port)";
         link.virtualDrives.drive1 = L"C:\\Disks\\Blank ProDOS 1.po";
 
-        Assert::AreEqual (std::wstring (L"The Apple is using the virtual drives."), CassoLinkConnectionText::DescribeState (LinkState::WaitingForReady, link, L"pc", true));
-        Assert::AreEqual (std::wstring (L"Apple //c is using the virtual drives."), CassoLinkConnectionText::DescribeState (LinkState::WaitingForReady, link, L"pc", true, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"The computer is using the virtual drives."), CassoLinkConnectionText::DescribeState (LinkState::WaitingForReady, link, L"pc", true));
+        Assert::AreEqual (std::wstring (L"The Apple //c is using the virtual drives."), CassoLinkConnectionText::DescribeState (LinkState::WaitingForReady, link, L"pc", true, L"Apple //c"));
         Assert::AreEqual (std::wstring (L"Blank ProDOS 1.po"), CassoLinkConnectionText::DescribeDriveImage (link.virtualDrives.drive1));
         Assert::AreEqual (std::wstring (L"no image"), CassoLinkConnectionText::DescribeDriveImage (link.virtualDrives.drive2));
         Assert::AreEqual (std::wstring (L"Connected."), CassoLinkConnectionText::DescribeState (LinkState::Ready, link, L"pc", true), L"Casso's program, not the driver");
@@ -1248,7 +1248,7 @@ public:
         link.name = "My //c";
         link.port = "COM3";
 
-        Assert::AreEqual (std::wstring (L"Searching for My //c on COM3 at 115,200 baud.\nBoot a CassoLink disk on the Apple, or choose Bootstrap the Apple from My //c's menu."),
+        Assert::AreEqual (std::wstring (L"Searching for My //c on COM3 at 115,200 baud.\nBoot a CassoLink disk on the computer, or choose Bootstrap the computer from My //c's menu."),
                           CassoLinkConnectionText::DescribeState (LinkState::Disconnected, link, L"pc"));
 
         link.transport = LinkTransport::Emulated;
@@ -1258,7 +1258,7 @@ public:
 
         link.transport = LinkTransport::WifiModem;
         link.address   = "0.0.0.0:6400";
-        Assert::AreEqual (std::wstring (L"Waiting for My //c to dial relmer-pc.local:6400.\nBoot that Apple from a CassoLink disk saved from My //c."),
+        Assert::AreEqual (std::wstring (L"Waiting for My //c to dial relmer-pc.local:6400.\nBoot that computer from a CassoLink disk saved from My //c."),
                           CassoLinkConnectionText::DescribeState (LinkState::Opening, link, L"relmer-pc"));
 
         Assert::AreEqual (std::wstring (L"Click My //c to connect."), CassoLinkConnectionText::DescribeState (LinkState::Closed, link, L"pc"));
@@ -1298,11 +1298,11 @@ public:
         link.address   = "127.0.0.1:6502";
         link.name      = CassoLinkSettings::MakeName (link);
 
-        Assert::AreEqual (std::wstring (L"Connecting to Uthernet II at 127.0.0.1:6502.\nBoot that Apple from a CassoLink disk saved from Uthernet II at 127.0.0.1:6502."),
+        Assert::AreEqual (std::wstring (L"Connecting to Uthernet II at 127.0.0.1:6502.\nBoot that computer from a CassoLink disk saved from Uthernet II at 127.0.0.1:6502."),
                           CassoLinkConnectionText::DescribeState (LinkState::Opening, link, L"pc"));
 
         link.name = "Lab //e";
-        Assert::AreEqual (std::wstring (L"Connecting to Lab //e at 127.0.0.1:6502.\nBoot that Apple from a CassoLink disk saved from Lab //e."),
+        Assert::AreEqual (std::wstring (L"Connecting to Lab //e at 127.0.0.1:6502.\nBoot that computer from a CassoLink disk saved from Lab //e."),
                           CassoLinkConnectionText::DescribeState (LinkState::Opening, link, L"pc"), L"a name of its own still gets the address");
 
         link.transport = LinkTransport::Emulated;
@@ -1440,7 +1440,8 @@ public:
 
 
     //  A link is busy, and the PC kept awake, from a job's queuing until the
-    //  job ends and its transfer ages out.
+    //  job ends. The Apple stops partway through the read, so the read can't
+    //  end before the test checks the link.
     TEST_METHOD (AJob_KeepsTheLinksBusy_UntilItEnds)
     {
         Rig                             rig;
@@ -1458,6 +1459,8 @@ public:
 
         Assert::IsFalse (rig.links->IsAnyBusy(), L"idle once connected");
 
+        rig.apple.holdAt = 1;
+
         AssertSucceeded (rig.links->Submit ("Test", [&read] (CassoLinkSession & session)
         {
             read = session.ReadDisk (1, "C:\\Images\\Drive 1.dsk", false);
@@ -1465,6 +1468,11 @@ public:
         }, nullptr));
 
         Assert::IsTrue (rig.links->IsAnyBusy(), L"busy once queued");
+
+        rig.apple.WaitHeld();
+        Assert::IsTrue (rig.links->IsAnyBusy(), L"busy during the read");
+
+        rig.apple.Release();
 
         while (rig.links->IsAnyBusy() && std::chrono::steady_clock::now() < until)
         {
@@ -1484,13 +1492,13 @@ public:
 
         operation.drive  = 2;
         operation.result = HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE);
-        Assert::AreEqual (std::wstring (L"Drive 2: the connection to the Apple closed."), CassoLinkConnectionText::DescribeFailure (operation));
+        Assert::AreEqual (std::wstring (L"Drive 2: the connection to the computer closed."), CassoLinkConnectionText::DescribeFailure (operation));
 
         operation.result = HRESULT_FROM_WIN32 (ERROR_TIMEOUT);
-        Assert::AreEqual (std::wstring (L"Drive 2: the Apple stopped answering."), CassoLinkConnectionText::DescribeFailure (operation));
+        Assert::AreEqual (std::wstring (L"Drive 2: the computer stopped answering."), CassoLinkConnectionText::DescribeFailure (operation));
 
         operation.result = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
-        Assert::AreEqual (std::wstring (L"Drive 2: replies from the Apple arrived damaged on every attempt. Check the cable and the port's speed."), CassoLinkConnectionText::DescribeFailure (operation));
+        Assert::AreEqual (std::wstring (L"Drive 2: replies from the computer arrived damaged on every attempt. Check the cable and the port's speed."), CassoLinkConnectionText::DescribeFailure (operation));
     }
 
 
@@ -1509,7 +1517,7 @@ public:
     TEST_METHOD (AFailedCopy_SaysWhy)
     {
         Assert::IsTrue (CassoExplorerDragOut::DescribeCopyFailure (CLIPBRD_E_CANT_OPEN).starts_with (L"the clipboard could not be opened."));
-        Assert::IsTrue (CassoExplorerDragOut::DescribeCopyFailure (HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE)).starts_with (L"the Apple stopped answering"));
+        Assert::IsTrue (CassoExplorerDragOut::DescribeCopyFailure (HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE)).starts_with (L"the computer stopped answering"));
         Assert::AreEqual (std::wstring (L"access is denied."), CassoExplorerDragOut::DescribeCopyFailure (E_ACCESSDENIED));
     }
 

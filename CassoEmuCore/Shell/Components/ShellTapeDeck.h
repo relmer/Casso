@@ -2,8 +2,10 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Tape/MfTapeAudioDecoder.h"
 #include "Devices/Tape/TapeDeck.h"
+#include "Debugger/ITapeControl.h"
 #include "Shell/CpuCommandTargets.h"
 #include "Ui/Chrome/TapeDeckWidget.h"
 
@@ -33,7 +35,8 @@ class UserConfigStore;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ShellTapeDeck : public ICpuTapeCommands
+class ShellTapeDeck : public ICpuTapeCommands,
+                      public ITapeControl
 {
 public:
     explicit ShellTapeDeck (EmulatorShell & shell);
@@ -45,12 +48,21 @@ public:
     void     InsertStartupTape (const std::string & tapePath);
 
     // Null before Initialize.
-    TapeManager *     GetManager () const { return m_tapeManager.get(); }
-    TapeDeckWidget &  GetWidget  ()       { return m_tapeChrome; }
+    TapeManager     * GetManager () const { return m_tapeManager.get(); }
+    TapeDeckWidget  & GetWidget  ()       { return m_tapeChrome; }
 
     // ICpuTapeCommands: one tape-deck command, against the recorder the
     // machine host owns, timed at the current bus cycle. CPU thread.
     void  ControlTape (TapeCommand command) override;
+
+    // ITapeControl: TAPE's keys, on the CPU thread, as ControlTape runs the
+    // recorder's; an insert or an eject goes through the manager, which
+    // tracks the tape's file.
+    void  InsertTapeFile (const std::wstring & path) override;
+    void  PlayTape       () override { ControlTape (TapeCommand::Play);   }
+    void  StopTape       () override { ControlTape (TapeCommand::Stop);   }
+    void  RewindTape     () override { ControlTape (TapeCommand::Rewind); }
+    void  EjectTape      () override;
 
     // Shown when the machine has a cassette port and the recorder is
     // connected. The flag is per machine, saved in $cassoUiPrefs.
@@ -92,19 +104,19 @@ public:
     // How long a key takes to go all the way down.
     static constexpr int64_t  kRecorderKeyDownMs = 120;
 
-    // The drop tag of the tape, after the drives' 0 and 1.
-    static constexpr int      kTapeDropTag = 2;
+    // The drop tag of the tape, after the drives' 0 to 3.
+    static constexpr int      kTapeDropTag = DiskBayTable::kDriveCount;
 
     // Whether tape loads run at Maximum speed. Read by the CPU thread each
-    // slice; written by Settings and at startup.
+    // slice; written by Settings and ApplyMachinePrefs.
     void  SetFastTapeLoading (bool enabled) { m_fastTapeLoading.store (enabled, std::memory_order_relaxed); }
     bool  IsFastTapeLoading  () const       { return m_fastTapeLoading.load (std::memory_order_relaxed); }
     void  SetTapeAutoStop    (bool enabled);
     void  SetTapeIdleStop    (bool enabled);
     void  SetTapeEightBit    (bool enabled);
 
-    // Seeds the tape settings from the machine's saved $cassoUiPrefs block.
-    // A key that is absent keeps its default.
+    // Seeds the tape settings from the machine's saved $cassoUiPrefs block, at
+    // startup and on a machine switch. A key that is absent gets its default.
     void  ApplyMachinePrefs  (const JsonValue & uiPrefs);
 
 private:

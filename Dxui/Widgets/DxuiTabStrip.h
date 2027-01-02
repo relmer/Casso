@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "Core/IDxuiControl.h"
+#include "Core/DxuiPaneMetrics.h"
 #include "Widgets/DxuiTabSlides.h"
 #include "Widgets/DxuiTabStripPainter.h"
 #include "Core/DxuiIconImage.h"
@@ -25,12 +26,30 @@
 //            joins it, short dividers between the rest, and scroll arrows
 //            when the tabs do not fit.
 //
+//  Document  Visual Studio's document tabs: compact, the selected tab filled
+//            with the pane's color, rounded at its far corners and open into
+//            the pane, the others plain text on the band, and the one under
+//            the pointer in a faint box the band's full depth. The selected
+//            tab and the one under the pointer show a pin and a close button;
+//            every tab keeps room for both, so no tab changes width as they
+//            come and go.
+//
+//  ToolWindow  The tabs under a Visual Studio tool window: the same tabs,
+//            with no pin or close button, in a strip BELOW its pane.
+//
+//  In the compact styles the strip draws no outline: the pane's frame
+//  (DxuiPaneFrame) runs around the selected tab and joins it to the pane.
+//  Every label starts at the pane's text inset from its tab's left edge, so
+//  the first tab's label lines up with a pane's title.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DxuiTabStripStyle
 {
     Standard,
     Explorer,
+    Document,
+    ToolWindow,
 };
 
 
@@ -68,12 +87,26 @@ enum class DxuiTabStripStyle
 class DxuiTabStrip : public IDxuiControl
 {
 public:
-    using ChangeFn = std::function<void (int newIndex)>;
-    using MoveFn   = std::function<void (int from, int to)>;
-    using NewTabFn = std::function<void ()>;
-    using CloseFn  = std::function<void (int index)>;
-    using DragFn   = std::function<void (int index, POINT point, bool tornOff)>;
-    using ClockFn  = std::function<int64_t ()>;
+    //  Where the new-tab button is, in the strip's coordinates.
+    RECT  GetNewTabRect    () const;
+
+    using  ChangeFn  = std::function<void (int newIndex)>;
+    using  MoveFn    = std::function<void (int from, int to)>;
+    using  NewTabFn  = std::function<void ()>;
+    using  CloseFn   = std::function<void (int index)>;
+    using  DragFn    = std::function<void (int index, POINT point, bool tornOff)>;
+    using  ClockFn   = std::function<int64_t ()>;
+    using  PinFn     = std::function<void (int index)>;
+    using  DragOutFn = std::function<void (int index, POINT pointDip)>;
+    using  Style     = DxuiTabStripStyle;
+
+    //  A compact tab's own buttons.
+    enum class TabButton
+    {
+        None,
+        Pin,
+        Close,
+    };
 
     // Label metrics: the size a tab label is drawn at, and the inset the
     // label keeps from its tab's sides (in the Explorer style, from its right
@@ -89,9 +122,14 @@ public:
 
     struct Tab
     {
-        RECT                                  rect = {};
+        RECT                                  rect     = {};
         std::wstring                          label;
-        std::shared_ptr<const DxuiIconImage>  icon;    // drawn before the label; none draws none
+        std::shared_ptr<const DxuiIconImage>  icon;   // drawn before the label; none draws none
+        std::wstring                          tip;
+        std::wstring                          mark;   // a glyph ahead of the label; empty draws none
+        std::wstring                          markFace;   // the face it is drawn in; empty is the system face
+        uint32_t                              markArgb = 0;
+        bool                                  closable = true;   // with a close handler set, has a close button
     };
 
     ~DxuiTabStrip() override = default;
@@ -111,8 +149,91 @@ public:
     //  Room between the last tab and the + button.
     void  SetNewTabGapDip (float dip) { m_newTabGapDip = dip; }
 
-    //  With a close handler set, every tab gets a close button.
+    //  With a close handler set, every closable tab gets a close button, in
+    //  every style but the tool window's.
     void  SetOnClose  (CloseFn fn)  { m_close  = std::move (fn); }
+
+    //  With a pin handler set, a document strip's selected tab and the one
+    //  under the pointer show a pin, which docks the tab's pane or hides it
+    //  against its edge.
+    void  SetOnPin    (PinFn fn)    { m_pin    = std::move (fn); }
+
+    //  The look of the pane the user works in: its selected tab's label and
+    //  glyphs in the full foreground, every other tab's a step dimmer.
+    void  SetFocusedLook  (bool focused)         { m_focusedLook  = focused; }
+    bool  HasFocusedLook  () const               { return m_focusedLook; }
+
+    //  The outer radius of the pane's corners, which a pane too small to
+    //  round has none of, and the tabs' rounded corners with it; -1, the
+    //  default, is the pane metric's.
+    void  SetCornerPx     (int px)               { m_cornerPx     = px; }
+
+    //  With a handler set, a tab dragged past the strip's top or bottom, or
+    //  past either end of its row of tabs, is given to the host, and the
+    //  strip lets go of it. With no move handler as well, the tabs keep their
+    //  order and any drag goes to the host.
+    void  SetOnDragOut    (DragOutFn fn)         { m_dragOut      = std::move (fn); }
+
+    //  The tip of the tab under a point, with the tab's rect, or empty.
+    std::wstring  GetTipAt (int x, int y, RECT & tabRect) const;
+
+    //  How wide a tab of this style is for its label, mark and icon, with or
+    //  without a close button: what a host laying out the tabs gives it. A
+    //  document tab keeps room for its pin and close button either way. A
+    //  null renderer estimates the label from its length.
+    static int  MeasureTabPx (IDxuiTextRenderer * text, const Tab & tab, Style style, bool hasClose, const DxuiDpiScaler & scaler);
+
+    //  Where the last press of a tab fell, from that tab's top left.
+    POINT  GetGrabOffset   () const { return m_grab; }
+
+    //  A gap opened ahead of tab `index` (the tab count for the end) where a
+    //  dragged pane will land as a tab: the tabs from `index` on are drawn
+    //  `widthPx` further right. An index of -1 closes it. GetInsertIndexAt is
+    //  the gap a drop at `x` opens, by which half of a tab the point is over.
+    void  SetInsertGap      (int index, int widthPx) { m_gapIndex = index; m_gapPx = widthPx; }
+    int   GetInsertGapIndex () const                 { return m_gapIndex; }
+    RECT  GetInsertGapRect  () const;
+    int   GetInsertIndexAt  (int x) const;
+
+    //  In the document and tool-window styles, where along the strip the
+    //  selected tab shows, cut to the part between the scroll arrows, and
+    //  whether an arrow cuts it off on either side, so the host can draw the
+    //  pane's outline around it. False while no selected tab shows.
+    bool  GetSelectedSpan  (long & left, long & right, bool & openLeft, bool & openRight) const;
+
+    //  How far the wash under the pointer on a scroll arrow or the + stands
+    //  in from the strip's edges.
+    static int  GetHoverInsetPx (const DxuiDpiScaler & scaler);
+
+    //  Where tab `index`'s pin or close button is in the document style,
+    //  whether or not it shows: a square at the tab's end, between the tab's
+    //  outline and the line along the band, the close button one line in
+    //  from the tab's end and the pin beside it. An empty rect in the other
+    //  styles.
+    RECT       GetTabButtonRect (int index, TabButton button) const;
+
+    //  The shown pin or close button under a point, with its tab and its
+    //  rect; None off every shown button.
+    TabButton  GetTabButtonAt   (int x, int y, int & index, RECT & button) const;
+
+    //  Visual Studio's inks for a pane's tabs and title: the full foreground
+    //  for the selected tab of the pane the user works in, and for every
+    //  other label a step toward the muted foreground, kept readable on the
+    //  band; the label of the tab under the pointer a little nearer the
+    //  foreground; the pin and close glyphs a shade under their label. A
+    //  hovered tab is the foreground laid faintly over the band.
+    static uint32_t  GetLabelInk        (const IDxuiTheme & theme, bool focusedSelected);
+    static uint32_t  GetGlyphInk        (const IDxuiTheme & theme, bool focusedSelected);
+    static uint32_t  GetHoveredLabelInk (const IDxuiTheme & theme);
+    static uint32_t  GetHoveredGlyphInk (const IDxuiTheme & theme);
+    static uint32_t  GetTabHoverFill    (const IDxuiTheme & theme);
+
+    //  A tab's pin and close squares, as big as a pane's title bar buttons,
+    //  and their glyphs in Segoe MDL2 Assets, sized so their ink is 16 px
+    //  square at 150%, as Visual Studio's is.
+    static constexpr int    kTabButtonDip  = 24;
+    static constexpr float  kCloseGlyphDip = 14.0f;
+    static constexpr float  kPinGlyphDip   = 10.67f;
 
     //  A drag's progress, on every move of the pointer, and its drop. The
     //  point is in the strip's own coordinates; `tornOff` is set while the
@@ -226,6 +347,26 @@ private:
     static constexpr float  s_kExplorerCloseGlyphDip  = 8.67f;
     static constexpr int    s_kCornerDip              = 6;   // the selected tab's rounded top corners
 
+    //  Visual Studio's document and tool-window tabs.
+    static constexpr int    s_kCompactFontDip   = 12;
+    static constexpr int    s_kCompactMarkDip   = 12;   // a leading mark's room
+    static constexpr int    s_kCompactCornerDip = 4;    // a wash's rounded corners
+    static constexpr int    s_kCompactInsetDip  = 3;    // an arrow's or the +'s wash from the strip's edges
+    static constexpr int    s_kCharEstimateDip  = 7;    // a label's width a character, unmeasured
+
+    //  A pressed tab's, button's, arrow's or +'s wash, a touch darker than
+    //  under the pointer; and a tab's pin and close glyphs against its label,
+    //  Visual Studio's #D1D1D1 beside #D7D7D7.
+    static constexpr float  kPressedScale = 0.82f;
+    static constexpr float  kGlyphScale   = 0.973f;
+
+    bool  IsCompact     () const { return m_style == Style::Document || m_style == Style::ToolWindow; }
+    bool  IsOffTheTabs  (int x, int y, int threshold) const;
+    int   GetPinAt      (int x, int y) const;
+    int   GetCornerPx   () const;
+    bool  IsCloseShown  (int index) const;
+    bool  IsPinShown    (int index) const;
+
     void  Commit           (int newIndex);
     bool  HasBounds        () const { return m_boundsDip.right > m_boundsDip.left; }
     int   GetMaxScrollPx   () const;
@@ -242,7 +383,6 @@ private:
     bool  CanScroll        (int direction) const;
     void  ScrollByTab      (int direction);
     int   GetNewTabWidthPx () const;
-    RECT  GetNewTabRect    () const;
     bool  IsOverNewTab     (int x, int y) const;
     RECT  GetCloseRect     (int index) const;
 
@@ -280,6 +420,14 @@ private:
     CloseFn            m_close;
     int                m_hoverClose    = -1;
     int                m_pressedClose  = -1;
+    PinFn              m_pin;
+    int                m_hoverPin      = -1;
+    int                m_pressedPin    = -1;
+    DragOutFn          m_dragOut;
+    bool               m_focusedLook   = false;
+    int                m_cornerPx      = -1;
+    int                m_gapIndex      = -1;
+    int                m_gapPx         = 0;
     bool               m_enabled       = true;
     bool               m_focused       = false;
     DxuiDpiScaler      m_scaler;

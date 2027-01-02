@@ -1,8 +1,9 @@
 #pragma once
 
 #include "AssemblerTypes.h"
-#include "CommandLineOptions.h"
-#include "Cpu.h"
+
+class Cpu;
+struct CommandLineOptions;
 
 
 
@@ -32,6 +33,14 @@ public:
 private:
     //  The assembled bytes, at the addresses the assembly gave them.
     static void     LoadAssembledIntoMemory  (Cpu & cpu, const AssemblyResult & result);
+
+    //  A ca65 source, assembled and linked as `cl65` does it. The program is
+    //  every output file of the configuration, each at its load address.
+    static HRESULT  LoadCa65IntoMemory       (Cpu & cpu,
+                                              const CommandLineOptions & options,
+                                              Word & entryPoint,
+                                              std::vector<std::string> & status,
+                                              int & exitCode);
 
     //  A pre-assembled image, at the load address the caller named.
     static HRESULT  LoadBinaryFileIntoMemory (Cpu & cpu,

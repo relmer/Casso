@@ -71,6 +71,57 @@ void HostFolderReader::Classify (const std::wstring & folder, const std::vector<
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HostFolderReader::ReadChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT HostFolderReader::ReadChanged (
+    IFileSystem                  & fs,
+    const std::wstring           & folder,
+    const FolderChanges          & changes,
+    std::vector<HostFolderItem>  & outItems,
+    std::vector<std::wstring>    & outGone) const
+{
+    HRESULT                       hr = S_OK;
+    std::vector<FileSystemEntry>  entries;
+
+
+
+    outItems.clear();
+    outGone.clear();
+
+    for (const FolderChanges::Entry & changed : changes.GetEntries())
+    {
+        FileSystemEntry  entry;
+        bool             isFound = false;
+
+
+
+        hr = fs.FindEntry (folder, changed.name, entry, isFound);
+        CHR (hr);
+
+        if (isFound && IsShown (entry))
+        {
+            entries.push_back (std::move (entry));
+        }
+        else
+        {
+            outGone.push_back (changed.name);
+        }
+    }
+
+    Classify (folder, entries, outItems);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HostFolderReader::IsShellImage
 //
 //  Whether an item the shell lists is a disk image: a file with an image's

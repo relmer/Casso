@@ -15,7 +15,7 @@
 #undef BitTestAndReset
 #undef BitTestAndComplement
 
-#include <d3d11.h>
+#include <d3d11_4.h>
 #include <d3dcompiler.h>
 #include <d2d1_3.h>
 #include <d2d1helper.h>
@@ -42,20 +42,26 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <format>
+#include <fstream>
 #include <functional>
 #include <future>
 #include <iterator>
 #include <map>
 #include <memory>
+#include <regex>
 #include <optional>
+#include <set>
 #include <span>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "../Ehm/Ehm.h"
-
+#include "Core/DxuiInputState.h"
+#include "Core/DxuiDisplay.h"
 #include "Core/DxuiThread.h"
 
 #ifndef DXUI_COMPTR_ALIAS_DEFINED
@@ -68,6 +74,7 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Core/DxuiDpiScaler.h"
 #include "Core/DxuiHitTester.h"
 #include "Core/DxuiInput.h"
+#include "Core/DxuiEvents.h"
 #include "Render/DxuiPainter.h"
 #include "Render/DxuiTextRenderer.h"
 #include "Theme/DxuiDwm.h"

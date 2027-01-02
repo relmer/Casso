@@ -15,24 +15,24 @@ static constexpr LinkWizardRoutePage::RouteText  s_kRoutes[] =
       L"You'll save the CassoLink disk image on your PC and put it on your floppy emulator or storage card.",
       { L"1. Save the CassoLink disk image on your PC.",
         L"2. Copy it to your Floppy Emu, CFFA3000, BOOTI, A2Pico, or other device.",
-        L"3. Boot it on your Apple.",
+        L"3. Boot it on the computer.",
         nullptr } },
     { L"Save the disk image for a disk writer",
       L"You'll save the CassoLink disk image on your PC and write it to a blank disk with your disk writer.",
       { L"1. Save the CassoLink disk image on your PC.",
         L"2. Write it to a blank disk with the software for your Applesauce, Greaseweazle, or other disk writer.",
-        L"3. Put the disk in your Apple and boot it.",
+        L"3. Put the disk in the computer and boot it.",
         nullptr } },
     { L"Receive the disk in ADTPro",
       L"You'll use your ADTPro disk to receive the CassoLink disk and write it to a blank disk.",
-      { L"1. Boot your ADTPro disk on your Apple.",
+      { L"1. Boot your ADTPro disk on the computer.",
         L"2. Choose Receive, type the file name from the next page, and press Return.",
         L"3. Write it to a blank disk.",
         L"4. Boot the disk." } },
-    { L"Type a command on your Apple (one-time setup)",
-      L"You'll type one command on your Apple to start CassoLink, then write the CassoLink disk to a blank disk.",
-      { L"1. Type a command on your Apple to start CassoLink.",
-        L"2. Write the CassoLink disk to a blank disk in your Apple's drive.",
+    { L"Type a command on the computer (one-time setup)",
+      L"You'll type one command on the computer to start CassoLink, then write the CassoLink disk to a blank disk.",
+      { L"1. Type a command on the computer to start CassoLink.",
+        L"2. Write the CassoLink disk to a blank disk in the computer's drive.",
         L"3. Boot the disk.",
         nullptr } },
 };
@@ -40,11 +40,11 @@ static constexpr LinkWizardRoutePage::RouteText  s_kRoutes[] =
 //  In LinkWizardMissing's order.
 static constexpr const wchar_t *  s_kMissing[] =
 {
-    L"A way to connect your Apple to your PC: a null-modem serial cable, a Wi-Fi modem, an audio cable, an Uthernet II, or an Uthernet or LANceGS",
-    L"An ADTPro disk that boots on your Apple",
+    L"A way to connect the computer to your PC: a null-modem serial cable, a Wi-Fi modem, an audio cable, an Uthernet II, or an Uthernet or LANceGS",
+    L"An ADTPro disk that boots on the computer",
     L"A floppy emulator, storage card, or disk writer",
     L"Your Apple /// SOS disk image",
-    L"Blank disks your Apple reads",
+    L"Blank disks the computer reads",
 };
 
 

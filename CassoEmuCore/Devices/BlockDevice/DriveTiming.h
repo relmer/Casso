@@ -59,6 +59,7 @@ public:
     uint64_t  GetSeekCycles    (uint32_t sector);
 
     uint32_t  GetCylinder      () const { return m_cylinder; }
+    void      SetCylinder      (uint32_t cylinder) { m_cylinder = cylinder; }
 
 private:
     uint64_t  ToCycles         (double ms) const;

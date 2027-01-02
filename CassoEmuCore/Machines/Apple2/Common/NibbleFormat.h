@@ -26,6 +26,9 @@ public:
     static constexpr Byte    kDefaultVolume    = 254;
     static constexpr size_t  kTrackBitCapacity = 6400 * 8;
 
+    //  One turn of the disk at 300 rpm: 200 ms of 4-cycle bit cells.
+    static constexpr size_t  kTurnBits         = 51'024;
+
     //  The marks that begin a field. Finding a real gap means finding what
     //  follows one, so these are shared rather than copied.
     static constexpr Byte    kProlog0          = 0xD5;

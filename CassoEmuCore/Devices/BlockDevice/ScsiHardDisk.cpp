@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 
 
@@ -127,6 +129,9 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
             lba   = ((uint32_t) (cdb[1] & 0x1F) << 16) | ((uint32_t) cdb[2] << 8) | cdb[3];
             count = (cdb[4] == 0) ? 256u : cdb[4];
 
+            m_lastLba   = lba;
+            m_lastCount = count;
+
             if (opcode == s_kRead6)
             {
                 Read (lba, count, now, outResult);
@@ -142,6 +147,9 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
         case s_kWrite10:
             lba   = ((uint32_t) cdb[2] << 24) | ((uint32_t) cdb[3] << 16) | ((uint32_t) cdb[4] << 8) | cdb[5];
             count = ((uint32_t) cdb[7] << 8) | cdb[8];
+
+            m_lastLba   = lba;
+            m_lastCount = count;
 
             if (opcode == s_kRead10)
             {
@@ -166,17 +174,67 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatLastCommand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ScsiHardDisk::FormatLastCommand() const
+{
+    Byte          opcode = m_commandLog.empty() ? (Byte) 0 : m_commandLog.back();
+    const char  * name   = nullptr;
+
+
+
+    if (m_commandLog.empty())
+    {
+        return "none";
+    }
+
+    switch (opcode)
+    {
+        case s_kRead6:
+        case s_kRead10:         name = "Read";                    break;
+        case s_kWrite6:
+        case s_kWrite10:        name = "Write";                   break;
+        case s_kTestUnitReady:  return "Test unit ready";
+        case s_kRezeroUnit:     return "Rezero unit";
+        case s_kFormatUnit:     return "Format unit";
+        case s_kSeek6:
+        case s_kSeek10:         return "Seek";
+        case s_kStartStopUnit:  return "Start or stop unit";
+        case s_kPreventAllow:   return "Prevent or allow removal";
+        case s_kVerify10:       return "Verify";
+        case s_kRequestSense:   return "Request sense";
+        case s_kInquiry:        return "Inquiry";
+        case s_kModeSense6:     return "Mode sense";
+        case s_kModeSelect6:    return "Mode select";
+        case s_kReadCapacity:   return "Read capacity";
+        default:                return std::format ("Command ${:02X}", opcode);
+    }
+
+    return (m_lastCount == 1) ? std::format ("{} block {}", name, m_lastLba)
+                              : std::format ("{} blocks {} to {}", name, m_lastLba, m_lastLba + std::max (m_lastCount, 1u) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FinishDataOut
 //
 //  The data of a WRITE: each block goes to the image. MODE SELECT's
-//  parameters are accepted and have no effect.
+//  parameters are accepted and have no effect. Data shorter than the WRITE,
+//  which only a damaged saved state has, is a medium error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now, uint64_t & outDelayCycles)
 {
-    HRESULT  hr     = S_OK;
-    Byte     result = 0;
+    HRESULT  hr      = S_OK;
+    Byte     result  = 0;
+    bool     isWhole = data.size() >= (size_t) m_writeCount * kBlock;
 
 
 
@@ -187,7 +245,12 @@ ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now
         return ScsiStatus::Good;
     }
 
-    for (uint32_t i = 0; i < m_writeCount; i++)
+    if (!isWhole)
+    {
+        hr = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
+    }
+
+    for (uint32_t i = 0; isWhole && i < m_writeCount; i++)
     {
         hr = m_media.WriteBlock (m_writeLba + i, data.subspan ((size_t) i * kBlock, kBlock));
 
@@ -209,7 +272,7 @@ ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now
     }
 
     outDelayCycles = GetAccessDelay (m_writeLba, m_writeCount, now);
-    Emit (BlockDeviceOp::Write, m_writeLba, m_writeCount, result, now);
+    Emit (BlockDeviceOp::Write, m_writeLba, m_writeCount, result, now, (result == 0) ? data : std::span<const Byte>());
 
     m_writeCount = 0;
 
@@ -244,10 +307,10 @@ void ScsiHardDisk::ResetTarget()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ScsiHardDisk::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now)
+void ScsiHardDisk::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now)
 {
     m_lastActivity.store (now == 0 ? 1 : now, std::memory_order_relaxed);
-    Emit (op, block, 1, result, now);
+    Emit (op, block, 1, result, now, data);
 }
 
 
@@ -293,10 +356,24 @@ void ScsiHardDisk::SetRealTiming (bool isOn, uint32_t cpuClockHz, uint64_t power
 
 std::wstring ScsiHardDisk::GetModelLabel() const
 {
+    return FormatModelLabel (m_media.IsAttached() ? m_media.GetBlockCount() : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatModelLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ScsiHardDisk::FormatModelLabel (uint32_t imageBlocks)
+{
     constexpr uint32_t  kBlocksPerMb = 2048;
     constexpr uint32_t  kEmptyMb     = 20;
-    uint32_t            blocks       = m_media.GetBlockCount();
-    uint32_t            megabytes    = m_media.IsAttached() ? (blocks + kBlocksPerMb / 2) / kBlocksPerMb : kEmptyMb;
+    uint32_t            megabytes    = (imageBlocks != 0) ? (imageBlocks + kBlocksPerMb / 2) / kBlocksPerMb : kEmptyMb;
 
 
 
@@ -390,13 +467,15 @@ uint64_t ScsiHardDisk::GetAccessDelay (uint32_t lba, uint32_t count, uint64_t no
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now)
+void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now, std::span<const Byte> data)
 {
     BlockDeviceEvent  event;
 
 
 
-    if (m_sink == nullptr)
+    m_activity.Record (op, first, count, result, (uint64_t) count * kBlock);
+
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -409,8 +488,9 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
     event.firstBlock = first;
     event.blockCount = count;
     event.result     = result;
+    event.data       = data;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
 
 
@@ -452,7 +532,7 @@ void ScsiHardDisk::Read (uint32_t lba, uint32_t count, uint64_t now, ScsiCommand
     }
 
     outResult.delayCycles = GetAccessDelay (lba, count, now);
-    Emit (BlockDeviceOp::Read, lba, count, 0, now);
+    Emit (BlockDeviceOp::Read, lba, count, 0, now, outResult.dataIn);
 }
 
 
@@ -616,4 +696,58 @@ void ScsiHardDisk::FlushWrites()
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScsiHardDisk::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ScsiHardDisk::SaveState (StateWriter & writer) const
+{
+    writer.WriteUInt64 (m_powerOnCycle);
+    writer.WriteByte   (m_senseKey);
+    writer.WriteByte   (m_senseAsc);
+    writer.WriteUInt32 (m_writeLba);
+    writer.WriteUInt32 (m_writeCount);
+
+    m_media.SaveState (writer);
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScsiHardDisk::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ScsiHardDisk::LoadState (StateReader & reader)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    reader.ReadUInt64 (m_powerOnCycle);
+    reader.ReadByte   (m_senseKey);
+    reader.ReadByte   (m_senseAsc);
+    reader.ReadUInt32 (m_writeLba);
+    reader.ReadUInt32 (m_writeCount);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    hr = m_media.LoadState (reader);
+
+Error:
+    return hr;
 }

@@ -2,6 +2,8 @@
 
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/MachineDefinition.h"
+#include "Machines/MachineDefinitions.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SlotCards.h"
@@ -50,9 +52,10 @@ struct AddOnCard
 
 static constexpr AddOnCard  s_kAddOnCards[] =
 {
-    { kpszMemoryExpansionDevice, "Memory expansion card"  },
-    { kpszThunderClockDevice,    "ThunderClock card"      },
-    { "mockingboard",            "Mockingboard A (sound)" },
+    { kpszMemoryExpansionDevice, "Memory expansion card"     },
+    { kpszSoftCardDevice,        "Microsoft Z-80 SoftCard"   },
+    { kpszThunderClockDevice,    "ThunderClock card"         },
+    { "mockingboard",            "Mockingboard A (sound)"    },
 };
 
 
@@ -75,7 +78,7 @@ static CardKind GetCardKind (const std::string & device)
 
 
 
-    if (device == kpszDiskIiDevice || BlockDeviceCatalog::FindCard (device) != nullptr)
+    if (device == kpszDiskIiDevice || device == kpszApple3ProFileCardDevice || BlockDeviceCatalog::FindCard (device) != nullptr)
     {
         kind = CardKind::Storage;
     }
@@ -144,14 +147,39 @@ static std::string GetCardLabel (const HardwareEntry & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WithAddOnCards
-//
-//  The machine's stock cards and each add-on card that isn't one of them.
+//  IsApple3
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static std::vector<HardwareEntry> WithAddOnCards (std::vector<HardwareEntry> cards)
+static bool IsApple3 (const std::string & machineId)
 {
+    const MachineDefinition  * definition = MachineDefinitions::Find (machineId);
+
+
+
+    return definition != nullptr && definition->hasBankedMemory;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WithAddOnCards
+//
+//  The machine's stock cards and each add-on card that isn't one of them. The
+//  add-on cards are Apple II cards, so the Apple /// has its stock cards only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static std::vector<HardwareEntry> WithAddOnCards (const std::string & machineId, std::vector<HardwareEntry> cards)
+{
+    if (IsApple3 (machineId))
+    {
+        return cards;
+    }
+
     for (const AddOnCard & addOn : s_kAddOnCards)
     {
         HardwareEntry  entry;
@@ -189,10 +217,11 @@ std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId
     std::vector<SlotCardChoice>  cards;
     std::vector<SlotCardChoice>  out;
     SlotCardChoice               none;
+    bool                         isApple3 = IsApple3 (machineId);
 
 
 
-    for (const HardwareEntry & entry : WithAddOnCards (stock))
+    for (const HardwareEntry & entry : WithAddOnCards (machineId, stock))
     {
         SlotCardChoice  choice;
         bool            isListed = std::any_of (cards.begin(), cards.end(), [&] (const SlotCardChoice & c) { return c.device == entry.type; });
@@ -210,11 +239,18 @@ std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId
         cards.push_back (std::move (choice));
     }
 
+    // The catalog's cards are Apple II cards, which the Apple /// doesn't
+    // take, so they aren't listed for it.
     for (const BlockCardSpec & card : BlockDeviceCatalog::GetCards())
     {
         SlotCardChoice  choice;
 
 
+
+        if (isApple3)
+        {
+            break;
+        }
 
         choice.device  = card.device;
         choice.label   = TextEncoding::Utf8ToWide (card.label);
@@ -432,7 +468,7 @@ HRESULT SlotCards::SetCard (std::vector<HardwareEntry> & entries, const std::str
 
     if (card == nullptr)
     {
-        std::vector<HardwareEntry>  cards = WithAddOnCards (stock);
+        std::vector<HardwareEntry>  cards = WithAddOnCards (machineId, stock);
         auto                        found = std::find_if (cards.begin(), cards.end(), [&] (const HardwareEntry & e)
                                                           { return e.kind == HardwareEntryKind::Slot && e.type == device; });
 
@@ -622,7 +658,7 @@ HRESULT SlotCards::SetPortDrive (std::vector<HardwareEntry> & entries, size_t in
     CBR (inRange);
 
     entry = &entries[index];
-    card  = BlockDeviceCatalog::FindCard (entry->type);
+    card  = BlockDeviceCatalog::FindPortCard (entry->type);
     CBR (card != nullptr && !card->isChain && port < (size_t) card->portCount);
 
     for (const char * drive : card->drives)

@@ -7,6 +7,7 @@
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 
 

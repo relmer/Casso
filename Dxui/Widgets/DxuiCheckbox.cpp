@@ -1,10 +1,14 @@
 #include "Pch.h"
+#include "Theme/DxuiColor.h"
 #include "Theme/DxuiTheme.h"
 
 #include "DxuiCheckbox.h"
 
 #include "Core/DxuiFocusRing.h"
 #include "Core/DxuiUnicodeSymbols.h"
+#include "Render/IDxuiPainter.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Core/DxuiEvents.h"
 
 
 
@@ -248,6 +252,7 @@ void DxuiCheckbox::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     constexpr float  s_kBoxSizeDip    = 16.0f;
     constexpr float  s_kLabelGapDip   = 6.0f;
     constexpr float  s_kFontDip       = 13.0f;
+    constexpr float  kOutlineContrast = 3.0f;
     uint32_t         glyphColor       = 0;
     uint32_t         textColor        = 0;
 
@@ -314,7 +319,7 @@ void DxuiCheckbox::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         //  and the label is most of what the user is looking at, so ringing
         //  the 16 DIP box alone marked something other than the thing that
         //  had focus.
-        if (m_focused && m_focusCueVisible)
+        if (m_focused && IsFocusCueVisible())
         {
             DxuiFocusRing::AroundRun (painter, text, drawn, fontDip, DxuiTheme::GetUiFace(),
                                       boxLeft,
@@ -326,6 +331,29 @@ void DxuiCheckbox::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
                                       theme.FocusRing());
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiCheckbox::GetOutlineColor
+//
+//  The theme's button border, or its muted text where the border is itself
+//  too faint against the surface to be seen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiCheckbox::GetOutlineColor (const IDxuiTheme & theme)
+{
+    constexpr float  kVisible = 3.0f;
+    uint32_t         border   = theme.ButtonBorder();
+
+
+
+    return (DxuiColor::ComputeContrastRatio (border, theme.Background()) >= kVisible) ? border : theme.ForegroundMuted();
 }
 
 

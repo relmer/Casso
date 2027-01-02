@@ -2,7 +2,9 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Tape/TapeDeck.h"
+#include "Ui/Chrome/FocusOutline.h"
 #include "Ui/Scene/DeskScene.h"
 #include "Ui/Scene/DeskDrivePlan.h"
 #include "Ui/Scene/DeskSceneHitTester.h"
@@ -12,7 +14,31 @@
 
 
 class EmulatorShell;
+class JsonValue;
 struct MachineRefs;
+enum class SettingsProFilePlacement;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScenePointerContext
+//
+//  What the rest of the window made of a pointer event before the event is
+//  passed to the scene: whether a menu is open, whether the chrome took the
+//  event, and whether the guest mouse is live, which makes a drag pointing
+//  rather than framing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct ScenePointerContext
+{
+    bool  isMenuOpen      = false;
+    bool  isChromeTaken   = false;
+    bool  isGuestPointing = false;
+};
 
 
 
@@ -21,26 +47,17 @@ struct MachineRefs;
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  ShellDeskScene
-//
+////
 //  The 3D desk: the scene renderer with its monitor, drives and recorder,
 //  the fullscreen drive strip, the baked labels and the chrome labels that
 //  stand in for them, the scene compass, the recorder's key and reel
 //  animation, the bezel tilt and the volume wheel, and the user's own
 //  framing of the scene.
 //
-//  The shell's mouse, wheel and gesture handlers still drive the framing and
-//  the drag state directly, so the shell is a friend; the handlers move here
-//  once the input routing they sit in has been taken apart. The renderer's
-//  present path composes each frame from the scene's strip, labels and
-//  framing, so it is a friend too.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ShellDeskScene
 {
-    friend class EmulatorShell;
-    friend class ShellRenderer;
-
 public:
     explicit ShellDeskScene (EmulatorShell & shell);
     ~ShellDeskScene();
@@ -49,13 +66,27 @@ public:
     // recorder's drop target.
     DeskScene &  GetScene () { return m_deskScene; }
 
-    // Whether the scene came up, and whether the loaded models are the //c's.
-    bool  IsReady    () const { return m_deskSceneReady; }
+    // The fullscreen strip's rect while it is up, empty while it is down.
+    const RECT &  GetStripRectPx () const { return m_stripRectPx; }
+
+    // Whether the scene came up, whether the loaded models are the //c's,
+    // and the model of the loaded 5.25-inch drive.
+    bool            IsReady        () const { return m_deskSceneReady; }
+    bool            IsMachineC     () const { return m_deskSceneMachineIsC; }
+    DeskDriveModel  GetFloppyModel () const { return m_deskSceneFloppy; }
 
     // Resets the view, as Ctrl+0 does, when the next replan finds the drives
     // changed. Called from the CPU thread when the machine is rebuilt.
     void  ResetViewOnReplan () { m_resetViewOnReplan = true; }
-    bool  IsMachineC        () const { return m_deskSceneMachineIsC; }
+
+    // Whether the fullscreen strip, summoned by its hotkey in Mouse mode, has
+    // the guest mouse turned off.
+    bool  IsGuestMouseSuppressed () const { return m_stripSuppressGuestMouse; }
+
+    // The storage device under a point on the desk or the fullscreen strip,
+    // as the left-click chain finds it: a Drive target with its index, a
+    // Recorder target for the recorder or its labels, or None.
+    SceneHitResult  StorageHit (int x, int y) const;
 
     // Where each of the machine's drives goes (DeskDrivePlan), made when the
     // machine's models load; a class's place toggles between the desk and
@@ -63,11 +94,21 @@ public:
     const std::vector<DeskDrivePlacement> &  GetDrivePlan           () const { return m_drivePlan; }
     void                                     PlanDrives             ();
     void                                     ReplanIfDrivesChanged  ();
+
+    // Where the Apple ///'s ProFile goes: from the machine's saved settings,
+    // for the next layout, or from the Settings window, at once.
+    void                                     RestoreProFilePlacement (const JsonValue * uiPrefs);
+    void                                     ApplyProFilePlacement   (SettingsProFilePlacement placement);
+
     bool                                     HasDriveClass          (DeskDriveClass driveClass) const;
     bool                                     IsClassOnDesk          (DeskDriveClass driveClass) const;
     void                                     ToggleClassOnDesk      (DeskDriveClass driveClass);
     void                                     ToggleFloppyPairBeside ();
     void                                     ToggleRecorderOnDesk   ();
+
+    // Show or hide the Apple /// itself. The monitor and the drives are on
+    // the desk either way.
+    void                                     ToggleApple3Case       ();
 
     // The option to move the floppies beside the monitor is in the menus
     // while two Disk II drives are under it and the drives are not
@@ -77,17 +118,24 @@ public:
     // The Disk II drives the machine has, on the desk or not.
     int   CountDiskIiDrives () const;
 
+    // Every drive the machine has, on the desk or not, in the desk plan's
+    // order.
+    std::vector<DeskDrive>  GetMachineDrives () const;
+
     // Whether the desk plan puts any of the machine's drives on the drive
     // bar, or the recorder is docked there.
     bool  AreDrivesOnBar    () const;
 
     // Whether the auto-hide strip is on the screen, at any point of its slide.
     bool  IsStripShowing    () const { return m_stripRectPx.bottom > m_stripRectPx.top; }
-    RECT  GetStripRectPx    () const { return m_stripRectPx; }
 
-    // Whether a drive was active within `windowCycles` of `now`: a hard disk
-    // after a command, a 3.5-inch drive while its motor runs.
-    bool  IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const;
+    // Whether the strip or the drive band, with the monitor hidden, has any
+    // device drawn in 3D.
+    bool  HasDriveRow       () const;
+
+    // Whether a drive's lamp is lit: a hard disk's after a command (DriveLamp),
+    // a 3.5-inch drive's while its motor runs.
+    bool  IsDriveBusy (const DeskDrive & drive) const;
 
     // Whether a 3.5-inch drive has a disk in. A hard disk has no removable
     // disk, so it returns false.
@@ -99,16 +147,20 @@ public:
     static bool  IsFloppy35         (const DeskDrive & drive);
     static bool  IsHardDisk         (const DeskDrive & drive);
     static bool  IsSecondDiskII     (const DeskDrive & drive);
+    static bool  IsExtraFloppy525   (const DeskDrive & drive);
     static bool  TakesImage         (const DeskDrive & drive);
     void         BrowseExtraDrive   (int index);
+
     void         BrowseDeskDrive    (const DeskDrive & drive);
 
     // The image in a 3.5-inch drive or a hard disk, or an empty string; the
-    // size in blocks of the disk or image, 0 for none; and a ProFile's fixed
-    // capacity, 0 for any other drive.
+    // size in blocks of the disk or image, 0 for none; and the capacity of a
+    // ProFile or Sider drive, 0 for any other drive. Each is from the window
+    // frame's drive status.
     std::string  GetDriveImagePath      (const DeskDrive & drive) const;
     uint32_t     GetDriveDiskBlocks     (const DeskDrive & drive) const;
     uint32_t     GetDriveCapacityBlocks (const DeskDrive & drive) const;
+    std::wstring GetDriveModelLabel     (const DeskDrive & drive) const;
     bool         IsDriveWriteProtected  (const DeskDrive & drive) const;
 
     // Whether the Disk II drives are in a stack on the desk, where a drive
@@ -121,12 +173,13 @@ public:
     // The drop tags of the desk's extra drives start after the tape's, and
     // the drive bar's after those: a class's drives are kBarDropClassStride
     // apart.
-    static constexpr int  kExtraDropTagBase   = 3;
+    static constexpr int  kExtraDropTagBase   = DiskBayTable::kDriveCount + 1;
     static constexpr int  kBarDropTagBase     = 64;
     static constexpr int  kBarDropClassStride = 16;
 
-    // A drive's name, as its right-click menu is headed, with a hard
-    // drive's size, and Disk II drive `drive` (0 or 1) as the desk plans it.
+    // A drive's name, as its right-click menu is headed and its submenu of the
+    // Storage menu is labeled, with a hard drive's size, and Disk II drive
+    // `drive` (0 or 1) as the desk plans it.
     std::wstring         GetDriveTitle  (const DeskDrive & drive) const;
     DeskDrive            GetDiskIiDrive (int drive) const;
 
@@ -136,6 +189,41 @@ public:
     DxuiShadowedText  & GetCompassHint () { return m_compassHint; }
     DxuiShadowedText  & GetViewReadout () { return m_sceneViewReadout; }
     DeskSceneView     & GetView        () { return m_sceneView; }
+
+    // The scene's chrome over the picture, added to the window's root panel,
+    // with the compass's handlers.
+    void  AdoptOverlays (DxuiPanel & root);
+
+    // The present path. With the monitor on, the CRT chain renders the
+    // picture offscreen at MeasurePictureHeightPx, GetDisplaySrv returns the
+    // texture drawn on the glass, RenderMonitor draws the scene, and in
+    // fullscreen RenderStripOverlay draws the drive strip; DrawLayoutDebug
+    // adds the CASSO_SCENE_DEBUG rects. With the monitor off, RenderDriveRow
+    // draws the windowed drives after the chrome, and RenderStripOverlay the
+    // fullscreen strip.
+    float                       MeasurePictureHeightPx (int framebufferW, int framebufferH);
+    ID3D11ShaderResourceView *  GetDisplaySrv          (ID3D11ShaderResourceView * pictureSrv, const RECT & fittedRect);
+    HRESULT                     RenderMonitor          (ID3D11RenderTargetView    * rtv,
+                                                        ID3D11ShaderResourceView  * displaySrv,
+                                                        const CrtUvRect           & uv,
+                                                        int                         framebufferW,
+                                                        int                         framebufferH);
+    void                        RenderStripOverlay     (ID3D11RenderTargetView * rtv);
+    void                        DrawLayoutDebug        (int backBufferW, int backBufferH);
+    HRESULT                     RenderDriveRow         (ID3D11RenderTargetView * rtv);
+
+    // Per UI frame: the drives', recorder's and labels' visuals, the
+    // fullscreen strip's state machine, and the compass's repeat, which is
+    // true while it requests presents. WantsAnimationTick is true while the
+    // compass repeats or its hint fades.
+    void  SyncDeviceVisuals  (bool badgeMoved);
+    void  TickStrip          ();
+    void  PlaceStripSlide    (int64_t nowMs);
+    bool  TickCompass        (int64_t nowMs);
+    bool  WantsAnimationTick () const;
+
+    // The composition the scene was last solved into.
+    const DeskSceneComposition &  GetComposition () const { return m_deskScene.Composition(); }
 
     // The fullscreen strip's hotkey: summons the strip on the next frame.
     void  RequestStripHotkey () { m_stripHotkeyPending = true; }
@@ -177,6 +265,10 @@ public:
     // to FallBackFromDeskScene.
     HRESULT InitializeDeskScene  ();
 
+    // The host's Direct3D device is being replaced.
+    void    OnDeviceLost         ();
+    HRESULT OnDeviceRestored     ();
+
     // Records that the desk scene failed and swaps a skeuomorphic chrome
     // theme for a compact one, which has drives that do not need the scene.
     void    FallBackFromDeskScene ();
@@ -209,9 +301,17 @@ public:
     int             GetExtraAt    (int xPx, int yPx, float & outDistance) const;
     int             GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx) const;
 
+    // Whether a client point is on the Apple /// away from its built-in drive.
+    bool            IsOverApple3Case (int xPx, int yPx) const;
+
+    // Whether a client point is on the Apple /// Plus's text interlace switch,
+    // and the switch's rect on screen.
+    bool            IsOverCaseSwitch (int xPx, int yPx, RECT * outRectPx = nullptr) const;
+
     // Whether a client point lies on the front face of a desk drive (or an
     // extra drive), with that face turned toward the camera.
     bool            IsOverDriveFront (const DeskSceneComposition & comp, bool isExtra, int index, int xPx, int yPx) const;
+    bool            TryGetExtraFront (const DeskSceneComposition & comp, int index, float outMin[3], float outMax[3], float outWorld[16]) const;
 
     // Whichever of those two holds the recorder the pointer can reach: the
     // strip while it is up in fullscreen, the desk otherwise.
@@ -243,6 +343,43 @@ public:
     // stays under it. Zooming about the viewport CENTER instead would push
     // the thing being inspected off toward an edge exactly as it got big
     // enough to look at.
+    // The wheel and touchscreen gestures, framing the scene: zoom, pan and
+    // orbit. A one-finger drag is left alone while the guest is pointing.
+    DxuiMessageResult  OnMouseWheel (WPARAM wParam, LPARAM lParam, bool horizontal);
+    DxuiMessageResult  OnGesture    (WPARAM wParam, LPARAM lParam, bool isGuestPointing);
+
+    // The left button on the scene, given what the rest of the window made of
+    // the press.
+    DxuiMessageResult  OnLButtonDown (int x, int y, WPARAM keys, const ScenePointerContext & context);
+
+    // The left button's release. ReleaseRecorderKey raises a desk recorder key
+    // the press put down; EndLButtonDrag ends a drag the press began, and is
+    // true when the release ends one; OnLButtonUp is a click on the desk's
+    // drives and recorder, true when one took it.
+    void  ReleaseRecorderKey ();
+    bool  EndLButtonDrag     (int x, int y);
+    bool  OnLButtonUp        (int x, int y);
+
+    // The right button: a drag on the scene orbits it. Each is true when the
+    // press began an orbit or the release ended one.
+    bool  OnRButtonDown      (int x, int y);
+    bool  OnRButtonUp        (int x, int y);
+
+    // Pointer moves. OnDragMove is true when a drag the press began on the
+    // scene used the move; UpdateHover and ClearHover set and clear the
+    // desk's hover state; GetDriveTooltip returns the desk's or the strip's
+    // drive tooltip, empty when there is none; IsGrabbableAt is true where the
+    // left button can drag something, for the IDC_HAND cursor.
+    bool  OnDragMove         (int x, int y, WPARAM keys, int64_t nowMs);
+    void  UpdateHover        (int x, int y, int64_t nowMs);
+    void  ClearHover         (int64_t nowMs);
+    void  GetDriveTooltip    (int x, int y, std::wstring & outTip, RECT & outAnchor) const;
+    bool  IsGrabbableAt      (int x, int y) const;
+
+    // A browse opened from the fullscreen strip pins the strip while the
+    // dialog is up.
+    void  SetStripBrowseOpen (bool open) { m_stripBrowseOpen = open; }
+
     void               ZoomSceneAt      (POINT clientPt, float factor);
     DxuiMessageResult  PanSceneByNotch  (float notch, bool horizontal);
     void               OrbitSceneBy     (float yawRad, float pitchRad);
@@ -317,7 +454,18 @@ public:
     static constexpr int     s_kSceneExtraCaptionCell = s_kSceneExtraNameCell + kMaxDeskExtras;
     static constexpr size_t  s_kSceneLabelCount       = (size_t) (s_kSceneExtraCaptionCell + kMaxDeskExtras);
 
+    // The drives in the scene's Disk II pair.
+    static constexpr int     s_kDeskDiskIiMax         = 2;
+
     static bool  IsSceneIconCell (int cell) { return cell >= kSceneInfoIconCell && cell < s_kSceneCaptionCell; }
+
+    // The composition with the drives the pointer can be on: the strip's when
+    // the drives are on the strip, and the desk's otherwise.
+    const DeskSceneComposition &  GetPointedComposition () const;
+
+    static DeskDriveSpot  GetProFileSpot   (SettingsProFilePlacement placement);
+    void                  LayOutWindow     ();
+    bool                  IsOverExtraDrive (int index, int xPx, int yPx) const;
 
     // The drive under the pointer whose name is on its face: a desk extra
     // drive, or a Disk II in a stack, which have no name strip. A change
@@ -340,14 +488,19 @@ public:
     float  GetSceneLabelScrollPx  (int drive, int64_t nowMs);
     bool   SyncRecorderKeys       (int64_t nowMs);
     void   SyncSceneTapeLabel     ();
+
+    // Puts the keyboard focus outline around the drive or recorder that has
+    // the focus, where the scene draws it.
+    void   SyncFocusOutline       ();
     bool   GetRecorderLabelAnchor (const DeskSceneComposition & comp, int key, float anchor[3]);
     void    SyncStripTapeLabels    (const DeskSceneComposition & comp, bool onStrip,
                                     const std::array<std::wstring, s_kSceneLabelCount> & names);
-    void         SetStripLabelMarquee     (DxuiShadowedText & label, int cell, const std::wstring & name, const RECT & rc);
-    int          GetSceneLabelHalfWidthPx (const DeskSceneComposition & comp);
-    bool         TryMakeCassetteTitleQuad (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
-    bool         TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
-    bool         GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
+    void  SyncStripExtraLabels     (const DeskSceneComposition & comp, bool onStrip, bool isChromeText);
+    void  SetStripLabelMarquee     (DxuiShadowedText & label, int cell, const std::wstring & name, const RECT & rc);
+    int   GetSceneLabelHalfWidthPx (const DeskSceneComposition & comp);
+    bool  TryMakeCassetteTitleQuad (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
+    bool  TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
+    bool  GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
     bool         TryMakeDriveRowQuad      (const DeskSceneComposition & comp, bool isExtra, int index, int row,
                                            const SIZE & size, int gapPx, int offsetXPx, float corners[4][3], int dropPx = 0) const;
     void         SetSceneCaptionNames     (const DeskSceneComposition & comp, std::array<std::wstring, s_kSceneLabelCount> & names) const;
@@ -434,6 +587,17 @@ public:
                    "every baked label the shell makes needs a slot in the scene");
 
 private:
+    // Draws the 3D drive strip cropped to the picture area.
+    HRESULT  RenderClippedStrip   (ID3D11RenderTargetView * rtv);
+
+    // Crops the flat drive and recorder widgets' text; null clears it.
+    void     SetFlatStripTextClip     (const RECT * clipPx);
+    void     PlaceFullscreenStatusBar (bool isStripRunning);
+
+    //  GetDriveTitle without the slot and drive that are added when two
+    //  drives have the same title.
+    std::wstring  GetModelTitle (const DeskDrive & drive) const;
+
     EmulatorShell  & m_shell;
 
     bool  m_sceneOrbitMoved = false;
@@ -466,10 +630,14 @@ private:
     bool                       m_deskSceneFailed = false;
 
     // Which machine family the loaded models belong to, so a switch that
-    // does not cross the //c boundary skips the reload.
+    // does not cross the //c boundary skips the reload, and the model of the
+    // loaded 5.25-inch drive.
     bool                             m_deskSceneMachineIsC = false;
+    DeskDriveModel                   m_deskSceneFloppy     = DeskDriveModel::DiskII;
     std::vector<DeskDrivePlacement>  m_drivePlan;
     int                              m_plannedDiskIiCount  = -1;
+    std::atomic<DeskDriveSpot>       m_proFileSpot         = DeskDriveSpot::UnderMonitor;
+    DeskDriveSpot                    m_plannedProFileSpot  = DeskDriveSpot::UnderMonitor;
     std::atomic<bool>                m_resetViewOnReplan   = false;
     std::vector<DeskDrive>           m_plannedDrives;
     bool                             m_floppyPairMovable   = false;
@@ -506,9 +674,14 @@ private:
     // a label has one face. On the desk the icon is baked with the names.
     std::array<DxuiShadowedText, 2>  m_sceneDriveInfoIcon;
 
+    FocusOutline                     m_focusOutline;
+
     // The recorder's tape name, counter and key name on the fullscreen strip,
     // chrome there for the same reason the strip's drive names are.
     std::array<DxuiShadowedText, 3>  m_stripTapeLabel;
+
+    // The disk names under the extra drives in the strip's row.
+    std::array<DxuiShadowedText, kMaxDeskExtras>  m_stripExtraLabel;
 
     // Where the desk recorder's tape name and counter are, for clicks.
     RECT                      m_sceneTapeNameRect    = {};

@@ -62,8 +62,9 @@ HRESULT Dxui3DRenderer::Initialize (ID3D11Device * device, ID3D11DeviceContext *
 
     CBREx (device != nullptr && context != nullptr, E_INVALIDARG);
 
-    m_device  = device;
-    m_context = context;
+    m_device       = device;
+    m_context      = context;
+    m_deviceSerial = ++s_lastDeviceSerial;
 
     hr = CreateShaders();
     CHR (hr);
@@ -153,10 +154,27 @@ void Dxui3DRenderer::Shutdown()
     }
 
     m_shadowSlot = -1;
+
+    for (ComPtr<ID3D11RenderTargetView> & face : m_envRtv)
+    {
+        face.Reset();
+    }
+
+    m_envTex.Reset();
+    m_envSrv.Reset();
+    m_envDepthTex.Reset();
+    m_envDsv.Reset();
+    m_envSavedRtv.Reset();
+    m_envSavedDsv.Reset();
+    m_envSize = 0;
+    m_envFace = -1;
+
     m_blendState.Reset();
     m_rasterState.Reset();
+    m_rasterStateScissor.Reset();
     m_depthState.Reset();
     m_depthStateTest.Reset();
+    m_depthStateReadOnly.Reset();
     m_sampler.Reset();
     m_contentTex.Reset();
     m_contentSrv.Reset();
@@ -272,7 +290,7 @@ HRESULT Dxui3DRenderer::CreateShaders()
     {
         D3D11_BUFFER_DESC   desc = {};
 
-        desc.ByteWidth      = 36 * sizeof (float);
+        desc.ByteWidth      = 44 * sizeof (float);
         desc.Usage          = D3D11_USAGE_DYNAMIC;
         desc.BindFlags      = D3D11_BIND_CONSTANT_BUFFER;
         desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
@@ -1219,12 +1237,11 @@ void Dxui3DRenderer::IssueOcclusionDraw (ID3D11Buffer * vertexBuffer, size_t ver
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Dxui3DRenderer::EndOcclusionPass (const float proj[16], const float invProj[16])
+HRESULT Dxui3DRenderer::EndOcclusionPass (const D3D11_VIEWPORT & viewportPx, const float proj[16], const float invProj[16])
 {
     HRESULT                     hr          = S_OK;
     D3D11_MAPPED_SUBRESOURCE    mapped      = {};
-    D3D11_VIEWPORT              full        = {};
-    float                       cb[36]      = {};
+    float                       cb[44]      = {};
     ID3D11RenderTargetView    * rtv         = nullptr;
     ID3D11ShaderResourceView  * nullSrvs[2] = {};
     ID3D11ShaderResourceView  * srvs[2]     = {};
@@ -1237,21 +1254,23 @@ HRESULT Dxui3DRenderer::EndOcclusionPass (const float proj[16], const float invP
 
     memcpy (&cb[0],  proj,    16 * sizeof (float));
     memcpy (&cb[16], invProj, 16 * sizeof (float));
-    cb[32] = (float) m_occWidth;
-    cb[33] = (float) m_occHeight;
-    cb[34] = kOcclusionRadius;
-    cb[35] = kOcclusionStrength;
+    cb[32] = viewportPx.TopLeftX;
+    cb[33] = viewportPx.TopLeftY;
+    cb[34] = viewportPx.Width;
+    cb[35] = viewportPx.Height;
+    cb[36] = std::max (viewportPx.TopLeftX, 0.0f);
+    cb[37] = std::max (viewportPx.TopLeftY, 0.0f);
+    cb[38] = std::min (viewportPx.TopLeftX + viewportPx.Width,  (float) m_occWidth);
+    cb[39] = std::min (viewportPx.TopLeftY + viewportPx.Height, (float) m_occHeight);
+    cb[40] = kOcclusionRadius;
+    cb[41] = kOcclusionStrength;
 
     hr = m_context->Map (m_occBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
     CHR (hr);
     memcpy (mapped.pData, cb, sizeof (cb));
     m_context->Unmap (m_occBuffer.Get(), 0);
 
-    full.Width    = (float) m_occWidth;
-    full.Height   = (float) m_occHeight;
-    full.MaxDepth = 1.0f;
-
-    m_context->RSSetViewports         (1, &full);
+    m_context->RSSetViewports         (1, &viewportPx);
     m_context->RSSetState             (nullptr);
     m_context->OMSetBlendState        (nullptr, nullptr, 0xFFFFFFFF);
     m_context->OMSetDepthStencilState (m_depthState.Get(), 0);
@@ -1717,7 +1736,7 @@ HRESULT Dxui3DRenderer::DrawStatic (StaticMesh           & mesh,
     // Immutable rather than default-plus-update: the contents are fixed for
     // the life of the buffer by construction, and a revision change discards
     // the whole thing anyway.
-    if (mesh.buffer == nullptr || mesh.revision != revision || mesh.vertexCount != vertexCount)
+    if (mesh.buffer == nullptr || mesh.revision != revision || mesh.vertexCount != vertexCount || mesh.deviceSerial != m_deviceSerial)
     {
         D3D11_BUFFER_DESC       desc = {};
         D3D11_SUBRESOURCE_DATA  init = {};
@@ -1733,8 +1752,9 @@ HRESULT Dxui3DRenderer::DrawStatic (StaticMesh           & mesh,
         hr = m_device->CreateBuffer (&desc, &init, mesh.buffer.GetAddressOf());
         CHR (hr);
 
-        mesh.vertexCount = vertexCount;
-        mesh.revision    = revision;
+        mesh.vertexCount  = vertexCount;
+        mesh.revision     = revision;
+        mesh.deviceSerial = m_deviceSerial;
     }
 
     hr = IssueDraw (mesh.buffer.Get(), vertexCount, mvp, srv, viewportPx, useDepth, depthState);

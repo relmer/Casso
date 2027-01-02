@@ -78,7 +78,7 @@ Error:
 //
 //  CassoLinkSearch::Probe
 //
-//  Idle, then whatever arrives until a Ready packet decodes or the time is
+//  A Hello, then whatever arrives until a Ready packet decodes or the time is
 //  up. Bytes that do not decode are dropped one at a time, so a device's own
 //  output ahead of the reply does not hide it.
 //
@@ -87,7 +87,7 @@ Error:
 HRESULT CassoLinkSearch::Probe (IByteStream & stream, DWORD replyTimeoutMs, bool & outReplied)
 {
     HRESULT            hr       = S_OK;
-    std::vector<Byte>  idle;
+    std::vector<Byte>  hello;
     std::vector<Byte>  received;
     Byte               chunk[256];
     size_t             got      = 0;
@@ -98,10 +98,10 @@ HRESULT CassoLinkSearch::Probe (IByteStream & stream, DWORD replyTimeoutMs, bool
 
     outReplied = false;
 
-    hr = CassoLinkCodec::Encode (CassoLinkCodec::kIdle, {}, idle);
+    hr = CassoLinkCodec::Encode (CassoLinkCodec::kHello, {}, hello);
     CHR (hr);
 
-    hr = stream.Write (idle.data(), idle.size());
+    hr = stream.Write (hello.data(), hello.size());
     CHR (hr);
 
     while (!outReplied && stream.GetTickMs() < until)

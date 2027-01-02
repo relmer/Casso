@@ -270,8 +270,8 @@ const wchar_t * CassoExplorerLinkChoices::GetNote (LinkTransport transport)
             break;
 
         case LinkTransport::Tcp:
-            note = L"An Apple's serial port over the network, at an address and port: Casso on another PC with a "
-                   L"serial card set to a TCP port, or a network serial adapter on a real Apple. Casso Explorer lists "
+            note = L"An Apple computer's serial port over the network, at an address and port: Casso on another PC with a "
+                   L"serial card set to a TCP port, or a network serial adapter on a real Apple II. Casso Explorer lists "
                    L"Casso running on this PC automatically.";
             break;
 
@@ -281,25 +281,25 @@ const wchar_t * CassoExplorerLinkChoices::GetNote (LinkTransport transport)
             break;
 
         case LinkTransport::Uthernet:
-            note = L"An Uthernet II card on this PC's network. With the address empty, Casso Explorer lists each Apple "
+            note = L"An Uthernet II card on this PC's network. With the address empty, Casso Explorer lists each computer "
                    L"that boots a CassoLink disk and broadcasts its address. With the card's static address, it "
-                   L"connects to that Apple alone.";
+                   L"connects to that computer alone.";
             break;
 
         case LinkTransport::Udp:
             note = L"An original Uthernet or a LANceGS card on this PC's network. With the address empty, Casso Explorer "
-                   L"lists each Apple that boots a CassoLink disk and broadcasts its address. With the card's static "
-                   L"address, it connects to that Apple alone.";
+                   L"lists each computer that boots a CassoLink disk and broadcasts its address. With the card's static "
+                   L"address, it connects to that computer alone.";
             break;
 
         case LinkTransport::AdtProServer:
-            note = L"This connection allows a standard ADTPro client on the Apple to transfer disk images to and from "
+            note = L"This connection allows a standard ADTPro client on the computer to transfer disk images to and from "
                    L"this PC.";
             break;
 
         case LinkTransport::Cassette:
             note = L"Two audio cables to a ][+ or //e with no serial card, and no cassette tape: this PC's sound "
-                   L"output to the Apple's cassette input, and the Apple's cassette output to this PC's sound input. "
+                   L"output to the computer's cassette input, and the computer's cassette output to this PC's sound input. "
                    L"A 140K disk takes about 15 minutes each way.";
             break;
 
@@ -1169,7 +1169,7 @@ CassoExplorerLinkDialog::Outcome CassoExplorerLinkDialog::Ask (HWND owner, const
                                                                bool adding, BrowseFn browse, BrowseImageFn browseImage)
 {
     HRESULT                                   hr     = S_OK;
-    std::unique_ptr<CassoExplorerLinkDialog>  dialog = std::make_unique<CassoExplorerLinkDialog>();
+    std::unique_ptr<CassoExplorerLinkDialog>  dialog = std::make_unique<CassoExplorerLinkDialog>();   // heap: the controls overflow the frame (C6262)
     DxuiWindow::CreateParams                  params;
 
 

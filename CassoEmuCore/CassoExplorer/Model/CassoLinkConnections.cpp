@@ -1224,7 +1224,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries (bool includeW
 
         if (entry.probing && entry.drives.empty())
         {
-            entry.status = std::format (L"Reading the drives on {}...", entry.model.empty() ? std::wstring (L"the Apple") : entry.model);
+            entry.status = std::format (L"Reading the drives on {}...", entry.model.empty() ? std::wstring (L"the computer") : L"the " + entry.model);
         }
 
         entries.push_back (entry);
@@ -2101,6 +2101,21 @@ void CassoLinkConnections::Sink::OnActivity (const std::string & text)
 void CassoLinkConnections::Sink::OnTrace (bool sent, const std::string & text)
 {
     m_owner.m_logFile.Append (m_name, sent ? CassoLinkLogFile::kSent : CassoLinkLogFile::kReceived, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::Sink::OnThroughput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::Sink::OnThroughput (const std::string & text)
+{
+    m_owner.m_logFile.Append (m_name, CassoLinkLogFile::kActivity, text);
 }
 
 

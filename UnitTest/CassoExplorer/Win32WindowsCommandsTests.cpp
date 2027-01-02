@@ -33,6 +33,12 @@ public:
         return has ? S_OK : HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
     }
 
+    HRESULT ReadDword (HKEY, const std::wstring &, const wchar_t *, DWORD & outNumber) const override
+    {
+        outNumber = 0;
+        return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+    }
+
     bool HasValue (HKEY root, const std::wstring & key, const wchar_t * value) const override
     {
         auto  found = keys.find (GetPath (root, key));

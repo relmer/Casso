@@ -90,4 +90,5 @@ public:
 private:
 
     static int GetFamilyYear (const std::map<wstring, int> & years, const wstring & fileName);
+    static int GetSeries     (const wstring & fileName);
 };

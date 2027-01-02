@@ -27,6 +27,10 @@ struct ChromeVisualState
 //  palettes (Skeuomorphic / DarkModern / RetroTerminal / Phosphor). WCAG color math
 //  lives in Dxui/Theme/DxuiColor.h; widgets derive accessible tints there.
 //
+//  Each preset's tooltip is no brighter than the window it shows over: its
+//  fill is the panel color, and its border that fill at half the
+//  brightness, each channel halved.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct CassoTheme : public DxuiTheme
@@ -66,6 +70,8 @@ struct CassoTheme : public DxuiTheme
     uint8_t   textGlowAlpha    = 0;
     float     textGlowRadiusEm = 0.0f;
     bool      monochromeGlyphs = false;
+
+    DxuiTypographySpec  GetTypography () const override;
 
     static CassoTheme MakeSkeuomorphic()
     {
@@ -126,10 +132,14 @@ struct CassoTheme : public DxuiTheme
         theme.buttonHover         = 0xFF3D547A;
         theme.buttonPressed       = 0xFF1F2C40;
         theme.buttonBorder        = 0xFF4A5F80;
-        theme.tooltipBg           = 0xFF24304A;
-        theme.tooltipBorder       = 0xFF4A5F80;
+        theme.tooltipBg           = 0xFF222A38;
+        theme.tooltipBorder       = 0xFF11151C;
         theme.tooltipText         = 0xFFE8EEF4;
         theme.errorText           = 0xFFFF6B6B;
+        theme.resultText          = 0xFF4EC9E0;
+        theme.changedText         = 0xFFFF4545;
+        theme.romText             = 0xFF7FB2E5;
+        theme.ioText              = 0xFF808080;
         theme.diskInspector       = DiskInspectorColors::MakeDark();
         return theme;
     }
@@ -181,10 +191,14 @@ struct CassoTheme : public DxuiTheme
         theme.buttonHover               = 0xFF45494F;
         theme.buttonPressed             = 0xFF23252A;
         theme.buttonBorder              = 0xFF55595F;
-        theme.tooltipBg                 = 0xFF2E3035;
-        theme.tooltipBorder             = 0xFF55595F;
+        theme.tooltipBg                 = 0xFF26282C;
+        theme.tooltipBorder             = 0xFF131416;
         theme.tooltipText               = 0xFFF0F0F0;
         theme.errorText                 = 0xFFFF6B6B;
+        theme.resultText                = 0xFF4EC9E0;
+        theme.changedText               = 0xFFFF9F9D;
+        theme.romText                   = 0xFF7FB2E5;
+        theme.ioText                    = 0xFF909090;
         theme.diskInspector             = DiskInspectorColors::MakeDark();
         return theme;
     }
@@ -236,10 +250,14 @@ struct CassoTheme : public DxuiTheme
         theme.buttonHover               = 0xFF286036;
         theme.buttonPressed             = 0xFF0F2814;
         theme.buttonBorder              = 0xFF3A7548;
-        theme.tooltipBg                 = 0xFF154A22;
-        theme.tooltipBorder             = 0xFF3A7548;
+        theme.tooltipBg                 = 0xFF162E1A;
+        theme.tooltipBorder             = 0xFF0B170D;
         theme.tooltipText               = 0xFFB7FCB9;
         theme.errorText                 = 0xFFFF6B6B;
+        theme.resultText                = 0xFFFFC857;
+        theme.changedText               = 0xFFFF9F9D;
+        theme.romText                   = 0xFF7FD8E5;
+        theme.ioText                    = 0xFF6DA875;
         theme.diskInspector                 = DiskInspectorColors::MakeDark();
         theme.diskInspector.sync            = 0xFF24503A;
         theme.diskInspector.nothingRecorded = 0xFF0A1C0E;
@@ -313,6 +331,11 @@ struct CassoTheme : public DxuiTheme
         theme.tooltipBorder             = kDim;
         theme.tooltipText               = kNormal;
         theme.errorText                 = 0xFFFF6B6B;
+
+        // The focused pane is outlined in the bright green, not the lavender
+        // a green accent on green-black would otherwise get: a monochrome
+        // terminal has no other hue to show it in.
+        theme.focusAccent               = kBright;
         theme.greenMonitor              = kNormal;
         theme.diskInspector = MakePhosphorInspector (kRule, kDim, kNormal, kBright, kWash);
         return theme;

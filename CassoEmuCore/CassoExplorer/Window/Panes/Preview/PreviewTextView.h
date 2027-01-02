@@ -50,12 +50,12 @@ public:
     IDxuiControl  * GetControl            () const { return m_text; }
     bool            IsOverMap             (POINT point) const { return m_text->IsVisible() && m_text->GetPictures().IsOverMap (point); }
     int             GetContentHeightPx    () const override { return m_text->IsVisible() ? m_text->GetContentHeightPx() : 0; }
-    bool            IsAtTop               () const override { return !m_text->IsVisible() || m_text->GetScroll().GetTopLine() == 0; }
-    int             GetScrollPx           () const override { return m_text->GetScroll().GetTopLine() * m_text->GetLayout().GetCellHeightPx(); }
-    void            SetScrollPx           (int scrollPx) override { m_text->GetScroll().SetTopLine ((scrollPx + m_text->GetLayout().GetCellHeightPx() / 2) / (std::max) (1, m_text->GetLayout().GetCellHeightPx())); }
-    void            SetScrollbarHidden    (bool isHidden) override { m_text->GetScroll().SetVerticalScrollbarHidden (isHidden); }
+    bool            IsAtTop               () const override { return !m_text->IsVisible() || m_text->GetTopLine() == 0; }
+    int             GetScrollPx           () const override { return m_text->GetTopLine() * m_text->GetCellHeightPx(); }
+    void            SetScrollPx           (int scrollPx) override { m_text->SetTopLine ((scrollPx + m_text->GetCellHeightPx() / 2) / (std::max) (1, m_text->GetCellHeightPx())); }
+    void            SetScrollbarHidden    (bool isHidden) override { m_text->SetVerticalScrollbarHidden (isHidden); }
 
-    bool            HandleKey             (const DxuiKeyEvent & ev);
+    bool            HandleKey             (const DxuiKeyEvent & ev) { return m_text->OnKey (ev); }
 
     //  Every mouse event in the window: a move over a document's picture with
     //  tips, such as a Wizardry map, puts up the tip of the cell under the
@@ -67,7 +67,8 @@ public:
     static constexpr int  s_kWideTableDip = 640;
 
 private:
-    void  ShowContextMenu   (int x, int y, int mapRow);
+    std::vector<DxuiPopupMenuItem>  GetMenuRows (const DxuiContextMenuRequest & request);
+
     void  CopyMap           (int row);
     bool  HandleTextMouse   (const DxuiMouseEvent & ev);
     bool  IsWide            () const;
@@ -77,10 +78,6 @@ private:
     int   GetLineParagraph  (int line) const;
     void  ArmPing           ();
     int   FindLegendColumns (const PreviewContent & preview, const SourceSyntax::Colors & colors, int entries);
-
-    //  Where the keyboard opens the context menu, from the text's top left.
-    static constexpr int  s_kMenuLeftDip = 24;
-    static constexpr int  s_kMenuTopDip  = 40;
 
     static int  GetLegendEntryCount (const PreviewContent & preview);
 

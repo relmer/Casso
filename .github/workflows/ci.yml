@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, Debugger]
   pull_request:
     branches: [master]
 
@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a branch cancels the jobs of the branch's earlier run, through
+# the `concurrency` group of each job. Two things are never canceled. `release`
+# has no group, so a push can't stop a release in the middle. The run of a
+# version bump has a group that no other run uses, so the release is built from
+# the version bump and not from a later commit. For the same reason, a version
+# bump doesn't cancel the run before it.
 jobs:
   # Full-tree style audit. The pre-push hook checks only the lines a push
   # adds; this is the backstop that keeps the swept-to-zero backlog at zero
@@ -21,6 +27,9 @@ jobs:
   # not surface as a mysterious build error.
   style:
     runs-on: windows-latest
+    concurrency:
+      group: ${{ github.workflow }}-style-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     timeout-minutes: 10
 
     steps:
@@ -30,13 +39,53 @@ jobs:
         shell: pwsh
         run: scripts/CheckStyle.ps1 -Mode Tree
 
+  # Split by project, because one runner has four cores and the projects build
+  # one after another. Each job builds the libraries and only its projects. In
+  # Release, link-time code generation takes minutes for each program and test
+  # DLL, so each test DLL has a job. The link of Casso.exe takes as long as the
+  # links of the other programs together, so it has a job, and `tools` is the
+  # other programs. That job checks the demo disks with the CassoCli it builds.
+  # In Debug, the tests in MachineTests take longer than its build, so two jobs
+  # build it and each runs half of its tests. The Debug programs are built in
+  # the analyze job below, which checks the demo disks too.
   build-and-test:
+    name: build-and-test (${{ matrix.configuration }}, ${{ matrix.platform }}, ${{ matrix.projects }}${{ matrix.parts > 1 && format(', part {0} of {1}', matrix.part, matrix.parts) || '' }})
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-build-and-test-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       matrix:
-        configuration: [Debug, Release]
-        platform: [x64]
+        include:
+          - platform: x64
+            configuration: Debug
+            projects: UnitTest+DebuggerUnitTest
+          - platform: x64
+            configuration: Debug
+            projects: MachineTests
+            part: 1
+            parts: 2
+          - platform: x64
+            configuration: Debug
+            projects: MachineTests
+            part: 2
+            parts: 2
+          - platform: x64
+            configuration: Release
+            projects: Casso
+          - platform: x64
+            configuration: Release
+            projects: tools
+          - platform: x64
+            configuration: Release
+            projects: UnitTest
+          - platform: x64
+            configuration: Release
+            projects: DebuggerUnitTest
+          - platform: x64
+            configuration: Release
+            projects: MachineTests
       fail-fast: false
 
     steps:
@@ -49,11 +98,14 @@ jobs:
       # darenm/Setup-VSTest: that action is a thin wrapper around the same
       # lookup, targets the deprecated Node 20 runtime, and is one more
       # third-party dependency in the supply chain.
+      # The second path searches all of Visual Studio, which took about a minute.
+      # It is used only when the file isn't at the first path.
       - name: Add VSTest to PATH
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vstest  = & $vswhere -latest -products * -find '**\TestPlatform\vstest.console.exe' |
+          $paths   = 'Common7\IDE\Extensions\TestPlatform\vstest.console.exe', '**\TestPlatform\vstest.console.exe'
+          $vstest  = $paths | ForEach-Object { & $vswhere -latest -products * -find $_ } |
                      Select-Object -First 1
           if (-not $vstest) { throw 'vstest.console.exe not found' }
           Add-Content $env:GITHUB_PATH (Split-Path $vstest)
@@ -69,10 +121,20 @@ jobs:
       #
       # Every project but ScenarioTests. CI doesn't run the scenario tests, and
       # building them took a sixth of each job. Build.ps1 builds them locally.
+      #
+      # The files of CassoEmuCore and the test projects are compiled in groups,
+      # in under half the time (CassoGroupFiles, see Directory.Build.props).
+      # `tools` is the exception. Each Release link takes longer with grouped
+      # files, and `tools` links four programs, so it would lose the time that
+      # the compile saves. It and two of the ARM64 jobs below compile each file
+      # alone, to find a missing #include that a group would hide.
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;MachineTests" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          $tools     = 'CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker'
+          $targets   = '${{ matrix.projects }}' -replace 'tools', $tools -replace '\+', ';'
+          $isGrouped = '${{ matrix.projects }}' -ne 'tools'
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:CassoGroupFiles=$isGrouped -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -81,13 +143,19 @@ jobs:
       # a missing one fails this step rather than skipping the tests that
       # need it.
       - name: Fetch fixture ROMs
+        if: contains(matrix.projects, 'Test')
         run: scripts/FetchRoms.ps1 -Fixtures
 
-      # One vstest.console per core, over both test DLLs. A single one runs the
-      # tests on one thread, which left three of the runner's four cores idle.
+      # One vstest.console per core. A single one runs the tests on one thread,
+      # which left three of the runner's four cores idle.
       - name: Run Tests
+        if: contains(matrix.projects, 'Test')
         shell: pwsh
-        run: scripts/RunTestShards.ps1 -TestDll ${{ matrix.platform }}/${{ matrix.configuration }}/UnitTest.dll, ${{ matrix.platform }}/${{ matrix.configuration }}/MachineTests.dll
+        run: |
+          $dlls = '${{ matrix.projects }}' -split '\+' | Where-Object { $_ -like '*Test*' } |
+                  ForEach-Object { "${{ matrix.platform }}/${{ matrix.configuration }}/$_.dll" }
+          scripts/RunTestShards.ps1 -TestDll $dlls -Part ${{ matrix.part || 1 }} -Parts ${{ matrix.parts || 1 }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The committed demo disk has to be what its sources build.
       #
@@ -102,7 +170,7 @@ jobs:
       # x64 only: the script needs a CassoCli it can run, and an ARM64 build on
       # an x64 runner is not one.
       - name: Demo disk matches its sources
-        if: matrix.platform == 'x64'
+        if: matrix.platform == 'x64' && contains(matrix.projects, 'tools')
         shell: pwsh
         run: scripts/BuildDemoDisk.ps1 -Verify -Configuration ${{ matrix.configuration }}
 
@@ -115,7 +183,7 @@ jobs:
       # tree back either way so it cannot fail the check below for its own
       # reasons.
       - name: Mockingboard demo disks match their sources
-        if: matrix.platform == 'x64'
+        if: matrix.platform == 'x64' && contains(matrix.projects, 'tools')
         shell: pwsh
         run: scripts/CheckDemoDisks.ps1 -Configuration ${{ matrix.configuration }}
 
@@ -135,18 +203,25 @@ jobs:
           }
 
       # Hand the Release x64 binaries to the release job so it doesn't rebuild
-      # them. Only on master pushes (the only place the release job runs).
+      # them. Only on master pushes (the only place the release job runs). Each
+      # job uploads the files it built, and the release job merges them.
       - name: Upload Release x64 binaries
-        if: matrix.configuration == 'Release' && github.ref == 'refs/heads/master'
+        if: matrix.configuration == 'Release' && !contains(matrix.projects, 'Test') && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v7
         with:
-          name: release-x64
+          name: release-x64-${{ matrix.projects }}
+          if-no-files-found: error
           path: |
             x64/Release/Casso.exe
             x64/Release/CassoCli.exe
             x64/Release/CassoExplorer.exe
             x64/Release/CassoStorageCardBroker.exe
             x64/Release/CassoShellExtension.dll
+            x64/Release/Casso.pdb
+            x64/Release/CassoCli.pdb
+            x64/Release/CassoExplorer.pdb
+            x64/Release/CassoStorageCardBroker.pdb
+            x64/Release/CassoShellExtension.pdb
           retention-days: 1
 
   # The unit suite under Debug AddressSanitizer, the same run as the merge
@@ -154,10 +229,31 @@ jobs:
   # RunTestShards.ps1 searches each shard's output for it. The instrumented
   # build goes to x64/DebugAsan, and the sanitizer runtime is copied beside
   # the test DLLs by MSBuild. No job waits on this one, so a slow run does not
-  # delay the release.
+  # delay the release. One job per test DLL, as in Release above, and two for
+  # MachineTests, whose tests take over twice as long as its build.
   asan:
+    name: asan (${{ matrix.project }}${{ matrix.parts > 1 && format(', part {0} of {1}', matrix.part, matrix.parts) || '' }})
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-asan-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
+    strategy:
+      matrix:
+        include:
+          - project: UnitTest
+            part: 1
+            parts: 1
+          - project: DebuggerUnitTest
+            part: 1
+            parts: 1
+          - project: MachineTests
+            part: 1
+            parts: 2
+          - project: MachineTests
+            part: 2
+            parts: 2
+      fail-fast: false
 
     steps:
       - uses: actions/checkout@v6
@@ -169,7 +265,8 @@ jobs:
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vstest  = & $vswhere -latest -products * -find '**\TestPlatform\vstest.console.exe' |
+          $paths   = 'Common7\IDE\Extensions\TestPlatform\vstest.console.exe', '**\TestPlatform\vstest.console.exe'
+          $vstest  = $paths | ForEach-Object { & $vswhere -latest -products * -find $_ } |
                      Select-Object -First 1
           if (-not $vstest) { throw 'vstest.console.exe not found' }
           Add-Content $env:GITHUB_PATH (Split-Path $vstest)
@@ -177,7 +274,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;MachineTests" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild Casso.sln -m -t:"${{ matrix.project }}" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:CassoGroupFiles=true -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Fetch fixture ROMs
@@ -190,26 +287,36 @@ jobs:
         shell: pwsh
         run: |
           Remove-Item Env:ASAN_OPTIONS -ErrorAction SilentlyContinue
-          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/UnitTest.dll, x64/DebugAsan/MachineTests.dll
+          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/${{ matrix.project }}.dll -Part ${{ matrix.part }} -Parts ${{ matrix.parts }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Code analysis of x64 Debug, split across runners. Analysis makes a build
-  # about 2.3 times as long, and in one job CassoEmuCore and then UnitTest
-  # took 36 of its 41 minutes. Each group below analyzes only the projects
+  # about 2.3 times as long. CassoEmuCore is analyzed in two halves (see
+  # Directory.Build.targets). Each group below analyzes only the projects
   # listed for it (-p:CassoAnalyze, see Directory.Build.props) and builds
   # their dependencies without analysis. The other configurations are not
   # analyzed in CI or in the merge gate; Build.ps1 -RunCodeAnalysis analyzes
   # one on request.
   analyze:
+    name: analyze (${{ matrix.group }})
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-analyze-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       matrix:
         include:
-          - group: core
+          - group: core-1
+            projects: CassoEmuCore
+            part: 1
+          - group: core-2
             projects: Ehm+CassoCore+Dxui+MeshCreator+CassoEmuCore
-          - group: programs-and-tests
-            projects: Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest+MachineTests
+            part: 2
+          - group: programs-and-unit-tests
+            projects: Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest
+          - group: debugger-and-machine-tests
+            projects: DebuggerUnitTest+MachineTests
       fail-fast: false
 
     steps:
@@ -223,15 +330,49 @@ jobs:
         shell: pwsh
         run: |
           $targets = '${{ matrix.projects }}' -replace '\+', ';'
-          msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }}
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoGroupFiles=true -p:CassoAnalyze=${{ matrix.projects }} -p:CassoAnalyzePart=${{ matrix.part }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The Debug build of CassoCli checks the demo disks, as the Release build
+      # does in the build-and-test job.
+      - name: Demo disk matches its sources
+        if: contains(matrix.projects, 'CassoCli')
+        shell: pwsh
+        run: scripts/BuildDemoDisk.ps1 -Verify -Configuration Debug
+
+      - name: Mockingboard demo disks match their sources
+        if: contains(matrix.projects, 'CassoCli')
+        shell: pwsh
+        run: scripts/CheckDemoDisks.ps1 -Configuration Debug
+
+      - name: Working tree is unchanged
+        shell: pwsh
+        run: |
+          $dirty = git status --porcelain
+          if ($dirty) {
+              Write-Host 'The build or the demo disk checks changed tracked files:' -ForegroundColor Red
+              $dirty | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+              exit 1
+          }
+
+  # Two jobs in Release, as for x64 above. Debug has no link-time code
+  # generation, so one job builds all of its programs.
   build-arm64:
+    name: build-arm64 (${{ matrix.configuration }}, ${{ matrix.projects }})
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-build-arm64-${{ strategy.job-index }}-${{ startsWith(github.event.head_commit.message, 'chore(release)') && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       matrix:
-        configuration: [Debug, Release]
+        include:
+          - configuration: Debug
+            projects: Casso+tools
+          - configuration: Release
+            projects: Casso
+          - configuration: Release
+            projects: tools
       fail-fast: false
 
     steps:
@@ -243,15 +384,24 @@ jobs:
       # 64-bit tools, as the x64 build above uses and for the same reason.
       #
       # Only the programs, the shell extension and the libraries they link.
-      # Not UnitTest, MachineTests, or ScenarioTests: they don't ship, and an ARM64 test DLL
-      # cannot run on this x64 runner. Building the two took over half of this
-      # job when it did: about twelve minutes to compile and analyze UnitTest,
+      # Not UnitTest, DebuggerUnitTest, MachineTests or ScenarioTests: they
+      # don't ship, and an ARM64 test DLL cannot run on this x64 runner.
+      # Building them took over half of this job when it did: about twelve
+      # minutes to compile and analyze UnitTest,
       # then six and a half for its link-time code generation. The x64 jobs
       # compile and run the same test code.
       #
-      # No code analysis, for the reason given at the analyze job.
+      # No code analysis, for the reason given at the analyze job. Only the
+      # Release build of Casso is compiled in groups, for the reason given at the
+      # x64 build step.
       - name: Build ARM64
-        run: msbuild Casso.sln -m -t:"Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+        shell: pwsh
+        run: |
+          $tools     = 'CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker'
+          $targets   = '${{ matrix.projects }}' -replace 'tools', $tools -replace '\+', ';'
+          $isGrouped = '${{ matrix.projects }}' -eq 'Casso'
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:CassoGroupFiles=$isGrouped -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Hand the Release ARM64 binaries to the release job so it doesn't rebuild
       # them. Only on master pushes (the only place the release job runs).
@@ -259,13 +409,19 @@ jobs:
         if: matrix.configuration == 'Release' && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v7
         with:
-          name: release-arm64
+          name: release-arm64-${{ matrix.projects }}
+          if-no-files-found: error
           path: |
             ARM64/Release/Casso.exe
             ARM64/Release/CassoCli.exe
             ARM64/Release/CassoExplorer.exe
             ARM64/Release/CassoStorageCardBroker.exe
             ARM64/Release/CassoShellExtension.dll
+            ARM64/Release/Casso.pdb
+            ARM64/Release/CassoCli.pdb
+            ARM64/Release/CassoExplorer.pdb
+            ARM64/Release/CassoStorageCardBroker.pdb
+            ARM64/Release/CassoShellExtension.pdb
           retention-days: 1
 
   release:
@@ -368,14 +524,16 @@ jobs:
         if: steps.check.outputs.exists != 'true'
         uses: actions/download-artifact@v8
         with:
-          name: release-x64
+          pattern: release-x64-*
+          merge-multiple: true
           path: x64/Release
 
       - name: Download Release ARM64 binaries
         if: steps.check.outputs.exists != 'true'
         uses: actions/download-artifact@v8
         with:
-          name: release-arm64
+          pattern: release-arm64-*
+          merge-multiple: true
           path: ARM64/Release
 
       # Before signing, so what gets signed is what gets shipped.
@@ -626,6 +784,14 @@ jobs:
             $zipName = "Casso-$version-$plat.zip"
             Compress-Archive -Path "staging/Casso-$plat" -DestinationPath "artifacts/$zipName" -Force
             Write-Host "Packaged: artifacts/$zipName"
+
+            # A crash dump can be read only with the symbols of the exact
+            # build that wrote it, so every release has them.
+            $symbolsName = "Casso-$version-$plat-symbols.zip"
+            $symbols     = Get-ChildItem "$plat/Release" -Filter *.pdb
+            if (-not $symbols) { throw "No symbol files for $plat." }
+            Compress-Archive -Path $symbols.FullName -DestinationPath "artifacts/$symbolsName" -Force
+            Write-Host "Packaged: artifacts/$symbolsName"
           }
 
       # The zips cannot be signed -- Authenticode lives inside a PE, and an

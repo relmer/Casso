@@ -28,6 +28,7 @@ public:
     static constexpr Word  kDrive1    = 0xC0EA;
     static constexpr Word  kDrive2    = 0xC0EB;
     static constexpr Word  kDataLatch = 0xC0EC;
+    static constexpr Byte  kIIcPlusOn = 0x40;      // fastm on a //c Plus
 
     class ProbeCpu : public CaptureModuleCpu
     {
@@ -55,7 +56,8 @@ public:
     };
 
     //  The drive map from the probe on a machine with ROM `id` at $FBB3,
-    //  $FBC0 and $FBBF, and the drives that are there.
+    //  $FBC0 and $FBBF, and the drives that are there. The probe tests for a //c
+    //  Plus by the machine's kind, which gsinit stores when the program starts.
     static Byte  Probe (std::array<Byte, 3> id, bool drive1, bool drive2)
     {
         ProbeCpu  cpu;
@@ -69,6 +71,7 @@ public:
         cpu.Poke (0xFBB3, id[0]);
         cpu.Poke (0xFBC0, id[1]);
         cpu.Poke (0xFBBF, id[2]);
+        cpu.Poke (cpu.GetProgramSymbol ("fastm"), id == kIIcPlus ? kIIcPlusOn : (Byte) 0);
 
         cpu.Call (cpu.GetProgramSymbol ("probe"));
 

@@ -4,6 +4,7 @@
 #include "Core/JsonValue.h"
 #include "Ui/UiCommandTypes.h"
 #include "Ui/Scene/DeskSceneModel.h"
+#include "Core/JsonValue.h"
 
 
 
@@ -60,6 +61,10 @@ inline constexpr MonitorSpec s_kMonitors[] =
     // The Monitor //c (A2M4090): the platinum 9-inch that shipped with the
     // //c, green as well.
     { "AppleMonitorIIc", DeskDeviceKind::Monitor2c, IDR_MODEL_MONITOR2C_MESH, ColorMode::GreenMono },
+
+    // The Monitor /// (A3M0039): the 12-inch green monitor sold with the
+    // Apple ///.
+    { "AppleMonitorIII", DeskDeviceKind::Monitor3,  IDR_MODEL_MONITOR3_MESH,  ColorMode::GreenMono },
 };
 
 

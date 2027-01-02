@@ -2,6 +2,8 @@
 
 #include "Ui/Settings/DiskPage.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
+#include "Ui/Settings/SettingsPanelState.h"
+#include "Core/JsonParser.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -126,12 +128,13 @@ public:
 
     TEST_METHOD (RuleRunsMarginToMarginAndFollowsAResize)
     {
-        constexpr int        kLeft   = 20;
-        constexpr int        kNarrow = 500;
-        constexpr int        kWide   = 900;
-        DiskPage             page (L"Storage");
-        const DxuiDivider  * rule    = nullptr;
-        int                  margin  = 0;
+        constexpr int                kLeft     = 20;
+        constexpr int                kNarrow   = 500;
+        constexpr int                kWide     = 900;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        const DxuiDivider          * rule      = nullptr;
+        int                          margin    = 0;
 
 
 
@@ -151,13 +154,14 @@ public:
 
     TEST_METHOD (DisksComeFirstThenTheRuleThenTape)
     {
-        DiskPage             page (L"Storage");
-        const DxuiLabel    * disks     = nullptr;
-        const DxuiLabel    * writeMode = nullptr;
-        const DxuiLabel    * defaults  = nullptr;
-        const DxuiDivider  * rule      = nullptr;
-        const DxuiLabel    * tape      = nullptr;
-        const DxuiLabel    * fastTape  = nullptr;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        const DxuiLabel            * disks     = nullptr;
+        const DxuiLabel            * writeMode = nullptr;
+        const DxuiLabel            * defaults  = nullptr;
+        const DxuiDivider          * rule      = nullptr;
+        const DxuiLabel            * tape      = nullptr;
+        const DxuiLabel            * fastTape  = nullptr;
 
 
 
@@ -185,12 +189,13 @@ public:
 
     TEST_METHOD (ControlsClearTheWidestLabelAndTipsFollowTheirText)
     {
-        constexpr int           kWidestPx   = 220;
-        constexpr int           kWavTextPx  = 130;
-        constexpr int           kLinePx     = 16;
-        DiskPage                page (L"Storage");
-        MockDxuiTextRenderer    text;
-        const DxuiLabel       * idleStop    = nullptr;
+        constexpr int                kWidestPx  = 220;
+        constexpr int                kWavTextPx = 130;
+        constexpr int                kLinePx    = 16;
+        std::unique_ptr<DiskPage>    pageOwner  = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page       = *pageOwner;
+        MockDxuiTextRenderer         text;
+        const DxuiLabel            * idleStop   = nullptr;
 
 
 
@@ -211,9 +216,10 @@ public:
 
     TEST_METHOD (RestoreDefaultsResetsTheWholePageTapeIncluded)
     {
-        DiskPage                page (L"Storage");
-        SettingsPanelState      state;
-        const SettingsUiPrefs   defaults;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        SettingsPanelState           state;
+        const SettingsUiPrefs        defaults;
 
 
 
@@ -241,14 +247,15 @@ public:
     // restores both.
     TEST_METHOD (HidingTheDiskSectionMovesTheTapeSectionUp)
     {
-        DiskPage             page (L"Storage");
-        DxuiFocusManager     focus;
-        const DxuiLabel    * disks      = nullptr;
-        const DxuiLabel    * tape       = nullptr;
-        const DxuiDivider  * rule       = nullptr;
-        int                  diskTop    = 0;
-        int                  tapeTop    = 0;
-        int                  fullHeight = 0;
+        std::unique_ptr<DiskPage>    pageOwner  = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page       = *pageOwner;
+        DxuiFocusManager             focus;
+        const DxuiLabel            * disks      = nullptr;
+        const DxuiLabel            * tape       = nullptr;
+        const DxuiDivider          * rule       = nullptr;
+        int                          diskTop    = 0;
+        int                          tapeTop    = 0;
+        int                          fullHeight = 0;
 
 
 
@@ -295,13 +302,14 @@ public:
     // below the disk rows, and the rule is hidden.
     TEST_METHOD (HidingTheTapeSectionEndsThePageAfterTheDiskSection)
     {
-        DiskPage             page (L"Storage");
-        DxuiFocusManager     focus;
-        const DxuiLabel    * lastDisk = nullptr;
-        const DxuiLabel    * tape     = nullptr;
-        const DxuiDivider  * rule     = nullptr;
-        int                  resetTop = 0;
-        int                  tapeTop  = 0;
+        std::unique_ptr<DiskPage>    pageOwner  = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page       = *pageOwner;
+        DxuiFocusManager             focus;
+        const DxuiLabel            * lastDisk   = nullptr;
+        const DxuiLabel            * tape       = nullptr;
+        const DxuiDivider          * rule       = nullptr;
+        int                          resetTop   = 0;
+        int                          tapeTop    = 0;
 
 
 
@@ -341,9 +349,10 @@ public:
 
     TEST_METHOD (RestoreDefaultsSkipsHiddenTapeSettings)
     {
-        DiskPage                page (L"Storage");
-        SettingsPanelState      state;
-        const SettingsUiPrefs   defaults;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        SettingsPanelState           state;
+        const SettingsUiPrefs        defaults;
 
 
 
@@ -362,9 +371,10 @@ public:
 
     TEST_METHOD (RestoreDefaultsSkipsHiddenDiskSettings)
     {
-        DiskPage                page (L"Storage");
-        SettingsPanelState      state;
-        const SettingsUiPrefs   defaults;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        SettingsPanelState           state;
+        const SettingsUiPrefs        defaults;
 
 
 
@@ -383,8 +393,9 @@ public:
 
     TEST_METHOD (RestoreDefaultsSitsBelowTheTapeSection)
     {
-        DiskPage           page (L"Storage");
-        const DxuiLabel  * autoStop = nullptr;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        const DxuiLabel            * autoStop  = nullptr;
 
 
 
@@ -394,5 +405,91 @@ public:
         Assert::IsNotNull (autoStop);
         Assert::IsTrue    (autoStop->GetRect().bottom <= page.GetRestoreDefaultsButton().GetBounds().top,
                            L"it restores the whole page, so it follows both sections");
+    }
+
+
+    //  Built on a //e and rebuilt after the state takes a //c's stage, the
+    //  page has the //c's drive settings, and Tab goes through them as it
+    //  does on a page built on the //c.
+    TEST_METHOD (RebuiltAfterAPickShowsThePickedMachinesDrives)
+    {
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        std::unique_ptr<DiskPage>    iicOwner  = std::make_unique<DiskPage> (L"Storage");
+        DiskPage                   & iicPage   = *iicOwner;
+        SettingsPanelState           state;
+        SettingsPanelState           iic;
+        DxuiFocusManager             focus;
+        DxuiFocusManager             iicFocus;
+        RECT                         actual    = {};
+        RECT                         want      = {};
+
+
+
+        Load (state, kApple2eJson);
+        Load (iic,   kApple2cJson);
+
+        page.SetState (&state);
+        LayOut (page, 0, 600);
+        page.Rebuild();
+        Assert::AreEqual (0, page.GetMechanismDropdown().GetSelectedIndex(), L"the //e's drives are Shugart");
+
+        state.ImportStage (iic.ExportStage());
+        page.Rebuild();
+        LayOut (page, 0, 600);
+
+        iicPage.SetState (&iic);
+        LayOut (iicPage, 0, 600);
+        iicPage.Rebuild();
+
+        Assert::AreEqual (1, page.GetMechanismDropdown().GetSelectedIndex(), L"the //c's drives are Alps");
+
+        focus.Attach (&page);
+        focus.Rebuild();
+        iicFocus.Attach (&iicPage);
+        iicFocus.Rebuild();
+
+        Assert::IsTrue   (iicFocus.GetTabOrderCount() > 0);
+        Assert::AreEqual (iicFocus.GetTabOrderCount(), focus.GetTabOrderCount());
+
+        for (size_t i = 0; i < focus.GetTabOrderCount(); i++)
+        {
+            actual = focus.GetTabOrderAt (i)->GetBounds();
+            want   = iicFocus.GetTabOrderAt (i)->GetBounds();
+            Assert::IsTrue (EqualRect (&actual, &want) != FALSE);
+        }
+    }
+
+
+private:
+
+    static constexpr const char *  kApple2eJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2e",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "slots": [ { "slot": 6, "device": "disk-ii" } ]
+    })JSON";
+
+    static constexpr const char *  kApple2cJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2c",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "ports": [ { "name": "disk", "device": "" } ],
+        "$cassoUiPrefs": { "floppyMechanism": "alps" }
+    })JSON";
+
+
+    static void Load (SettingsPanelState & state, const char * text)
+    {
+        JsonValue       json;
+        JsonParseError  error;
+        HRESULT         hr = JsonParser::Parse (text, json, error);
+
+
+
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        hr = state.LoadFromMachine ("X", json, json);
+        Assert::IsTrue (SUCCEEDED (hr));
     }
 };

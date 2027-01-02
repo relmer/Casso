@@ -73,7 +73,7 @@ void Dos33Catalog::CollectEntries (
         if (track >= m_access.GetGeometry().tracks
          || sector >= m_access.GetGeometry().sectorsPerTrack)
         {
-            outDamage.push_back ("the catalog chain names a sector outside the volume");
+            outDamage.push_back ("the catalog chain points to a sector outside the volume");
             outFullyParsed = false;
             break;
         }

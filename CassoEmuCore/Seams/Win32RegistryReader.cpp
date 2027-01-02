@@ -39,6 +39,35 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32RegistryReader::ReadDword
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32RegistryReader::ReadDword (HKEY root, const std::wstring & key, const wchar_t * value, DWORD & outNumber) const
+{
+    HRESULT  hr     = S_OK;
+    DWORD    number = 0;
+    DWORD    bytes  = (DWORD) sizeof (number);
+    LSTATUS  status = RegGetValueW (root, key.c_str(), value, RRF_RT_REG_DWORD, nullptr, &number, &bytes);
+
+
+
+    outNumber = 0;
+
+    CBREx (status == ERROR_SUCCESS, HRESULT_FROM_WIN32 (status));
+
+    outNumber = number;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32RegistryReader::HasValue
 //
 //  A null value tests for the key itself.

@@ -3,8 +3,10 @@
 #include "Pch.h"
 
 #include "Render/CurvedDisplayMath.h"
-#include "Ui/Scene/DeskSceneLayout.h"
 #include "Ui/Scene/DeskSceneModel.h"
+
+struct DeskSceneComposition;
+class DeskSceneLayout;
 
 
 
@@ -88,6 +90,34 @@ public:
                                  float                        screenX,
                                  float                        screenY,
                                  float                      & outDistance);
+
+    // The front of the Apple ///'s built-in drive, in model millimeters: from
+    // the left of the machine's front, up from the desk, and how far back the
+    // sloped face goes.
+    static constexpr float  kApple3DriveMinXMm  = 293.6f;
+    static constexpr float  kApple3DriveMaxXMm  = 431.4f;
+    static constexpr float  kApple3DriveMinZMm  = 44.8f;
+    static constexpr float  kApple3DriveMaxZMm  = 149.1f;
+    static constexpr float  kApple3DriveDepthMm = 56.0f;
+
+    // Whether a screen point is on that drive, for an Apple /// at `world`.
+    static bool  IsOverApple3Drive (const DeskSceneComposition & comp,
+                                    const float                  world[16],
+                                    float                        screenX,
+                                    float                        screenY);
+
+    // How far up that drive's front its disk's name goes: a little below the
+    // slot, and below the activity light.
+    static constexpr float  kApple3DriveLabelHeightFrac = 0.20f;
+
+    // That drive's front as a flat face, as a stacked drive's front is, in
+    // axes of X right, Y into the case, and Z up the slope. The face is the
+    // y = 0 side of the box, and `outWorld` places it in the scene for an
+    // Apple /// at `world`.
+    static void  GetApple3DriveFront (const float world[16],
+                                      float       outWorld[16],
+                                      float       outMin[3],
+                                      float       outMax[3]);
 
 private:
     // Slab test; reports the entry distance so drives can compete on

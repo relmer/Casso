@@ -11,7 +11,9 @@
 #include "Ui/DiskInspector/DiskInspectorWindow.h"
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Core/TextEncoding.h"
+#include "Core/WalkthroughOptOut.h"
 #include "Devices/Disk/DiskThumbnailCommand.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "DiskCheck/ThumbnailStore.h"
 
 
@@ -146,8 +148,9 @@ void EmulatorShell::ShowDiskInspector (int drive, bool activate)
         entry->window->ApplyPrefs (m_settings->GetPrefs().diskInspector, !std::any_of (m_diskInspectors.begin(), m_diskInspectors.end(),
                                                                                        [] (const std::unique_ptr<DiskInspectorEntry> & open) { return !open->isClosed; }));
 
-        //  The walkthrough opens the first time the inspector does (FR-153).
-        if (!m_settings->GetPrefs().diskInspector.isWalkthroughSeen)
+        //  The walkthrough opens the first time the inspector does, except
+        //  with WalkthroughOptOut set.
+        if (!m_settings->GetPrefs().diskInspector.isWalkthroughSeen && !WalkthroughOptOut::IsSet())
         {
             entry->window->OpenWalkthrough();
             m_settings->GetPrefs().diskInspector.isWalkthroughSeen = true;
@@ -308,34 +311,6 @@ void EmulatorShell::ServiceInspectorRequests()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::OnClose
-//
-//  With unsaved changes in a disk inspector window, a confirmation comes
-//  first, and Casso stays open when the user cancels (FR-108).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DxuiMessageResult EmulatorShell::OnClose()
-{
-    bool  isGoingOn = ConfirmInspectorDiscard ([hwnd = m_hwnd] () { PostMessageW (hwnd, WM_CLOSE, 0, 0); });
-
-
-
-    if (isGoingOn)
-    {
-        SaveInspectorPrefs (nullptr);
-        m_printer->SavePanelPlacement();
-    }
-
-    return isGoingOn ? DxuiMessageResult::NotHandled : DxuiMessageResult::Handled;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  EmulatorShell::SaveInspectorPrefs
 //
 //  The layout comes from the window given, or else from the first open
@@ -424,6 +399,11 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
 
 
 
+    if (m_inspectorDiscardFn)
+    {
+        return m_inspectorDiscardFn (afterSave);
+    }
+
     for (std::unique_ptr<DiskInspectorEntry> & entry : m_diskInspectors)
     {
         if (isUi && isGoingOn && !entry->isClosed && entry->window->GetHwnd() != nullptr)
@@ -433,6 +413,117 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
     }
 
     return isGoingOn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::HasInspectorEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::HasInspectorEdits() const
+{
+    if (m_inspectorEditsFn)
+    {
+        return m_inspectorEditsFn();
+    }
+
+    return std::ranges::any_of (m_diskInspectors, [] (const std::unique_ptr<DiskInspectorEntry> & entry)
+    {
+        return !entry->isClosed && entry->window->GetHwnd() != nullptr && entry->window->HasUnsavedEdits();
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DisableInspectors
+//
+//  A window that a dialog has disabled already isn't in the list, so the
+//  dialog's end enables it as always.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::DisableInspectors()
+{
+    if (m_inspectorEnableFn)
+    {
+        m_inspectorEnableFn (false);
+    }
+
+    for (const std::unique_ptr<DiskInspectorEntry> & entry : m_diskInspectors)
+    {
+        HWND  hwnd = entry->isClosed ? nullptr : entry->window->GetHwnd();
+
+
+
+        for (HWND window : { hwnd, (hwnd != nullptr) ? GetLastActivePopup (hwnd) : nullptr })
+        {
+            if (window != nullptr && IsWindowEnabled (window))
+            {
+                EnableWindow (window, FALSE);
+                m_disabledInspectors.push_back (window);
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::EnableInspectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::EnableInspectors()
+{
+    if (m_inspectorEnableFn)
+    {
+        m_inspectorEnableFn (true);
+    }
+
+    for (HWND window : std::exchange (m_disabledInspectors, {}))
+    {
+        EnableWindow (window, TRUE);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::QueryInspectorEdits
+//
+//  The wait is limited because the UI thread can be waiting for the CPU thread.
+//  OnClose tests again, so no edit is lost when the reply is late.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::QueryInspectorEdits() const
+{
+    constexpr UINT  kTimeoutMs = 2000;
+    DWORD_PTR       hasEdits   = 0;
+
+
+
+    if (m_hwnd == nullptr || GetWindowThreadProcessId (m_hwnd, nullptr) == GetCurrentThreadId())
+    {
+        return HasInspectorEdits();
+    }
+
+    return SendMessageTimeoutW (m_hwnd, (UINT) AppMessage::ShellHasInspectorEdits, 0, 0, SMTO_ABORTIFHUNG, kTimeoutMs, &hasEdits) != 0 && hasEdits != 0;
 }
 
 
@@ -459,7 +550,7 @@ std::wstring EmulatorShell::GetInspectorDrivePath (int drive) const
         return m_disks->GetMountedImagePath (drive);
     }
 
-    return std::filesystem::path (m_machine.GetDiskStore().GetSourcePath (slot, ShellInspectorHost::GetBayDrive (drive))).wstring();
+    return std::filesystem::path (GetShownDriveStatus().GetBay (slot, m_inspectorHost.GetBayDrive (drive)).path).wstring();
 }
 
 
@@ -475,13 +566,13 @@ std::wstring EmulatorShell::GetInspectorDrivePath (int drive) const
 bool EmulatorShell::IsInspectorDriveAttached (int drive) const
 {
     int  slot = m_inspectorHost.GetBaySlot  (drive);
-    int  port = ShellInspectorHost::GetBayDrive (drive);
+    int  port = m_inspectorHost.GetBayDrive (drive);
 
 
 
     if (slot == ShellInspectorHost::kDiskSlot || slot == 0)
     {
-        return drive == 0 || m_disks->ShouldShowExternalDrive();
+        return drive == 0 || (drive == 1 ? m_disks->ShouldShowExternalDrive() : drive < m_disks->GetShownDriveCount());
     }
 
     return m_machine.GetConfig().IsDiskDriveAttached (slot, port);

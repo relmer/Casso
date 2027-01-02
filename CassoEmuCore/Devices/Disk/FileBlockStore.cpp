@@ -41,7 +41,7 @@ HRESULT FileBlockStore::LoadPage (uint32_t page, std::vector<Byte> *& outPage)
     uint32_t           firstBlock = page * kBlocksPerPage;
     uint32_t           blocks     = std::min (kBlocksPerPage, m_blockCount - firstBlock);
     uint64_t           offset     = m_firstByte + (uint64_t) firstBlock * kBlockBytes;
-    std::vector<Byte>  bytes ((size_t) blocks * kBlockBytes, 0);
+    std::vector<Byte>  bytes;
 
 
 
@@ -51,6 +51,8 @@ HRESULT FileBlockStore::LoadPage (uint32_t page, std::vector<Byte> *& outPage)
 
         BAIL_OUT_IF (true, S_OK);
     }
+
+    bytes.assign ((size_t) blocks * kBlockBytes, 0);
 
     hr = m_fileIo.ReadAt (m_path, offset, bytes);
     CHR (hr);

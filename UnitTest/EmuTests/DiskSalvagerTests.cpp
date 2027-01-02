@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/DiskIoQueue.h"
+#include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskSalvager.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
@@ -35,9 +37,16 @@ public:
     //  store and no file is involved.
     struct SalvageRig
     {
-        DiskStoreHooks  hooks;
-        DiskBayTable    bays;
-        DiskSalvager    salvager { bays, hooks };
+        DiskStoreHooks     hooks;
+        DiskBayTable       bays;
+        BayFileAccess      files    { hooks };
+        DiskSalvager       salvager { bays, hooks, files };
+        InlineDiskIoQueue  ioQueue;
+
+        SalvageRig()
+        {
+            hooks.ioQueue = &ioQueue;
+        }
 
         void SetFlushSink (DiskStoreHooks::FlushSink sink)
         {
@@ -68,6 +77,11 @@ public:
         const string & GetSourcePath (int slot, int drive)
         {
             return bays.GetBay (slot, drive).path;
+        }
+
+        uint64_t GetMediaId() const
+        {
+            return bays.GetBay (kSlot, kDrive).image->GetImageId();
         }
     };
 
@@ -232,7 +246,7 @@ public:
 
         AssertSucceeded (store.LoadBay ("broken.woz", original));
 
-        AssertSucceeded (store.salvager.SalvageToFile (kSlot, kDrive, "broken.salvaged.woz", report));
+        AssertSucceeded (store.salvager.SalvageToFile (kSlot, kDrive, store.GetMediaId(), "broken.salvaged.woz", report));
 
         Assert::AreEqual (string ("broken.salvaged.woz"), writtenTo,
             L"the copy goes to its own file");
@@ -267,7 +281,7 @@ public:
 
         UnitTestHelpers::ExpectedEhmAssert  expected;
 
-        hr = store.salvager.SalvageToFile (kSlot, kDrive, "broken.woz", report);
+        hr = store.salvager.SalvageToFile (kSlot, kDrive, store.GetMediaId(), "broken.woz", report);
 
         Assert::IsTrue (FAILED (hr), L"salvaging onto the source must be refused");
         Assert::AreEqual (0, sinkCalls, L"and nothing may be written on the way to refusing");
@@ -297,7 +311,7 @@ public:
         });
 
         AssertSucceeded (store.LoadBay ("broken.woz", original));
-        AssertSucceeded (store.salvager.SalvageToFile (kSlot, kDrive, "broken.salvaged.woz", report));
+        AssertSucceeded (store.salvager.SalvageToFile (kSlot, kDrive, store.GetMediaId(), "broken.salvaged.woz", report));
 
         {
             string  blob (reinterpret_cast<const char *> (written.data()), written.size());

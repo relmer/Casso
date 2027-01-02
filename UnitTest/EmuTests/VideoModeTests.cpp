@@ -609,8 +609,13 @@ public:
 
         hires.Render (nullptr, fb.data(), fbW, fbH);
 
-        // Blue = kNtscBlue (0xFF14CFFF in B8G8R8A8 byte layout)
-        Assert::AreEqual (0xFF14CFFFu, fb[0],
+        // Blue = kNtscBlue (0xFF14CFFF in B8G8R8A8 byte layout). The palette
+        // bit delays the byte by a half-dot, so the pixel covers fb[1..2].
+        Assert::AreEqual (0xFF000000u, fb[0],
+            L"Palette 1 shifts its pixel right by a half-dot");
+        Assert::AreEqual (0xFF14CFFFu, fb[1],
+            L"Single pixel palette 1 even col should be blue");
+        Assert::AreEqual (0xFF14CFFFu, fb[2],
             L"Single pixel palette 1 even col should be blue");
     }
 
@@ -1105,7 +1110,8 @@ public:
         // Build a synthetic 4KB ROM where normal set lights every pixel
         // (0x7F) and alt set lights none (0x00). Toggling ALTCHARSET on a
         // normal char ($C1 'A') must change the pixel pattern.
-        MemoryBus bus;
+        std::unique_ptr<MemoryBus>  busOwner = std::make_unique<MemoryBus>();
+        MemoryBus                 & bus      = *busOwner;
         RamDevice ram (0x0000, 0x0BFF);
         bus.AddDevice (&ram);
 
@@ -1163,7 +1169,8 @@ public:
         // same char with two different m_flashOn states and assert the
         // framebuffer differs. (When ALTCHARSET=1, no flash — covered by
         // the alt-set test above which sets the same flash state implicitly.)
-        MemoryBus bus;
+        std::unique_ptr<MemoryBus>  busOwner = std::make_unique<MemoryBus>();
+        MemoryBus                 & bus      = *busOwner;
         RamDevice ram (0x0000, 0x0BFF);
         bus.AddDevice (&ram);
 

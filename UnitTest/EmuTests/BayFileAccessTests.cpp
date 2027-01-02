@@ -3,10 +3,8 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
-#include "Devices/Disk/Store/DiskBay.h"
+#include "Devices/Disk/Store/DiskFileOps.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
-#include "Machines/Apple2/Common/NibbleFormat.h"
-#include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -52,19 +50,6 @@ public:
         }
     };
 
-
-    static void MountSectorImage (DiskBay & bay)
-    {
-        vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0x3C);
-
-
-
-        bay.image   = make_unique<DiskImage>();
-        bay.path    = kImagePath;
-        bay.mounted = true;
-
-        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, *bay.image));
-    }
 
 
     TEST_METHOD (ReadImageFile_GoesThroughTheReader)
@@ -139,13 +124,13 @@ public:
     }
 
 
-    TEST_METHOD (WritePreserved_GoesThroughTheFlushSink)
+    TEST_METHOD (Commit_GoesThroughTheFlushSink)
     {
         Rig  rig;
 
 
 
-        AssertSucceeded (rig.files.WritePreserved ("C:\\disks\\Copy.dsk", vector<Byte> (4, 0x11)));
+        AssertSucceeded (rig.files.GetFileOps().Commit ("C:\\disks\\Copy.dsk", vector<Byte> (4, 0x11), CommitMode::CreateNew));
 
         Assert::AreEqual ((size_t) 1, rig.written.size());
         Assert::AreEqual ((size_t) 4, rig.written["C:\\disks\\Copy.dsk"].size());
@@ -163,75 +148,9 @@ public:
 
         rig.fileIo.files[first] = vector<Byte> (1, 0);
 
-        AssertSucceeded (rig.files.FindFreePreservedPath (kImagePath, found));
+        AssertSucceeded (rig.files.GetFileOps().FindFreePreservedPath (kImagePath, stamp, found));
 
         Assert::AreEqual (PreservedCopy::MakePath (kImagePath, stamp, 1), found);
-    }
-
-
-    TEST_METHOD (SaveLoadedImage_UsesAReservedPathAsItIs)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path = "C:\\disks\\Reserved.dsk";
-
-
-
-        MountSectorImage (bay);
-
-        AssertSucceeded (rig.files.SaveLoadedImage (bay, path));
-
-        Assert::AreEqual (string ("C:\\disks\\Reserved.dsk"), path);
-        Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, rig.written[path].size());
-    }
-
-
-    TEST_METHOD (SaveLoadedImage_PicksAFreePathWhenNoneIsReserved)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path;
-
-
-
-        MountSectorImage (bay);
-
-        AssertSucceeded (rig.files.SaveLoadedImage (bay, path));
-
-        Assert::AreEqual (PreservedCopy::MakePath (kImagePath, PreservedCopy::MakeStamp (kWhen), 0), path);
-        Assert::AreEqual ((size_t) 1, rig.written.count (path));
-    }
-
-
-    TEST_METHOD (TryWriteRecoveryImage_WritesAWozBesideTheImage)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path;
-
-
-
-        MountSectorImage (bay);
-
-        AssertSucceeded (rig.files.TryWriteRecoveryImage (bay, path));
-
-        Assert::AreEqual (BayFileAccess::MakeRecoveryPath (kImagePath, 0), path);
-        Assert::AreEqual ((size_t) 1, rig.written.count (path));
-    }
-
-
-    TEST_METHOD (TryWriteRecoveryImage_EmptyBayWritesNothing)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path;
-
-
-
-        AssertFailed (rig.files.TryWriteRecoveryImage (bay, path));
-
-        Assert::IsTrue (path.empty());
-        Assert::AreEqual ((size_t) 0, rig.written.size());
     }
 
 
@@ -246,5 +165,47 @@ public:
 
         Assert::AreEqual (string ("C:\\disks\\Work.recovered.woz"), first);
         Assert::AreNotEqual (first, second, L"a second rescue must take a different name");
+    }
+
+
+
+    //  A preserved copy and a recovery image go to the copy folder when the
+    //  image's folder can't be written. A copy at a path the user picked
+    //  doesn't, since the user can pick another.
+    TEST_METHOD (ACopyThatCannotGoBesideTheImageGoesToTheCopyFolder)
+    {
+        Rig           rig;
+        DiskFileOps   ops;
+        vector<Byte>  bytes (4, 0x33);
+        string        preserved;
+        string        recovery;
+        string        picked;
+
+
+
+        rig.hooks.copyFolder = "D:\\Saved Disks";
+        rig.hooks.flushSink  = [&rig] (const string & path, const vector<Byte> & written) -> HRESULT
+                               {
+                                   HRESULT  hr = path.starts_with ("C:") ? E_ACCESSDENIED : S_OK;
+
+                                   if (SUCCEEDED (hr))
+                                   {
+                                       rig.written[path] = written;
+                                   }
+
+                                   return hr;
+                               };
+
+        ops = rig.files.GetFileOps();
+
+        AssertSucceeded (ops.WriteNewPreservedCopy (kImagePath, "20260831-004512", bytes, preserved));
+        AssertSucceeded (ops.WriteNewRecoveryImage (kImagePath, bytes, false, recovery));
+
+        Assert::IsTrue   (preserved.starts_with ("D:\\Saved Disks\\Work"));
+        Assert::AreEqual (string ("D:\\Saved Disks\\Work.recovered.woz"), recovery);
+        Assert::AreEqual ((size_t) 2, rig.written.size());
+
+        Assert::AreEqual (E_ACCESSDENIED, ops.CommitWozCopy ("C:\\disks\\Picked.woz", bytes, picked));
+        Assert::AreEqual ((size_t) 2, rig.written.size());
     }
 };

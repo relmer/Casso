@@ -1,7 +1,10 @@
 #include "Pch.h"
 
+#include "Shell/Input/IKeyboardLayoutInfo.h"
+#include "Shell/Input/ShortcutSet.h"
 #include "resource.h"
 #include "Core/UnicodeSymbols.h"
+#include "Machines/Apple3/Apple2EmulationLanguage.h"
 #include "Ui/Chrome/EmulatorCommands.h"
 #include "Ui/Chrome/PrinterStatusLed.h"
 #include "Ui/Chrome/VolumeFlyout.h"
@@ -41,6 +44,55 @@ public:
     }
 
 
+    //  The power button is first. Without Ctrl the hint is its tip.
+    TEST_METHOD (Toolbar_PowerCyclesOnlyWithCtrl)
+    {
+        bool                       isCtrlDown = false;
+        std::vector<WORD>          dispatched;
+        std::vector<std::wstring>  hints;
+        EmulatorCommands           commands;
+        PrinterStatusLed           led;
+        DxuiToolbar                toolbar;
+        DxuiDpiScaler              scaler;
+        RECT                       rect       = {};
+
+
+
+        DxuiInputState::SetKeyReader ([&isCtrlDown] (int vk) { return (SHORT) (vk == VK_CONTROL && isCtrlDown ? 0x8000 : 0); });
+
+        commands.SetDispatch           ([&dispatched] (WORD id) { dispatched.push_back (id); });
+        commands.SetHintFn             ([&hints] (const std::wstring & text) { hints.push_back (text); });
+        commands.BuildToolbar          (toolbar, led);
+        commands.SetMachineDisplayName (L"Apple //e");
+
+        scaler.SetDpi  (DxuiDpiScaler::kBaseDpi);
+        toolbar.Layout (RECT { 0, 0, kWideWindowPx, EmulatorCommands::kToolbarBandDp }, scaler);
+        Assert::IsTrue (toolbar.TryGetEntryRect (IDM_MACHINE_POWERCYCLE, rect));
+        Assert::AreEqual ((int) IDM_MACHINE_POWERCYCLE, toolbar.GetEntryCommandId (0));
+
+        Click (toolbar, rect);
+        toolbar.SetFocusIndex (0);
+        toolbar.ActivateFocused();
+
+        Assert::IsTrue   (dispatched.empty(), L"a click and Enter do nothing to the machine");
+        Assert::AreEqual ((size_t) 2, hints.size());
+        Assert::AreEqual (std::wstring (L"Power-cycle the Apple //e (Ctrl+click)"), hints[0]);
+
+        isCtrlDown = true;
+        Click (toolbar, rect);
+        toolbar.ActivateFocused();
+
+        Assert::IsTrue   (dispatched == std::vector<WORD> { IDM_MACHINE_POWERCYCLE, IDM_MACHINE_POWERCYCLE });
+        Assert::AreEqual ((size_t) 2, hints.size());
+
+        isCtrlDown = false;
+        commands.Find (IDM_MACHINE_POWERCYCLE)->dispatch();
+        Assert::AreEqual ((size_t) 3, dispatched.size(), L"the menu row needs no Ctrl");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
     TEST_METHOD (Toolbar_OnePixelShort_PauseLabelDroppedFirst)
     {
         EmulatorCommands  commands;
@@ -56,6 +108,26 @@ public:
         Assert::IsTrue  (widthPx < fullPx,                            L"a label was dropped");
         Assert::IsFalse (toolbar.IsLabeled (IDM_MACHINE_PAUSE),       L"pause has the lowest priority");
         Assert::IsTrue  (toolbar.IsLabeled (IDM_MACHINE_POWERCYCLE),  L"power has the highest");
+    }
+
+
+    TEST_METHOD (Toolbar_HasARebootButton_ThatPowerCyclesWithoutAWarning)
+    {
+        EmulatorCommands                    commands;
+        PrinterStatusLed                    led;
+        DxuiToolbar                         toolbar;
+        std::shared_ptr<const DxuiCommand>  reboot;
+
+
+
+        commands.BuildToolbar (toolbar, led);
+        PlanAt (toolbar, kWideWindowPx);
+
+        reboot = commands.Find (IDM_MACHINE_REBOOT);
+
+        Assert::IsNotNull (reboot.get(),                    L"the toolbar has a reboot command");
+        Assert::IsTrue    (toolbar.IsLabeled (IDM_MACHINE_REBOOT));
+        Assert::IsTrue    (reboot->tip.find (L"Reboot") == 0, L"the tip is sentence case and starts with the action");
     }
 
 
@@ -127,6 +199,49 @@ public:
         Assert::IsTrue (std::abs ((paddle.left + paddle.right) - kWideWindowPx) <= 1, L"the controller is centered");
         Assert::IsTrue (mouse.left > paddle.right + (paddle.left - speed.right) / 2,  L"the mouse is toward the right");
         Assert::IsTrue (theme.right < sound.left && sound.left - theme.right < 40,    L"the theme is next to the volume");
+    }
+
+
+    //  The button is beside the machine it configures, and next in keyboard
+    //  order.
+    TEST_METHOD (StatusBar_MachineConfigurationButton_IsNextToTheMachine)
+    {
+        std::vector<WORD>  dispatched;
+        EmulatorCommands   commands;
+        VolumeFlyout       volume;
+        DxuiToolbar        bar;
+        DxuiDpiScaler      scaler;
+        RECT               machine    = {};
+        RECT               configure  = {};
+        RECT               speed      = {};
+        RECT               anchor     = {};
+        const wchar_t    * tip        = nullptr;
+
+
+
+        scaler.SetDpi (DxuiDpiScaler::kBaseDpi);
+        commands.SetDispatch ([&dispatched] (WORD id) { dispatched.push_back (id); });
+        commands.SetShortcutText (ShortcutSet(), NullKeyboardLayoutInfo());
+        commands.BuildStatusBar (bar, volume);
+        bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
+
+        Assert::AreEqual ((int) EmulatorCommands::kIdMachine,    bar.GetEntryCommandId (0));
+        Assert::AreEqual ((int) IDM_MACHINE_CONFIGURATION, bar.GetEntryCommandId (1));
+
+        Assert::IsTrue  (bar.TryGetEntryRect (EmulatorCommands::kIdMachine,    machine));
+        Assert::IsTrue  (bar.TryGetEntryRect (IDM_MACHINE_CONFIGURATION, configure));
+        Assert::IsTrue  (bar.TryGetEntryRect (EmulatorCommands::kIdSpeed,      speed));
+        Assert::IsTrue  (configure.left >= machine.right && configure.right <= speed.left);
+        Assert::IsFalse (bar.IsLabeled (IDM_MACHINE_CONFIGURATION), L"the button is an icon at every width");
+
+        tip = bar.GetTooltipAt ((configure.left + configure.right) / 2, (configure.top + configure.bottom) / 2, anchor);
+        Assert::IsNotNull (tip);
+        Assert::AreEqual  (std::wstring (L"Machine configuration (Ctrl+Shift+,)"), std::wstring (tip));
+
+        Click (bar, configure);
+        bar.SetFocusIndex (1);
+        bar.ActivateFocused();
+        Assert::IsTrue (dispatched == std::vector<WORD> { IDM_MACHINE_CONFIGURATION, IDM_MACHINE_CONFIGURATION });
     }
 
 
@@ -267,6 +382,40 @@ public:
     }
 
 
+    //  The Apple ///'s 1 MHz mode runs the CPU at half the machine's clock.
+    TEST_METHOD (SpeedFace_ShowsTheApple3sSlowClock)
+    {
+        EmulatorCommands  commands;
+        SlowdownReason    reason  = SlowdownReason::SlowClock;
+        WORD              checked = IDM_MACHINE_SPEED_1X;
+
+
+
+        commands.SetCheckQuery        ([&checked] (WORD id) { return id == checked; });
+        commands.SetCpuClockQuery     ([] () { return 2'040'968u; });
+        commands.SetMachineClockQuery ([] () { return 2'040'968u; });
+        commands.SetSlowdownQuery     ([&reason] () { return reason; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
+
+        Assert::AreEqual (std::wstring (L"2 MHz (1 MHz software requested)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+
+        checked = IDM_MACHINE_SPEED_2X;
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz software requested)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz SW REQ)"), cell->compactLabelText(), L"on a narrow bar");
+
+        checked = IDM_MACHINE_SPEED_MAX;
+        Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Max"), cell->compactLabelText());
+
+        checked = IDM_MACHINE_SPEED_1X;
+        reason  = SlowdownReason::None;
+        Assert::AreEqual (std::wstring (L"2 MHz"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+    }
+
+
     TEST_METHOD (SpeedFace_AcceleratorOff_UsesTheMachineClock)
     {
         EmulatorCommands  commands;
@@ -292,6 +441,123 @@ public:
     }
 
 
+    //  The mode the machine is in, which can differ from the setting: a boot
+    //  of the emulation disk turns the mode on with the setting off, and a
+    //  machine whose emulation disk is missing starts without it.
+    TEST_METHOD (EmulationFace_ShowsTheModeTheMachineIsIn)
+    {
+        EmulatorCommands         commands;
+        Apple2EmulationLanguage  language = Apple2EmulationLanguage::None;
+        bool                     isApple2 = false;
+        std::wstring             key;
+
+
+
+        commands.SetApple2EmulationQuery ([&language] () { return std::optional<Apple2EmulationLanguage> (language); });
+        commands.SetApple2ModeQuery      ([&isApple2] () { return isApple2; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdEmulation);
+
+        key = commands.GetStatusFaceKey();
+        Assert::AreEqual (std::wstring (L"Emulation: Off"), cell->GetShortText());
+
+        isApple2 = true;
+        Assert::AreEqual    (std::wstring (L"Emulation: Apple II"), cell->GetShortText());
+        Assert::AreNotEqual (key, commands.GetStatusFaceKey(), L"the bar is laid out again for the new width");
+
+        language = Apple2EmulationLanguage::Applesoft;
+        Assert::AreEqual (std::wstring (L"Emulation: Applesoft BASIC"), cell->GetShortText());
+
+        language = Apple2EmulationLanguage::IntegerBasic;
+        Assert::AreEqual (std::wstring (L"Emulation: Integer BASIC"), cell->GetShortText());
+
+        isApple2 = false;
+        Assert::AreEqual (std::wstring (L"Emulation: Off"), cell->GetShortText());
+    }
+
+
+    //  The row for the running state is checked and does nothing. When the
+    //  mode differs from the setting no row is checked, so every pick works.
+    TEST_METHOD (EmulationRows_ReportAPickThatChangesTheMachine)
+    {
+        EmulatorCommands                      commands;
+        Apple2EmulationLanguage               language = Apple2EmulationLanguage::None;
+        bool                                  isApple2 = false;
+        std::vector<Apple2EmulationLanguage>  picked;
+
+
+
+        commands.SetApple2EmulationQuery    ([&language] () { return std::optional<Apple2EmulationLanguage> (language); });
+        commands.SetApple2ModeQuery         ([&isApple2] () { return isApple2; });
+        commands.SetApple2EmulationPickedFn ([&picked] (Apple2EmulationLanguage choice) { picked.push_back (choice); });
+
+        std::vector<DxuiPopupMenuItem>  rows = commands.GetEmulationItems();
+
+        Assert::AreEqual ((size_t) 3, rows.size());
+        Assert::AreEqual (std::wstring (L"Off"),             rows[0].command->GetLabelText());
+        Assert::AreEqual (std::wstring (L"Applesoft BASIC"), rows[1].command->GetLabelText());
+        Assert::AreEqual (std::wstring (L"Integer BASIC"),   rows[2].command->GetLabelText());
+
+        Assert::IsTrue  (rows[0].command->isChecked());
+        Assert::IsFalse (rows[1].command->isChecked());
+
+        rows[0].command->dispatch();
+        Assert::IsTrue (picked.empty(), L"the checked row does nothing");
+
+        rows[1].command->dispatch();
+        Assert::IsTrue (picked == std::vector<Apple2EmulationLanguage> { Apple2EmulationLanguage::Applesoft });
+
+        language = Apple2EmulationLanguage::Applesoft;
+        isApple2 = true;
+        Assert::IsFalse (rows[0].command->isChecked());
+        Assert::IsTrue  (rows[1].command->isChecked());
+
+        language = Apple2EmulationLanguage::None;
+        Assert::IsFalse (rows[0].command->isChecked(), L"the emulation disk was booted with the setting off");
+
+        rows[0].command->dispatch();
+        Assert::AreEqual ((size_t) 2, picked.size(), L"Off restarts the machine as an Apple ///");
+    }
+
+
+    //  The cell is right after the speed on an Apple ///, and on no other
+    //  machine. The machine can change with the bar already built.
+    TEST_METHOD (StatusBar_HasTheEmulationCellOnAnApple3Only)
+    {
+        EmulatorCommands                        commands;
+        VolumeFlyout                            volume;
+        DxuiToolbar                             bar;
+        std::optional<Apple2EmulationLanguage>  language;
+        DxuiDpiScaler                           scaler;
+        RECT                                    speed     = {};
+        RECT                                    emulation = {};
+        RECT                                    paddle    = {};
+        std::wstring                            key;
+
+
+
+        scaler.SetDpi (DxuiDpiScaler::kBaseDpi);
+        commands.SetApple2EmulationQuery ([&language] () { return language; });
+        commands.BuildStatusBar (bar, volume);
+        bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
+
+        key = commands.GetStatusFaceKey();
+        Assert::IsTrue  (bar.TryGetEntryRect (EmulatorCommands::kIdEmulation, emulation));
+        Assert::IsTrue  (IsRectEmpty (&emulation) != FALSE);
+        Assert::IsFalse (bar.IsInSeeMore (EmulatorCommands::kIdEmulation), L"absent, not in See more");
+
+        language = Apple2EmulationLanguage::None;
+        Assert::AreNotEqual (key, commands.GetStatusFaceKey(), L"a machine switch lays the bar out again");
+        bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
+
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdSpeed,     speed));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdEmulation, emulation));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdPaddle,    paddle));
+        Assert::IsTrue (emulation.right > emulation.left);
+        Assert::IsTrue (emulation.left >= speed.right && emulation.right <= paddle.left);
+    }
+
+
     TEST_METHOD (Pause_FacesTheActionAClickTakes)
     {
         EmulatorCommands  commands;
@@ -304,10 +570,46 @@ public:
     }
 
 
+    TEST_METHOD (VolumeFlyout_WheelStepsTheLevelUnlessMuted)
+    {
+        VolumeFlyout    volume;
+        DxuiMouseEvent  ev    = {};
+        float           heard = -1.0f;
+
+        volume.SetSink   ([&heard] (float level, bool) { heard = level; });
+        volume.SetVolume (0.5f, false);
+
+        ev.kind       = DxuiMouseEventKind::Wheel;
+        ev.wheelDelta = -2.0f;
+
+        Assert::IsTrue   (volume.OnMouse (ev));
+        Assert::AreEqual (0.4f, volume.GetVolume(), 0.001f);
+        Assert::AreEqual (0.4f, heard, 0.001f);
+
+        volume.ToggleMute();
+
+        Assert::IsFalse  (volume.OnMouse (ev));
+        Assert::AreEqual (0.4f, volume.GetVolume(), 0.001f);
+    }
+
+
 private:
 
     static constexpr int  kSmallWindowPx = 560;
     static constexpr int  kWideWindowPx  = 1600;
+
+    static void Click (DxuiToolbar & bar, const RECT & rect)
+    {
+        int  x = (rect.left + rect.right) / 2;
+        int  y = (rect.top + rect.bottom) / 2;
+
+
+
+        bar.OnToolbarMouseMove   (x, y);
+        bar.OnToolbarLButtonDown (x, y);
+        bar.OnToolbarLButtonUp   (x, y);
+    }
+
 
     static int PlanAt (DxuiToolbar & bar, int widthPx)
     {

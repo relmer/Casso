@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SettingsJson.h"
+#include "Core/DeviceDisplayNames.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Config/MonitorCatalog.h"
@@ -8,8 +9,12 @@
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/MachineDefinition.h"
+#include "Shell/TextInterlaceSwitch.h"
 
 
 
@@ -360,6 +365,58 @@ SettingsWriteMode  SettingsJson::WriteModeFromString (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProFilePlacementToString
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * SettingsJson::ProFilePlacementToString (SettingsProFilePlacement placement)
+{
+    // Also the answer for a value outside the enum.
+    const char *  text = "computer";
+
+
+
+    switch (placement)
+    {
+        case SettingsProFilePlacement::OnComputer: text = "computer"; break;
+        case SettingsProFilePlacement::Side:       text = "side";     break;
+        case SettingsProFilePlacement::Hidden:     text = "hidden";   break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFilePlacementFromString
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SettingsProFilePlacement SettingsJson::ProFilePlacementFromString (
+    const std::string         & s,
+    SettingsProFilePlacement    fallback)
+{
+    SettingsProFilePlacement  placement = fallback;
+
+
+
+    if      (s == "computer") { placement = SettingsProFilePlacement::OnComputer; }
+    else if (s == "side")     { placement = SettingsProFilePlacement::Side;       }
+    else if (s == "hidden")   { placement = SettingsProFilePlacement::Hidden;     }
+
+    return placement;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CloneJson
 //
 //  Deep-copy a JsonValue by writing+re-parsing. Cheap enough for the
@@ -514,7 +571,9 @@ HRESULT SettingsJson::ExtractUiPrefs (
     size_t              i              = 0;
     JsonType            mergedRootType = JsonType::Null;
     bool                hasUiPrefs     = false;
+    bool                isInterlaced   = false;
     int                 memoryKB       = 0;
+    ZRam::Model         zramModel      = ZRam::Model::kNone;
 
 
 
@@ -524,15 +583,36 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs   = SettingsUiPrefs {};
     hasUiPrefs = mergedJson.HasObject (SettingsPanelState::kpszUiPrefsKey, uiObj);
 
-    outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
-    outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
-    outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
+    outPrefs.languageCard   = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
+    outPrefs.memory         = GetStringOpt  (mergedJson, kpszMemoryKey, "");
+    outPrefs.externalDrives = GetIntOpt     (mergedJson, kpszExternalDrivesKey, 0);
+
+    // An unrecognized word loads with emulation off.
+    (void) Apple2EmulationLanguages::TryParse (GetStringOpt (mergedJson, kpszApple2EmulationKey, ""), outPrefs.apple2Emulation);
+
+    outPrefs.noSlotClock    = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey, true);
+    outPrefs.accelerator    = TryGetBoolOpt (mergedJson, kpszAcceleratorKey, true);
 
     memoryKB = GetIntOpt (mergedJson, kpszMemoryExpansionKBKey, 0);
 
     if (memoryKB > 0)
     {
         outPrefs.memoryExpansionKB = MemoryExpansionCard::GetNearestSizeKB (MemoryExpansionCard::Form::BuiltIn, memoryKB);
+    }
+
+    outPrefs.auxCard = GetStringOpt (mergedJson, kpszAuxCardKey, "");
+
+    if (outPrefs.auxCard == kpszRamWorksDevice)
+    {
+        outPrefs.auxMemoryKB = RamWorksCard::GetNearestSizeKB (GetIntOpt (mergedJson, kpszAuxMemoryKBKey, 0));
+    }
+
+    zramModel = ZRam::GetModelFromNumber (GetIntOpt (mergedJson, kpszZRamModelKey, 0));
+
+    if (zramModel != ZRam::Model::kNone)
+    {
+        outPrefs.zramModel = (int) zramModel;
+        outPrefs.zramKB    = ZRam::GetNearestSizeKB (zramModel, GetIntOpt (mergedJson, kpszZRamKBKey, 0));
     }
 
     // No $cassoUiPrefs in the file -- struct defaults stand.
@@ -562,6 +642,13 @@ HRESULT SettingsJson::ExtractUiPrefs (
 
     outPrefs.externalDriveConnected = TryGetBoolOpt (*uiObj, "externalDriveConnected", false);
     outPrefs.mouseConnected         = TryGetBoolOpt (*uiObj, "mouseConnected", true);
+    outPrefs.proFilePlacement       = ProFilePlacementFromString (GetStringOpt (*uiObj, kpszProFilePlacementKey, ""),
+                                                                  SettingsProFilePlacement::OnComputer);
+
+    if (uiObj->HasBool (TextInterlaceSwitch::kPrefKey, isInterlaced))
+    {
+        outPrefs.textInterlace = isInterlaced;
+    }
 
     outPrefs.driveMotorVolume = (float) GetNumberOpt (*uiObj, "driveMotorVolume", SettingsUiPrefs::kDefaultDriveMotorVolume);
     outPrefs.driveHeadVolume  = (float) GetNumberOpt (*uiObj, "driveHeadVolume",  SettingsUiPrefs::kDefaultDriveHeadVolume);
@@ -635,6 +722,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
     bool               hasAux          = false;
     bool               hasLanguageCard = false;
     uint32_t           totalRamBytes   = 0;
+    uint32_t           auxRamBytes     = 0;
     JsonType           mergedRootType  = JsonType::Null;
 
 
@@ -772,6 +860,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
             {
                 label   = std::format ("RAM ({})", bank);
                 hasAux  = true;
+                auxRamBytes += ParseHex (size);
             }
 
             FormatRegion (label, addr, size);
@@ -793,6 +882,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
             {
                 label  = std::format ("RAM ({})", region.bank);
                 hasAux = true;
+                auxRamBytes += region.size;
             }
 
             FormatRegion (label, std::format ("0x{:X}", region.address), std::format ("0x{:X}", region.size));
@@ -868,6 +958,16 @@ HRESULT SettingsJson::ExtractMachineInfo (
         outInfo.diskPortFloppies = MachineDefinitions::Find (machineId)->diskPortFloppyCount;
     }
 
+    // A machine with banked memory, the Apple ///: its memory sizes, its
+    // drive port, and its slots, which start at 1.
+    if (MachineDefinitions::Find (machineId) != nullptr && MachineDefinitions::Find (machineId)->hasBankedMemory)
+    {
+        outInfo.memoryOptions     = MachineDefinitions::Find (machineId)->memoryOptions;
+        outInfo.maxExternalDrives = MachineDefinitions::Find (machineId)->maxExternalDrives;
+        outInfo.firstSlot         = 1;
+        outInfo.lastSlot          = MachineDefinitions::Find (machineId)->slotCount;
+    }
+
     hrRead = mergedJson.GetArray ("internalDevices", internalDevices);
     if (SUCCEEDED (hrRead) && internalDevices != nullptr)
     {
@@ -920,6 +1020,7 @@ HRESULT SettingsJson::ExtractMachineInfo (
         if (hasAux)
         {
             addLcRam ("RAM (aux, bank-switched)");
+            auxRamBytes += 0x4000;
         }
     }
 
@@ -934,7 +1035,10 @@ HRESULT SettingsJson::ExtractMachineInfo (
     // the per-region breakdown.
     if (totalRamBytes != 0)
     {
-        outInfo.ramSummary = FormatSize (totalRamBytes) + " RAM";
+        outInfo.ramSummary     = FormatSize (totalRamBytes) + " RAM";
+        outInfo.ramKB          = (int) (totalRamBytes / 1024);
+        outInfo.mainRamSummary = FormatSize (totalRamBytes - auxRamBytes) + " RAM";
+        outInfo.mainRamKB      = (int) ((totalRamBytes - auxRamBytes) / 1024);
     }
 
 Error:
@@ -997,10 +1101,12 @@ HRESULT SettingsJson::ExtractMachinePorts (
         {
             port.name   = GetStringOpt (entry, SettingsPanelState::kpszPortNameKey,   "");
             port.device = GetStringOpt (entry, SettingsPanelState::kpszPortDeviceKey, "");
+            port.path   = GetStringOpt (entry, SettingsPanelState::kpszPortPathKey,   "");
+            port.device = MachineConfigLoader::ReadSerialDevice (entry, port.device);
 
             for (const auto & [key, value] : entry.GetObjectEntries())
             {
-                if (key != SettingsPanelState::kpszPortNameKey && key != SettingsPanelState::kpszPortDeviceKey)
+                if (key != SettingsPanelState::kpszPortNameKey && key != SettingsPanelState::kpszPortDeviceKey && !IsSerialPortKey (key))
                 {
                     port.otherKeys.emplace_back (key, CloneJson (value));
                 }
@@ -1036,44 +1142,6 @@ HRESULT SettingsJson::ExtractHardware (
 
 
 
-    static const struct { const char * id; const char * display; }  s_kDeviceDisplayNames[] =
-    {
-        { "disk-ii",                 "Disk ][" },
-        { "smartport",               "SmartPort" },
-        { "mockingboard",            "Mockingboard A (sound)" },
-        { "mockingboard-c",          "Mockingboard C (sound + speech)" },
-        { SettingsPanelState::kpszNetworkCardDevice,     SettingsPanelState::kpszNetworkCardName },
-        { "passport",                "Passport MIDI" },
-        { "serial",                  "Super Serial Card" },
-        { "super-serial-card",       "Super Serial Card" },
-        { "parallel",                "Parallel printer" },
-        { "parallel-printer",        "Parallel printer card" },
-        { kpszThunderClockDevice,    "ThunderClock card" },
-        { "videx",                   "Videx 80-Column" },
-        { "ramworks",                "RamWorks" },
-        { kpszMemoryExpansionDevice, "Memory expansion card" },
-        { "ramfactor",               "RAMFactor" },
-        { "saturn128",               "Saturn 128K" },
-        { "language-card",           "Language Card" },
-        { "extended-80-column",      "Extended 80-Column Card" },
-        { "cassette",                "Cassette" },
-        { "speaker",                 "Speaker" },
-        { "keyboard",                "Keyboard" },
-        { "joystick",                "Joystick" },
-        { "paddle",                  "Paddle" },
-        { "monitor",                 "Monitor" },
-        { "apple2-family-keyboard",         "Keyboard" },
-        { "apple2-family-speaker",          "Speaker" },
-        { "apple2-family-softswitches",     "Soft switches" },
-        { "apple2-family-cassette",         "Cassette port" },
-        // The //e-generation keyboard/soft-switch controllers are shared by the
-        // //e and the //c, so the label stays machine-neutral (the machine name
-        // is already shown at the top of the panel) rather than hardcoding //e.
-        { "apple2e-family-keyboard",        "Keyboard" },
-        { "apple2e-family-softswitches",    "Soft switches" },
-        { "apple2e-family-mmu",             "Memory management unit" },
-    };
-
     mergedRootType = JsonType::Null;
 
 
@@ -1095,16 +1163,7 @@ HRESULT SettingsJson::ExtractHardware (
             }
 
             std::string    devType = GetStringOpt (entry, "type", "");
-            friendly = devType;
-
-            for (j = 0; j < sizeof (s_kDeviceDisplayNames) / sizeof (s_kDeviceDisplayNames[0]); ++j)
-            {
-                if (devType == s_kDeviceDisplayNames[j].id)
-                {
-                    friendly = s_kDeviceDisplayNames[j].display;
-                    break;
-                }
-            }
+            friendly = DeviceDisplayNames::Get (devType);
 
             hw.kind        = HardwareEntryKind::InternalDevice;
             hw.jsonIndex   = (int) i;
@@ -1135,16 +1194,7 @@ HRESULT SettingsJson::ExtractHardware (
 
             int            slotNum  = GetIntOpt (entry, "slot", 0);
             std::string    dev      = GetStringOpt (entry, "device", "");
-            devNice = dev;
-
-            for (j = 0; j < sizeof (s_kDeviceDisplayNames) / sizeof (s_kDeviceDisplayNames[0]); ++j)
-            {
-                if (dev == s_kDeviceDisplayNames[j].id)
-                {
-                    devNice = s_kDeviceDisplayNames[j].display;
-                    break;
-                }
-            }
+            devNice = DeviceDisplayNames::Get (dev);
 
             if (const BlockCardSpec * card = BlockDeviceCatalog::FindCard (dev); card != nullptr)
             {
@@ -1156,7 +1206,7 @@ HRESULT SettingsJson::ExtractHardware (
             hw.slot        = slotNum;
             hw.type        = dev;
             hw.displayName = std::string ("Slot ") + std::to_string (slotNum)
-                           + ": " + (dev.empty() ? std::string ("(rom only)") : devNice);
+                           + ": " + (dev.empty() ? std::string ("(ROM only)") : devNice);
             hw.capability  = ParseCapability (
                 GetStringOpt (entry, "capabilityFlag", ""),
                 CapabilityFlag::Optional);   // FR-015 default for slots
@@ -1187,9 +1237,8 @@ HRESULT SettingsJson::ExtractHardware (
 
                         if (j == 0 && port.GetType() == JsonType::Object)
                         {
-                            hw.portPath              = GetStringOpt (port, SettingsPanelState::kpszPortPathKey,       "");
-                            hw.portBeforePrinter     = GetStringOpt (port, SettingsPanelState::kpszPortBeforeKey,     "");
-                            hw.portPathBeforePrinter = GetStringOpt (port, SettingsPanelState::kpszPortPathBeforeKey, "");
+                            hw.portPath     = GetStringOpt (port, SettingsPanelState::kpszPortPathKey, "");
+                            hw.ports.back() = MachineConfigLoader::ReadSerialDevice (port, hw.ports.back());
                         }
                     }
                 }
@@ -1265,28 +1314,13 @@ JsonValue SettingsJson::MakePortArray (const HardwareEntry & staged)
 
         // The first connector of a card with a file
         // attachment is written as an object, to include the
-        // file's path, and so is one the printer has, to
-        // include the connector it displaced.
-        if (portArr.empty() && (!staged.portPath.empty() || !staged.portBeforePrinter.empty()))
+        // file's path.
+        if (portArr.empty() && !staged.portPath.empty())
         {
             std::vector<std::pair<std::string, JsonValue>>  port;
 
             port.emplace_back (SettingsPanelState::kpszPortDeviceKey, JsonValue (device));
-
-            if (!staged.portPath.empty())
-            {
-                port.emplace_back (SettingsPanelState::kpszPortPathKey, JsonValue (staged.portPath));
-            }
-
-            if (!staged.portBeforePrinter.empty())
-            {
-                port.emplace_back (SettingsPanelState::kpszPortBeforeKey, JsonValue (staged.portBeforePrinter));
-            }
-
-            if (!staged.portPathBeforePrinter.empty())
-            {
-                port.emplace_back (SettingsPanelState::kpszPortPathBeforeKey, JsonValue (staged.portPathBeforePrinter));
-            }
+            port.emplace_back (SettingsPanelState::kpszPortPathKey,   JsonValue (staged.portPath));
 
             portArr.emplace_back (JsonValue (std::move (port)));
         }
@@ -1462,7 +1496,13 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey || key == kpszZRamModelKey || key == kpszZRamKBKey || key == kpszAuxCardKey || key == kpszAuxMemoryKBKey)
+        {
+            continue;
+        }
+
+        // A banked machine's memory and drives are written from the prefs.
+        if (!prefs.memory.empty() && (key == kpszMemoryKey || key == kpszExternalDrivesKey || key == kpszApple2EmulationKey))
         {
             continue;
         }
@@ -1710,6 +1750,11 @@ JsonValue SettingsJson::BuildJson (
             entry.emplace_back (SettingsPanelState::kpszPortNameKey,   JsonValue (port.name));
             entry.emplace_back (SettingsPanelState::kpszPortDeviceKey, JsonValue (port.device));
 
+            if (!port.path.empty())
+            {
+                entry.emplace_back (SettingsPanelState::kpszPortPathKey, JsonValue (port.path));
+            }
+
             for (const auto & [key, value] : port.otherKeys)
             {
                 entry.emplace_back (key, CloneJson (value));
@@ -1758,6 +1803,17 @@ JsonValue SettingsJson::BuildJson (
     }
 
     uiObj.emplace_back ("mouseConnected",         JsonValue (prefs.mouseConnected));
+
+    if (!prefs.memory.empty())
+    {
+        uiObj.emplace_back (kpszProFilePlacementKey, JsonValue (std::string (ProFilePlacementToString (prefs.proFilePlacement))));
+    }
+
+    if (prefs.textInterlace.has_value())
+    {
+        uiObj.emplace_back (TextInterlaceSwitch::kPrefKey, JsonValue (*prefs.textInterlace));
+    }
+
     uiObj.emplace_back ("driveMotorVolume",   JsonValue ((double) prefs.driveMotorVolume));
     uiObj.emplace_back ("driveHeadVolume",    JsonValue ((double) prefs.driveHeadVolume));
     uiObj.emplace_back ("driveDoorVolume",    JsonValue ((double) prefs.driveDoorVolume));
@@ -1779,6 +1835,17 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszLanguageCardKey, JsonValue (prefs.languageCard));
     }
 
+    if (!prefs.memory.empty())
+    {
+        root.emplace_back (kpszMemoryKey,         JsonValue (prefs.memory));
+        root.emplace_back (kpszExternalDrivesKey, JsonValue ((double) prefs.externalDrives));
+    }
+
+    if (!prefs.memory.empty() && prefs.apple2Emulation != Apple2EmulationLanguage::None)
+    {
+        root.emplace_back (kpszApple2EmulationKey, JsonValue (std::string (Apple2EmulationLanguages::GetWord (prefs.apple2Emulation))));
+    }
+
     if (!prefs.noSlotClock)
     {
         root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
@@ -1787,6 +1854,22 @@ JsonValue SettingsJson::BuildJson (
     if (prefs.memoryExpansionKB > 0)
     {
         root.emplace_back (kpszMemoryExpansionKBKey, JsonValue ((double) prefs.memoryExpansionKB));
+    }
+
+    if (prefs.zramModel > 0)
+    {
+        root.emplace_back (kpszZRamModelKey, JsonValue ((double) prefs.zramModel));
+        root.emplace_back (kpszZRamKBKey,    JsonValue ((double) prefs.zramKB));
+    }
+
+    if (!prefs.auxCard.empty())
+    {
+        root.emplace_back (kpszAuxCardKey, JsonValue (prefs.auxCard));
+    }
+
+    if (prefs.auxMemoryKB > 0)
+    {
+        root.emplace_back (kpszAuxMemoryKBKey, JsonValue ((double) prefs.auxMemoryKB));
     }
 
     if (!prefs.accelerator)
@@ -1887,9 +1970,18 @@ bool SettingsJson::ArePrefsEqual (
         && a.externalDriveConnected == b.externalDriveConnected
         && a.mouseConnected         == b.mouseConnected
         && a.languageCard           == b.languageCard
+        && a.memory                 == b.memory
+        && a.externalDrives         == b.externalDrives
+        && a.apple2Emulation        == b.apple2Emulation
+        && a.proFilePlacement       == b.proFilePlacement
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator
+        && a.textInterlace          == b.textInterlace
         && a.memoryExpansionKB      == b.memoryExpansionKB
+        && a.zramModel              == b.zramModel
+        && a.zramKB                 == b.zramKB
+        && a.auxCard                == b.auxCard
+        && a.auxMemoryKB            == b.auxMemoryKB
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume
@@ -1899,6 +1991,37 @@ bool SettingsJson::ArePrefsEqual (
         && a.diskPath[1]            == b.diskPath[1]
         && a.writeProtect[0]        == b.writeProtect[0]
         && a.writeProtect[1]        == b.writeProtect[1];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSerialPortKey
+//
+//  A //c serial port's path key, or a key the loader converts into the
+//  device string, so it is not also copied to otherKeys.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsJson::IsSerialPortKey (const std::string & key)
+{
+    static constexpr const char *  kpszKeys[] =
+    {
+        SettingsPanelState::kpszPortPathKey,
+        SettingsPanelState::kpszComPortKey,
+        SettingsPanelState::kpszHostKey,
+        SettingsPanelState::kpszTcpPortKey,
+        SettingsPanelState::kpszListenKey,
+        SettingsPanelState::kpszTelnetKey,
+        SettingsPanelState::kpszListenPortKey,
+    };
+
+
+
+    return std::ranges::any_of (kpszKeys, [&key] (const char * each) { return key == each; });
 }
 
 
@@ -1941,8 +2064,6 @@ bool SettingsJson::AreHardwareEqual (
              && a[i].switchesSw1 == b[i].switchesSw1
              && a[i].switchesSw2 == b[i].switchesSw2
              && a[i].switchesSw1BeforePrinter == b[i].switchesSw1BeforePrinter
-             && a[i].portBeforePrinter        == b[i].portBeforePrinter
-             && a[i].portPathBeforePrinter    == b[i].portPathBeforePrinter
              && a[i].network     == b[i].network
              && a[i].memoryKB    == b[i].memoryKB;
     }

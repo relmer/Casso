@@ -4,6 +4,7 @@
 
 #include "AssetBootstrap.h"
 #include "CommandLineParser.h"
+#include "Gui/CrashDumps.h"
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Config/GlobalUserPrefs.h"
@@ -20,7 +21,10 @@
 #include "Core/JsonWriter.h"
 #include "Core/PathResolver.h"
 #include "Config/DiskSettings.h"
+#include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStateFile.h"
 #include "Ui/DriveWidgetState.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Core/MachineConfigSource.h"
@@ -41,9 +45,10 @@
 #include "Seams/Win32FirewallHelper.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
+#include "Machines/MachineDefinition.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 
 #pragma comment(lib, "ole32.lib")
-#pragma comment(lib, "dbghelp.lib")
 
 
 
@@ -222,6 +227,143 @@ static void ShowCommandLineDialog (HINSTANCE hInstance, const CommandLineOptions
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ToShellPath
+//
+//  A command line path, in UTF-8, as the narrow path the shell mounts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static string ToShellPath (const string & utf8Path)
+{
+    return fs::path (TextEncoding::NarrowToWide (utf8Path)).string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFloppyDriveCount
+//
+//  The slot 6 drives a machine has: the Apple ///'s built-in drive and its
+//  external drives, and two on an Apple II.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static int GetFloppyDriveCount (const MachineConfig & config)
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (config.machineId);
+
+
+
+    return (definition != nullptr && definition->hasBankedMemory) ? 1 + config.externalDrives : Disk2Controller::kDriveCount;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsResumingAutoState
+//
+//  Whether the shell resumes the machine's automatic state at startup, by the
+//  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
+//  disks in its state, so it skips the boot-disk picker. A state in a format
+//  older than the oldest that loads is deleted here. With that state or one that
+//  can't be read, the machine starts cold and the picker appears.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLineMedia)
+{
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       fsIo;
+    std::error_code       ec;
+    HRESULT               hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
+    fs::path              path     = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
+    bool                  hasState = fs::exists (path, ec);
+    std::string           text;
+    MachineStateContents  contents;
+    MachineStateError     error;
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = hasState ? fsIo.ReadAllText (path.wstring(), text) : E_FAIL;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = MachineStateFile::Parse (std::vector<Byte> (text.begin(), text.end()), contents, error);
+
+        if (AutoStatePolicy::ShouldDeleteUnresumed (hr))
+        {
+            hasState = !fs::remove (path, ec);
+        }
+    }
+
+    //  The shell reports a state that can't load, and the machine starts cold.
+    hasState = hasState && SUCCEEDED (hr);
+
+    return AutoStatePolicy::ShouldResumeAtStartup (prefs.autoSaveMachineState, hasCommandLineMedia, hasState);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  CardReconciler::RunForMachine for the machine starting up, before its
+//  config loads. Its dialog has no owner yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT ReconcileCards (
+    HINSTANCE          hInstance,
+    const wstring    & machineName,
+    const fs::path   & configPath)
+{
+    HRESULT          hr        = S_OK;
+    GlobalUserPrefs  prefs;
+    Win32FileSystem  fsIo;
+    wstring          assetBase = AssetBootstrap::GetAssetBaseDirectory().wstring();
+    UserConfigStore  store (assetBase);
+    CassoTheme       theme;
+    string           text;
+    JsonValue        defaultJson;
+    JsonParseError   parseErr;
+    HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
+
+
+
+    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
+
+    theme = CassoTheme::MakeByName (prefs.activeTheme);
+
+    hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
+    CHR (hr);
+
+    hr = JsonParser::Parse (text, defaultJson, parseErr);
+    CHR (hr);
+
+    hr = CardReconciler::RunForMachine (nullptr, &theme, TextEncoding::WideToNarrow (machineName), defaultJson, store, fsIo);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunStartupForm
 //
 //  The startup form, for the drive BootDriveRule finds, when no disk was
@@ -280,7 +422,7 @@ static HRESULT RunStartupForm (
     label          = boot.IsDiskIi() ? wstring (L"Drive 1") : DriveLabel::GetTitle (boot.drive, true);
 
     hr = StartupDiskPicker::Run (hInstance, hwndParent, AssetBootstrap::GetEmbeddedDisplayName (hInstance, machineName), receiving, label,
-                                 prefs.activeTheme, picked);
+                                 prefs.activeTheme, definition != nullptr && definition->hasBankedMemory, picked);
     CHRN (hr, L"The boot disk picker could not be opened.");
 
     BAIL_OUT_IF (picked.empty(), S_OK);
@@ -418,6 +560,7 @@ static HRESULT LoadMachineConfig (
     HINSTANCE           hInstance,
     const wstring     & machineName,
     wstring           & inoutDisk1Path,
+    bool                isResumingAutoState,
     HWND                hwndParent,
     bool              & outUserExited,
     MachineConfig     & outConfig)
@@ -448,6 +591,7 @@ static HRESULT LoadMachineConfig (
         bool             hasDisk    = false;
         string           hasDiskErr;
         GlobalUserPrefs  prefs;
+        GlobalUserPrefs  loaded;
         Win32FileSystem  fs_io;
         std::wstring     assetBase;
         HRESULT          hrLoad;
@@ -460,6 +604,7 @@ static HRESULT LoadMachineConfig (
 
         hrLoad = prefs.Load (assetBase, fs_io);
         IGNORE_RETURN_VALUE (hrLoad, S_OK);
+        loaded = prefs;
 
         // Download any missing required ROMs (and, with consent, Disk ][
         // drive audio) up front in one themed dialog. Boot-disk selection
@@ -468,7 +613,7 @@ static HRESULT LoadMachineConfig (
                                                    romSearchPaths, romDir, hasDisk,
                                                    prefs, outUserExited, error);
 
-        hrSave = prefs.Save (assetBase, fs_io);
+        hrSave = prefs.SaveChanges (assetBase, fs_io, loaded);
         IGNORE_RETURN_VALUE (hrSave, S_OK);
 
         CHRN (hr, format (L"Asset download failed:\n{}",
@@ -479,6 +624,11 @@ static HRESULT LoadMachineConfig (
         BAIL_OUT_IF (outUserExited, S_OK);
     }
 
+    // An update's new stock cards are merged with the user's, and a dialog
+    // appears for any conflict (FR-423).
+    hr = ReconcileCards (hInstance, machineName, configPath);
+    CHR (hr);
+
     // The user's changes to the machine are applied, so machine-level edits
     // persist across launches, matching MachineManager::SwitchMachine for an
     // in-session reboot.
@@ -487,9 +637,13 @@ static HRESULT LoadMachineConfig (
     CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
 
     //  The startup form, for the drive the machine boots from, when that drive
-    //  has no image and none was given on the command line.
-    hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
-    CHR (hr);
+    //  has no image and none was given on the command line. A machine that
+    //  resumes its automatic state skips it.
+    if (AutoStatePolicy::ShouldOfferBootDisk (!inoutDisk1Path.empty(), isResumingAutoState))
+    {
+        hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
+        CHR (hr);
+    }
 
     // Validate disk images
     if (!inoutDisk1Path.empty())
@@ -521,9 +675,11 @@ Error:
 //
 //  --launch: a temporary copy of the user's saved machine, from --machine,
 //  else the last one selected, with the image placed on a drive the copy has
-//  or gains. Nothing here writes UserPrefs.json: the download dialog's
-//  choices aren't saved, and there is no startup form. A machine that can't
-//  take the image stops startup with the reason.
+//  or gains, and --disk2's image in drive 2. Nothing here writes
+//  UserPrefs.json: the download dialog's choices aren't saved, and there is no
+//  startup form. A machine that can't take an image stops startup with the
+//  reason. With --no-downloads there are no download dialogs, and a missing
+//  ROM the machine requires stops startup.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -532,12 +688,14 @@ static HRESULT LoadLaunchConfig (
     const CommandLineOptions::EmulatorOptions  & parsed,
     wstring                                    & outMachineName,
     wstring                                    & outDisk1Path,
+    wstring                                    & outDisk2Path,
     bool                                       & outUserExited,
     MachineConfig                              & outConfig)
 {
     HRESULT               hr        = S_OK;
     const StockMachine  * machine   = nullptr;
     wstring               image     = TextEncoding::Utf8ToWide (parsed.launch);
+    wstring               image2    = TextEncoding::Utf8ToWide (parsed.disk2);
     fs::path              configPath;
     vector<fs::path>      romSearchPaths;
     MachineConfig         saved;
@@ -570,17 +728,23 @@ static HRESULT LoadLaunchConfig (
     hasImage = fs::exists (fs::path (image));
     CBRN (hasImage, format (L"Disk image not found:\n{}", image).c_str());
 
+    hasImage = image2.empty() || fs::exists (fs::path (image2));
+    CBRN (hasImage, format (L"Disk image not found:\n{}", image2).c_str());
+
     hr = FindRomSearchPaths (outMachineName, configPath, romSearchPaths);
     CHR (hr);
 
     hrHasDisk = AssetBootstrap::HasDiskController (hInstance, outMachineName, hasDisk, error);
     IGNORE_RETURN_VALUE (hrHasDisk, S_OK);
 
-    hr = AssetBootstrap::RunStartupDownloader (hInstance, outMachineName, nullptr, romSearchPaths,
-                                               AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
-                                               prefs, outUserExited, error);
-    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
-    BAIL_OUT_IF (outUserExited, S_OK);
+    if (!parsed.noDownloads)
+    {
+        hr = AssetBootstrap::RunStartupDownloader (hInstance, outMachineName, nullptr, romSearchPaths,
+                                                   AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
+                                                   prefs, outUserExited, error);
+        CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
 
     hr = StockMachines::LoadSavedConfig (hInstance, outMachineName, configPath, AssetBootstrap::GetAssetBaseDirectory().wstring(),
                                          romSearchPaths, saved, defaultJson, error);
@@ -588,19 +752,29 @@ static HRESULT LoadLaunchConfig (
 
     facts = DiskImageFacts::Read (fileIo, parsed.launch);
     plan  = LaunchPlacement::Place (facts, parsed.launch, *machine, saved);
+
+    if (!plan.IsRefused() && !parsed.disk2.empty())
+    {
+        LaunchPlacement::PlaceSecond (plan, DiskImageFacts::Read (fileIo, parsed.disk2), parsed.disk2, *machine);
+    }
+
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
 
     //  The cards and drives added to the copy may require ROMs too.
-    hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
-    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
-    BAIL_OUT_IF (outUserExited, S_OK);
+    if (!parsed.noDownloads)
+    {
+        hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
+        CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
 
     hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
     CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
 
     outConfig    = std::move (plan.config);
     outDisk1Path = TextEncoding::Utf8ToWide (plan.disk1Path);
+    outDisk2Path = TextEncoding::Utf8ToWide (plan.disk2Path);
 
 Error:
     return hr;
@@ -690,7 +864,7 @@ static vector<MachinePickerModel::Row> CheckSavedMachines (
 
 
 
-    for (const StockMachine & machine : StockMachines::GetAll())
+    for (const StockMachine & machine : StockMachines::GetAll (prefs.showExperimentalMachines))
     {
         MachinePickerModel::Row  row;
         MachineConfig            saved;
@@ -850,13 +1024,15 @@ static HRESULT LoadSavedMachineConfig (
     const CommandLineOptions::EmulatorOptions  & parsed,
     wstring                                    & machineName,
     wstring                                    & disk1Path,
+    bool                                         hasCommandLineMedia,
     bool                                       & userExited,
     MachineConfig                              & config)
 {
-    HRESULT  hr           = S_OK;
-    bool     hasRequested = false;
-    bool     hasEmbedded  = false;
-    bool     isKnown      = false;
+    HRESULT  hr                  = S_OK;
+    bool     hasRequested        = false;
+    bool     hasEmbedded         = false;
+    bool     isKnown             = false;
+    bool     isResumingAutoState = false;
 
 
 
@@ -913,7 +1089,9 @@ static HRESULT LoadSavedMachineConfig (
     // Load machine configuration. A user who dismissed one of the
     // startup dialogs wants out, so exit cleanly without a follow-up
     // error MessageBox.
-    hr = LoadMachineConfig (hInstance, machineName, disk1Path, nullptr, userExited, config);
+    isResumingAutoState = IsResumingAutoState (machineName, hasCommandLineMedia);
+
+    hr = LoadMachineConfig (hInstance, machineName, disk1Path, isResumingAutoState, nullptr, userExited, config);
     CHR (hr);
 
 Error:
@@ -926,128 +1104,25 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Crash handler
+//  WriteTraceAfterCrash
 //
-//  An unhandled exception in any thread of the process writes a minidump to
-//  <data folder>\CrashDumps, with the time in its file name, for
-//  debugging the crash afterward. When --trace is active it also dumps the CPU
-//  execution-trace ring (including for the illegal-opcode __debugbreak with
-//  no debugger attached). The filter runs on the faulting thread -- for a CPU
-//  fault that is the CPU thread that owns the ring, so the dump is
-//  race-free. s_pTraceShell is set once the shell exists; DumpTrace is
-//  one-shot and self-guards. The exception then goes on to Windows Error
-//  Reporting, which ends the process and logs it.
+//  With --trace active, a crash also writes the CPU execution-trace ring
+//  (including for the illegal-opcode __debugbreak with no debugger attached).
+//  A CPU fault is handled on the CPU thread, which writes the ring, so the
+//  trace is race-free there. s_pTraceShell is set once the shell exists;
+//  DumpTrace is one-shot and self-guards.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 static EmulatorShell * s_pTraceShell = nullptr;
 
-// The folder the dump goes to, copied here at startup. The filter must not
-// run the data folder choice, which verifies a signature and allocates.
-static wchar_t         s_szCrashFolder[MAX_PATH] = {};
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PrepareCrashDumpFolder
-//
-//  Copies <data folder>\CrashDumps into s_szCrashFolder, so the crash filter
-//  needs only that buffer. Leaves it empty when the data folder is empty or
-//  the path doesn't fit, and then no dump is written.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static void PrepareCrashDumpFolder()
+static void WriteTraceAfterCrash()
 {
-    HRESULT   hr         = S_OK;
-    fs::path  folder;
-    size_t    length     = 0;
-    bool      hasFolder  = false;
-    bool      fitsBuffer = false;
-    errno_t   err        = 0;
-
-
-
-    folder    = PathResolver::GetDataFolder();
-    hasFolder = !folder.empty();
-    CBR (hasFolder);
-
-    folder    /= L"CrashDumps";
-    length     = folder.native().size();
-    fitsBuffer = length < MAX_PATH;
-    CBR (fitsBuffer);
-
-    err = wcscpy_s (s_szCrashFolder, MAX_PATH, folder.c_str());
-    CBRA (err == 0);
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WriteCrashDump
-//
-//  The dump's path is built on the stack, since the heap may be what failed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static void WriteCrashDump (EXCEPTION_POINTERS * info)
-{
-    wchar_t                         path[MAX_PATH]   = {};
-    SYSTEMTIME                      now              = {};
-    HANDLE                          file             = INVALID_HANDLE_VALUE;
-    MINIDUMP_EXCEPTION_INFORMATION  exception        = { GetCurrentThreadId(), info, FALSE };
-
-
-
-    if (s_szCrashFolder[0] != L'\0')
-    {
-        (void) CreateDirectoryW (s_szCrashFolder, nullptr);
-        GetLocalTime (&now);
-
-        if (swprintf_s (path, MAX_PATH, L"%s\\Casso-%04u%02u%02u-%02u%02u%02u.dmp", s_szCrashFolder, now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond) > 0)
-        {
-            file = CreateFileW (path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        }
-    }
-
-    if (file != INVALID_HANDLE_VALUE)
-    {
-        (void) MiniDumpWriteDump (GetCurrentProcess(), GetCurrentProcessId(), file,
-                                  static_cast<MINIDUMP_TYPE> (MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules),
-                                  &exception, nullptr, nullptr);
-        CloseHandle (file);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CrashFilter
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static LONG WINAPI CrashFilter (EXCEPTION_POINTERS * info)
-{
-    WriteCrashDump (info);
-
     if (s_pTraceShell != nullptr)
     {
         s_pTraceShell->DumpTrace (L"crash");
     }
-
-    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 
@@ -1206,6 +1281,7 @@ extern "C" int WINAPI wCassoMain (
 
     HRESULT                              hr            = S_OK;
     wstring                              machineName;
+    EmulatorShell::DiskPaths             diskPaths;
     wstring                              disk1Path;
     wstring                              disk2Path;
     wstring                              tapePath;
@@ -1232,8 +1308,7 @@ extern "C" int WINAPI wCassoMain (
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     UNREFERENCED_PARAMETER (hPrevInstance);
-    PrepareCrashDumpFolder();
-    SetUnhandledExceptionFilter (CrashFilter);
+    CrashDumps::Install (PathResolver::GetDataFolder(), WriteTraceAfterCrash);
     shell->SetStartupShowCommand (nCmdShow);
 
     // Per-monitor DPI awareness v2. Without this Windows bitmap-scales
@@ -1311,6 +1386,7 @@ extern "C" int WINAPI wCassoMain (
     BAIL_OUT_IF (!parsed.explore.empty(), S_OK);
 
     machineName   = TextEncoding::NarrowToWide (parsed.machine);
+    diskPaths     = { ToShellPath (parsed.disk1), ToShellPath (parsed.disk2), ToShellPath (parsed.disk3), ToShellPath (parsed.disk4) };
     disk1Path     = TextEncoding::NarrowToWide (parsed.disk1);
     disk2Path     = TextEncoding::NarrowToWide (parsed.disk2);
     tapePath      = TextEncoding::NarrowToWide (parsed.tape);
@@ -1319,6 +1395,8 @@ extern "C" int WINAPI wCassoMain (
     noImageWatch  = parsed.noImageWatch;
 
     shell->SetImageWatchDisabled (noImageWatch);
+    shell->SetOpenDebuggerAtStart (parsed.openDebugger);
+    shell->SetSavedStateChoice (parsed.savedState);
 
     if (parsed.hasSeed)
     {
@@ -1372,7 +1450,7 @@ extern "C" int WINAPI wCassoMain (
 
     // --trace: size the CPU ring before the CPU thread starts, so an
     // illegal-opcode/__debugbreak or any unhandled exception flushes the
-    // trace to a file on the way out through CrashFilter.
+    // trace to a file on the way out through CrashDumps.
     if (traceCapacity > 0)
     {
         shell->SetTraceCapacity (traceCapacity);
@@ -1383,7 +1461,7 @@ extern "C" int WINAPI wCassoMain (
     // JSON configs (extracts embedded resources on first run if the
     // user is running a loose casso.exe with no Machines/ folder).
     {
-        HRESULT  hrBoot   = AssetBootstrap::EnsureMachineConfigs (hInstance);
+        HRESULT  hrBoot   = AssetBootstrap::EnsureMachineConfigs (hInstance, parsed.machine);
         HRESULT  hrThemes = S_OK;
         HRESULT  hrSounds = S_OK;
         HRESULT  hrFont   = S_OK;
@@ -1419,7 +1497,7 @@ extern "C" int WINAPI wCassoMain (
     // saved machine boots.
     if (!parsed.launch.empty())
     {
-        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, disk2Path, userExited, config);
     }
     else if (!parsed.open.empty() || !parsed.choose.empty())
     {
@@ -1427,19 +1505,33 @@ extern "C" int WINAPI wCassoMain (
     }
     else
     {
-        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path,
+                                     std::ranges::any_of (diskPaths, [] (const string & path) { return !path.empty(); }) || !tapePath.empty(),
+                                     userExited, config);
     }
 
     CHR (hr);
     BAIL_OUT_IF (userExited, S_OK);
+
+    // The boot disk picker can choose drive 1's disk, and --launch can put its
+    // images in drives 1 and 2.
+    diskPaths[0] = fs::path (disk1Path).string();
+    diskPaths[1] = fs::path (disk2Path).string();
+
+    // --disk3 and --disk4 are for an Apple /// with that many drives.
+    for (size_t drive = Disk2Controller::kDriveCount; drive < diskPaths.size(); drive++)
+    {
+        bool  isOnMachine = diskPaths[drive].empty() || (int) drive < GetFloppyDriveCount (config);
+
+        CBRN (isOnMachine, format (L"This machine has no drive {}.", drive + 1).c_str());
+    }
 
     // Initialize emulator. EmulatorShell::Initialize records the
     // chosen machine into GlobalUserPrefs.lastSelectedMachine and
     // flushes it to UserPrefs.json so the next launch boots the
     // same machine without --machine.
     hr = shell->Initialize (hInstance, machineName, config,
-                            fs::path (disk1Path).string(),
-                            fs::path (disk2Path).string(),
+                            diskPaths,
                             fs::path (tapePath).string());
     CHRN (hr, L"Failed to initialize emulator");
 
@@ -1447,7 +1539,7 @@ extern "C" int WINAPI wCassoMain (
 
     // No trace dump on a normal exit: --trace can stay on for weeks waiting
     // for a fault, and a file on every exit would bury the one that matters.
-    // Debug > Save CPU trace writes it on request, and TraceCrashFilter on a
+    // Debug > Save CPU trace writes it on request, and CrashDumps on a
     // crash.
     exitCode = shell->RunMessageLoop();
 

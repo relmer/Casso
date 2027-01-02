@@ -41,17 +41,22 @@
 // <Name>.json) into `outDefault`. S_OK on a clean parse;
 // HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) when there is no such file,
 // which callers treat as "this machine has no saved config" rather than a
-// failure; any other error HRESULT is a real load/parse failure.
-HRESULT DiskSettings::LoadMachineDefaultJson (const std::wstring  & machineName,
-                                JsonValue           & outDefault)
+// failure; any other error HRESULT is a real load/parse failure. The file
+// is read through `fileSystem`, the file system the caller passes in.
+HRESULT DiskSettings::LoadMachineDefaultJson (IFileSystem         & fileSystem,
+                                              const std::wstring  & machineName,
+                                              JsonValue           & outDefault)
 {
     std::vector<fs::path> searchPaths;
     fs::path              configRelPath;
     fs::path              configPath;
-    std::string           jsonText;
+    std::string           diskText;
+    std::string           embeddedText;
     JsonParseError        parseErr;
     HRESULT               hr            = S_OK;
+    HRESULT               hrEmbedded    = S_OK;
     bool                  wasFound      = false;
+    size_t                i             = 0;
 
 
 
@@ -59,15 +64,22 @@ HRESULT DiskSettings::LoadMachineDefaultJson (const std::wstring  & machineName,
                                                       PathResolver::GetWorkingDirectory());
     configRelPath = fs::path ("Machines") / fs::path (machineName).string()
                                           / (fs::path (machineName).string() + ".json");
-    configPath    = PathResolver::FindFile (searchPaths, configRelPath);
-    wasFound      = !configPath.empty();
+
+    for (i = 0; !wasFound && i < searchPaths.size(); i++)
+    {
+        configPath = searchPaths[i] / configRelPath;
+        wasFound   = fileSystem.Exists (configPath.wstring());
+    }
 
     CBREx (wasFound, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
 
-    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    hr = fileSystem.ReadAllText (configPath.wstring(), diskText);
     CHR (hr);
 
-    hr = JsonParser::Parse (jsonText, outDefault, parseErr);
+    hrEmbedded = MachineConfigSource::GetEmbeddedText (GetModuleHandleW (nullptr), machineName, embeddedText);
+    IGNORE_RETURN_VALUE (hrEmbedded, S_OK);
+
+    hr = JsonParser::Parse (MachineConfigSource::ChooseText (diskText, embeddedText).text, outDefault, parseErr);
     CHR (hr);
 
 Error:
@@ -144,7 +156,7 @@ HRESULT DiskSettings::ReadSavedDiskPath (
 
     outPath.clear();
 
-    CBRAEx (drive >= 0 && drive <= 1, E_INVALIDARG);
+    CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
     hr = ReadSavedPath (store, fs, GetDiskPathKey (slot, drive).c_str(), machineName, outPath);
     CHR (hr);
@@ -227,7 +239,7 @@ HRESULT DiskSettings::ReadSavedPath (
     hasMachine = !machineName.empty();
     CBRAEx (hasMachine, E_INVALIDARG);
 
-    hr = LoadMachineDefaultJson (machineName, defaultJson);
+    hr = LoadMachineDefaultJson (fs, machineName, defaultJson);
     BAIL_OUT_IF (hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND), S_OK);
     CHR (hr);
 
@@ -279,14 +291,13 @@ HRESULT DiskSettings::WriteSavedDiskPath (
     const std::wstring & machineName,
     const std::wstring & path)
 {
-    HRESULT                                         hr           = S_OK;
+    HRESULT                                         hr = S_OK;
     std::wstring                                    stored;
     std::vector<std::pair<std::string, JsonValue>>  values;
-    bool                                            driveInRange = drive >= 0 && drive <= 1;
 
 
 
-    CBRAEx (driveInRange, E_INVALIDARG);
+    CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
     stored = PathResolver::MakeExeRelativePath (path);
     values.emplace_back (GetDiskPathKey (slot, drive), JsonValue (WideToUtf8 (stored)));
@@ -399,8 +410,6 @@ HRESULT DiskSettings::WriteSavedUiPrefs (
 {
     HRESULT      hr            = S_OK;
     JsonValue    defaultJson;
-    JsonValue    mergedJson;
-    JsonValue    updatedJson;
     std::string  machineNarrow;
     bool         hasMachine    = !machineName.empty();
     bool         hasValues     = !values.empty();
@@ -409,20 +418,13 @@ HRESULT DiskSettings::WriteSavedUiPrefs (
 
     CBRAEx (hasMachine && hasValues, E_INVALIDARG);
 
-    hr = LoadMachineDefaultJson (machineName, defaultJson);
+    hr = LoadMachineDefaultJson (fs, machineName, defaultJson);
     BAIL_OUT_IF (hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND), S_OK);
     CHR (hr);
 
     machineNarrow = WideToUtf8 (machineName);
 
-    hr = store.Load (machineNarrow, defaultJson, fs, mergedJson);
-    CHR (hr);
-
-    BAIL_OUT_IF (mergedJson.GetType() != JsonType::Object, S_OK);
-
-    updatedJson = UserConfigStore::SpliceUiPrefs (mergedJson, values);
-
-    hr = store.SaveDelta (machineNarrow, updatedJson, defaultJson, fs);
+    hr = store.UpdateUiPrefs (machineNarrow, defaultJson, values, fs);
     CHR (hr);
 
 Error:

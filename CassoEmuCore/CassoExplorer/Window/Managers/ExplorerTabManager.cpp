@@ -139,8 +139,9 @@ void ExplorerTabManager::Layout (const RECT & rect)
 //  ExplorerTabManager::HandleTabsMouse
 //
 //  The tabs' mouse handler. A drag whose button came up away from the
-//  window is canceled; a right-click on a tab opens its menu. The hover
-//  goes off as the pointer moves off the strip.
+//  window is canceled; a right-click on a tab opens its menu as the button
+//  comes up, as Explorer's does. The hover goes off as the pointer moves off
+//  the strip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -161,8 +162,26 @@ bool ExplorerTabManager::HandleTabsMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && over && m_tabs->HitTest (point.x, point.y) >= 0)
     {
-        m_context.input.ReleasePressed();
-        ShowTabContextMenu (point.x, point.y, m_tabs->HitTest (point.x, point.y));
+        m_menuTab = m_tabs->HitTest (point.x, point.y);
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Leave)
+    {
+        m_menuTab = -1;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_menuTab >= 0)
+    {
+        int  tab = m_menuTab;
+
+        m_menuTab = -1;
+
+        if (over)
+        {
+            ShowTabContextMenu (point.x, point.y, tab);
+        }
+
         return true;
     }
 
@@ -502,6 +521,37 @@ void ExplorerTabManager::ShowTabContextMenu (int x, int y, int index)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTabManager::ShowKeyboardMenu
+//
+//  The Menu key's and Shift+F10's menu: the selected tab's, under its left
+//  edge.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerTabManager::ShowKeyboardMenu()
+{
+    int   selected = m_tabs->GetSelected();
+    RECT  tab      = {};
+
+
+
+    if (selected < 0)
+    {
+        return false;
+    }
+
+    tab = m_tabs->GetTabScreenRect (selected);
+    ShowTabContextMenu (std::max (tab.left, m_tabs->GetBounds().left), tab.bottom, selected);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTabManager::FillTabs
 //
 //  Tabs from the left of the strip, labeled by where each tab is. They share
@@ -542,7 +592,14 @@ void ExplorerTabManager::FillTabs()
         switch (location.kind)
         {
             case Location::Kind::None:          tab.icon = m_context.shellIcons.GetForPath (IShellItemVerbs::kHomeTreeId, true); break;
-            case Location::Kind::Root:          tab.icon = m_context.shellIcons.GetForKind ((location.path == TreeModel::kCassoRootId) ? IShellIcons::Kind::Casso : (location.path == TreeModel::kCassoLinkRootId || location.path.starts_with (TreeModel::kLinkRootTag)) ? IShellIcons::Kind::AppleMachine : IShellIcons::Kind::ThisPc); break;
+            case Location::Kind::Root:
+                tab.icon = m_context.shellIcons.GetForKind ((location.path == TreeModel::kCassoRootId)                ? IShellIcons::Kind::Casso
+                                                          : (location.path == TreeModel::kDriveTestId)                ? IShellIcons::Kind::DiskReads
+                                                          : (location.path == TreeModel::kCassoLinkRootId
+                                                             || location.path.starts_with (TreeModel::kLinkRootTag)) ? IShellIcons::Kind::AppleMachine
+                                                                                                                      : IShellIcons::Kind::ThisPc);
+                break;
+
             case Location::Kind::RecycleBin:    tab.icon = m_context.shellIcons.GetForKind (IShellIcons::Kind::RecycleBin); break;
             case Location::Kind::DiskDirectory: tab.icon = m_context.shellIcons.GetForKind (IShellIcons::Kind::Folder); break;
             case Location::Kind::DiskImage:     tab.icon = m_context.shellIcons.GetForPath (location.path, false);     break;

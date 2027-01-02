@@ -33,10 +33,10 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"No Full Send is in progress. Press F on the Apple's CassoLink screen to start one."), FullSendPanel::DescribeActivity (snapshot));
+        Assert::AreEqual (std::wstring (L"No Full Send is in progress. Press F on the computer's CassoLink screen to start one."), FullSendPanel::DescribeActivity (snapshot));
 
         snapshot.activity = FullSendActivity::Starting;
-        Assert::AreEqual (std::wstring (L"The Apple is waiting for disks to send."), FullSendPanel::DescribeActivity (snapshot), L"No model");
+        Assert::AreEqual (std::wstring (L"The computer is waiting for disks to send."), FullSendPanel::DescribeActivity (snapshot), L"No model");
         Assert::AreEqual (std::wstring (L"The Apple //c is waiting for disks to send."), FullSendPanel::DescribeActivity (snapshot, L"Apple //c (ROM 3)"), L"The model without its ROM");
 
         snapshot.activity = FullSendActivity::WaitingForDisk;
@@ -52,7 +52,7 @@ public:
 
         snapshot.activity = FullSendActivity::WaitingForApple;
         snapshot.waited   = 7.2;
-        Assert::AreEqual (std::wstring (L"Waiting for the Apple to reply, 0:07."), FullSendPanel::DescribeActivity (snapshot));
+        Assert::AreEqual (std::wstring (L"Waiting for the computer to reply, 0:07."), FullSendPanel::DescribeActivity (snapshot));
 
         snapshot.activity = FullSendActivity::Ended;
         snapshot.reason   = "Q was pressed on the Apple.";
@@ -149,6 +149,22 @@ public:
         drive.state     = FullSendDiskState::Sent;
         drive.badBlocks = 2;
         Assert::AreEqual (std::wstring (L"800K, 2 unreadable blocks"), FullSendPanel::DescribeBlocks (drive));
+    }
+
+
+
+    //  A disk whose free blocks aren't read has the count of the others.
+    TEST_METHOD (A35InchDiskWithFreeBlocksSkipped_CountsTheUsedOnes)
+    {
+        FullSendDriveStatus  drive;
+
+
+
+        drive.blocks     = 1600;
+        drive.skipped    = 1500;
+        drive.blocksRead = 40;
+        drive.state      = FullSendDiskState::Sending;
+        Assert::AreEqual (std::wstring (L"800K, 40 of 100 used blocks read"), FullSendPanel::DescribeBlocks (drive));
     }
 
 
@@ -588,19 +604,23 @@ public:
         Assert::AreEqual (color, swatches[2].argb);
     }
 
-    //  A double-click on a disk's row opens it, and one click doesn't; a
-    //  right press on a row or on the activity list opens its menu.
+    //  A double-click on a disk's row opens it, and one click doesn't. A
+    //  right-click on a row or on the activity list has its menu, and the
+    //  keyboard has the activity list's.
     TEST_METHOD (ADisksRow_TakesADoubleClickAndARightClick)
     {
-        FullSendPanel             panel;
-        MockDxuiPainter           painter;
-        MockDxuiTextRenderer      text;
-        MockDxuiTheme             theme;
-        DxuiDpiScaler             scaler;
-        DxuiMouseEvent            mouse;
-        std::vector<std::string>  opened;
-        std::vector<std::string>  menus;
-        float                     lineH = scaler.ToPxf (FullSendPanel::kLineDip);
+        FullSendPanel                   panel;
+        MockDxuiPainter                 painter;
+        MockDxuiTextRenderer            text;
+        MockDxuiTheme                   theme;
+        DxuiDpiScaler                   scaler;
+        DxuiMouseEvent                  mouse;
+        std::vector<std::string>        opened;
+        std::vector<std::string>        menus;
+        std::vector<DxuiPopupMenuItem>  items;
+        DxuiContextMenuRequest          request;
+        POINT                           at      = {};
+        float                           lineH   = scaler.ToPxf (FullSendPanel::kLineDip);
 
 
 
@@ -608,7 +628,11 @@ public:
         panel.SetView (MakeView());
         panel.Paint   (painter, text, theme);
         panel.SetOnOpenDisk ([&opened] (const std::string & file) { opened.push_back (file); });
-        panel.SetOnMenu     ([&menus] (const std::string & file, POINT) { menus.push_back (file); });
+        panel.SetMenu ([&menus] (const std::string & file)
+        {
+            menus.push_back (file);
+            return std::vector<DxuiPopupMenuItem> { DxuiPopupMenuItem::ForSeparator() };
+        });
 
         mouse.kind        = DxuiMouseEventKind::Down;
         mouse.button      = DxuiMouseButton::Left;
@@ -621,15 +645,24 @@ public:
         Assert::AreEqual ((size_t) 1, opened.size());
         Assert::AreEqual (std::string ("0001.dsk"), opened[0]);
 
-        mouse.button = DxuiMouseButton::Right;
-        Assert::IsTrue (panel.OnMouse (mouse));
+        mouse.kind      = DxuiMouseEventKind::Up;
+        mouse.button    = DxuiMouseButton::Right;
+        request.pointPx = mouse.positionDip;
+        Assert::IsFalse (panel.OnMouse (mouse), L"The release is for the window, which opens the menu");
+        Assert::IsTrue  (panel.TryGetContextMenu (request, items, at));
 
-        mouse.positionDip = { 10, (LONG) (FindTextTop (text, L"10:02:15") + lineH / 2.0f) };
-        Assert::IsTrue (panel.OnMouse (mouse));
+        request.pointPx = { 10, (LONG) (FindTextTop (text, L"10:02:15") + lineH / 2.0f) };
+        Assert::IsTrue  (panel.TryGetContextMenu (request, items, at));
 
         Assert::AreEqual ((size_t) 2, menus.size());
         Assert::AreEqual (std::string ("0001.dsk"), menus[0]);
         Assert::IsTrue   (menus[1].empty(), L"The activity list's menu");
+
+        request.isKeyboard = true;
+        Assert::IsTrue   (panel.TryGetContextMenu (request, items, at));
+        Assert::AreEqual ((size_t) 3, menus.size());
+        Assert::IsTrue   (menus[2].empty());
+        Assert::IsTrue   (panel.IsOverActivity (at), L"At the activity list");
     }
 
     //  A disk's menu has Open and Inspect disk image, and Disk properties for

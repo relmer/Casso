@@ -231,11 +231,6 @@ void InspectorToolbar::Update()
 void InspectorToolbar::Tick (int64_t nowMs)
 {
     m_modes->Tick (nowMs);
-
-    if (m_tools->WantsTick())
-    {
-        m_tools->TickMenus (nowMs);
-    }
 }
 
 

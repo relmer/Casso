@@ -44,7 +44,7 @@ public:
         Assert::IsTrue ((machine.GetCpu() != nullptr && machine.GetMmu() != nullptr), L"//e wiring must be complete");
 
         machine.PowerCycle();
-        machine.RunCycles  (kColdBootCycles);
+        machine.GetRunner().RunCycles (kColdBootCycles);
     }
 
     ////////////////////////////////////////////////////////////////////////
@@ -155,7 +155,7 @@ public:
         Assert::AreEqual (size_t (14), consumed2,
             L"PRINT \"HELLO\" + Return should be fully consumed");
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         rows = TextScreenScraper::Scrape (machine);
 
@@ -212,7 +212,7 @@ public:
         Assert::AreEqual (size_t (5), consumed,
             L"PR#3 + Return should be fully consumed");
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         Assert::IsTrue (machine.GetRefs().iieSoftSwitches->Is80ColMode(),
             L"PR#3 must engage 80-col mode (Is80ColMode==true)");
@@ -247,7 +247,7 @@ public:
         consumed = KeystrokeInjector::InjectLine (machine, "PR#3");
         Assert::AreEqual (size_t (5), consumed);
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         Assert::IsTrue (machine.GetRefs().iieSoftSwitches->Is80ColMode(),
             L"80-col must be active before the long PRINT");
@@ -259,7 +259,7 @@ public:
         Assert::IsTrue (consumed >= 60,
             L"Long PRINT line must be fully consumed");
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         rows = TextScreenScraper::Scrape (machine);
 
@@ -292,9 +292,9 @@ public:
         Assert::AreEqual (Byte (0x00),
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC062) & kBitSeven),
             L"$C062 bit 7 must read 0 with Closed Apple released");
-        Assert::AreEqual (Byte (0x00),
+        Assert::AreEqual (kBitSeven,
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC063) & kBitSeven),
-            L"$C063 bit 7 must read 0 with Shift released");
+            L"$C063 bit 7 must read 1 with Shift released");
 
         machine.GetRefs().iieKeyboard->SetOpenApple   (true);
         machine.GetRefs().iieKeyboard->SetClosedApple (true);
@@ -306,9 +306,9 @@ public:
         Assert::AreEqual (kBitSeven,
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC062) & kBitSeven),
             L"$C062 bit 7 must read 1 with Closed Apple pressed");
-        Assert::AreEqual (kBitSeven,
+        Assert::AreEqual (Byte (0x00),
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC063) & kBitSeven),
-            L"$C063 bit 7 must read 1 with Shift pressed");
+            L"$C063 bit 7 must read 0 with Shift pressed");
 
         machine.GetRefs().iieKeyboard->SetOpenApple   (false);
         machine.GetRefs().iieKeyboard->SetClosedApple (false);
@@ -318,7 +318,7 @@ public:
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC061) & kBitSeven));
         Assert::AreEqual (Byte (0x00),
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC062) & kBitSeven));
-        Assert::AreEqual (Byte (0x00),
+        Assert::AreEqual (kBitSeven,
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC063) & kBitSeven));
     }
 };

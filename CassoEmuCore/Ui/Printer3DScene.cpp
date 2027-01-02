@@ -62,6 +62,26 @@ HRESULT Printer3DScene::Initialize (ID3D11Device * device, ID3D11DeviceContext *
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Printer3DScene::ReleaseDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Printer3DScene::ReleaseDevice()
+{
+    m_renderer.Shutdown();
+
+    m_context       = nullptr;
+    m_shadowsReady  = false;
+    m_contentWidth  = 0;
+    m_contentHeight = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Printer3DScene::SetModel
 //
 //  Loads the model and lays the paper path against its platen. The sheet
@@ -1096,7 +1116,7 @@ HRESULT Printer3DScene::RenderOcclusion (const Frame & frame)
     CHRA (hr);
 
     hr    = DrawCasters (frame.mvp, frame.viewport, false);
-    hrEnd = m_renderer.EndOcclusionPass (frame.proj, invProj);
+    hrEnd = m_renderer.EndOcclusionPass (frame.viewport, frame.proj, invProj);
     CHRA (hr);
     CHRA (hrEnd);
 

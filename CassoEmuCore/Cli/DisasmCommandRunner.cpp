@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DisasmCommandRunner.h"
+#include "Ca65Processor.h"
 #include "CommandLineParser.h"
 #include "Cpu.h"
 #include "Cpu65C02Table.h"
@@ -8,6 +9,7 @@
 #include "DialectRegistry.h"
 #include "FileTypes/ExecutionTrace.h"
 #include "FileTypes/SourceDisassembler.h"
+#include "InstructionSetProvider.h"
 #include "OpcodeTable.h"
 #include "Parser.h"
 
@@ -31,7 +33,7 @@ DisasmCommandResult DisasmCommandRunner::Run (
     Cpu                       cpu;
     const Microcode         * table    = options.isCmos ? GetCpu65C02InstructionSet() : cpu.GetInstructionSet();
     std::optional<Word>       header   = options.hasOrigin ? std::nullopt : ReadHeaderAddress (input);
-    std::string               problem  = CheckLabels (options, OpcodeTable (table));
+    std::string               problem  = CheckLabels (options, table);
     ExecutionTrace            executed;
     SourceDisassemblyRequest  request;
     SourceDisassembly         disassembly;
@@ -134,18 +136,32 @@ std::optional<Word> DisasmCommandRunner::ReadHeaderAddress (std::span<const Byte
 //
 //  DisasmCommandRunner::CheckLabels
 //
+//  An instruction can't be a label. ca65 has it in either case, and has the
+//  undocumented ones when the program does.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string DisasmCommandRunner::CheckLabels (const CommandLineOptions::DisasmOptions & options, const OpcodeTable & opcodes)
+std::string DisasmCommandRunner::CheckLabels (const CommandLineOptions::DisasmOptions & options, const Microcode * instructionSet)
 {
-    const char  * extraCharacters = DialectRegistry::Get (options.dialect).GetExtraSymbolCharacters();
+    const char              * extraCharacters = DialectRegistry::Get (options.dialect).GetExtraSymbolCharacters();
+    InstructionSetProvider    instructionSets (instructionSet);
+    Ca65Processor             processor       (instructionSets);
+    bool                      isCa65          = options.dialect == DialectId::Ca65;
 
 
+
+    processor.Select (options.isCmos ? Ca65Processor::Model::Cmos65C02 : Ca65Processor::Model::Nmos6502X);
 
     for (const auto & [address, label] : options.labels)
     {
         std::string  reason;
-        HRESULT      hr     = Parser::ValidateLabel (label, opcodes, reason, extraCharacters);
+        HRESULT      hr     = Parser::ValidateLabel (label, instructionSets.GetBase(), reason, extraCharacters);
+
+        if (SUCCEEDED (hr) && isCa65 && processor.IsInstruction (label))
+        {
+            hr     = E_INVALIDARG;
+            reason = "Label name conflicts with mnemonic: " + label;
+        }
 
         if (FAILED (hr))
         {

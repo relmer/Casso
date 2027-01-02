@@ -299,6 +299,120 @@ public:
 
 
 
+    //  With headers that don't select, a press on one or the keyboard moving to
+    //  it doesn't change the selection.
+    TEST_METHOD (HeaderThatDoesNotSelect_TakesTheFocusAlone)
+    {
+        DxuiListView  list;
+
+        ConfigureList (list, 6);
+        list.SetHeaderSelects (false);
+        list.SetGroups ({ { L"A", 0 }, { L"B", 3 } });
+        list.SetSelectedRow (1);
+
+        list.AsControl().OnMouse (Press (200, 125));
+        Assert::AreEqual (1, list.GetFocusedGroup());
+        Assert::AreEqual ((size_t) 1, list.GetSelectedRows().size());
+        Assert::IsTrue   (list.IsRowSelected (1));
+
+        list.AsControl().OnMouse (Press (200, 125));
+        Assert::IsTrue   (list.IsGroupCollapsed (1), L"the second press of a double-click");
+        Assert::AreEqual ((size_t) 1, list.GetSelectedRows().size());
+    }
+
+
+
+    //  A header's check box toggles by a press or by Space on the header. The
+    //  group stays open and the selection is the same.
+    TEST_METHOD (HeaderCheck_TogglesByPressAndSpace)
+    {
+        DxuiListView                       list;
+        DxuiListView::Group                on      { L"A", 0 };
+        DxuiListView::Group                fixed   { L"B", 3 };
+        std::vector<std::pair<int, bool>>  toggles;
+        RECT                               box     = {};
+
+        on.check    = DxuiListView::Cell::Check::On;
+        fixed.check = DxuiListView::Cell::Check::OffFixed;
+
+        ConfigureList (list, 6);
+        list.SetKeyboardColumnNav   (true);
+        list.SetGroups              ({ on, fixed });
+        list.SetOnGroupCheckToggled ([&] (int group, bool checked) { toggles.push_back ({ group, checked }); });
+
+        Assert::IsTrue   (list.TryGetGroupCheckRectPx (0, box));
+        list.AsControl().OnMouse (Press ((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+
+        Assert::AreEqual ((size_t) 1, toggles.size());
+        Assert::IsTrue   (toggles[0] == std::pair<int, bool> { 0, false });
+        Assert::IsFalse  (list.IsGroupCollapsed (0));
+        Assert::IsTrue   (list.GetSelectedRows().empty());
+
+        list.OnKey (Key (VK_SPACE));
+        Assert::AreEqual ((size_t) 2, toggles.size(), L"the header has the keyboard after the press");
+
+        Assert::IsTrue   (list.TryGetGroupCheckRectPx (1, box));
+        list.AsControl().OnMouse (Press ((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+        Assert::AreEqual ((size_t) 2, toggles.size(), L"a fixed box stays as it is");
+    }
+
+
+
+    //  A key matches the groups set again, so the group stays open with a new
+    //  count in the label.
+    TEST_METHOD (SetGroups_MatchesByKey)
+    {
+        DxuiListView         list;
+        DxuiListView::Group  group { L"user (2)", 0, true };
+
+        group.key = L"user";
+
+        ConfigureList (list, 3);
+        list.SetGroups ({ group });
+        Assert::IsTrue (list.IsGroupCollapsed (0));
+
+        list.SetGroupCollapsed (0, false);
+        group.label = L"user (3)";
+        list.SetGroups ({ group });
+        Assert::IsFalse (list.IsGroupCollapsed (0));
+    }
+
+
+
+    //  Focus on a list whose groups are all closed goes to the first header, a
+    //  tip is the header's, and neither typing nor a search finds a row in a
+    //  closed group.
+    TEST_METHOD (CollapsedRows_AreNotFocusedOrFound)
+    {
+        DxuiListView         list;
+        DxuiListView::Group  group { L"A", 0, true };
+        DxuiTip              tip;
+        DxuiKeyEvent         typed;
+        int                  index = 0;
+        int                  count = 0;
+
+        group.tip = L"In the user table";
+
+        ConfigureList (list, 3);
+        list.SetKeyboardColumnNav (true);
+        list.SetGroups ({ group });
+        list.OnFocusChanged (true);
+
+        Assert::AreEqual (0, list.GetFocusedGroup());
+        Assert::IsTrue   (list.TryGetTip (POINT { 100, 5 }, tip));
+        Assert::AreEqual (std::wstring (L"In the user table"), tip.text);
+
+        (void) list.SelectMatch (L"row", false, false, false, true, index, count);
+        Assert::AreEqual (0, count);
+
+        typed.kind = DxuiKeyEventKind::Char;
+        typed.vk   = L'r';
+        list.OnKey (typed);
+        Assert::AreEqual (0, list.GetFocusedGroup());
+    }
+
+
+
     //  Down from the last row of A reaches B's header, selecting B's rows;
     //  Left there collapses B and Right opens it.
     TEST_METHOD (Keys_HeaderIsAStopAndLeftRightToggle)
@@ -325,6 +439,45 @@ public:
         Assert::AreEqual (-1, list.GetFocusedGroup());
         Assert::AreEqual ( 3, list.GetSelectedRow());
     }
+
+
+    //  With one row selected at a time, a header is selected with no row, by
+    //  key or by click, and every move is reported.
+    TEST_METHOD (SingleSelect_AHeaderIsSelectedWithNoRow)
+    {
+        DxuiListView      list;
+        std::vector<int>  reported;
+
+        ConfigureList (list, 6);
+        list.SetMultiSelect        (false);
+        list.SetKeyboardColumnNav  (true);
+        list.SetKeyboardMoveNotify (true);
+        list.SetOnSelectionChanged ([&reported] (int row) { reported.push_back (row); });
+        list.OnFocusChanged (true);
+        list.SetGroups ({ { L"A", 0 }, { L"B", 3 } });
+        list.SetSelectedRow (2);
+
+        list.OnKey (Key (VK_DOWN));
+        Assert::AreEqual ( 1, list.GetFocusedGroup());
+        Assert::AreEqual (-1, list.GetSelectedRow());
+
+        list.OnKey (Key (VK_DOWN));
+        Assert::AreEqual (-1, list.GetFocusedGroup());
+        Assert::AreEqual ( 3, list.GetSelectedRow());
+
+        list.OnKey (Key (VK_END));
+        Assert::AreEqual ( 5, list.GetSelectedRow());
+        Assert::IsTrue   (reported == std::vector<int> { -1, 3, 5 });
+
+        list.AsControl().OnMouse (Press (15, 5));
+        Assert::IsTrue   (list.IsGroupCollapsed (0));
+        Assert::AreEqual ( 0, list.GetFocusedGroup());
+        Assert::AreEqual (-1, list.GetSelectedRow());
+
+        list.SetSelectedRow (4);
+        Assert::AreEqual (-1, list.GetFocusedGroup());
+    }
+
 
 
     //  Rows chosen from a header take Ctrl clicks as any selection does,

@@ -1,4 +1,4 @@
-﻿#include "resource.h"
+#include "resource.h"
 #include "Shaders\\ShaderResourceIds.h"
 #include <windows.h>
 #include "Version.h"    // single source of truth for the app version
@@ -32,6 +32,9 @@ IDR_MACHINE_APPLE2PLUS  RCDATA "..\\Resources\\Machines\\Apple2Plus\\Apple2Plus.
 IDR_MACHINE_APPLE2E     RCDATA "..\\Resources\\Machines\\Apple2e\\Apple2e.json"
 IDR_MACHINE_APPLE2C     RCDATA "..\\Resources\\Machines\\Apple2c\\Apple2c.json"
 IDR_MACHINE_APPLE2C_PLUS RCDATA "..\\Resources\\Machines\\Apple2cPlus\\Apple2cPlus.json"
+IDR_MACHINE_APPLE2E_GS  RCDATA "..\\Resources\\Machines\\Apple2eGs\\Apple2eGs.json"
+IDR_MACHINE_APPLE3 RCDATA "..\\Resources\\Machines\\Apple3\\Apple3.json"
+IDR_MACHINE_APPLE3_PLUS RCDATA "..\\Resources\\Machines\\Apple3Plus\\Apple3Plus.json"
 IDR_MACHINE_APPLE2E_ENHANCED RCDATA "..\\Resources\\Machines\\Apple2eEnhanced\\Apple2eEnhanced.json"
 
 // Embedded built-in theme files (extracted on first run by
@@ -68,6 +71,11 @@ IDR_MODEL_PROFILE_MESH             RCDATA "ProFile.dmesh"
 IDR_MODEL_UNIDISK35_MESH           RCDATA "UniDisk35.dmesh"
 IDR_MODEL_APPLE35_MESH             RCDATA "Apple35Drive.dmesh"
 IDR_MODEL_SIDER_MESH               RCDATA "Sider.dmesh"
+IDR_MODEL_DISK3_MESH               RCDATA "Disk3.dmesh"
+IDR_MODEL_APPLE3_MESH              RCDATA "Apple3.dmesh"
+IDR_MODEL_APPLE3_SWITCH_MESH       RCDATA "Apple3Switch.dmesh"
+IDR_MODEL_APPLE3_PROFILE_CARD_MESH RCDATA "Apple3ProFileCard.dmesh"
+IDR_MODEL_MONITOR3_MESH            RCDATA "Monitor3.dmesh"
 
 // Embedded ImageWriter II mechanical sound set (extracted to the asset base by
 // EnsureImageWriterSounds; decoded by PrinterAudioSource). CC BY 4.0 -- see
@@ -100,32 +108,6 @@ IDR_SOUND_SONY35_SEEK             RCDATA "..\\Assets\\Drive Sounds\\Sony 3.5\\35
 IDR_HLSL_SETTINGS_GAUSSIAN_H RCDATA "Shaders\\Settings\\gaussian_h.hlsl"
 IDR_HLSL_SETTINGS_GAUSSIAN_V RCDATA "Shaders\\Settings\\gaussian_v.hlsl"
 IDR_HLSL_SETTINGS_COMPOSE    RCDATA "Shaders\\Settings\\settings_compose.hlsl"
-
-// Keyboard Accelerator Table
-IDR_ACCELERATOR ACCELERATORS
-BEGIN
-    VK_F12,         IDM_MACHINE_RESET_KEY,  VIRTKEY
-    VK_F12,         IDM_MACHINE_RESET,      VIRTKEY, CONTROL
-    VK_F12,         IDM_MACHINE_RESET,      VIRTKEY, CONTROL, ALT
-    "P",            IDM_MACHINE_POWERCYCLE, VIRTKEY, CONTROL, ALT
-    VK_PAUSE,       IDM_MACHINE_PAUSE,      VIRTKEY
-    VK_F11,         IDM_MACHINE_STEP,       VIRTKEY
-    VK_RETURN,      IDM_VIEW_FULLSCREEN,    VIRTKEY, ALT
-    VK_F8,          IDM_VIEW_DRIVE_STRIP,   VIRTKEY
-    "0",            IDM_VIEW_RESET_SIZE,    VIRTKEY, CONTROL
-    VK_OEM_PLUS,    IDM_VIEW_ZOOM_IN,       VIRTKEY, CONTROL
-    VK_OEM_PLUS,    IDM_VIEW_ZOOM_IN,       VIRTKEY, CONTROL, SHIFT
-    VK_ADD,         IDM_VIEW_ZOOM_IN,       VIRTKEY, CONTROL
-    VK_OEM_MINUS,   IDM_VIEW_ZOOM_OUT,      VIRTKEY, CONTROL
-    VK_SUBTRACT,    IDM_VIEW_ZOOM_OUT,      VIRTKEY, CONTROL
-    "1",            IDM_DISK_INSERT1,       VIRTKEY, CONTROL
-    "2",            IDM_DISK_INSERT2,       VIRTKEY, CONTROL
-    "3",            IDM_DISK_INSERT3,       VIRTKEY, CONTROL
-    VK_F1,          IDM_HELP_KEYMAP,        VIRTKEY
-    VK_OEM_COMMA,   IDM_VIEW_SETTINGS,      VIRTKEY, CONTROL
-    "J",            IDM_MACHINE_ARROWS_JOYSTICK, VIRTKEY, CONTROL, SHIFT
-    "C",            IDM_EDIT_COPY_SCREENSHOT, VIRTKEY, CONTROL, ALT
-END
 
 // Version Information
 VS_VERSION_INFO VERSIONINFO

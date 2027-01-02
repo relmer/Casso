@@ -1,7 +1,8 @@
 #pragma once
 
 #include "Pch.h"
-#include "Audio/IDriveAudioSource.h"
+
+class IDriveAudioSource;
 
 
 
@@ -58,6 +59,10 @@ public:
     // panning yields panL = panR = kSpeakerCenter. Used as the base
     // around which per-drive offsets are applied (FR-012).
     static constexpr float kCenterAngle    = (float) std::numbers::pi / 4.0f;
+
+    // The mechanism of a machine with none saved: the Shugart SA400, the
+    // drive Apple first shipped as the Disk II.
+    static constexpr const wchar_t *  kpszDefaultMechanism = L"Shugart";
 
     DriveAudioMixer();
     ~DriveAudioMixer();
@@ -131,7 +136,7 @@ private:
     // by Apple), matching spec FR-006.
     wstring                     m_devicesDir;
     uint32_t                    m_loadSampleRate = 0;
-    wstring                     m_mechanism      = L"Shugart";
+    wstring                     m_mechanism      = kpszDefaultMechanism;
 
     // Case-insensitive validator/canonicalizer for mechanism names.
     // Returns the canonical mixed-case directory name (L"Shugart" /

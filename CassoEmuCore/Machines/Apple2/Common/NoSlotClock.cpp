@@ -1,6 +1,10 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/NoSlotClock.h"
+#include "Debugger/Events/ICommEventSink.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -13,7 +17,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 NoSlotClock::NoSlotClock (TimeSource timeSource)
-    : m_timeSource (std::move (timeSource))
+    : m_hostTime (std::move (timeSource), HostTimeInput::kNoSlotClock)
 {
 }
 
@@ -168,6 +172,23 @@ Byte NoSlotClock::AccessUnlocked (bool isRead, int bit, Byte romByte)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AddOffset
+//
+//  The clock's time at a host time: the host's, and the offset a program set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HostTime NoSlotClock::AddOffset (const HostTime & host) const
+{
+    return HostClock::FromSeconds (HostClock::ToSeconds (host) + m_offsetSeconds, host.hundredths);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CaptureTime
 //
 //  Fills the read buffer with the host time plus the offset, as BCD
@@ -177,8 +198,9 @@ Byte NoSlotClock::AccessUnlocked (bool isRead, int bit, Byte romByte)
 
 void NoSlotClock::CaptureTime()
 {
-    HostTime  host = m_timeSource();
-    HostTime  now  = HostClock::FromSeconds (HostClock::ToSeconds (host) + m_offsetSeconds, host.hundredths);
+    HostTime     now   = AddOffset (m_hostTime.Read());
+    IoEvent      event;
+    std::string  text  = HostClock::Format (now);
 
 
 
@@ -190,6 +212,14 @@ void NoSlotClock::CaptureTime()
     m_readBuffer[kDayOfMonth] = EncodeBcd (now.day);
     m_readBuffer[kMonth]      = EncodeBcd (now.month);
     m_readBuffer[kYear]       = EncodeBcd (now.year % kYearModulus);
+
+    if (m_commSink != nullptr)
+    {
+        event.kind = IoEventKind::ClockRead;
+        event.chip = IoEventLog::kNoSlotClock;
+
+        m_commSink->OnCommEvent (event, std::span<const Byte> (reinterpret_cast<const Byte *> (text.data()), text.size()));
+    }
 }
 
 
@@ -208,12 +238,85 @@ void NoSlotClock::CaptureTime()
 void NoSlotClock::CommitWrite()
 {
     HostTime  written = DecodeRegisters (m_writeBuffer);
-    HostTime  host    = m_timeSource();
+    HostTime  host    = m_hostTime.Read();
 
 
 
     m_offsetSeconds = HostClock::ToSeconds (written) - HostClock::ToSeconds (host);
     m_resetDisable  = (m_writeBuffer[kDayOfWeek] & kResetDisableBit) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT NoSlotClock::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBytes  (m_readBuffer.data(), m_readBuffer.size());
+    writer.WriteBytes  (m_writeBuffer.data(), m_writeBuffer.size());
+    writer.WriteUInt64 (static_cast<uint64_t> (m_offsetSeconds));
+    writer.WriteByte   (static_cast<Byte> (m_bitIndex));
+    writer.WriteByte   (static_cast<Byte> (m_writeCount));
+    writer.WriteBool   (m_unlocked);
+    writer.WriteBool   (m_resetDisable);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  A bit index or write count past the 64 register bits fails the load.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT NoSlotClock::LoadState (StateReader & reader)
+{
+    HRESULT   hr         = S_OK;
+    uint16_t  version    = 0;
+    uint64_t  offset     = 0;
+    Byte      bitIndex   = 0;
+    Byte      writeCount = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBytes  (m_readBuffer.data(), m_readBuffer.size());
+    reader.ReadBytes  (m_writeBuffer.data(), m_writeBuffer.size());
+    reader.ReadUInt64 (offset);
+    reader.ReadByte   (bitIndex);
+    reader.ReadByte   (writeCount);
+    reader.ReadBool   (m_unlocked);
+    reader.ReadBool   (m_resetDisable);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (bitIndex < kBitCount && writeCount <= kBitCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_offsetSeconds = static_cast<int64_t> (offset);
+    m_bitIndex      = bitIndex;
+    m_writeCount    = writeCount;
+
+    m_hostTime.ClearReplay();
+
+Error:
+    return hr;
 }
 
 
@@ -364,4 +467,32 @@ void NoSlotClock::PowerCycle()
 
     m_offsetSeconds = 0;
     m_resetDisable  = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoSlotClock::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NoSlotClock::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    const Registers   & r     = m_readBuffer;
+    DiagnosticsGroup    group { "Clock", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("Time now",       HostClock::Format (AddOffset (m_hostTime.Peek()))));
+    group.rows.push_back (MakeFlagRow ("Unlocked",       m_unlocked));
+    group.rows.push_back (MakeTextRow ("Pattern bits",   std::format ("{}", m_writeCount)));
+    group.rows.push_back (MakeTextRow ("Bit",            std::format ("{}", m_bitIndex)));
+    group.rows.push_back (MakeFlagRow ("Reset disabled", m_resetDisable));
+    group.rows.push_back (MakeTextRow ("Last time read", std::format ("{:02X}-{:02X}-{:02X} {:02X}:{:02X}:{:02X}.{:02X}", r[kYear], r[kMonth], r[kDayOfMonth],
+                                                                      r[kHours], r[kMinutes], r[kSeconds], r[kHundredths])));
+
+    snapshot.groups.push_back (std::move (group));
 }

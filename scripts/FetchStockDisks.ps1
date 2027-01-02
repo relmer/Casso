@@ -19,6 +19,12 @@
     `%USERPROFILE%\Downloads\Casso\TestDisks` or the folder CASSO_TEST_DISKS is
     set to, where the scenario cases read them.
 
+    The Apple /// cases boot Apple's SOS disks, fetched into `Disks/Apple/` as
+    `apple3-*.dsk`: a disk for each release of Business BASIC, System Utilities,
+    the Confidence Test and the Apple II Emulation disk. `apple3-system-demo.woz`
+    is Apple's System Demonstration with its copy protection. A user group's disk of
+    SOS drivers, for the 10 MB ProFile's, goes into `Disks/ThirdParty/`.
+
     LOOKS BEFORE IT FETCHES, in the two places the tests themselves read, so
     a machine that already has an image never touches the network:
 
@@ -119,6 +125,97 @@ $assets = @(
        Sha1      = '9928F056472E0F46F4652BB4C7FED9B52545572A'
        Desc      = 'Kermit-65 3.87 for ProDOS' },
 
+    #  Apple /// boot disks for the Apple /// scenario cases, from the same
+    #  mirror. The emulator never downloads them, so they have no cache name.
+    @{ RepoName  = 'apple3-business-basic.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/basic/Apple3BusBasic1.23.dsk'
+       Size      = 143360
+       Sha1      = '5D6933EA8F6D14E1D029F5CF071DF4301D8B40A0'
+       Desc      = 'Apple /// Business BASIC 1.23' },
+
+    #  The other releases of Business BASIC. 1.2 and 1.3 are on disks of the
+    #  Washington Apple Pi library.
+    @{ RepoName  = 'apple3-business-basic-1.0.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/basic/Apple3SOS1.0Basic.dsk'
+       Size      = 143360
+       Sha1      = '0D857E3949EC76C9180F0872A2A3CB24F4AA83A5'
+       Desc      = 'Apple /// Business BASIC 1.0' },
+
+    @{ RepoName  = 'apple3-business-basic-1.1.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/basic/Apple3BusBasic1.1.dsk'
+       Size      = 143360
+       Sha1      = 'D142ED3033CDD7CCF09C3ED3E9E85A4C9C274747'
+       Desc      = 'Apple /// Business BASIC 1.1' },
+
+    @{ RepoName  = 'apple3-business-basic-1.2.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://apple3.org'
+       UrlPath   = '/Software/wap/images/APPLE-3-WAP-pcl-06b.dsk'
+       Size      = 143360
+       Sha1      = '8C3764521F271833B1B6D2F29B8340527AC4B89C'
+       Desc      = 'Apple /// Business BASIC 1.2 (Washington Apple Pi PCL-06)' },
+
+    @{ RepoName  = 'apple3-business-basic-1.3.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://apple3.org'
+       UrlPath   = '/Software/wap/images/APPLE-3-WAP-bsb-19a.dsk'
+       Size      = 143360
+       Sha1      = '3D60ABC161037CD4D7993F8AAE06AAF73977AB1B'
+       Desc      = 'Apple /// Business BASIC 1.3 (Washington Apple Pi BSB-19)' },
+
+    @{ RepoName  = 'apple3-system-utilities.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/system/Apple3SOS1.3SysUtils.dsk'
+       Size      = 143360
+       Sha1      = '450D2CB602692FAE61202914F512769F91454539'
+       Desc      = 'Apple /// System Utilities for SOS 1.3' },
+
+    @{ RepoName  = 'apple3-confidence-test.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/system/Apple3Confidence.dsk'
+       Size      = 143360
+       Sha1      = '8BE26F2EC7F0B8425DC4F0C44A48DCDA105F8C9A'
+       Desc      = 'Apple /// Confidence Test' },
+
+    @{ RepoName  = 'apple3-apple2-emulation.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/system/Apple3Apple%5D%5Bemulation.dsk'
+       Size      = 143360
+       Sha1      = '7D3495D6795B85776CBC22A90DD3D41801EE58DC'
+       Desc      = 'Apple /// Apple II Emulation' },
+
+    #  A WOZ of the System Demo, with its copy protection. The sector copy,
+    #  sos-demo.dsk below, stops in system failure $06.
+    @{ RepoName  = 'apple3-system-demo.woz'
+       CacheName = $null
+       BaseUrl   = 'https://archive.org'
+       UrlPath   = '/download/apple-iii-system-demonstration-681-0007-c/Apple%20III%20System%20Demonstration%20681-0007-C.woz'
+       Size      = 234496
+       Sha1      = 'B4950034976CA75DB0983F13B7710A75552FBD46'
+       Desc      = 'Apple /// System Demonstration (WOZ)' },
+
+    #  A Washington Apple Pi library disk of SOS driver files. Its PROFILE10MEG
+    #  is Apple's universal .PROFILE driver, version 2.00, which a 10 MB
+    #  ProFile requires. The disk also has other companies' drivers, so it goes
+    #  into ThirdParty.
+    @{ RepoName  = 'apple3-wap-drivers.dsk'
+       RepoDir   = 'Disks/ThirdParty'
+       CacheName = 'Apple III SOS Drivers.dsk'
+       BaseUrl   = 'https://apple3.org'
+       UrlPath   = '/Software/wap/images/APPLE-3-WAP-sys-02b.dsk'
+       Size      = 143360
+       Sha1      = '625CD525E9CF713C27FBBF9B8E7F87273D4B72C9'
+       Desc      = 'Apple /// drivers (Washington Apple Pi III.SYS.02)' },
+
     #  Gutenberg, Jr.'s side A, the word processor the Gutenberg scenario
     #  cases run. It is a third party's, so it is fetched outside the tree.
     @{ RepoName  = 'gutenberg-jr.dsk'
@@ -191,6 +288,25 @@ $assets = @(
        Size      = 143360
        Sha1      = '8BBF47DCE65AB672928AC16FE31E883AFCF36F8A'
        Desc      = 'Apple Pascal 1.3, APPLE1: boot disk' },
+
+    #  CP/M for each Z80 card, the same images the emulator downloads.
+    @{ RepoName  = 'cpm-2.23-softcard.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/cpm/os/CPM2.23%2860k%29.dsk'
+       Size      = 143360
+       Sha1      = '7F5CBD552AFA407AB8B49DA973AF53EE1DB179A1'
+       Desc      = 'CP/M 2.23 for the Microsoft SoftCard' },
+
+    @{ RepoName  = 'cpam-5.1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/cpm/os/CPAM51A.dsk'
+       Size      = 143360
+       Sha1      = 'D97D9935B59511784D3310E2E5135F73C9B0DC19'
+       Desc      = 'CP/AM 5.1 for the Applied Engineering Z-RAM' },
 
     #  SOS 1.1 for the Apple ///, for the SOS scenario cases. System Utilities
     #  is the disk the emulator downloads for SOS; System Demo has directory

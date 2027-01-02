@@ -18,6 +18,8 @@
 //  Invariants (the data-model's, enforced here and property-tested):
 //    - edge-reveal never fires while the guest owns the pointer; only the
 //      hotkey summons then, releasing the capture for the interaction
+//    - a pointer with a button down never reveals the strip, and neither does
+//      the end of its drag until the pointer has been off the edge
 //    - Hidden is never entered while pinned (tooltip visible or a browse
 //      dialog open from the strip)
 //    - a capture released at summon is restored EXACTLY once, when the strip
@@ -50,6 +52,7 @@ struct StripInputs
     int64_t           nowMs               = 0;
     bool              pointerAtBottomEdge = false;   // dwell zone along the screen bottom
     bool              pointerOverStrip    = false;
+    bool              buttonDown          = false;   // any mouse button, as in a drag that turns the desk
     bool              hotkey              = false;   // edge-triggered: one true per press
     bool              pinned              = false;   // tooltip visible or strip-opened browse dialog up
     GuestPointerMode  guestPointer        = GuestPointerMode::None;
@@ -78,9 +81,9 @@ public:
     // Revealing / Hiding animations.
     float      SlideProgress (int64_t nowMs) const;
 
-    // Top of the edge-reveal zone, in pixels. The zone is one inch tall; when
-    // the free space between the content's bottom and the area's bottom is
-    // more than two inches, it is the bottom half of that space instead.
+    // Top of the edge-reveal zone, in pixels. The zone is half an inch tall;
+    // when the free space between the content's bottom and the area's bottom
+    // is more than two inches, it is the bottom quarter of that space instead.
     static LONG  GetRevealTopPx (LONG areaTopPx, LONG areaBottomPx, LONG contentBottomPx, int dpi);
 
     // Slide animation length and the pointer-leave grace before auto-hide.
@@ -99,5 +102,6 @@ private:
     int64_t           m_animStartMs      = 0;
     int64_t           m_lastEngagedMs    = 0;       // last over-strip / pinned sighting
     bool              m_summonedByHotkey = false;
+    bool              m_isEdgeArmed      = true;
     GuestPointerMode  m_capturedAtSummon = GuestPointerMode::None;
 };

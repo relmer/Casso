@@ -106,11 +106,31 @@ namespace ControllerTests
             // mixer reads, so a mixer that let the last source overwrite the
             // rest would read PB2 released here.
             mixer.SetSink (&sink);
-            mixer.Submit (GamePortSource::AppleModifierKeys, MakeButtons (false, false, true));
-            mixer.Submit (GamePortSource::Controller,        MakeButtons (false, false, true));
+            mixer.Submit (GamePortSource::FireKeys,   MakeButtons (false, false, true));
+            mixer.Submit (GamePortSource::Controller, MakeButtons (false, false, true));
             mixer.ReleaseSource (GamePortSource::Controller);
 
-            Assert::IsTrue (sink.writes.back().state.buttons.test (2), L"PB2 must stay pressed while the Shift key holds it");
+            Assert::IsTrue (sink.writes.back().state.buttons.test (2), L"PB2 must stay pressed while another source presses it");
+        }
+
+
+        TEST_METHOD (Shift_IsWrittenApartFromPb2)
+        {
+            GamePortInputMixer     mixer;
+            RecordingGamePortSink  sink;
+            GamePortContribution   shift;
+
+            shift.isShiftDown = true;
+            mixer.SetSink (&sink);
+
+            mixer.Submit (GamePortSource::AppleModifierKeys, shift);
+            Assert::IsTrue  (sink.writes.back().state.isShiftDown,      L"Shift must be written to the machine");
+            Assert::IsFalse (sink.writes.back().state.buttons.test (2), L"and must not press PB2");
+
+            mixer.Submit (GamePortSource::Controller, MakeButtons (false, false, true));
+            mixer.ReleaseSource (GamePortSource::AppleModifierKeys);
+            Assert::IsFalse (sink.writes.back().state.isShiftDown,      L"Shift must be up while a controller presses PB2");
+            Assert::IsTrue  (sink.writes.back().state.buttons.test (2), L"and the Shift release must not release PB2");
         }
 
 

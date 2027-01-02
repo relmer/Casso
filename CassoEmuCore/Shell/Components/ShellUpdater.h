@@ -51,6 +51,10 @@ public:
     void                    StartAutomaticUpdateCheck   ();
     void                    CheckForUpdatesNow          ();
     void                    HandleUpdateResult          (UpdateResult & result);
+
+    //  Why the last update that was ready to install wasn't started.
+    UpdateFailure           GetDeployFailure            () const { return m_deployFailure; }
+
     void                    PollSharedCheckRecord       ();
     bool                    TickUpdateIndicator         (int64_t nowMs);
     std::optional<int64_t>  GetMsUntilShimmer           (int64_t nowMs) const;
@@ -89,6 +93,7 @@ private:
     static std::wstring                 GetInstallDirectory         ();
 
     IUpdaterHost                  & m_host;
+    UpdateFailure                   m_deployFailure = UpdateFailure::None;
 
     std::unique_ptr<UpdateRuntime>  m_updateRuntime;
     UpdateIndicatorButton           m_updateIndicator;

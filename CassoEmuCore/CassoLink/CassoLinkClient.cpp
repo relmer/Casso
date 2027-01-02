@@ -78,7 +78,7 @@ std::wstring CassoLinkClient::GetModelName() const
 
     if (version == 0xE0)
     {
-        return (romId[4] != 0) ? L"Apple IIgs" : L"Apple //e enhanced";
+        return IsIIgs() ? L"Apple IIgs" : L"Apple //e enhanced";
     }
 
     switch (release)

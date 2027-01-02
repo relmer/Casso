@@ -39,7 +39,7 @@
     // attached, so it is not a port and deliberately does not appear here.
     "ports": [
         { "name": "disk",     "device": "" },
-        { "name": "serial1",  "device": "" },
+        { "name": "serial1",  "device": "imagewriter" },
         { "name": "serial2",  "device": "" },
         { "name": "joystick", "device": "" }
     ]

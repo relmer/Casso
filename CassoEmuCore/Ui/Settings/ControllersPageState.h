@@ -56,7 +56,7 @@ enum class CalibrationStep
 //  ControllersPageState
 //
 //  What the Controllers page edits, with no window and no device behind it.
-//  The page shows it and forwards clicks to it; the Settings sheet's apply
+//  The page shows it and forwards clicks to it; Machine configuration's apply
 //  pipeline reads the result on OK and discards it on Cancel.
 //
 //  EVERY EDIT IS PENDING. The model and calibration maps are copies taken
@@ -97,7 +97,8 @@ public:
     };
 
     // The page opens. `hasPb2` is false on a machine whose $C063 is not a
-    // pushbutton, the //c, where the PB2 target is unavailable.
+    // pushbutton, where the PB2 target is unavailable: the //e has the Shift
+    // key there and the //c the mouse button.
     // `activeProfiles` is every controller's active profile by unit token,
     // empty for Default. `selection` is the machine's selected controller,
     // which the page opens on; with none, or one not attached, it opens on the
@@ -246,7 +247,7 @@ public:
     // whose active profiles it edits follows the edited player's mode. A
     // controller with no profile chosen of that kind plays its built-in one.
     // The Joyport is on while a player is in one of its jacks.
-    void                                  SetJoyportAvailable      (bool hasJoyport);
+    void                                  SetJoyportAvailable      (bool hasJoyport, bool hasPlayerPorts = false);
     bool                                  HasJoyport               () const           { return m_hasJoyport; }
     bool                                  IsJoyportInEffect        () const;
     ProfileMode                           GetProfileMode           () const           { return m_profileMode; }
@@ -405,6 +406,7 @@ private:
     std::string                                     m_editedProfile;
     ProfileMode                                     m_profileMode       = ProfileMode::Joystick;
     bool                                            m_hasJoyport        = false;
+    bool                                            m_hasPlayerPorts    = false;
 
     // Every controller's active profile, by unit token, for each kind, and as
     // it was when the page opened or last committed.

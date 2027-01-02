@@ -25,6 +25,8 @@ namespace ControllerTests
     {
     public:
 
+        static inline const std::array<std::wstring, 2>  kButtonKeys = { L"X", L"Z" };
+
         TEST_METHOD (NothingPicked_TheControllersOwnEveryAxis)
         {
             InputModeRules::State       state;
@@ -252,11 +254,13 @@ namespace ControllerTests
             mouse.mousePaddle   = true;
 
             Assert::AreEqual (std::wstring (L"Using the arrow keys as a joystick. X and Z are the buttons."),
-                InputModeRules::GetStandInBannerText (keys),
+                InputModeRules::GetStandInBannerText (keys, kButtonKeys),
                 L"nothing on screen marks X and Z, so the bar is the only place they are stated");
+            Assert::AreEqual (std::wstring (L"Using the arrow keys as a joystick. F5 and Delete are the buttons."),
+                InputModeRules::GetStandInBannerText (keys, { L"F5", L"Delete" }));
 
             Assert::AreEqual (std::wstring (L"Using the mouse for paddle input. Press Esc to exit paddle mode."),
-                InputModeRules::GetStandInBannerText (mouse));
+                InputModeRules::GetStandInBannerText (mouse, kButtonKeys));
         }
 
 
@@ -271,7 +275,7 @@ namespace ControllerTests
             // Escape leaves the mode either way. The rule cannot see the
             // capture at all, which is the point.
             Assert::AreEqual (std::wstring (L"Using the mouse for paddle input. Press Esc to exit paddle mode."),
-                InputModeRules::GetStandInBannerText (mouse));
+                InputModeRules::GetStandInBannerText (mouse, kButtonKeys));
         }
 
 
@@ -284,7 +288,7 @@ namespace ControllerTests
 
             // Its buttons are labeled on the device, and a bar that never
             // goes away would cost picture for the whole session.
-            Assert::IsTrue (InputModeRules::GetStandInBannerText (pad).empty());
+            Assert::IsTrue (InputModeRules::GetStandInBannerText (pad, kButtonKeys).empty());
         }
 
 

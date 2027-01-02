@@ -23,9 +23,13 @@ class DiskSourceFormat
 public:
     static HRESULT         GetSourceFormatByExtension (const string & path, DiskFormat & outFmt);
 
+    //  The extension's format, except that a .dsk file whose volume is found
+    //  only in ProDOS order is a ProDOS-order image.
+    static HRESULT         GetSourceFormat            (const string & path, const vector<Byte> & bytes, DiskFormat & outFmt);
+
     //  The format of the 5.25-inch disk in a file: a 2IMG file's from its
-    //  header, whatever the file's extension, and any other file's from its
-    //  extension.
+    //  header, whatever the file's extension, and any other file's from
+    //  GetSourceFormat.
     static HRESULT         ResolveFormat              (const string        & path,
                                                        const vector<Byte>  & bytes,
                                                        DiskFormat          & outFmt,
@@ -40,4 +44,6 @@ public:
 
 private:
     static bool            IsTwoImgExtension          (const string & path);
+    static bool            IsProDosOrder              (const vector<Byte> & bytes);
+    static bool            HasVolume                  (const vector<Byte> & sectors);
 };

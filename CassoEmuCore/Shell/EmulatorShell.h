@@ -2,35 +2,38 @@
 
 #include "Pch.h"
 
-#include "Controllers/ControllerInputService.h"
-#include "Controllers/GamePortInputMixer.h"
-#include "Controllers/InputModeRules.h"
-#include "Seams/Win32ControllerBackend.h"
-#include "Shell/ControllerInputThread.h"
-#include "Shell/MachineGamePortSink.h"
+#include "Seams/Win32Apple3KeyHook.h"
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/CassoHostDialogs.h"
 #include "Seams/Win32HostNetwork.h"
+#include "Seams/Win32HostSerialPorts.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Seams/Win32NetworkChanges.h"
 #include "Seams/Win32FirewallChanges.h"
 #include "Net/FirewallMonitor.h"
 #include "Net/ListenGate.h"
 #include "Shell/Input/CapsLockTracker.h"
+#include "Shell/Input/ChromeFocusOrder.h"
+#include "Shell/ImageChangeMonitor.h"
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
 #include "Shell/AcceleratorSlowdownGovernor.h"
+#include "Shell/DeploySave.h"
 #include "Shell/TurboDisplayHold.h"
 #include "Shell/ShellInspectorHost.h"
 #include "Shell/MachineHost.h"
+#include "Shell/MachineChromeFacts.h"
+#include "Shell/PendingExitChoice.h"
 #include "CommandLineOptions.h"
+#include "Debugger/Reverse/DivergenceGate.h"
 #include "Ui/UiShell.h"
 #include "Ui/UiCommandTypes.h"
 
 
 
+class Apple3Video;
 class ClipboardManager;
 struct DeskDrive;
 struct DriveAddress;
@@ -38,15 +41,16 @@ enum class ReceivingDriveKind;
 struct ImageClass;
 struct ReceivingDrive;
 class DxuiHwndSource;
+class DxuiInfoBar;
 class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
 struct DialogDefinition;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
+class MachineConfigSheet;
 class SettingsSheet;
 class SettingsPanelState;
-class JsonValue;
 class DriveWidget;
 class ShellAudio;
 class ShellChrome;
@@ -57,16 +61,16 @@ class ShellDisks;
 class ShellDrivePickers;
 class ShellPrinter;
 class ShellSettings;
+class ShellStateSave;
 class ShellSerialCard;
 class ShellNetworkCard;
 class ShellTapeDeck;
 class EmulatorUpdaterHost;
 class ShellUpdater;
 struct MonitorSpec;
-
-// Defined in Devices/AppleKeyboard.h. Forward-declared so the shell's
-// key classifiers can name it without dragging the device header in.
-enum class AppleSpecialKey;
+struct ScreenshotFacts;
+class DiskManager;
+class ThemeManager;
 
 
 // A change to the //c Plus's disk port chain: a drive plugged in, unplugged,
@@ -111,21 +115,38 @@ enum class PortDriveChange
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+class ShellDebugger;
+class ShellInput;
+struct DebuggerSliceHooks;
+
+class DriveStatus;
+
+
+
+
+
 class EmulatorShell : public IDxuiHostClient,
                       public IDxuiViewportInputSink,
                       private ICpuMachineCommands
 {
 public:
+    // The input component, for Machine configuration's Controllers page.
+    ShellInput       &  GetInput ()       { return *m_input; }
+    const ShellInput &  GetInput () const { return *m_input; }
+
+
     EmulatorShell();
     ~EmulatorShell();
+
+    // An image for each slot 6 drive from the command line; empty for none.
+    using DiskPaths = std::array<std::string, DiskBayTable::kDriveCount>;
 
     HRESULT Initialize (
         HINSTANCE              hInstance,
         const wstring        & machineName,
         const MachineConfig  & config,
-        const string    & disk1Path,
-        const string    & disk2Path,
-        const string    & tapePath = {});
+        const DiskPaths      & diskPaths,
+        const string         & tapePath = {});
 
     int RunMessageLoop();
 
@@ -145,6 +166,21 @@ public:
     // here rather than off the shell.
     MachineHost & GetMachine() { return m_machine; }
 
+    // The debugger the shell holds.
+    ShellDebugger & GetDebugger() { return *m_debugger; }
+
+    // The CPU thread, for a debugger run that has to un-pause it and pause it
+    // again from the inside.
+    CpuManager & GetCpuManager() { return m_cpuManager; }
+
+    // The CPU thread's handling of one command drained from the queue.
+    void DispatchCpuCommand (const EmulatorCommand & cmd);
+
+    // The same, on the CPU thread. The notices of an answer or a save that
+    // runs as Casso closes are collected for ReportCollectedNotices, since no
+    // message is handled by then.
+    void RunQueuedCommand   (const EmulatorCommand & cmd);
+
     // Access bus for test wiring
     MemoryBus & GetBus() { return m_machine.GetMemoryBus(); }
 
@@ -153,6 +189,10 @@ public:
     // hot-path callers like the dialog primitive owner-window
     // handoff and the settings panel.
     HWND  GetHwnd () const { return m_hwnd; }
+
+    // The window thread's copy of the drive status for the current frame,
+    // or an empty one before the disks are set up.
+    const DriveStatus &  GetShownDriveStatus () const;
 
     // Execution trace (--trace switch). SetTraceCapacity must be called
     // before Initialize so the CPU's ring is allocated when the machine
@@ -171,7 +211,16 @@ public:
     // --no-image-watch and read by the two places that install notification.
     void                        SetImageWatchDisabled (bool disabled) { m_imageWatchDisabled = disabled; }
     bool                        IsImageWatchDisabled  () const        { return m_imageWatchDisabled; }
-    class IByteStreamFactory  * GetStreamFactory      () const { return m_streamFactory.get(); }
+
+    // --debugger: open the debug channel as the CPU thread starts. The machine
+    // is not paused, so a client can attach to a program already running.
+    void SetOpenDebuggerAtStart (bool open)   { m_openDebuggerAtStart = open; }
+
+    // --saved-state, and EXIT KEEP or EXIT REPLACE from the debug channel:
+    // whether closing replaces an earlier automatic state that a launch with
+    // media from the command line didn't resume. Any thread.
+    void              SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+    SavedStateChoice  GetSavedStateChoice () const       { return m_savedStateChoice.load(); }
 
     // --serial-log: every byte on a bridged serial port is written to the file,
     // for protocol captures. Called before Initialize builds the machine.
@@ -231,8 +280,9 @@ public:
     void  SetRunBlockAttachments (const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & hd,
                                   const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & smartPort);
 
-    // The preferences and the Settings dialog: the global preferences, the
-    // config store, the theme catalog and the Settings sheet.
+    // The preferences and the windows that edit them: the global
+    // preferences, the config store, the theme catalog, and the Settings
+    // and Machine configuration sheets.
     ShellSettings &  GetSettings();
 
     bool                 IsTracing      () const { return m_traceCapacity > 0; }
@@ -248,6 +298,10 @@ public:
     void  SoftReset  ();
     void  PowerCycle ();
 
+    // The Reboot button: a cold start of the software. Memory and cards stay.
+    // MachineHost::Reboot contains the steps for each model.
+    void  Reboot     () override;
+
     // The disk inspector window for the disk in a drive: the window that
     // inspects that disk, or a new one.
     void OpenDiskInspector (int drive);
@@ -256,14 +310,41 @@ public:
     // as set by the user.
     void SetDiskThumbnail (int drive);
 
-    // The confirmation that changing a hard disk's image restarts the
-    // machine: its text and buttons. Restart returns kHardDiskChangeRestart
+    // The confirmation that changing a hard disk's image reboots the
+    // machine: its text and buttons. Reboot returns kHardDiskChangeReboot
     // and Cancel 0.
-    static constexpr int  kHardDiskChangeRestart = 1;
+    static constexpr int  kHardDiskChangeReboot = 1;
 
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
-    static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
-    static const wchar_t   * GetPortDriveText         (const std::string & device);
+
+    // The payload of the power cycle command, which discards the saved
+    // history: the machine's history begins again at the new power-on.
+    static constexpr const char  * kDiscardHistoryPayload = DivergenceGate::kDiscardHistoryPayload;
+
+    //  The longest wait for the disk saves of a debugger client's command.
+    static constexpr DWORD  kUnattendedIoTimeoutMs = 30000;
+
+    // For the disk work in progress as Casso closes, ahead of the saves. A
+    // network folder that doesn't respond can't stop the state's save.
+    static constexpr DWORD  kExitIoTimeoutMs       = 30000;
+
+    // UI thread. Each posts its command with no question about the history it
+    // discards, at live and behind live. RequestPowerCycle deletes the automatic
+    // state and starts the machine fresh with the cards in settings.
+    // RequestSwitchMachine, for the running machine, rebuilds it.
+    void  RequestPowerCycle    ();
+    void  RequestSwitchMachine (const std::string & machineName);
+    void  RequestLoadState     (const std::filesystem::path & path);
+
+    // Deletes the running machine's automatic state, unless the machine is
+    // temporary.
+    void  DeleteAutoState      ();
+
+    // Plugs a drive of `device` into the disk port's chain, unplugs the
+    // `nth` one or swaps it for the other size, and rebuilds the machine with
+    // the new chain.
+    void  ChangePortDrive      (PortDriveChange change, const std::string & device, size_t nth);
+
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -271,8 +352,8 @@ private:
     //  reach a dead object.
     static EmulatorShell *  s_pNotifyShell;
     DxuiMessageResult  OnChar          (WPARAM ch, LPARAM lParam) override;
+    DxuiMessageResult  OnSysChar       (WPARAM ch, LPARAM lParam) override;
     DxuiMessageResult  OnCommand       (WORD commandId) override;
-    DxuiMessageResult  OnClose         () override;
 
     //  One disk inspector window and the host for its disk.
     struct DiskInspectorEntry
@@ -288,6 +369,16 @@ private:
     //  True when no disk inspector window has unsaved changes, or the user
     //  confirms quitting for each one that has them.
     bool               ConfirmInspectorDiscard (std::function<void()> afterSave);
+
+    // Whether a disk inspector has edits that aren't saved. The first is for
+    // the UI thread; the second is for any other thread.
+    bool               HasInspectorEdits       () const;
+    bool               QueryInspectorEdits     () const;
+
+    // Disables the disk inspectors' windows for an update install, with any
+    // dialog of theirs that is open, and enables the same ones after it.
+    void               DisableInspectors       ();
+    void               EnableInspectors        ();
 
     //  Open the disk inspector on a drive's disk, in the foreground only
     //  when `activate`; save the windows' state for the next launch; at
@@ -321,18 +412,20 @@ private:
     DxuiMessageResult  OnGesture       (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnMouseMove     (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnMouseLeave    () override;
-    DxuiMessageResult  OnLButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnLButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnAppMessage    (UINT msg, WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnSetCursor     (WORD hitTest) override;
-    DxuiMessageResult  OnActivateApp   (bool active) override;
-    DxuiMessageResult  OnKillFocus     () override;
 
-    // Release the guest keyboard latch + auto-repeat + modifiers. Called on
-    // focus loss: the matching key-ups will never arrive once focus moves.
-    void               ReleaseGuestKeys         ();
+    //  The drives' tip at a point in the client area, for the chrome's hit test.
+    bool               TryGetDriveTip        (POINT clientPx, DxuiTip & tip);
+    DxuiMessageResult  OnLButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnLButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnAppMessage          (UINT msg, WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnSetCursor           (WORD hitTest) override;
+    DxuiMessageResult  OnActivateApp         (bool active) override;
+    DxuiMessageResult  OnSetFocus            () override;
+    DxuiMessageResult  OnInputLanguageChange () override;
+    DxuiMessageResult  OnKillFocus           () override;
+
     DxuiMessageResult  OnCancelMode             () override;
     DxuiMessageResult  OnMove                   (int x, int y) override;
     void               OnEnterSizeMove          () override;
@@ -352,25 +445,25 @@ private:
 
     // A writing tool stating what its change to a mounted image meant.
     DxuiMessageResult  OnCopyData      (WPARAM sender, LPARAM data) override;
+    DxuiMessageResult  OnClose         () override;
     void               OnDestroy       () override;
+    DxuiMessageResult  OnEndSession    (bool ending) override;
     void               OnDpiChanged    (UINT newDpi) override;
 
     // CPU thread entry point and helpers
     void  RunOneFrame                  ();
     void  RunCpuThreadFrame            ();
+
+    // The CPU manager's service function: the debugger's service work, then
+    // the drive status.
+    void  ServiceCpuThread             ();
     void  ExecuteCpuSlices             ();
-    void  ReportUthernetListenFailures ();
+    void  ReportListenProblems         ();
+    void  CheckImageFiles              ();
 
-    // Paste the clipboard's text into the guest keyboard with Caps Lock
-    // applied, and say so when that changed the text. Ctrl+V and Edit > Paste.
-    void PasteClipboardText();
+    // One slice of a frame, watching input held back behind live.
+    uint32_t  RunWatchedSlice (uint32_t sliceTarget, const DebuggerSliceHooks & hooks);
 
-    // Hands the //e keyboard the real time that has passed since the previous
-    // CPU-thread frame, which is what its auto-repeat cadence runs on. Not
-    // driven off the guest clock: Double would then repeat twice as fast and
-    // Maximum, which is uncapped, faster than anyone can type against.
-    void  TickKeyboardAutoRepeat ();
-    void  DispatchCpuCommand     (const EmulatorCommand & cmd);
 
     // ICpuMachineCommands: the queued machine-wide commands. SwitchMachine,
     // SoftReset and PowerCycle are members of long standing that already have
@@ -389,14 +482,143 @@ private:
     bool     DoesResetNeedControl      () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
-    void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
+    void     SetSerialCardSwitches     (int slot, const std::string & sw1, const std::string & sw2) override;
 
     // Posts a reset with the Apple keys as they are at this moment, read on
     // the UI thread where the key state is valid. The strip, the toolbar and
     // the menu all come through here so a Ctrl-Open-Apple-Reset cold starts
     // from any of them.
-    void  RequestReset      ();
-    void  RequestPowerCycle ();
+    bool     RequestReset ();       // false when a No dropped the reset
+    // Machine state files. The two dialogs run on the UI thread and post the
+    // chosen path; the save and the load run on the CPU thread. A load of a
+    // state another machine saved opens that machine first, and history
+    // starts again at the loaded point.
+    void  ShowSaveStateDialog ();
+    void  ShowLoadStateDialog ();
+    void  SaveMachineState    (const std::filesystem::path & path) override;
+    void  LoadMachineState    (const std::filesystem::path & path) override;
+    void  LoadBasicProgram    (const std::filesystem::path & path, const std::vector<Byte> & tokenized) override;
+
+    static HRESULT       ReadStateFile    (const std::filesystem::path & path, std::vector<Byte> & outBytes);
+    static std::wstring  FormatStateError (const wchar_t * verb, const struct MachineStateError & error);
+
+public:
+
+    // A state file's bytes loaded into the machine, the error when they are
+    // not, and each slot or port whose card the load changed to the one the
+    // state was saved with. LoadMachineState reads the file and reports the
+    // outcome.
+    HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError, std::vector<struct MachineCardChange> & outChanges);
+
+    // An automatic state applied to the machine it was saved from, with the
+    // disk files that changed since then in their drives.
+    HRESULT  ResumeMachineState    (const struct MachineStateContents & contents, struct MachineStateError & outError);
+
+    // Automatic machine states: the machine's own state file in the state
+    // folder, written at exit and on a switch away from the machine, and
+    // resumed at startup and on a switch to it. SaveAutoState and
+    // ResumeAutoState run on the thread that owns the machine;
+    // PromptToReplaceAutoState runs on the UI thread before an exit or a
+    // switch away from a machine a command-line launch started.
+    // ReconcileCards runs on the UI thread before a switch to another
+    // machine (MachineManager::ReconcileCards).
+    std::filesystem::path  GetAutoStatePath         () const;
+
+    //  Whether the running machine's automatic state is saved and resumed: the
+    //  setting, except for a temporary machine.
+    bool                   IsAutoStateEnabled       () const;
+    // True when the state was saved.
+    bool                   SaveAutoState            (bool isExiting = false);
+
+    // Writes the disks to their files and saves the automatic state, at exit.
+    // A disk that is only in memory is saved to a new file when no state with
+    // it is saved, and the user picks the file for one that can't be saved
+    // beside its old one.
+    void                   SaveAtExit               ();
+
+    // CPU thread, as it stops: history ends with the machine at live, so
+    // SaveAtExit has the newest disks to save.
+    void                   StopHistoryAtExit        ();
+
+    // The machine's state and disks, once, as Windows signs out or shuts down.
+    void                   SaveAtSessionEnd         ();
+
+
+    // Saves the automatic state, unless the switch is a rebuild, and writes
+    // the disks to their files, before the state, so it has the file of a disk
+    // that was only in memory. After a
+    // failure the machine runs on, and the first unsaved disk's path is in
+    // GetUnsavedAtSwitch.
+    HRESULT                SaveBeforeSwitch         (bool isRebuild);
+    HRESULT                SaveDisksBeforeSwitch    (bool isStateSaved, bool areDisksFlushed = false);
+    const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
+    std::wstring           FormatUnsavedAtSwitch    ();
+
+    // The disk saves before a debugger client closes Casso, and whether the
+    // close goes ahead.
+    ExitOutcome            SaveBeforeClientClose    (UnsavedDisksChoice choice);
+    void                   ReportAtExit             (const std::wstring & text);
+
+    void                   SetCollectingNotices     (bool isCollecting);
+
+    // Any thread. True when the notice was collected, so it isn't posted.
+    bool                   TryCollectNotice         (const std::wstring & text);
+
+    // Any thread, as Casso closes. Collects the notice.
+    void                   CollectNotice            (const std::wstring & text);
+
+    // Window thread, once the CPU thread has stopped.
+    void                   ReportCollectedNotices   ();
+
+    // Window thread, once the CPU thread has stopped. Waits for the disk
+    // store's file work and runs its completions, so an insert or a save that
+    // was in progress takes effect or is reported.
+    void                   FinishDiskWork           (DWORD timeoutMs);
+    void                   ResumeAutoState          (bool isStartup);
+    void                   PromptToReplaceAutoState ();
+
+    // Moves the running machine's automatic state, which didn't load, to a
+    // file the next exit doesn't replace. The result is that file, or
+    // GetAutoStatePath when it couldn't be moved.
+    std::filesystem::path  SetAutoStateAside        ();
+
+    // Any thread. Queues the question about a damaged state for the UI
+    // thread. A launch or a command with no one to answer gets a notice.
+    void                   ReportDamagedState       (const std::filesystem::path & path);
+
+    // UI thread. Deletes the file only when the user picks Delete.
+    void                   AskAboutDamagedState     (const std::filesystem::path & path);
+    void                   ReconcileCards           (const std::wstring & machineName);
+
+    // UI thread. Each slot or port whose running card differs from the one
+    // in settings, the running card as saved and the one in settings as
+    // current. Empty when the machine runs on the cards in settings.
+    virtual std::vector<struct MachineCardChange>  GetRunningCardChanges();
+
+    // At exit, on the window thread: stop the CPU thread, claim the disk
+    // store's token, which OnCpuThreadStop released, and save the automatic
+    // state, which reads every drive.
+    void  StopCpuThreadAndSaveState();
+
+    // The folder of the automatic states, the user's state folder when
+    // empty, what reports a save that failed at exit, a system box when
+    // empty, and what picks a file at exit for a disk that couldn't be saved,
+    // a file dialog when empty. Tests set all of them, so they write none of
+    // the user's states and open no box.
+    using ExitReport = std::function<void (const std::wstring & text)>;
+    using ExitPicker = std::function<bool (const std::string & imagePath, std::wstring & outPath)>;
+
+    void  SetStateFolder (const std::filesystem::path & folder) { m_stateFolder = folder; }
+    void  SetExitReport  (ExitReport report)                    { m_exitReport  = std::move (report); }
+    void  SetExitPicker  (ExitPicker picker)                    { m_exitPicker  = std::move (picker); }
+
+    const ExitPicker  & GetExitPicker () const { return m_exitPicker; }
+
+private:
+
+    static std::wstring  FormatAutoStateTime (uint64_t savedAtUtc, const std::filesystem::path & path);
+    static SYSTEMTIME    GetLocalFileTime    (const std::filesystem::path & path);
+
 
     // Engages or releases the fast-load override from the floppy and tape
     // governors.
@@ -408,7 +630,7 @@ private:
     std::atomic<bool>              m_isInstallTurbo      { false };
     AcceleratorSlowdownGovernor    m_slowdownGovernor;   // CPU thread only
     TurboDisplayHold               m_turboDisplay;       // CPU thread only
-    Apple2cPlusAccelerator       * m_governedAccelerator = nullptr;   // the one m_slowdownGovernor was reset for
+    const void                   * m_governedSource      = nullptr;   // the accelerator or Apple /// m_slowdownGovernor was reset for
 
     void  OnCpuThreadStart       ();
     void  OnCpuThreadStop        ();
@@ -424,7 +646,6 @@ private:
     // no failable work, or recover in place -- asserting in debug so a dev
     // catches it -- (e.g. corrupt user prefs reset to defaults) rather than
     // abort.
-    void    RegisterChromeDock              ();
     void    InitAssetPathsAndStores         ();
     void    PrimeChromeThemeEarly           ();
 
@@ -432,6 +653,8 @@ private:
     void    QueueUthernetNotices            ();
     void    QueueNotice                     (std::wstring text);
     void    QueueBlockMediaNotices          ();
+    void    QueueImageNotices               ();
+    void    AttachMissingHardDisk           (int slot, int drive, const std::string & path);
     HRESULT InitializeUiShell               ();
     HRESULT WireUiShellChromeAndThemes      ();
     void    RestoreColorTextPref            ();
@@ -448,12 +671,12 @@ private:
     // Connecting and disconnecting storage devices, from the Storage menu and
     // the devices' right-click menus. Both are live, and saved with the
     // machine as Settings saves them.
-    void    SetSecondDriveConnected   (bool connected);
-    void    SetTapeRecorderConnected  (bool connected);
-    void    SaveStorageDevices        ();
-    HRESULT EditSavedMachine          (const std::function<HRESULT (class SettingsPanelState & state)> & edit);
-    void    SaveHardDiskImage         (int slot, int drive, const std::string & path);
-    void    SaveMachineSettings       (const std::function<void (SettingsPanelState &)> & edit);
+    void          SetSecondDriveConnected  (bool connected);
+    void          SetTapeRecorderConnected (bool connected);
+    void          SaveStorageDevices       ();
+    HRESULT       EditSavedMachine         (const std::function<HRESULT (class SettingsPanelState & state)> & edit);
+    void          SaveHardDiskImage        (int slot, int drive, const std::string & path);
+    virtual void  SaveMachineSettings      (const std::function<void (SettingsPanelState &)> & edit);
 
     //  Inserts an image in a drive: mounted in a floppy drive, loaded in
     //  the recorder, or, for a hard disk, attached after a confirmed restart.
@@ -473,13 +696,10 @@ private:
     void    ChangeHardDiskImage       (int slot, int drive, const std::wstring & driveTitle, const std::wstring & path);
     void    BrowseHardDisk            (const DeskDrive & drive);
 
-    // Plugs a drive of `device` into the disk port's chain, unplugs the
-    // `nth` one or swaps it for the other size, once the user picks Restart
-    // in the prompt: the machine is rebuilt with the new chain. The rows add
-    // to a drive's menu, for a drive on the chain (`nth` not negative), the
-    // commands that unplug and swap it, then the Disk menu's plug-in commands,
-    // which are hidden while the port has no room for their kind.
-    void    ChangePortDrive           (PortDriveChange change, const std::string & device, size_t nth);
+    // The rows add to a drive's menu, for a drive on the chain (`nth` not
+    // negative), the commands that unplug and swap it, then the Disk menu's
+    // plug-in commands, which are hidden while the port has no room for their
+    // kind.
     void    AddPortDriveRows          (const std::string & device, int nth, std::vector<DxuiPopupMenuItem> & items);
 
     // A copy of a Disk menu command with the label a drive's menu uses,
@@ -487,27 +707,38 @@ private:
     // drive 1...".
     static std::shared_ptr<const DxuiCommand>  MakeRelabeled (const std::shared_ptr<const DxuiCommand> & command, const wchar_t * label);
 
-    // A drive's (0 or 1) or the recorder's (kStorageMenuRecorder) right-click
-    // menu, at a client point.
+    // The window's context menus. ShowContextMenu opens the one for a
+    // right-click, or for the Menu key or Shift+F10 on a focused drive, and
+    // returns false without one.
+    // A storage device is a drive (0 to 3) or the recorder
+    // (kStorageMenuRecorder).
     // A 3.5-inch drive or hard disk on the desk is kStorageMenuDeskExtra plus
     // its index; one on the drive bar is kStorageMenuBar plus its class times
     // ShellDeskScene::kBarDropClassStride plus its place in the class.
-    static constexpr int  kStorageMenuRecorder  = 2;
+    static constexpr int  kStorageMenuRecorder  = DiskBayTable::kDriveCount;
     static constexpr int  kStorageMenuDeskExtra = 32;
     static constexpr int  kStorageMenuBar       = 64;
-    void    ShowStorageContextMenu    (int device, int x, int y);
-    void    ShowDriveBarContextMenu   (int x, int y);
-    void    ShowViewContextMenu       (int x, int y);
-    void    ShowSwitchBarContextMenu  (int x, int y);
+    bool    ShowContextMenu           (const DxuiContextMenuRequest & request, bool isOnDesk);
+    bool    TryGetContextMenu         (const DxuiContextMenuRequest & request, bool isOnDesk, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt);
+    int     GetFocusedStorageDevice   () const;
+    POINT   GetStorageMenuAnchor      (int drive) const;
+    void    AddStorageMenuRows        (int device, std::vector<DxuiPopupMenuItem> & items);
+    void    AddDriveBarMenuRows       (std::vector<DxuiPopupMenuItem> & items);
+    void    AddViewMenuRows           (std::vector<DxuiPopupMenuItem> & items);
     bool    IsOnSwitchBar             (int x, int y) const;
     bool    IsOnDriveBar              (int x, int y) const;
-    void    ShowDriveContextMenu      (const DeskDrive & drive, int x, int y);
+    void    AddDriveMenuRows          (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+
+    // The commands for one drive, which are its submenu of the Storage menu.
+    // Its right-click menu has the rows of AddSharedDriveRows after them.
+    std::vector<DxuiPopupMenuItem>  BuildDriveMenuRows (const DeskDrive & drive);
 
     // Every floppy drive's menu, 5.25-inch and 3.5-inch alike: one list of
     // rows, less the ones that don't apply to the drive. `outDevice` and
     // `outNth` specify the drive's place on the //c Plus's disk port chain,
     // empty and -1 for a drive that can't be unplugged.
-    void    ShowFloppyContextMenu     (const DeskDrive & drive, int x, int y);
+    void    AddFloppyRows             (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+    void    AddSharedDriveRows        (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    AddSwapDiskRow            (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    AddSecondDiskIiRows       (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    FindPortDrive             (const DeskDrive & drive, std::string & outDevice, int & outNth) const;
@@ -520,91 +751,15 @@ private:
     void    OnViewportBoundsChanged       (const RECT & boundsPx);
 
     // WM_KEYDOWN/WM_KEYUP helpers. HandleHostMetaShortcut consumes host-meta
-    // keys (menu navigation, paste); ApplyAppleModifierKeys mirrors the host
+    // keys (menu navigation); ApplyAppleModifierKeys mirrors the host
     // Alt/Shift state onto the //e Open/Closed-Apple and Shift soft switches;
     // The pure VK classifiers moved to AppleKeyMapping, where a test can
     // reach them without a window to press keys into.
     bool        HandleHostMetaShortcut       (WPARAM vk, bool ctrlHeld, bool altHeld);
-    void        ApplyAppleModifierKeys       (WPARAM vk, bool keyDown);
 
-    // Stage the emulated joystick axes from the host arrow keys.
-    void    UpdateJoystickAxesFromKeys ();
-
-    // Stage the emulated joystick fire buttons from the host X / Y keys.
-    void    UpdateJoystickButtonsFromKeys ();
-
-    // Hands PDL0/PDL1 to whichever host input mode currently drives them.
-    void    SyncGamePortAxisOwner ();
-
-    // The line the input-mode bar carries while the keys or the mouse drive
-    // the game port, and empty when neither does, which is what decides
-    // whether the bar and its band exist at all.
-    std::wstring  GetStandInBannerText () const;
-
-    // Every step between a controller moving and the game port changing,
-    // once a second to the debugger, while CASSO_CONTROLLER_TRACE is set.
-    void    TraceControllerState ();
-    int64_t m_controllerTraceMs = 0;
-
-    // The players' slots changed, or a controller came or went: the axis
-    // owner, the picker and the prefs follow on the UI thread.
-    void  ApplyControllerSlotsChange (const std::vector<std::wstring> & notices, bool haveEntriesChanged, bool haveLastHoldersChanged);
-    void  PickPlayerEntry            (size_t player, const PlayerEntry & entry);
-    void  LoadControllerPrefs        ();
-    void  SaveControllerPrefs        ();
-    void  SyncPaddleSourceList       ();
-
-    std::map<std::string, InputModeRules::ProfileChoices>  GetPickerProfileChoices (const ControllerInputService::Snapshot & snapshot) const;
-
-    // BY VALUE for the same reason as PickPlayer. Empty for the mode's
-    // built-in profile.
-    void    PickControllerProfile  (ControllerUnitKey unit, std::string profileName);
-
-    // Opens Settings on the Controllers page with the New Profile dialog up,
-    // for the given controller. BY VALUE for the same reason as PickPlayer.
-    void    StartNewControllerProfile (ControllerUnitKey unit);
-
-    // Set the host input mapping mode (Off / Joystick / Paddle): persists
-    // it, re-syncs the game port (resolving joystick axes / buttons from
-    // current keys, centering on leave), and starts or stops mouse capture
-    // for Paddle mode.
-    // Split input model. SetArrowsJoystick / SetPointerMapping set
-    // the two orthogonal axes independently (menu items); SetInputMappingMode
-    // applies a combined PRESET (button cycle + legacy callers): Joystick =
-    // keys-only, Paddle/Mouse = pointer-only, Off = both off. Paddle<->Mouse
-    // stay exclusive (both claim the host pointer).
-    void    SetInputMappingMode (InputMappingMode mode);
-    void    SetArrowsJoystick   (bool on);
-    void    SetPointerMapping   (InputMappingMode pointer);   // Off/Paddle/Mouse
-
-    // What each setter does to the OTHER stand-in, with no sync: the setter
-    // that calls it syncs once, with both already changed.
-    void    DropPaddleMode         ();
-    void    DropArrowsJoystick     ();
-    void    ReleaseArrowKeySources ();
-
-    // The single mode the legacy toggle button displays: the pointer
-    // mapping when active, else Joystick when the keys mapping is on.
-    InputMappingMode  GetDisplayInputMode() const
-    {
-        return (m_pointerMode != InputMappingMode::Off) ? m_pointerMode
-             : (m_arrowsJoystick ? InputMappingMode::Joystick : InputMappingMode::Off);
-    }
-
-    // With a connected mouse and no pointer mapping chosen, the //c
-    // defaults Pointer to Mouse (runtime nudge, not persisted; invisible
-    // until mouse software runs thanks to the firmware-live gate).
-    void    ApplyDefaultPointerForMachine();
-
-    // Whether the running machine's Joyport is on, which it is while a
-    // player's mode puts that player in one of its jacks. Never on the //c,
-    // which has none. UI thread.
-    bool             IsJoyportInEffect  () const;
 
 private:
 
-    void  SyncInputModeUi   ();
-    void  SyncSelectorState ();
 
     // Apple //c case-switch strip. IsApple2c gates its chrome band + input;
     // LayoutSwitchBar positions the strip in its band rect; SyncSwitchBarState
@@ -618,99 +773,38 @@ private:
     bool    MachineHasCaseSwitches () const;
     bool    IsSwitchBarShown       () const;
 
+    // The layout's copy of the machine, and taking it again. The UI thread
+    // reads the copy rather than the machine, whose config and devices a
+    // switch rewrites on the CPU thread; see MachineChromeFacts.
+    const MachineChromeFacts  & GetChromeFacts            () const { return m_chromeFacts; }
+    void                        RefreshMachineChromeFacts ();
 
-    // The input mapping, per machine. Adopt seeds the live state from a
-    // machine's $cassoUiPrefs block (null for a machine with none, which
-    // falls back to the legacy global setting); Persist writes the live
-    // state back into the current machine's block.
-    //
-    // Adopt touches STATE ONLY -- no chrome -- because the machine-switch
-    // path runs it on the CPU thread, and the selector sync measures text
-    // through Dxui, which asserts the UI thread. Both callers sync the
-    // chrome on the UI thread afterwards.
-    // `machineId` is the machine being ENTERED. The switch path runs these
-    // before it adopts the new config, so m_machine cannot answer for it.
-    void  AdoptInputModeForMachine   (const JsonValue * uiPrefs, const std::string & machineId);
-    void  AdoptControllerForMachine  (const JsonValue * uiPrefs, const std::string & machineId);
-    void  PersistInputModeForMachine ();
+    // Turns the keyboard hook on while the main window has the focus and Windows
+    // would act on one of the machine's keys, and off otherwise.
+    void                        UpdateApple3KeyHook       ();
+
+
 public:
 
-    // Radio-group toggle for the Machine-menu items: selects `target`, or
-    // turns mapping Off if `target` is already the active mode.
-    void    ToggleInputMappingMode (InputMappingMode target);
-
-    // The user picked an entry in a player's submenu. BY VALUE, not by
-    // reference. The entry arrives from a picker row's dispatch, and picking
-    // rebuilds the rows, so a reference into the row would outlive the row it
-    // refers to.
-    void    PickPlayer             (size_t player, PlayerEntry entry);
-
-    // The user set a player's mode, Joystick or Paddle. Player 1's keys and
-    // mouse are a joystick and a paddle, so a mode that cannot have them
-    // turns them off.
-    void    SetPlayerMode          (size_t player, PlayerMode mode);
-
-    // Whether the running machine can take a Joyport, which is what the
-    // picker's row and the Controllers page's switch are offered on.
-    bool    IsJoyportOffered       () const;
-
-    // //c mouse mode. True while Mouse mode is selected AND the
-    // current machine has the IOU mouse — every runtime consumer guards on
-    // this, so a persisted Mouse mode on a mouse-less machine is inert.
-    bool    IsGuestMouseActive     () const;
-
-    // True when guest software has actually turned the mouse on: the
-    // firmware's SETMOUSE programs ENBXY through the IOU for every active
-    // mode, a hardware sequence ($C079 -> $C059 -> $C078) that garbage RAM
-    // cannot fake. Gates the cursor-hide and button capture so the host
-    // pointer never vanishes (or gets swallowed) while nothing mouse-aware
-    // is running — which in turn makes Mouse mode safe to leave on.
-    bool    IsGuestMouseLive       () const;
-
-    // Absolute host→guest mapping: the host position inside the emulator
-    // viewport maps proportionally into the firmware's live clamp window
-    // (read from the slot-7 screen holes along with the current position),
-    // and the delta is queued as movement units. Self-correcting — any units
-    // the firmware clamps away are re-derived from the holes on the next
-    // move. No-op until the guest app has initialized the mouse firmware
-    // (garbage holes fail the sanity checks).
-    void    UpdateGuestMouseFromHost (int xPx, int yPx);
-
-    // Advance the input mapping mode Off -> Joystick -> Paddle -> Off,
-    // routed from the drive-bar widget, the Machine menu, and Ctrl+Shift+J.
-    void    CycleInputMappingMode ();
-
-    // Paddle-mode mouse capture. Start hides + confines the cursor and
-    // begins relative tracking (no-op unless the mode is Paddle and the
-    // window is focused); Stop restores the cursor and releases the clip.
-    // UpdatePaddleFromMouse maps one WM_MOUSEMOVE into the held paddle
-    // axes via the recenter-on-move trick. PushPaddleButtons stages the
-    // mouse buttons onto the emulated fire buttons.
-    void    StartPaddleCapture     ();
-    void    StopPaddleCapture      ();
-
-    // Confines the pointer to the client and parks it in the middle, which is
-    // what "captured" means to the user. Shared by the grab and by the re-take
-    // after a cancel the layout caused.
-    void    ClipPaddleCursorToClient ();
-
-    void    UpdatePaddleFromMouse  (int xClient, int yClient);
-    void    PushPaddlePosition     ();
-    void    PushPaddleButton       (int index, bool pressed);
 
     // Queue a command for the CPU thread. Public so non-friend
     // adapters (e.g. SettingsPanel's internal apply sink) can post
     // without needing friend status -- this is already a thin
     // wrapper over the CpuManager queue.
 public:
-    void PostCommand (WORD id, const string & payload = "");
+    // False when the user answered No to the question about discarding
+    // history, which drops the command.
+    bool PostCommand (WORD id, const string & payload = "");
 
+    // Posts a command past the queue's gate, so no question about the history
+    // opens behind live.
+    void PostUngatedCommand (WORD id, const string & payload = "");
 
-    // Single-step the CPU from the UI thread. Only safe when the
-    // CPU thread is paused (provably idle on pauseCV.wait); the
-    // caller must enforce that precondition. Bypasses PostCommand
-    // because the CPU thread can't drain its queue while paused.
-    void StepInstructionWhilePaused ();
+    //  Whether the CPU thread is doing work for a debugger client, whose
+    //  reports go to an infobar: a client's command, or the end of a disk save
+    //  or an insert that a client's command started.
+    bool IsUnattended () const;
+
 
     // The failure-path counterpart of FlushPendingNotifications. Only
     // CreateEmulatorWindow drains the queue, and a startup that fails before
@@ -718,6 +812,7 @@ public:
     // box is the only surface left. Static because it runs after the shell
     // has given up.
     static void  ShowPendingNotificationsWithoutWindow ();
+
 
 private:
     // Machine switching delegated to MachineManager. Kept as a
@@ -727,9 +822,6 @@ private:
     void                  ShowMachinePicker     ();
     const std::wstring  & GetCurrentMachineName () const { return m_machine.GetCurrentMachineName(); }
 
-    // For the Settings sheet's Controllers page. Null before the shell has
-    // initialized its controller stack and after it has torn it down.
-    ControllerInputService *  GetControllerService () const { return m_controllerService.get(); }
 
     // //e/c auxiliary 64 KiB RAM bank (nullptr on ][/][+). Used by the clipboard
     // text scrape to read the aux half of an 80-column screen.
@@ -739,6 +831,9 @@ private:
     // (nullptr on ][/][+, where the bus serves it). Used by the clipboard text
     // scrape to read the main half.
     const Byte *  GetMainRamBuffer() const;
+
+    // The Apple ///'s display, or nullptr on an Apple II.
+    const Apple3Video *  GetApple3Video() const;
 
     // Base directory for user preferences. SettingsPanel.CommitApply
     // uses this as the fallback save path when the unified store is not
@@ -780,19 +875,44 @@ private:
     // pointer is over this window rather than one covering it.
     bool    TryGetHoverPoint     (POINT & outPt) const;
 
-    // A file dropped on a drive or the recorder.
-    void          OnFileDropped     (int tag, const std::wstring & path);
-    std::wstring  GetDropDriveLabel (int tag);
+public:
+    // A file dropped on a drive, the recorder or the rest of the window.
+    // The rest of the window is a drop target registered under the drives
+    // and the recorder, for BASIC programs alone.
+    enum class DropAction
+    {
+        MountDisk,
+        InsertTape,
+        LoadBasic,
+        None,
+    };
+
+    // Past the tags of every drive: the Disk II drives, the recorder, the
+    // desk's other drives and the drive bar's (DriveDropRule).
+    static constexpr int  kScreenDropTag = 0x7FFF;
+
+    static DropAction  GetDropAction           (int tag, const std::wstring & path);
+
+private:
+    void          OnFileDropped              (int tag, const std::wstring & path);
+    void          LoadDroppedBasic           (const std::wstring & path);
+    bool          TryGetDroppedBusinessBasic (const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error);
+    bool          IsBusinessBasicMachine     ();
+    void          RegisterScreenDropTarget   ();
+    std::wstring  GetDropDriveLabel          (int tag);
 
     // The drive under a drop tag, when it takes a disk while the machine
     // runs, and whether it takes the image.
-    bool    TryGetDropDrive    (int tag, ReceivingDrive & outDrive, DriveAddress & outAddress);
-    bool    IsDropAccepted     (int tag, const ImageClass & image);
+    bool               TryGetDropDrive         (int tag, ReceivingDrive & outDrive, DriveAddress & outAddress);
+    bool               IsDropAccepted          (int tag, const ImageClass & image);
 
     // The operating system's pickers, behind their seam. The shell owns the
     // Win32 implementation; whoever needs to put one up asks for the
     // interface, and a test hands its own in.
     IHostDialogs &  GetHostDialogs () noexcept { return m_hostDialogs; }
+
+    //  The PC's COM ports, which the serial pages list.
+    IHostSerialPorts &  GetHostSerialPorts () noexcept { return m_hostSerialPorts; }
 
     // Keyboard chrome-focus ring (see m_chromeFocusIndex). SetChromeFocusIndex
     // updates the index and refreshes which widget paints its focus visual;
@@ -802,6 +922,15 @@ private:
     void  SetChromeFocusIndex      (int index);
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
+    bool  IsDriveRowFocused        () const;
+    void  MoveFocusOffClosedFan    ();
+
+    // The infobar at a ring index, or null for an index of anything else. Tab
+    // passes over one that is hidden or has no button.
+    DxuiInfoBar *  GetInfobarAtFocusIndex (int index) const;
+    void           StepChromeFocus        (bool isForward);
+    bool           TryInfobarFocusKey     (WPARAM vk);
+    void           DropHiddenInfobarFocus ();
 
     // The chrome state a keydown's owner is decided over, and the hand-off to
     // whichever part of the chrome that owner names. Keeping the decision in
@@ -820,6 +949,22 @@ public:
 
     void  SetKeyOwnerFn (KeyOwnerFn fn)  { m_keyOwnerFn = std::move (fn); }
 
+    //  The window a modal goes over: the top-level window that owns the
+    //  foreground window when that is an enabled window of this thread, such
+    //  as the debugger window, else the fallback, the emulator window.
+    //  DescribeDialogOwner reads those facts about the foreground window
+    //  from the system, so the choice is made from them alone.
+    struct DialogOwnerCandidate
+    {
+        HWND  rootOwner    = nullptr;
+        bool  isThisThread = false;
+        bool  isEnabled    = false;
+    };
+
+    static DialogOwnerCandidate  DescribeDialogOwner (HWND foreground);
+    static HWND                  ChooseDialogOwner   (const DialogOwnerCandidate & foreground, HWND fallback);
+
+
     // The EHM user-notification sink, installed with SetNotifyFunction so
     // every CHRN / CBRN in the tree reports through Casso's own themed
     // dialog. Nothing had ever installed one, so they all fell through to
@@ -835,10 +980,22 @@ public:
 
 private:
 
+    // The posted messages OnAppMessage passes on by kind: the disk messages,
+    // the input messages and the game-port input among them, and the window's
+    // side of a machine switch.
+    DxuiMessageResult  OnDiskAppMessage         (UINT msg, LPARAM lParam);
+    DxuiMessageResult  OnInputAppMessage        (UINT msg);
+    void               ApplyPostedGamePortInput ();
+    void               ReflectMachineChange     ();
+
+    // Changes the running machine's config to match a setting that took effect
+    // with no power cycle.
+    void               UpdateRunningConfig      (const std::function<bool (MachineConfig &)> & update);
+
     // Shows the supplied dialog modally as a MessageDialog (a DxuiWindow
     // shown via ShowModalDialog). Returns the resultCode of the chosen button,
     // or -1 on close-gesture.
-    int     ShowModalDialog      (const DialogDefinition & def);
+    virtual int  ShowModalDialog (const DialogDefinition & def);
 
     // Shows one notification, marshaling as needed. Callable from any
     // thread: a flush that fails on the CPU thread reports through here.
@@ -872,6 +1029,10 @@ private:
     // friend declarations are the pragmatic seam; no new global state is
     // introduced.
     friend class ShellChrome;
+    friend class ShellFrameRateReadout;
+    friend class ShellNotices;
+    friend class ShellStandInBar;
+    friend class ShellToolbarEntries;
     friend class ShellRenderer;
     friend class ShellWindow;
     friend class ShellDeskScene;
@@ -879,6 +1040,7 @@ private:
     friend class ShellDrivePickers;
     friend class ShellPrinter;
     friend class ShellSettings;
+    friend class ShellStateSave;
     friend class ShellStatusBar;
     friend class ShellSerialCard;
     friend class ShellNetworkCard;
@@ -886,8 +1048,9 @@ private:
     friend class EmulatorUpdaterHost;
     friend class MachineManager;
     friend class WindowCommandManager;
+    friend class MachineConfigSheet;
     friend class SettingsSheet;
-    friend class SettingsApplyController;
+    friend class SettingsApplyHost;
     friend class SettingsDisplayCrtBridge;
     friend class SettingsMachineCatalog;
 
@@ -904,14 +1067,11 @@ private:
     // thicknesses through this member.
     DxuiDpiScaler       m_scaler;
 
-    // Whether the user is dragging the window's caption or a border. The
-    // auto-hide drives stay up meanwhile: the pointer is on the frame, off
-    // the strip.
-    bool                m_inSizeMove = false;
-
-    //  Winsock for the Uthernet II. Declared ahead of the machine so it is
-    //  destroyed after it: the card's host sockets close before WSACleanup.
+    //  Winsock for the Uthernet II and the serial attachments, and the PC's
+    //  COM ports. Declared ahead of the machine so they are destroyed after
+    //  it: the host sockets close before WSACleanup.
     Win32HostNetwork        m_hostNetwork;
+    Win32HostSerialPorts    m_hostSerialPorts;
 
     //  Windows Firewall's verdicts for this program, for the Network
     //  settings page. Read on the UI thread, which is OLE initialized.
@@ -919,12 +1079,16 @@ private:
     Win32FirewallChanges    m_firewallChanges;
     Win32HostFirewall       m_hostFirewall;
     FirewallMonitor         m_firewall;
-    ListenGate              m_listenGate;   // the firewall's verdicts, for the Uthernet II's CPU-thread listens
+    ListenGate              m_listenGate;   // the firewall's verdicts, for the CPU thread's listens
 
     //  Notices raised before the window exists, displayed once it does.
     std::vector<std::wstring>                                          m_pendingNotices;
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runHdAttachments;
     std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment>  m_runSmartPortAttachments;
+
+    //  The running machine's config with the --hd and --smartport images, when
+    //  it was built with any.
+    std::unique_ptr<MachineConfig>                                     m_attachedConfig;
 
     //  The emulated machine: bus, CPU, devices, video modes, and the
     //  configuration and identity that say which machine this is. Everything
@@ -935,7 +1099,7 @@ private:
     size_t                 m_traceCapacity = 0;       // --trace ring size (entries); 0 = off
     uint64_t               m_prngSeed      = 0;       // power-on DRAM seed; --seed overrides
     bool                   m_imageWatchDisabled = false;  // --no-image-watch (undocumented)
-    std::unique_ptr<class IByteStreamFactory>  m_streamFactory;   // opens the stream for each serial port's device
+    bool                                         m_openDebuggerAtStart = false; // --debugger
     std::unique_ptr<class SerialTrafficLog>    m_serialLog;       // --serial-log; null without it
 
     //  The files through which Casso Explorer finds this Casso's serial ports
@@ -950,7 +1114,7 @@ private:
     std::unique_ptr<ShellAudio>  m_audio;
 
     // The preferences, the store that keeps them, the UI thread's file system,
-    // the theme catalog and the Settings sheet. Declared early so it outlives
+    // the theme catalog and both settings sheets. Declared early so it outlives
     // every component and manager that holds a reference into it.
     std::unique_ptr<ShellSettings>  m_settings;
 
@@ -967,11 +1131,10 @@ private:
     // drag-drop target.
     std::unique_ptr<ShellWindow>  m_window;
 
-    void  WireToolbarPickers               ();
-    void  MigrateJoyportAtLaunch           (const JsonValue * uiPrefs);
-    void  ApplyJoyportToMachine            ();
-    void  SyncJoyport                      ();
-    bool  IsPlayerOneOnJoyport             () const;
+    // Open Apple+Escape for the Apple ///. Windows switches windows for
+    // Alt+Escape otherwise.
+    Win32Apple3KeyHook            m_apple3KeyHook;
+
 
 protected:
 
@@ -981,11 +1144,14 @@ protected:
     //  guest. Everything else here stays private.
 
     // Set when OnKeyDown claims a keydown whose synthesized WM_CHAR must not
-    // reach the guest keyboard latch -- an open picker, the focus ring, Esc
-    // leaving paddle mode, or a host-meta shortcut (the ^V of a paste would
-    // land in the input line ahead of the pasted text). One shot: OnChar
+    // reach the guest keyboard latch -- an open picker, the focus ring, or
+    // Esc leaving paddle mode. One shot: OnChar
     // consumes it, and OnKeyDown clears it on the way in.
     bool                       m_swallowMetaChar = false;
+
+    // What the layout reads about the machine, taken under the machine's
+    // lifetime lock on the UI thread (RefreshMachineChromeFacts).
+    MachineChromeFacts         m_chromeFacts;
 
     // The classifier OnKeyDown routes through. A member rather than a direct
     // call so a test can substitute one; see SetKeyOwnerFn.
@@ -1000,6 +1166,19 @@ protected:
     // needs to see it.
     DxuiViewport             * m_viewport        = nullptr;
 
+    // Applies the saved settings that the running machine's devices and sounds
+    // use: the drive sounds, the tape settings and the //c case switches. The
+    // one path for startup and for a machine switch. Null for a machine with
+    // no saved $cassoUiPrefs block, which gets the defaults.
+    void  ApplyMachineDevicePrefs    (const JsonValue * uiPrefs);
+
+    // The keyboard focus ring's stops, and the one Tab moves to.
+    ChromeFocusOrder  GetChromeFocusOrder    () const;
+    int               GetNextChromeFocusStop (int index, bool isForward) const;
+
+    // The Storage menu's rows, with a submenu for each drive the machine has.
+    std::vector<DxuiPopupMenuItem>  BuildStorageMenuRows ();
+
     // The flat drive band's row, for the band layout tests: lay the row out
     // in a client of the given size with no band below it, and read back
     // where the drives and the recorder landed.
@@ -1007,6 +1186,30 @@ protected:
     RECT  GetDriveRectForTest        (size_t drive) const;
     RECT  GetTapeAnchorForTest       () const;
     void  SetRecorderAttachedForTest (bool attached);
+
+    // For the exit choice tests: a debugger EXIT request, and a function that
+    // replaces the disk inspector's unsaved-changes confirmation. The function
+    // returns whether the close goes ahead, and may call afterSave first, as
+    // a Save in the confirmation does.
+    ExitOutcome  RequestExitForTest (const ExitRequest & request);
+
+    std::function<bool (std::function<void()> afterSave)>  m_inspectorDiscardFn;
+
+    // Makes a thread the UI thread: the one the window belongs to.
+    void         SetMainWindowForTest (HWND hwnd) { m_hwnd = hwnd; }
+
+    // Whether a command for the CPU thread is queued.
+    bool         HasPendingCommandsForTest () { return m_cpuManager.HasPendingCommands(); }
+
+    // The part of the CPU thread's service pass for the disk inspector.
+    void                  PublishInspectorWhilePaused ();
+    ShellInspectorHost  & GetInspectorHostForTest     () { return m_inspectorHost; }
+
+    // Replaces the test for unsaved edits in a disk inspector.
+    std::function<bool ()>                                 m_inspectorEditsFn;
+
+    // Called when the disk inspectors are disabled, and enabled again.
+    std::function<void (bool isEnabled)>                   m_inspectorEnableFn;
 
 private:
 
@@ -1030,13 +1233,6 @@ private:
 
     RECT                             m_viewportBoundsPx  = {};
 
-    // //c only: whether the mouse peripheral is plugged into the DB-9 port
-    // Mirrors $cassoUiPrefs.mouseConnected (default CONNECTED);
-    // flipped live by IDM_MOUSE_CONNECT/DISCONNECT. Disconnected = the IOU
-    // silicon stays but IsGuestMouseActive() is false (no host input feeds
-    // the device) and the input-mode cycle hides Mouse -- indistinguishable
-    // from an unplugged DB-9 on real hardware.
-    bool                     m_mouseConnected = true;
 
     // Native UI shell. Owns the painter, text renderer, hit-tester,
     // focus manager, animation broker, and input translator. Wired
@@ -1057,76 +1253,63 @@ private:
     // IsRunning() / IsPaused() / GetSpeedMode() accessors.
     CpuManager                    m_cpuManager;
 
+    // The update installer's save: the window thread's request to return to
+    // the live end and the CPU thread's answer.
+    DeploySave                    m_deploySave;
+
+    // The debugger: its window and session, reverse execution and the
+    // replays of history, and the debug channel. Declared after the CPU
+    // manager it drives, so it is destroyed before it.
+    class                           DebuggerHost;
+    std::unique_ptr<DebuggerHost>   m_debuggerHost;   // what the debugger asks of the shell; outlives it
+    std::unique_ptr<ShellDebugger>  m_debugger;
+
+    // Host input to the guest. Declared after the debugger, whose gate it
+    // asks behind live, so it is destroyed first.
+    class                           InputHost;
+    std::unique_ptr<InputHost>      m_inputHost;      // what the input component asks of the shell; outlives it
+    std::unique_ptr<ShellInput>     m_input;
+
     uint32_t                      m_cyclesPerFrame  = 17050;
 
-    // Last arrow key pressed for each emulated joystick axis pair (0 if
-    // none). Lets opposing directions resolve last-pressed-wins so a
-    // rolling reversal flips the axis instead of canceling to center.
-    WPARAM          m_lastHorizontalArrowVk = 0;
-    WPARAM          m_lastVerticalArrowVk   = 0;
+    // Automatic machine states: whether this launch's command line mounted a
+    // disk or a tape (true until the user switches away from its machine), the
+    // user's choice in the prompt that protects the earlier automatic state,
+    // whether to keep or replace that state with no prompt, whether the switch in progress is loading a state file, and the folder
+    // and exit report a test sets.
+    bool                           m_isCommandLineMediaSession  = false;
+    std::atomic<bool>              m_isAutoStateReplaceApproved { false };
 
-protected:
+    // The automatic state didn't load and couldn't be moved aside.
+    std::atomic<bool>              m_isAutoStateUnresumed       { false };
+    std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
+    PendingExitChoice              m_exitChoice;
 
-    //  Reachable by a test subclass: Player 1's stand-ins, the mixer and the
-    //  controller service are what a pick in the picker changes, and a test
-    //  installs a service over a scripted backend to watch the entries it is
-    //  handed. Declared here, in their original order, so the teardown order
-    //  below is unchanged.
+    // The choice of the debugger client that is closing Casso, or Copy when
+    // Windows is signing out or shutting down. While it is set, no dialog or
+    // box about a disk opens.
+    std::optional<UnsavedDisksChoice>  m_clientClose;
+    bool                               m_isSavedAtSessionEnd    = false;
+    bool                               m_areDisksSavedAtExit    = false;
 
-    // How host arrow / pointer input is mapped onto the emulated game
-    // port (Off / Joystick / Paddle). Mirrors
-    // GlobalUserPrefs (split model) and is cycled via the Machine
-    // menu's "Cycle Input Mode" item, Ctrl+Shift+J, and the drive-bar widget.
-    InputMappingMode  m_pointerMode    = InputMappingMode::Off;   // Off/Paddle/Mouse
-    bool              m_arrowsJoystick = false;                    // Keys axis
+    // CPU thread: the command running came from a debugger client, so what it
+    // reports goes to an infobar.
+    std::atomic<bool>              m_isUnattended               { false };
+    bool                           m_isLoadingStateSwitch       = false;
+    std::filesystem::path          m_stateFolder;
+    ExitReport                     m_exitReport;
+    ExitPicker                     m_exitPicker;
+    std::string                    m_unsavedAtSwitch;
 
-    // Whether the players' modes were saved before this launch, which marks
-    // the Joyport setting they replaced as read. Taken when the controller
-    // prefs load, before the adoption can save any.
-    bool              m_hadSavedPlayerModes = false;
+    //  The machine was behind live when the CPU thread stopped, and couldn't
+    //  be moved to live. Set on that thread, and read once it has stopped.
+    bool                           m_isLiveLostAtExit = false;
 
-    // The single writer of the paddles and pushbuttons. Every host input
-    // source submits to the mixer; only the sink touches the machine.
-    GamePortInputMixer                    m_gamePortMixer;
-    std::unique_ptr<MachineGamePortSink>  m_gamePortSink;
+    // The notices of the commands that ran as the CPU thread stopped.
+    std::mutex                     m_collectedMutex;
+    std::vector<std::wstring>      m_collectedNotices;
+    bool                           m_isCollectingNotices = false;
 
-    // Physical controllers: the devices, the rules that read them, and the
-    // thread they are read on. Declared after the mixer so they are torn down
-    // before it, since the service submits to it.
-    std::unique_ptr<Win32ControllerBackend>  m_controllerBackend;
-    std::unique_ptr<ControllerInputService>  m_controllerService;
-    std::unique_ptr<ControllerInputThread>   m_controllerThread;
-
-private:
-
-    // Written by the controller thread when the players' slots change,
-    // read on the UI thread once AppMessage::ShellControllerPick arrives: persisting
-    // prefs and raising a notice are both UI-thread work.
-    std::mutex                               m_controllerPickMutex;
-    std::vector<std::wstring>                m_controllerPickNotices;
-    bool                                     m_controllerPickHasEntries = false;
-    bool                                     m_controllerPickHasHolders = false;
-
-    // Each controller seen this session, by unit token: how the picker shows
-    // a picked controller after it is unplugged. UI thread only.
-    std::map<std::string, std::wstring>      m_controllerDescriptions;
-
-
-    // Paddle-mode mouse capture. While captured, the cursor is hidden and
-    // confined, relative motion drives the paddle axes (held, no recenter),
-    // and the mouse buttons drive the fire buttons. m_paddleAxis* are float
-    // accumulators (0..255) so sub-unit motion isn't lost between events.
-    bool              m_paddleCaptured = false;
-    float             m_paddleAxisX    = 127.0f;
-    float             m_paddleAxisY    = 127.0f;
-
-    // What the captured mouse asks of the game port: the held paddle axes and
-    // the two mouse buttons, submitted to the mixer together.
-    GamePortContribution  m_mousePaddleContribution;
-
-    // What the //e modifier keys ask of the game port: left Alt as
-    // Open-Apple (PB0), right Alt as Solid-Apple (PB1), Shift as PB2.
-    GamePortContribution  m_appleModifierContribution;
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left
     // to right, top to bottom): -1 = guest (//e has focus), 0..6 = the
@@ -1139,7 +1322,12 @@ private:
     // The disk inspector windows, one per disk, and the host through which
     // the CPU thread services their requests.
     vector<std::unique_ptr<DiskInspectorEntry>>  m_diskInspectors;
+    vector<HWND>                                 m_disabledInspectors;   // for an update install
     ShellInspectorHost                           m_inspectorHost { m_cpuManager, m_machine };
+
+    // The hard disks' and 3.5-inch disks' files. CPU thread only.
+    ImageChangeMonitor  m_imageMonitor { m_machine.GetStorage() };
+
     // The host services the clipboard manager and the dialogs go through.
     // Declared ahead of the manager, which holds a reference to the clipboard.
     Win32Clipboard                            m_hostClipboard;
@@ -1148,13 +1336,10 @@ private:
     Win32HostDialogs                          m_win32Dialogs;
     CassoHostDialogs                          m_hostDialogs { m_win32Dialogs, [this] (HWND owner, PickerRequest request, PickerOutcome & outOutcome) { return RunModalPicker (owner, std::move (request), outOutcome); } };
 
-    // Whether the //e and //c Caps Lock key is down: down until the first
-    // Caps Lock press in this window, the host's from then on. Session-scoped,
-    // so a machine switch keeps it and every launch starts over.
-    CapsLockTracker                           m_capsLock;
 
     std::unique_ptr<ClipboardManager>         m_clipboardManager;
     std::unique_ptr<ShellDisks>               m_disks;
+    std::unique_ptr<ShellStateSave>           m_stateSave;
     std::unique_ptr<ShellTapeDeck>            m_tapeDeck;
     std::unique_ptr<ShellDrivePickers>        m_drivePickers;
     std::unique_ptr<ShellSerialCard>          m_serialCard;

@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Update/UpdateFailure.h"
+
 struct DialogDefinition;
 struct GlobalUserPrefs;
 class IDxuiControl;
@@ -60,10 +62,13 @@ public:
     virtual HRESULT  StartSharedCheckTimer (UINT periodMs) = 0;
     virtual void     StopSharedCheckTimer  () = 0;
 
-    //  Installing. PrepareForDeploy flushes unsaved state before a deploy,
-    //  since the deploy ends the process. RequestClose starts an ordinary exit.
+    //  Installing. PrepareForDeploy stops the machine and saves its disks
+    //  ahead of a deploy, since the deploy ends the process. When it fails,
+    //  nothing is deployed, and outFailure is the reason. ResumeAfterDeploy follows a deploy that failed, and
+    //  the machine runs again. RequestClose starts an ordinary exit.
     //  GetRelaunchArguments returns the options a relaunch repeats.
-    virtual void                       PrepareForDeploy     () = 0;
+    virtual HRESULT                    PrepareForDeploy     (UpdateFailure & outFailure) = 0;
+    virtual void                       ResumeAfterDeploy    () = 0;
     virtual void                       RequestClose         () = 0;
     virtual std::vector<std::wstring>  GetRelaunchArguments () = 0;
 };

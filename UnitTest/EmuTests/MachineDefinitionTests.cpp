@@ -1,12 +1,14 @@
 #include "Pch.h"
 
 #include "Core/MachineConfig.h"
+#include "EmbeddedMachineConfigs.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/Apple2/Apple2/Apple2.h"
 #include "Machines/Apple2/Apple2Plus/Apple2Plus.h"
 #include "Machines/Apple2/Apple2e/Apple2e.h"
 #include "Machines/Apple2/Apple2eEnhanced/Apple2eEnhanced.h"
 #include "Machines/Apple2/Apple2c/Apple2c.h"
+#include "Machines/MachineDefinition.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -39,8 +41,8 @@ public:
     {
         std::vector<std::string>  ids = MachineDefinitions::GetKnownIds();
 
-        Assert::AreEqual (size_t (6), ids.size(),
-                          L"six machines ship, so six definitions exist");
+        Assert::AreEqual (std::size (s_kEmbeddedConfigs), ids.size(),
+                          L"each shipped machine file has a definition");
 
         for (const std::string & id : ids)
         {

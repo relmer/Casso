@@ -174,15 +174,15 @@ bool PreviewDecoder::IsCodeAddress (Word origin)
 
 bool PreviewDecoder::LooksLikeCode (std::span<const Byte> bytes, Word origin)
 {
-    std::vector<DisassembledLine>  lines;
-    size_t                         sampled      = 0;
-    size_t                         undocumented = 0;
+    std::vector<DisassembledInstruction>  lines;
+    size_t                                sampled      = 0;
+    size_t                                undocumented = 0;
 
 
 
     Disassembler::Disassemble (bytes.first ((std::min) (bytes.size(), s_kCodeSampleBytes)), origin, GetNmosTable(), lines);
 
-    for (const DisassembledLine & line : lines)
+    for (const DisassembledInstruction & line : lines)
     {
         if (sampled == s_kCodeSampleInstructions)
         {
@@ -659,12 +659,12 @@ void PreviewDecoder::RenderDisassembly (
     bool                         longRegisters,
     bool                         followFlags)
 {
-    std::vector<DisassembledLine>  lines;
-    DisassemblyOptions             options;
-    std::map<Word, std::string>    labels;
-    std::span<const Byte>          code     = bytes;
-    std::span<const Byte>          trailer;
-    size_t                         codeSize = 0;
+    std::vector<DisassembledInstruction>  lines;
+    DisassemblyContext                    options;
+    std::map<Word, std::string>           labels;
+    std::span<const Byte>                 code     = bytes;
+    std::span<const Byte>                 trailer;
+    size_t                                codeSize = 0;
 
 
 
@@ -706,7 +706,7 @@ void PreviewDecoder::RenderDisassembly (
         AddRelocationLines (trailer, origin, (Word) (origin + codeSize), lines);
     }
 
-    for (const DisassembledLine & line : lines)
+    for (const DisassembledInstruction & line : lines)
     {
         auto         label = labels.find (line.address);
         std::string  text  = Disassembler::FormatLine (line, (cpu == DisassemblyCpu::Wdc65816) ? Disassembler::kLongBytesWidth : Disassembler::kShortBytesWidth);
@@ -737,7 +737,7 @@ void PreviewDecoder::RenderDisassembly (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledLine> & ioLines)
+void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledInstruction> & ioLines)
 {
     size_t  at        = 0;
     size_t  codeLines = ioLines.size();
@@ -746,14 +746,14 @@ void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word ori
 
     while (at + s_kRelocationRecordSize <= trailer.size() && trailer[at] != 0)
     {
-        Byte              flags    = trailer[at];
-        Word              field    = (Word) (origin + (trailer[at + 1] | (trailer[at + 2] << 8)));
-        bool              external = (flags & s_kRelocationExternal) != 0;
-        DisassembledLine  record;
+        Byte                     flags    = trailer[at];
+        Word                     field    = (Word) (origin + (trailer[at + 1] | (trailer[at + 2] << 8)));
+        bool                     external = (flags & s_kRelocationExternal) != 0;
+        DisassembledInstruction  record;
 
         for (size_t i = 0; i < codeLines; i++)
         {
-            DisassembledLine &  line = ioLines[i];
+            DisassembledInstruction &  line = ioLines[i];
 
             if (field >= line.address && field < line.address + line.bytes.size())
             {
@@ -774,7 +774,7 @@ void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word ori
 
     if (at < trailer.size() && trailer[at] == 0)
     {
-        DisassembledLine  last;
+        DisassembledInstruction  last;
 
         last.address   = (Word) (end + at);
         last.mnemonic  = Disassembler::kByteDirective;
@@ -789,8 +789,8 @@ void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word ori
     //  The external symbol dictionary, a row of bytes at a time.
     while (at < trailer.size())
     {
-        size_t            count = (std::min) (s_kDataBytesPerLine, trailer.size() - at);
-        DisassembledLine  data;
+        size_t                   count = (std::min) (s_kDataBytesPerLine, trailer.size() - at);
+        DisassembledInstruction  data;
 
         data.address   = (Word) (end + at);
         data.mnemonic  = Disassembler::kByteDirective;
@@ -892,6 +892,18 @@ HRESULT PreviewDecoder::Render (
 
 
 
+    //  A picture has no text to search, so it is only decoded when its type
+    //  alone makes it text. That is its preview if it doesn't decode.
+    if (options.plainText && FileFormatTable::IsPicture (format))
+    {
+        hr = RenderByType (entry, kind, payload, hexForm, bus, outContent, monitor, customArgb, false);
+
+        if (outContent.kind != PreviewContent::Kind::Text && outContent.kind != PreviewContent::Kind::Listing && outContent.kind != PreviewContent::Kind::Variables)
+        {
+            return hr;
+        }
+    }
+
     //  A saved screen, an LZ4FH picture unpacked to a hi-res page among them,
     //  is drawn by the Display page's monitor as Casso draws the screen.
     if (screen)
@@ -908,7 +920,7 @@ HRESULT PreviewDecoder::Render (
             mode = ScreenPicture::ChooseMode (format, facts, page, options);
         }
 
-        if (SUCCEEDED (hr))
+        if (SUCCEEDED (hr) && !options.plainText)
         {
             hr = PicturePreview::Render (mode, page, address, bus,
                                          outContent.bgra, outContent.width, outContent.height, monitor, customArgb);
@@ -932,12 +944,12 @@ HRESULT PreviewDecoder::Render (
 
         if (SUCCEEDED (hr))
         {
-            FromDecoded (decoded, outContent);
+            FromDecoded (std::move (decoded), outContent);
             return S_OK;
         }
     }
 
-    hr = RenderByType (entry, kind, payload, hexForm, bus, outContent, monitor, customArgb);
+    hr = RenderByType (entry, kind, payload, hexForm, bus, outContent, monitor, customArgb, !options.plainText);
 
     //  Apple text read by its type alone is read again in a chosen set.
     if (SUCCEEDED (hr) && outContent.kind == PreviewContent::Kind::Text && payload.textForm == PayloadTextForm::AppleHighAscii)
@@ -971,7 +983,7 @@ HRESULT PreviewDecoder::Render (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & outContent)
+void PreviewDecoder::FromDecoded (DecodedFile decoded, PreviewContent & outContent)
 {
     outContent              = PreviewContent();
     outContent.charset      = decoded.charset;
@@ -988,27 +1000,28 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
     {
         case DecodedFile::Kind::Document:
             outContent.kind       = PreviewContent::Kind::Document;
-            outContent.paragraphs = decoded.paragraphs;
+            outContent.paragraphs = std::move (decoded.paragraphs);
             break;
 
         case DecodedFile::Kind::Grid:
             outContent.kind = PreviewContent::Kind::Grid;
-            outContent.grid = decoded.grid;
+            outContent.grid = std::move (decoded.grid);
             break;
 
         case DecodedFile::Kind::Picture:
             outContent.kind        = PreviewContent::Kind::Picture;
-            outContent.bgra        = decoded.bgra;
-            outContent.frames      = decoded.frames;
+            outContent.bgra        = std::move (decoded.bgra);
+            outContent.frames      = std::move (decoded.frames);
             outContent.width       = decoded.width;
             outContent.height      = decoded.height;
             outContent.pixelAspect = decoded.pixelAspect;
             break;
 
         default:
-            outContent.kind      = PreviewContent::Kind::Text;
-            outContent.lines     = decoded.lines;
-            outContent.assembler = decoded.format == FileFormat::Merlin || decoded.format == FileFormat::ScAssembler || decoded.format == FileFormat::Lisa;
+            outContent.kind          = (decoded.format == FileFormat::BusinessBasic) ? PreviewContent::Kind::Listing : PreviewContent::Kind::Text;
+            outContent.businessBasic = decoded.format == FileFormat::BusinessBasic;
+            outContent.lines         = std::move (decoded.lines);
+            outContent.assembler     = decoded.format == FileFormat::Merlin || decoded.format == FileFormat::ScAssembler || decoded.format == FileFormat::Lisa;
             break;
     }
 
@@ -1042,7 +1055,8 @@ HRESULT PreviewDecoder::RenderByType (
     MemoryBus          & bus,
     PreviewContent     & outContent,
     PicturePreview::Monitor  monitor,
-    uint32_t                 customArgb)
+    uint32_t                 customArgb,
+    bool                     drawPictures)
 {
     HRESULT                   hr          = S_OK;
     PreviewContent::Kind      decided     = (kind == VolumeKind::Cpm) ? DecideCpm (payload)
@@ -1080,12 +1094,18 @@ HRESULT PreviewDecoder::RenderByType (
                     outContent.warning = DescribeCutOff (applesoftError);
                     hr                 = S_OK;
                 }
+                else if (FAILED (hr) && applesoftError.reason == ApplesoftTokenizer::kEmptyProgramReason)
+                {
+                    outContent.kind = PreviewContent::Kind::Text;
+                    text            = "This program is empty.";
+                    hr              = S_OK;
+                }
                 else if (FAILED (hr))
                 {
                     outContent.kind    = PreviewContent::Kind::Error;
-                    outContent.message = std::format (L"Line {}: {}",
-                                                      (unsigned) applesoftError.lineNumber,
-                                                      TextEncoding::NarrowToWide (applesoftError.reason));
+                    outContent.message = applesoftError.hasLineNumber
+                                       ? std::format (L"Line {}: {}", (unsigned) applesoftError.lineNumber, TextEncoding::NarrowToWide (applesoftError.reason))
+                                       : TextEncoding::NarrowToWide (applesoftError.reason);
                     hr = S_OK;
                 }
 
@@ -1148,6 +1168,8 @@ HRESULT PreviewDecoder::RenderByType (
             break;
 
         case PreviewContent::Kind::Picture:
+            BAIL_OUT_IF (!drawPictures, S_OK);
+
             mode = PicturePreview::Choose (payload.loadAddress, payload.bytes.size(), entry.name, payload.bytes);
             hr   = PicturePreview::Render (mode, payload.bytes, payload.loadAddress, bus,
                                            outContent.bgra, outContent.width, outContent.height, monitor, customArgb);
@@ -1407,6 +1429,35 @@ std::wstring PreviewDecoder::FormatProDosDate (const FileEntry & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewDecoder::ExtractFileSystem
+//
+//  Removes the file system's line and returns its value. A message without
+//  one is for a disk whose boot code has no known machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring PreviewDecoder::ExtractFileSystem (std::vector<std::pair<std::wstring, std::wstring>> & ioDetails)
+{
+    std::wstring  text  = L"Not DOS 3.3 or ProDOS";
+    auto          found = std::find_if (ioDetails.begin(), ioDetails.end(), [] (const auto & detail) { return detail.first == L"File system"; });
+
+
+
+    if (found != ioDetails.end())
+    {
+        text = found->second;
+        ioDetails.erase (found);
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewDecoder::ParseDetails
 //
 //  A detail line is two spaces, a label, and its value from column 16, or
@@ -1494,17 +1545,18 @@ bool PreviewDecoder::ParseDetails (const std::string & message, std::vector<std:
     }
 
     //  The file system is analysis, so it starts the last section when there
-    //  are sections.
+    //  are sections. An Apple /// disk's is in the message.
     if (!outDetails.empty())
     {
-        auto  at = outDetails.begin();
+        std::wstring  fileSystem = ExtractFileSystem (outDetails);
+        auto          at         = outDetails.begin();
 
         for (auto entry = outDetails.begin(); hasHeading && entry != outDetails.end(); ++entry)
         {
             at = entry->second.empty() ? entry + 1 : at;
         }
 
-        outDetails.insert (at, std::make_pair (std::wstring (L"File system"), std::wstring (L"Not DOS 3.3 or ProDOS")));
+        outDetails.insert (at, std::make_pair (std::wstring (L"File system"), fileSystem));
     }
 
     return !outDetails.empty();

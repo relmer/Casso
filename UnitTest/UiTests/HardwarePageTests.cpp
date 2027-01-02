@@ -1,11 +1,15 @@
 #include "Pch.h"
 
 #include "Core/JsonParser.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SettingsPanelState.h"
 
 // The settings state and the page are large on the stack. Suppress C6262 for this file only.
 #pragma warning (disable: 6262)
+
+#include "Core/JsonParser.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -46,6 +50,46 @@ public:
         return e;
     }
 
+    static bool IsReachedByTab (HardwarePage & page, const IDxuiControl & control)
+    {
+        DxuiFocusManager  focus;
+        bool              isFound = false;
+
+
+
+        focus.Attach (&page);
+
+        for (int i = 0; i < 20 && !isFound; i++)
+        {
+            focus.HandleKey (DxuiFocusKey::Tab);
+            isFound = focus.GetFocusedControl() == &control;
+        }
+
+        return isFound;
+    }
+
+    //  Opens a list and moves to an item with the arrow keys.
+    static void ChooseByKey (DxuiComboBox & list, const std::wstring & label)
+    {
+        const std::vector<std::wstring>  & items = list.GetItems();
+        int                                index = (int) (std::find (items.begin(), items.end(), label) - items.begin());
+        int                                moves = index - list.GetSelectedIndex();
+
+
+
+        Assert::IsTrue (index < (int) items.size(), label.c_str());
+
+        list.SetFocused (true);
+        list.HandleKey  (VK_RETURN);
+
+        for (int i = 0; i < std::abs (moves); i++)
+        {
+            list.HandleKey (moves > 0 ? VK_DOWN : VK_UP);
+        }
+
+        list.HandleKey (VK_RETURN);
+    }
+
     //  A SCSI CARD'S DRIVES ARE ROWS UNDER ITS SLOT, each with its image,
     //  after the card's Casso firmware switch. No hard disk has a real timing
     //  row.
@@ -61,6 +105,17 @@ public:
         Assert::AreEqual (std::wstring (L"8 MHz"), fast[1]);
         Assert::AreEqual (std::wstring (L"1 MHz"), plain[0]);
         Assert::AreEqual (std::wstring (L"2 MHz"), plain[1]);
+    }
+
+
+    TEST_METHOD (MakeSpeedChoices_Apple3_StartAt2Mhz)
+    {
+        std::vector<std::wstring>  choices = HardwarePage::MakeSpeedChoices (2'040'968);
+
+
+
+        Assert::AreEqual (std::wstring (L"2 MHz"), choices[0]);
+        Assert::AreEqual (std::wstring (L"4 MHz"), choices[1]);
     }
 
 
@@ -335,35 +390,6 @@ public:
         Assert::IsTrue (checkedRows > 0, L"the rows were looked at");
     }
 
-    TEST_METHOD (SerialChoices_AreNothingTheTcpPortAndEachComPort)
-    {
-        std::vector<std::wstring>  labels;
-        std::vector<std::string>   devices;
-        int                        selected = -1;
-
-        HardwarePage::BuildSerialChoices (2, { L"COM3", L"COM4" }, "", labels, devices, selected);
-
-        Assert::IsTrue (devices == std::vector<std::string> ({ "", "tcp:6502", "com:COM3", "com:COM4" }));
-        Assert::IsTrue (labels == std::vector<std::wstring> ({ L"Not connected", L"TCP port 6502 on this PC", L"COM3", L"COM4" }));
-        Assert::AreEqual (0, selected);
-    }
-
-
-    //  The printer is connected on the Printing tab, and listed only on the
-    //  port that has it.
-    TEST_METHOD (SerialChoices_ListThePrinterOnlyWhereItIs)
-    {
-        std::vector<std::wstring>  labels;
-        std::vector<std::string>   devices;
-        int                        selected = -1;
-
-        HardwarePage::BuildSerialChoices (1, {}, "imagewriter", labels, devices, selected);
-
-        Assert::AreEqual (2, selected);
-        Assert::AreEqual (std::wstring (L"ImageWriter II"), labels[2]);
-    }
-
-
     //  The //c's Memory expansion list has each size after None, and Tab moves
     //  to it. No other machine's page has the row.
     TEST_METHOD (MemoryExpansion_IsReachedByTabOnTheApple2cOnly)
@@ -410,30 +436,495 @@ public:
     }
 
 
-    TEST_METHOD (SerialChoices_SelectTheCurrentDevice)
+    //  Tab moves to the Apple ///'s Apple II emulation dropdown, which is
+    //  hidden on every other machine's page.
+    TEST_METHOD (Apple2Emulation_IsReachedByTabOnTheApple3Only)
     {
-        std::vector<std::wstring>  labels;
-        std::vector<std::string>   devices;
-        int                        selected = -1;
+        for (const char * id : { "Apple3", "Apple3Plus", "Apple2c", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  state;
+            HardwarePage        page     (L"Machine");
+            DxuiFocusManager    focus;
+            DxuiDpiScaler       scaler;
+            JsonValue           machine;
+            JsonParseError      error;
+            bool                isApple3 = std::string (id).starts_with ("Apple3");
+            bool                isFound  = false;
 
-        HardwarePage::BuildSerialChoices (1, { L"COM3" }, "com:COM3", labels, devices, selected);
 
-        Assert::AreEqual (2, selected);
-        Assert::AreEqual (std::string ("tcp:6501"), devices[1], L"port 1's own TCP port");
+
+            Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+            Assert::AreEqual (S_OK, state.LoadFromMachine (id, machine, machine));
+
+            page.SetState (&state);
+            page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+            page.Rebuild();
+
+            Assert::AreEqual (isApple3, page.GetEmulationDropdown().IsVisible());
+
+            focus.Attach (&page);
+
+            for (int i = 0; i < 20 && !isFound; i++)
+            {
+                focus.HandleKey (DxuiFocusKey::Tab);
+                isFound = focus.GetFocusedControl() == &page.GetEmulationDropdown();
+            }
+
+            Assert::AreEqual (isApple3, isFound);
+
+            if (isApple3)
+            {
+                Assert::AreEqual ((size_t) 3, page.GetEmulationDropdown().GetItems().size());
+                Assert::AreEqual (std::wstring (L"Off"), page.GetEmulationDropdown().GetItems().front());
+                Assert::AreEqual (0, page.GetEmulationDropdown().GetSelectedIndex());
+            }
+        }
     }
 
 
-    TEST_METHOD (SerialChoices_KeepADeviceTypedIntoTheConfiguration)
+    //  A language is staged when the Apple II Emulation disk is downloaded,
+    //  and the choice goes back to Off when it isn't.
+    TEST_METHOD (Apple2Emulation_ALanguageNeedsTheEmulationDisk)
     {
-        std::vector<std::wstring>  labels;
-        std::vector<std::string>   devices;
-        int                        selected = -1;
+        SettingsPanelState  state;
+        HardwarePage        page    (L"Machine");
+        DxuiDpiScaler       scaler;
+        JsonValue           machine;
+        JsonParseError      error;
+        bool                hasDisk = false;
+        int                 checks  = 0;
 
-        HardwarePage::BuildSerialChoices (2, {}, "com:COM9@9600", labels, devices, selected);
 
-        Assert::AreEqual<size_t> (3, devices.size());
-        Assert::AreEqual (2, selected);
-        Assert::AreEqual (std::wstring (L"COM9 at 9600 baud"), labels[2]);
+
+        Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+        Assert::AreEqual (S_OK, state.LoadFromMachine ("Apple3", machine, machine));
+
+        page.SetState (&state);
+        page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+        page.Rebuild();
+        page.SetOnEmulationDiskNeeded ([&] () { checks++; return hasDisk; });
+
+        page.GetEmulationDropdown().SetSelected (1);
+        page.ChooseApple2Emulation (1);
+
+        Assert::AreEqual (1, checks);
+        Assert::IsTrue   (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::None);
+        Assert::AreEqual (0, page.GetEmulationDropdown().GetSelectedIndex());
+
+        hasDisk = true;
+        page.ChooseApple2Emulation (2);
+
+        Assert::IsTrue   (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::IntegerBasic);
+
+        page.ChooseApple2Emulation (0);
+
+        Assert::AreEqual (2, checks, L"Off is taken without the disk");
+        Assert::IsTrue   (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::None);
+
+        page.Rebuild();
+        Assert::AreEqual (0, page.GetEmulationDropdown().GetSelectedIndex());
+    }
+
+
+    //  Tab moves to the Apple /// Plus's Text interlace checkbox and Space
+    //  changes the setting. No other machine's page has the checkbox.
+    TEST_METHOD (TextInterlace_IsReachedByTabOnTheApple3PlusOnly)
+    {
+        for (const char * id : { "Apple3Plus", "Apple3", "Apple2c", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  state;
+            HardwarePage        page     (L"Machine");
+            DxuiFocusManager    focus;
+            DxuiDpiScaler       scaler;
+            JsonValue           machine;
+            JsonParseError      error;
+            DxuiKeyEvent        space;
+            bool                isPlus   = std::string (id) == "Apple3Plus";
+            bool                isFound  = false;
+
+
+
+            Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+            Assert::AreEqual (S_OK, state.LoadFromMachine (id, machine, machine));
+
+            page.SetState (&state);
+            page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+            page.Rebuild();
+
+            Assert::AreEqual (isPlus, page.GetInterlaceCheckbox().IsVisible());
+
+            focus.Attach (&page);
+
+            for (int i = 0; i < 20 && !isFound; i++)
+            {
+                focus.HandleKey (DxuiFocusKey::Tab);
+                isFound = focus.GetFocusedControl() == &page.GetInterlaceCheckbox();
+            }
+
+            Assert::AreEqual (isPlus, isFound);
+
+            if (isPlus)
+            {
+                Assert::AreEqual (std::wstring (L"Text interlace"), page.GetInterlaceCheckbox().GetLabel());
+                Assert::IsFalse  (page.GetInterlaceCheckbox().IsChecked());
+
+                space.vk = VK_SPACE;
+                Assert::IsTrue (focus.GetFocusedControl()->OnKey (space));
+
+                Assert::IsTrue (page.GetInterlaceCheckbox().IsChecked());
+                Assert::IsTrue (state.GetPrefs().textInterlace == true);
+            }
+        }
+    }
+
+
+    //  Only a //c has the Z-RAM row. The size row is visible and in the tab
+    //  order while a board is selected.
+    TEST_METHOD (ZRam_ChoosingABoardShowsItsSizesAndDisablesTheMemoryExpansion)
+    {
+        SettingsPanelState  state;
+        HardwarePage        page    (L"Machine");
+        DxuiDpiScaler       scaler;
+        JsonValue           machine;
+        JsonParseError      error;
+
+
+
+        Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [], "memoryExpansionKB": 512 })", machine, error));
+        Assert::AreEqual (S_OK, state.LoadFromMachine ("Apple2c", machine, machine));
+
+        page.SetState (&state);
+        page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+        page.Rebuild();
+
+        Assert::AreEqual ((size_t) 5, page.GetZRamDropdown().GetItems().size());
+        Assert::AreEqual (0, page.GetZRamDropdown().GetSelectedIndex());
+        Assert::IsTrue   (page.GetMemoryDropdown().IsEnabled());
+        Assert::IsTrue   (IsReachedByTab (page, page.GetMemoryDropdown()));
+        Assert::IsTrue   (IsReachedByTab (page, page.GetZRamDropdown()));
+        Assert::IsFalse  (page.GetZRamSizeDropdown().IsVisible());
+        Assert::IsFalse  (IsReachedByTab (page, page.GetZRamSizeDropdown()));
+
+        Assert::AreEqual (std::wstring (L"128K RAM"), page.GetMemoryTotalText());
+
+        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 3 (memory, clock, Z80)");
+        Assert::AreEqual (std::wstring (L"384K RAM"), page.GetMemoryTotalText());
+        Assert::AreEqual ((int) ZRam::Model::kUltra3, state.GetPrefs().zramModel);
+        Assert::AreEqual (256, state.GetPrefs().zramKB);
+        Assert::AreEqual (0,   state.GetPrefs().memoryExpansionKB);
+        Assert::IsTrue   (state.RequiresReset());
+        Assert::IsFalse  (page.GetMemoryDropdown().IsEnabled());
+        Assert::AreEqual (0, page.GetMemoryDropdown().GetSelectedIndex());
+        Assert::IsFalse  (IsReachedByTab (page, page.GetMemoryDropdown()));
+        Assert::IsTrue   (page.GetZRamDropdown().GetBounds().right - page.GetZRamDropdown().GetBounds().left >= page.GetZRamDropdown().GetWidthForItemsPx());
+        Assert::IsTrue   (page.GetZRamSizeDropdown().IsVisible());
+        Assert::IsTrue   (IsReachedByTab (page, page.GetZRamSizeDropdown()));
+
+        ChooseByKey (page.GetZRamSizeDropdown(), L"960 KB");
+        Assert::AreEqual (960, state.GetPrefs().zramKB);
+        Assert::AreEqual (std::wstring (L"1088K RAM"), page.GetMemoryTotalText());
+
+        //  The Ultra 1 has room for 512 KB.
+        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 1 (memory)");
+        Assert::AreEqual (512, state.GetPrefs().zramKB);
+        Assert::AreEqual ((size_t) 2, page.GetZRamSizeDropdown().GetItems().size());
+        Assert::AreEqual (1, page.GetZRamSizeDropdown().GetSelectedIndex());
+
+        ChooseByKey (page.GetZRamDropdown(), L"None");
+        Assert::AreEqual (0, state.GetPrefs().zramModel);
+        Assert::AreEqual (0, state.GetPrefs().zramKB);
+        Assert::AreEqual (std::wstring (L"128K RAM"), page.GetMemoryTotalText());
+        Assert::IsTrue   (page.GetMemoryDropdown().IsEnabled());
+        Assert::IsFalse  (page.GetZRamSizeDropdown().IsVisible());
+
+        Assert::AreEqual (S_OK, state.LoadFromMachine ("Apple2cPlus", machine, machine));
+        page.Rebuild();
+        Assert::IsFalse  (page.GetZRamDropdown().IsVisible());
+        Assert::IsTrue   (page.GetMemoryDropdown().IsVisible());
+        Assert::IsTrue   (page.GetMemoryDropdown().IsEnabled());
+    }
+
+
+    TEST_METHOD (RunningCards_ShowTheRunningCard)
+    {
+        MachineCardChange  change { "Slot 4", "Empty", "Mockingboard A (sound)" };
+
+
+
+        Assert::AreEqual (std::wstring (L"Slot 4: Empty"), HardwarePage::MakeRunningCardLabel (change));
+        Assert::AreEqual (std::wstring (L"The Apple //e is running with the slot configuration from its history. Changes take effect when it's power-cycled."),
+                          HardwarePage::MakeRunningCardsNotice (L"Apple //e"));
+    }
+
+    TEST_METHOD (RunningCards_TipGivesTheSavedAndTheSettingsCard)
+    {
+        MachineCardChange  emptySaved    { "Slot 4", "Empty", "Mockingboard A (sound)" };
+        MachineCardChange  otherCard     { "Slot 4", "Mockingboard A (sound)", "Mockingboard C (sound)" };
+        MachineCardChange  emptySettings { "Slot 4", "Mockingboard A (sound)", "Empty" };
+
+
+
+        Assert::AreEqual (std::wstring (L"This slot is empty in the history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will contain Mockingboard A (sound)."),
+                          HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //e"));
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will contain Mockingboard C (sound)."),
+                          HardwarePage::MakeRunningCardTip (otherCard, L"Apple //e"));
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will be empty."),
+                          HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //e"));
+    }
+
+    TEST_METHOD (RunningCards_TipUsesPortWordingForAPort)
+    {
+        MachineCardChange  emptySaved    { "Port serial1", "Empty", "ImageWriter II" };
+        MachineCardChange  emptySettings { "Port serial1", "ImageWriter II", "Empty" };
+
+
+
+        Assert::AreEqual (std::wstring (L"Nothing is attached to this port in the history that loaded with this machine. "
+                                        L"When the Apple //c is power-cycled, ImageWriter II will be attached to this port."),
+                          HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"ImageWriter II is attached to this port in the history that loaded with this machine. "
+                                        L"When the Apple //c is power-cycled, nothing will be attached to this port."),
+                          HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //c"));
+    }
+
+    //  A machine with a Slots tab lists its slots' running cards there, so
+    //  the page has the infobar and a row for each port only.
+    TEST_METHOD (RunningCards_ShowAnInfobarAndARowForEachPort)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        MachineCardChange   port { "Port serial1", "Empty", "ImageWriter II" };
+
+
+
+        LoadMachine (st, "Apple2e", false);
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" }, port });
+
+        Assert::IsTrue   (page.IsRunningCardsNoticeShown());
+        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsTrue   (page.GetRunningCardsNotice().GetSeverity() == DxuiInfoBar::Severity::Warning);
+        Assert::AreEqual (std::wstring (L"Port serial1: Empty"), page.GetRunningCardRow (0).GetText());
+        Assert::IsTrue   (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsTrue   (page.GetRunningCardTip (0).IsVisible(), L"an info icon follows the row");
+        Assert::AreEqual (HardwarePage::MakeRunningCardTip (port, L"Apple //e"), page.GetRunningCardTip (0).GetText());
+        Assert::IsFalse  (page.GetRunningCardRow (1).IsVisible());
+        Assert::IsFalse  (page.GetRunningCardTip (1).IsVisible());
+    }
+
+    //  With only slots changed, the page has the infobar and no rows.
+    TEST_METHOD (RunningCards_SlotsListedOnTheSlotsTab)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        LoadMachine (st, "Apple2e", false);
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+
+        Assert::IsTrue  (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsFalse (page.GetRunningCardRow (0).IsVisible());
+    }
+
+    TEST_METHOD (RunningCards_AreHiddenOnTheCardsInSettings)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        LoadMachine (st, "Apple2e");
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", {});
+
+        Assert::IsFalse (page.IsRunningCardsNoticeShown());
+        Assert::IsFalse (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsFalse (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsFalse (page.GetRunningCardTip (0).IsVisible());
+    }
+
+    TEST_METHOD (RunningCards_AreHiddenForAnotherMachine)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        LoadMachine (st, "Apple2c");
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+
+        Assert::IsFalse (page.IsRunningCardsNoticeShown());
+    }
+
+    //  A pick that is taken back selects the machine again without a second
+    //  pick.
+    TEST_METHOD (SelectMachine_SelectsWithoutTheCallback)
+    {
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        int                              calls     = 0;
+
+
+
+        page.SetMachineList ({ "Apple2e", "Apple2c", "Apple2" }, { L"Apple //e", L"Apple //c", L"Apple ][" }, 0);
+        page.SetOnMachineSelected ([&calls] (const std::string &) { ++calls; });
+
+        page.SelectMachine ("Apple2c");
+
+        Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
+        Assert::AreEqual (1, page.GetActiveMachineIndex());
+        Assert::AreEqual (0, calls);
+    }
+
+    //  Rebuilt after the state takes a //c's stage, the tree is the //c's.
+    TEST_METHOD (Rebuild_AfterAnImportedStageShowsThatMachine)
+    {
+        SettingsPanelState               iie;
+        SettingsPanelState               iic;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        std::unique_ptr<HardwarePage>    iicOwner  = std::make_unique<HardwarePage>();
+        HardwarePage                   & iicPage   = *iicOwner;
+
+
+
+        LoadMachine (iie, "Apple2e", false);
+        LoadMachine (iic, "Apple2c");
+        iicPage.SetState (&iic);
+        iicPage.Rebuild();
+
+        page.SetState (&iie);
+        page.Rebuild();
+        Assert::IsFalse (HasMouseNode (page), L"the //e has no mouse row");
+
+        iie.ImportStage (iic.ExportStage());
+        page.Rebuild();
+
+        Assert::IsTrue   (HasMouseNode (page), L"the //c has a mouse row");
+        Assert::IsFalse  (page.GetTree().GetNodes().empty());
+        Assert::AreEqual (iicPage.GetTree().GetNodes().size(), page.GetTree().GetNodes().size());
+
+        for (size_t i = 0; i < page.GetTree().GetNodes().size(); ++i)
+        {
+            Assert::AreEqual (iicPage.GetTree().GetNodes()[i].label, page.GetTree().GetNodes()[i].label);
+        }
+    }
+
+    TEST_METHOD (MakeMachineListLabel_MarksTheRunningAndEditedMachines)
+    {
+        Assert::AreEqual (std::wstring (L"Apple //e"),                    HardwarePage::MakeMachineListLabel (L"Apple //e", false, false));
+        Assert::AreEqual (std::wstring (L"Apple //e (unsaved)"),          HardwarePage::MakeMachineListLabel (L"Apple //e", false, true));
+        Assert::AreEqual (std::wstring (L"Apple //e (running)"),          HardwarePage::MakeMachineListLabel (L"Apple //e", true,  false));
+        Assert::AreEqual (std::wstring (L"Apple //e (running, unsaved)"), HardwarePage::MakeMachineListLabel (L"Apple //e", true,  true));
+    }
+
+    //  The running mark stays on the running machine through a pick of
+    //  another machine and an edit.
+    TEST_METHOD (MachineList_MarksTheRunningMachine)
+    {
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", {});
+        page.SetMachineList        ({ "Apple2e", "Apple2c" }, { L"Apple //e", L"Apple //c" }, 0);
+
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e (running)", L"Apple //c" });
+        Assert::AreEqual (std::wstring (L"Apple //e"), page.GetSelectedMachineDisplayName());
+
+        page.SelectMachine     ("Apple2c");
+        page.SetEditedMachines ({ "Apple2e", "Apple2c" });
+
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e (running, unsaved)", L"Apple //c (unsaved)" });
+        Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
+    }
+
+    //  Only the listed machines are marked, a machine left out loses its
+    //  mark, and the selection stays without a pick.
+    TEST_METHOD (SetEditedMachines_MarksOnlyTheListedMachines)
+    {
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        int                              calls     = 0;
+
+
+
+        page.SetMachineList ({ "Apple2e", "Apple2c", "Apple2" }, { L"Apple //e", L"Apple //c", L"Apple ][" }, 1);
+        page.SetOnMachineSelected ([&calls] (const std::string &) { ++calls; });
+
+        page.SetEditedMachines ({ "Apple2e", "Apple2" });
+
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e (unsaved)", L"Apple //c", L"Apple ][ (unsaved)" });
+        Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
+
+        page.SetEditedMachines ({ "Apple2" });
+
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e", L"Apple //c", L"Apple ][ (unsaved)" });
+        Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
+        Assert::AreEqual (0, calls);
+    }
+
+    TEST_METHOD (GetSelectedMachineDisplayName_LeavesOutTheMark)
+    {
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        page.SetMachineList ({ "Apple2e", "Apple2c" }, { L"Apple //e", L"Apple //c" }, 1);
+        page.SetEditedMachines ({ "Apple2c" });
+
+        Assert::AreEqual (std::wstring (L"Apple //c (unsaved)"), page.GetMachineDropdown().GetItems()[1]);
+        Assert::AreEqual (std::wstring (L"Apple //c"),   page.GetSelectedMachineDisplayName());
+    }
+
+private:
+
+    static bool HasMouseNode (const HardwarePage & page)
+    {
+        for (const DxuiTreeNode & node : page.GetTree().GetNodes())
+        {
+            if (node.label == L"Mouse")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    //  A banked system ROM loads as a //c, which has no Slots tab.
+    static void LoadMachine (SettingsPanelState & st, const std::string & machineId, bool isBanked = true)
+    {
+        JsonValue       v;
+        JsonParseError  e;
+        std::string     text = std::format (R"JSON({{
+            "$cassoMachineVersion": 1,
+            "name": "{}",
+            "cpu": "65C02",
+            "timing": {{ "clockSpeed": 1023000 }},
+            "ram": [ {{ "address": "0x0000", "size": "0xC000" }} ],
+            "systemRom": {{ "address": "0xC000", "file": "x.rom"{} }},
+            "internalDevices": [ {{ "type": "keyboard" }} ]
+        }})JSON", machineId, isBanked ? R"(, "romBankSize": "0x4000")" : "");
+
+
+
+        AssertSucceeded (JsonParser::Parse (text, v, e), L"test fixture JSON must parse");
+        AssertSucceeded (st.LoadFromMachine (machineId, v, v), L"the machine must load");
     }
 };
 

@@ -548,6 +548,73 @@ public:
     }
 
 
+    //  The Coveted Mirror has two zero bits after each data prolog, so its last
+    //  byte, $AD, looks like a sync byte. A first data byte of $AD after it
+    //  isn't filler.
+    TEST_METHOD (FitToTurn_WithZeroBitsAfterTheDataProlog_LeavesTheDataWhole)
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr size_t  kSeamGap   = 30;
+        static constexpr size_t  kGap       = 6;
+        static constexpr size_t  kDataBytes = 343;
+        static constexpr size_t  kMarkEnd   = 2;
+
+        Bits               bits;
+        RawWriteStream     stream;
+        RawWriteFit        fit;
+        std::vector<Byte>  data (kDataBytes);
+        std::vector<Byte>  field = { 0xD5, 0xAA, 0xAD };
+
+
+
+        FillRandom (data);
+        data[0] = 0xAD;
+        data[1] = 0xBF;
+        field.insert (field.end(), data.begin(), data.end());
+
+        for (size_t i = 0; i < kSectors; i++)
+        {
+            for (size_t sync = 0; sync < (i == 0 ? kSeamGap : kGap); sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, bits);
+            }
+
+            for (Byte value : { 0xD5, 0xAA, 0x96, 0xFE, 0xAA, 0xAB, 0xAE, 0xDE, 0xAA, 0xEB })
+            {
+                AppendByte (value, 0, bits);
+            }
+
+            for (size_t sync = 0; sync < kGap; sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, bits);
+            }
+
+            for (size_t at = 0; at < field.size(); at++)
+            {
+                AppendByte (field[at], at == kMarkEnd ? RawWriteStream::kSyncZeros : 0, bits);
+            }
+
+            for (Byte value : { 0xDE, 0xAA, 0xEB })
+            {
+                AppendByte (value, 0, bits);
+            }
+        }
+
+        RawWriteStream::FromBits (bits, stream);
+        stream.FitToTurn (bits.size() - 100, fit);
+
+        Assert::AreEqual ((size_t) 0, fit.gapSyncs);
+
+        for (size_t i = 0, from = 0; i < kSectors; i++)
+        {
+            auto  found = std::search (stream.values.begin() + (ptrdiff_t) from, stream.values.end(), field.begin(), field.end());
+
+            Assert::IsTrue (found != stream.values.end(), std::format (L"sector {} has all its data", i).c_str());
+            from = (size_t) (found - stream.values.begin()) + field.size();
+        }
+    }
+
+
     //  A track whose data fields have `dataBytes` bytes after their prolog, a
     //  run of `run` bytes of `runValue` in them from `runAt`, each with
     //  `runZeros` zero bits after, and the epilog `epilog`. `third` is the
@@ -1546,6 +1613,44 @@ public:
         //  The sync bytes come in runs as an ordinary track's gaps do, not thousands in a row.
         Assert::IsTrue (std::search_n (tracks[1].stream.values.begin(), tracks[1].stream.values.end(), 16, (Byte) 0xFF) == tracks[1].stream.values.end());
         Assert::IsTrue (std::count (tracks[1].stream.values.begin(), tracks[1].stream.values.end(), (Byte) 0xFF) * 10 > (ptrdiff_t) tracks[1].stream.values.size() * 9);
+    }
+
+
+    //  As Lode Runner's tracks 32.5 and 33: track 33 is mostly sync bytes, as
+    //  part of 32.5 is, and has a little data that isn't in 32.5. The image has
+    //  no separate read at 32.75. Track 33 isn't 32.5's edge, so both are written.
+    TEST_METHOD (DropOffCenterReads_WritesAMostlySyncTrackWithOtherData)
+    {
+        static constexpr size_t  s_kDataBytes[] = { 3500, 400 };
+
+        std::vector<RawWriteTrack>  tracks (2);
+        std::vector<RawWriteSkip>   skipped;
+        uint32_t                    seed = 1;
+
+
+
+        tracks[0].position = 130;
+        tracks[1].position = 132;
+
+        for (size_t i = 0; i < tracks.size(); i++)
+        {
+            tracks[i].stream.values.assign (6000, 0xFF);
+            tracks[i].stream.zeros.assign  (6000, 0);
+
+            for (size_t at = 0; at < s_kDataBytes[i]; at++)
+            {
+                seed                               = seed * 1103515245 + 12345;
+                tracks[i].stream.values[1000 + at] = (Byte) (0x96 | (seed >> 16));
+            }
+        }
+
+        RawWriteStream::DropOffCenterReads (tracks, skipped);
+
+        Assert::AreEqual ((size_t) 2, tracks.size());
+        Assert::AreEqual (130, tracks[0].position);
+        Assert::AreEqual (132, tracks[1].position);
+        Assert::IsFalse  (tracks[0].isErase || tracks[1].isErase);
+        Assert::IsTrue   (skipped.empty());
     }
 
 

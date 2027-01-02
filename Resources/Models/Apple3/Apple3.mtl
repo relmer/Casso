@@ -1,0 +1,505 @@
+newmtl base
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl foot_30_20
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_30_232
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_384_20
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_384_232
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl keyboard
+Ka 0 0 0 
+Kd 0.905 0.84 0.7
+d 1
+
+newmtl reset
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl key_well_0
+Ka 0 0 0 
+Kd 0.09 0.088 0.085
+d 1
+
+newmtl key_well_1
+Ka 0 0 0 
+Kd 0.09 0.088 0.085
+d 1
+
+newmtl keys
+Ka 0 0 0 
+Kd 0.39 0.33 0.262
+d 1
+
+newmtl keys_light
+Ka 0 0 0 
+Kd 0.7 0.63 0.5
+d 1
+
+newmtl power_lens
+Ka 0 0 0 
+Kd 0.86 0.85 0.82
+d 1
+
+newmtl keys_blank
+Ka 0 0 0 
+Kd 0.72 0.71 0.68
+d 1
+
+newmtl key_legends
+Ka 0 0 0 
+Kd 0.93 0.925 0.9
+d 1
+
+newmtl power_led
+Ka 0 0 0 
+Kd 1 0.7 0.66
+d 1
+
+newmtl case
+Ka 0 0 0 
+Kd 0.905 0.84 0.7
+d 1
+
+newmtl slot
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl recess
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl lever
+Ka 0 0 0 
+Kd 0.905 0.86 0.755
+d 1
+
+newmtl lamp_frame
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl lamp
+Ka 0 0 0 
+Kd 0.9 0.12 0.1
+d 1
+
+newmtl logo_plate
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl model_plate
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl logo_word
+Ka 0 0 0 
+Kd 0.8 0.795 0.785
+d 1
+
+newmtl badge0
+Ka 0 0 0 
+Kd 0.380392 0.733333 0.27451
+d 1
+
+newmtl badge1
+Ka 0 0 0 
+Kd 0.992157 0.721569 0.152941
+d 1
+
+newmtl badge2
+Ka 0 0 0 
+Kd 0.960784 0.509804 0.121569
+d 1
+
+newmtl badge3
+Ka 0 0 0 
+Kd 0.878431 0.227451 0.243137
+d 1
+
+newmtl badge4
+Ka 0 0 0 
+Kd 0.588235 0.239216 0.592157
+d 1
+
+newmtl badge5
+Ka 0 0 0 
+Kd 0 0.615686 0.862745
+d 1
+
+newmtl model_mark
+Ka 0 0 0 
+Kd 0.8 0.795 0.785
+d 1
+
+newmtl fins
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl opening_rib_0
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl opening_rib_1
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl opening_rib_2
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl opening_back
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl fin_tab_0
+Ka 0 0 0 
+Kd 0.8 0.78 0.72
+d 1
+
+newmtl fin_tab_1
+Ka 0 0 0 
+Kd 0.8 0.78 0.72
+d 1
+
+newmtl fin_tab_2
+Ka 0 0 0 
+Kd 0.8 0.78 0.72
+d 1
+
+newmtl fin_tab_3
+Ka 0 0 0 
+Kd 0.8 0.78 0.72
+d 1
+
+newmtl connector_plate
+Ka 0 0 0 
+Kd 0.8 0.78 0.72
+d 1
+
+newmtl power_plate
+Ka 0 0 0 
+Kd 0.8 0.78 0.72
+d 1
+
+newmtl floppy_disks
+Ka 0 0 0 
+Kd 0.2 0.42 0.76
+d 1
+
+newmtl floppy_disks_pins
+Ka 0 0 0 
+Kd 0.78 0.64 0.3
+d 1
+
+newmtl port_a_sockets
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl port_a
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl port_a_insert
+Ka 0 0 0 
+Kd 0.23 0.225 0.22
+d 1
+
+newmtl port_b_sockets
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl port_b
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl port_b_insert
+Ka 0 0 0 
+Kd 0.23 0.225 0.22
+d 1
+
+newmtl color_video_sockets
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl color_video
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl color_video_insert
+Ka 0 0 0 
+Kd 0.23 0.225 0.22
+d 1
+
+newmtl port_c_sockets
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl port_c
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl port_c_insert
+Ka 0 0 0 
+Kd 0.23 0.225 0.22
+d 1
+
+newmtl bw_video
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl bw_video_insul
+Ka 0 0 0 
+Kd 0.7 0.33 0.36
+d 1
+
+newmtl bw_video_socket
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl audio
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl audio_insul
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl audio_socket
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl bracket_floppy
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl bracket_port_a
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl bracket_port_b
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl bracket_output
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl bracket_port_c
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl bracket_power
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_floppy_disks
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_port_a
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_port_b
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_output
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_color_video
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_bw_video
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_audio
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_port_c
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_rs232
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_power
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_power_off
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_power_on
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_rating
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl label_maker
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl maker_mark0
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl maker_mark1
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl maker_mark2
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl maker_mark3
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl maker_mark4
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl maker_mark5
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl power_inlet
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl power_inlet_floor
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl power_inlet_pin_0
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl power_inlet_pin_1
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl power_inlet_pin_2
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl power_inlet_screw_l
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl power_inlet_screw_r
+Ka 0 0 0 
+Kd 0.62 0.625 0.635
+d 1
+
+newmtl power_switch_bezel
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl power_switch
+Ka 0 0 0 
+Kd 0.03 0.03 0.035
+d 1
+
+newmtl power_switch_bar
+Ka 0 0 0 
+Kd 0.92 0.92 0.9
+d 1
+
+newmtl label_switch_off
+Ka 0 0 0 
+Kd 0.92 0.92 0.9
+d 1
+
+newmtl label_switch_on
+Ka 0 0 0 
+Kd 0.92 0.92 0.9
+d 1
+
+newmtl fin_screw
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+

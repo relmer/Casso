@@ -4,6 +4,7 @@
 #include "JsonParser.h"
 #include "PathResolver.h"
 #include "Config/NetworkCardSettings.h"
+#include "Machines/Apple3/Apple2EmulationLanguage.h"
 
 
 
@@ -174,6 +175,8 @@ struct PortConfig
     bool                realTiming = false;   // a hard disk's spin-up and seek delays
     string              firmwarePath;         // a drive's own controller ROM, resolved by the loader; empty when missing
     vector<PortConfig>  chain;                // a //c disk port's SmartPort chain, in order
+
+    bool  operator== (const PortConfig &) const = default;
 };
 
 
@@ -203,6 +206,18 @@ static constexpr const char *  kpszMemoryExpansionDevice = "memory-expansion";
 static constexpr const char *  kpszMemoryKBKey           = "memoryKB";
 static constexpr const char *  kpszMemoryExpansionKBKey  = "memoryExpansionKB";
 
+// The top-level keys for the //c's Applied Engineering Z-RAM: the model, by
+// ZRam::Model's number, and the size.
+static constexpr const char *  kpszZRamModelKey = "zramModel";
+static constexpr const char *  kpszZRamKBKey    = "zramKB";
+
+// The top-level keys for the card in a //e's auxiliary slot and a RamWorks's
+// size, and the cards. No key is Apple's extended 80-column card.
+static constexpr const char *  kpszAuxCardKey      = "auxCard";
+static constexpr const char *  kpszAuxMemoryKBKey  = "auxMemoryKB";
+static constexpr const char *  kpszPremiumSoftCard = "premium-softcard";
+static constexpr const char *  kpszRamWorksDevice  = "ramworks";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -215,6 +230,21 @@ static constexpr const char *  kpszSerialLoopback = "serial-loopback";
 static constexpr const char *  kpszSerialFileOut  = "serial-file-out";
 static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
 
+// The //c's serial connectors, by their names in the machine's ports list.
+static constexpr const char *  kpszSerialPort1Name = "serial1";
+static constexpr const char *  kpszSerialPort2Name = "serial2";
+
+// The Apple ///'s one serial connector, which is port 1.
+static constexpr const char *  kpszApple3SerialPortName = "serial";
+
+// The Apple ///'s joystick ports, and what a port's device specifies: the
+// player whose joystick is plugged into it, or none. An empty device is
+// Player 1 on port A and Player 2 on port B.
+static constexpr const char *  kpszJoystickPortNames[] = { "joystickA", "joystickB" };
+static constexpr const char *  kpszJoystickPlayer1     = "player1";
+static constexpr const char *  kpszJoystickPlayer2     = "player2";
+static constexpr const char *  kpszJoystickNone        = "none";
+
 // The emulated ImageWriter II, as the device of a //c serial port, of a Super
 // Serial Card's connector or of a parallel card's connector. A parallel card
 // with no ports listed has it attached, as it did before a printer could be
@@ -224,6 +254,9 @@ static constexpr const char *  kpszParallelPrinterDevice = "parallel-printer";
 
 // The clock card ProDOS reads the date and time from.
 static constexpr const char *  kpszThunderClockDevice = "thunderclock";
+
+// The Microsoft SoftCard, a Z80 that runs CP/M. It has no ROM.
+static constexpr const char *  kpszSoftCardDevice = "softcard";
 
 
 //
@@ -264,7 +297,7 @@ struct SlotConfig
     size_t          romSize         = 0;
     CapabilityFlag  capabilityFlag  = CapabilityFlag::Optional;
     string          lockReason;              // Optional: shown as tooltip when PlatformLocked.
-    bool            enabled         = true;   // false => user disabled this slot (Settings > Hardware); skip install.
+    bool            enabled         = true;   // false => user disabled this slot (Machine configuration); skip install.
 
     // What is plugged into the CARD's connectors, in port order. Absent (an
     // empty vector) means this machine's own default, which is what every
@@ -296,6 +329,8 @@ struct SlotConfig
     // Why a card or a drive the entry lists was not installed; empty when
     // everything was.
     string              deviceProblem;
+
+    bool  operator== (const SlotConfig &) const = default;
 };
 
 
@@ -340,7 +375,7 @@ enum class VideoStandard
 //
 //  HasEnabledSlotDevice is the question the UI actually asks -- "can this
 //  machine print?" -- and it deliberately ignores a slot the user disabled in
-//  Settings > Hardware, since a disabled card is not present as far as the
+//  Machine configuration, since a disabled card is not present as far as the
 //  guest or the UI is concerned.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -405,6 +440,14 @@ struct MachineConfig
     vector<PortConfig>          ports;
     string                      keyboardType;
 
+    // A machine with banked memory (MachineDefinition::hasBankedMemory): its
+    // RAM in K from `memory`, and the external drives on its drive port from
+    // `externalDrives`. Zero on every other machine.
+    uint32_t                    memoryK        = 0;
+    int                         externalDrives = 0;
+    // An Apple /// that is turned on in Apple II emulation, from the
+    // document's top-level "apple2Emulation": the language it starts in.
+    Apple2EmulationLanguage     apple2Emulation = Apple2EmulationLanguage::None;
     // A ][ or ][+ with a Language Card in slot 0, from the document's
     // top-level "languageCard". A machine whose definition has one ignores it.
     bool                        languageCard = false;
@@ -417,6 +460,20 @@ struct MachineConfig
     // document's top-level "memoryExpansionKB"; 0 for none. Other machines
     // ignore it.
     int                         memoryExpansionKB = 0;
+
+    // The //c's Z-RAM board, from the document's top-level "zramModel" and
+    // "zramKB"; model 0 is no board, and a missing size is the smallest one. Other
+    // machines ignore them. The board and the memory expansion need the same
+    // space in a //c, so with a Z-RAM the memory expansion isn't installed.
+    int                         zramModel         = 0;
+    int                         zramKB            = 0;
+
+    // The card in a //e's auxiliary slot and a RamWorks's size, from the
+    // document's top-level "auxCard" and "auxMemoryKB". Empty for Apple's
+    // extended 80-column card, and 0 for the default size. Other machines
+    // ignore them.
+    std::string                 auxCard;
+    int                         auxMemoryKB       = 0;
 
     // Whether the //c Plus starts with its accelerator on, from the document's
     // top-level "accelerator". Other machines ignore it.
@@ -435,13 +492,17 @@ struct MachineConfig
     // boots only a Disk II card; 0 for none. JSON never sets it.
     int                         bootSlot          = 0;
 
+    // The cards of the machine a temporary one is a copy of, as
+    // MachineCards::Write has them. JSON never sets it.
+    string                      savedCards;
+
     // The clock the CPU runs at, which an accelerator raises above the
     // machine's.
     uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 
     // True when an enabled slot hosts the given device type -- e.g. a query for
     // "parallel-printer" tells the UI whether this machine can print. A slot the
-    // user disabled in Settings > Hardware does not count.
+    // user disabled in Machine configuration does not count.
     bool  HasEnabledSlotDevice (const string & device) const
     {
         for (const SlotConfig & entry : slots)
@@ -456,11 +517,16 @@ struct MachineConfig
     }
 
 
-    // The connector the ImageWriter II is attached to. When more than one
-    // lists it, the printer is attached to the first in build order: the
-    // enabled slots, in the order they are listed, then the //c's ports 1
+    // The connectors the ImageWriter II is attached to: the enabled cards
+    // that have it, by slot from lowest to highest, then the //c's ports 1
     // and 2.
-    PrinterConnection  FindPrinterConnection () const;
+    vector<PrinterConnection>  GetPrinterConnections () const;
+
+
+    // The player, from 0, whose joystick is plugged into joystick port `port`
+    // (0 for A, 1 for B) with `device` as its setting, or nullopt for none.
+    // A device that is empty or not one of the choices is the port's default.
+    static std::optional<size_t>  GetJoystickPortPlayer (const string & device, size_t port);
 
 
     // The machine's own named connector, or nullptr when it has none by that
@@ -478,6 +544,12 @@ struct MachineConfig
 
         return nullptr;
     }
+
+
+    // Empties every hard disk and 3.5-inch drive the config lists. A second
+    // machine built from the running machine's config calls this, because only
+    // one drive in the process can have an image attached.
+    void  RemoveDiskImages ();
 
 
     // How many drive units are attached to the machine's main Disk ][ card
@@ -534,7 +606,7 @@ struct MachineConfig
 
     // Every byte of RAM the machine has, in K: its regions, plus a language
     // card's 16K for each bank -- main, and aux on a machine that has one.
-    // ROM is not counted.
+    // An Apple ///'s is its banked memory. ROM is not counted.
     uint32_t  GetTotalRamK () const
     {
         constexpr uint32_t  kBytesPerK    = 1024;
@@ -559,7 +631,7 @@ struct MachineConfig
             hasLanguageCard = hasLanguageCard || device.type == kpszLanguageCardDevice;
         }
 
-        return bytes / kBytesPerK + (hasLanguageCard ? banks * kLanguageCardRamK : 0);
+        return memoryK + bytes / kBytesPerK + (hasLanguageCard ? banks * kLanguageCardRamK : 0);
     }
 
 
@@ -608,6 +680,20 @@ struct MachineConfig
     // the machine has no disk port, when the port has a chain of drives, or
     // when the machine has an internal-drive port, as the //c Plus does.
     bool  SetDiskPortAttached (bool attached);
+
+
+    // Changes made to the running machine from Settings with no power cycle:
+    // the device on a serial port, the ImageWriter II on a parallel card, a
+    // Super Serial Card's switches, and the Uthernet II's settings. A serial
+    // port is a Super Serial Card's slot or a //c's port 1 or 2. Each returns
+    // false when the machine has no such card or port.
+    bool  SetSerialDevice       (int port, const string & device, const string & path);
+    bool  SetParallelPrinter    (int slot, bool attached);
+    bool  SetSerialCardSwitches (int slot, const string & sw1, const string & sw2);
+    bool  SetNetworkCard        (int slot, const NetworkCardSettings & settings);
+
+private:
+    SlotConfig *  FindEnabledCard (int slot, const string & device);
 };
 
 
@@ -736,6 +822,12 @@ public:
                                     vector<string>         & outFiles,
                                     string                 & outError);
 
+    // A serial port entry's device. A serial-tcp, serial-modem or
+    // serial-com-port device and its host, port, listen, telnet, listenPort
+    // and comPort keys are converted to the SerialPortDevice string. The
+    // settings read entries the same way.
+    static string  ReadSerialDevice (const JsonValue & entry, const string & device);
+
 private:
     template <typename T>
     struct Field
@@ -820,6 +912,14 @@ private:
                                        MissingRomPolicy         missingRoms);
 
     static void    LoadKeyboardConfig (const JsonValue & keyboard, MachineConfig & outConfig);
+
+    // A machine with banked memory: `memory` and `externalDrives` checked
+    // against the definition, no `characterRom`, and only the slot devices
+    // the machine hosts.
+    static HRESULT LoadBankedMachine  (const JsonValue                & root,
+                                       const struct MachineDefinition & definition,
+                                       MachineConfig                  & outConfig,
+                                       string                         & outError);
 
     // Resolves a slot's optional `firmware` file into the slot's path and
     // status. Never fails the load.

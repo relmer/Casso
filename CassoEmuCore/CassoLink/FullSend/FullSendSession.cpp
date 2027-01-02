@@ -533,7 +533,7 @@ HRESULT FullSendSession::SendAgain (int drive, const FullSendCheckedDisk & disk)
     HRESULT              hr            = S_OK;
     IFullSendLink      & link          = m_context.link;
     bool                 wasVerify     = link.IsVerifying();
-    const FullSendRow  * first         = m_folder.FindWithImage ([&] (const FullSendRow & row) { return row.fingerprint == disk.fingerprint; });
+    const FullSendRow  * first         = m_folder.FindWithImage (m_folder.MakeDiskMatch (disk.fingerprint));
     bool                 protectedCopy = first != nullptr && first->status == FullSendManifest::kStatusProtected;
     bool                 unclearCopy   = first != nullptr && first->status == FullSendManifest::kStatusUnclear;
     bool                 rawCopy       = first != nullptr && first->status == FullSendManifest::kStatusRawCapture;
@@ -981,7 +981,7 @@ void FullSendSession::End (HRESULT hr)
 
     switch (m_endReason)
     {
-        case EndReason::Quit:            why = std::format ("Full Send exited on the {}.", model.empty() ? std::string ("Apple") : model);                                    break;
+        case EndReason::Quit:            why = std::format ("Full Send exited on the {}.", model.empty() ? std::string ("computer") : model);                                    break;
         case EndReason::Canceled:        why = "Full Send session exited from PC.";                                                                                           break;
         case EndReason::ManifestDamaged: why = std::format ("{} could not be read, so no disk was read. Repair or move it, then start again.", FullSendManifest::kFileName); break;
         case EndReason::FileFailed:      why = "A file could not be written to the folder.";                                                                                  break;

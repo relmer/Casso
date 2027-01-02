@@ -38,7 +38,7 @@ CodeWalk6502::CodeWalk6502 (
     std::span<const Byte>       bytes,
     Word                        origin,
     const Microcode           * instructionSet,
-    const DisassemblyOptions  & options,
+    const DisassemblyContext  & options,
     const CodeWalkHints       & hints) :
     m_bytes          (bytes),
     m_origin         (origin),
@@ -163,13 +163,13 @@ bool CodeWalk6502::AddSkips()
 
     for (const auto & [address, widths] : m_code)
     {
-        DisassembledLine     line;
-        std::optional<Word>  operand;
-        auto                 before  = m_code.end();
-        uint32_t             next    = 0;
-        uint32_t             start   = 0;
-        bool                 isEntry = false;
-        bool                 isBit   = false;
+        DisassembledInstruction  line;
+        std::optional<Word>      operand;
+        auto                     before  = m_code.end();
+        uint32_t                 next    = 0;
+        uint32_t                 start   = 0;
+        bool                     isEntry = false;
+        bool                     isBit   = false;
 
         if (!TryDecode (address, line))
         {
@@ -231,8 +231,8 @@ std::set<uint32_t> CodeWalk6502::GetReferences() const
 
     for (const auto & [address, widths] : m_code)
     {
-        DisassembledLine     line;
-        std::optional<Word>  operand;
+        DisassembledInstruction  line;
+        std::optional<Word>      operand;
 
         if (!TryDecode (address, line))
         {
@@ -277,9 +277,9 @@ std::set<uint32_t> CodeWalk6502::GetReferences() const
 
 bool CodeWalk6502::CanStartLine (uint32_t address) const
 {
-    auto              before = m_code.upper_bound (address);
-    DisassembledLine  line;
-    bool              inside = false;
+    auto                     before = m_code.upper_bound (address);
+    DisassembledInstruction  line;
+    bool                     inside = false;
 
 
 
@@ -318,12 +318,12 @@ std::vector<UnfollowedJump> CodeWalk6502::GetUnfollowedJumps() const
 
     for (const auto & [address, widths] : m_code)
     {
-        DisassembledLine     line;
-        std::optional<Word>  operand;
-        Byte                 opcode        = 0;
-        bool                 isPointer     = false;
-        bool                 isAfterPush   = false;
-        bool                 isDestination = false;
+        DisassembledInstruction  line;
+        std::optional<Word>      operand;
+        Byte                     opcode        = 0;
+        bool                     isPointer     = false;
+        bool                     isAfterPush   = false;
+        bool                     isDestination = false;
 
         if (!TryDecode (address, line))
         {
@@ -363,7 +363,7 @@ std::vector<UnfollowedJump> CodeWalk6502::GetUnfollowedJumps() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CodeWalk6502::IsBranch (const DisassembledLine & line)
+bool CodeWalk6502::IsBranch (const DisassembledInstruction & line)
 {
     return std::ranges::any_of (s_kBranches,          [&] (const char * name)   { return line.mnemonic == name; }) ||
            std::ranges::any_of (s_kBitBranchPrefixes, [&] (const char * prefix) { return line.mnemonic.starts_with (prefix); });
@@ -379,7 +379,7 @@ bool CodeWalk6502::IsBranch (const DisassembledLine & line)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CodeWalk6502::EndsPath (const DisassembledLine & line)
+bool CodeWalk6502::EndsPath (const DisassembledInstruction & line)
 {
     return std::ranges::any_of (s_kEnds, [&] (const char * name) { return line.mnemonic == name; });
 }
@@ -394,7 +394,7 @@ bool CodeWalk6502::EndsPath (const DisassembledLine & line)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CodeWalk6502::TryDecode (uint32_t address, DisassembledLine & outLine) const
+bool CodeWalk6502::TryDecode (uint32_t address, DisassembledInstruction & outLine) const
 {
     return Disassembler::TryDecodeOne (m_bytes, address - m_origin, m_origin, m_instructionSet, m_options, outLine);
 }
@@ -435,10 +435,10 @@ bool CodeWalk6502::TraceTarget::TryRead (uint32_t address, Byte & outValue) cons
 
 bool CodeWalk6502::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, CodeStep & outStep) const
 {
-    DisassembledLine     line;
-    std::optional<Word>  operand;
-    Byte                 opcode = 0;
-    bool                 isBrk  = false;
+    DisassembledInstruction  line;
+    std::optional<Word>      operand;
+    Byte                     opcode  = 0;
+    bool                     isBrk   = false;
 
 
 

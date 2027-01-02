@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
+#include "Devices/Disk/Inspector/FileMap/SectorSource.h"
 #include "Devices/Disk/FluxTrack.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 
@@ -28,7 +29,7 @@ void DiskAnalyzer::Analyze (std::shared_ptr<const DiskCopy> copy, const DecodeSe
     out           = DiskAnalysis();
     out.mediaId   = copy->mediaId;
     out.settings  = settings;
-    out.headLimit = Disk2Controller::kMaxQuarterTrack;
+    out.headLimit = Disk2Drive::kMaxQuarterTrack;
 
     for (slot = 0; slot < static_cast<int> (copy->tracks.size()); slot++)
     {
@@ -787,7 +788,7 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
 
         for (const LocatedField & f : track->fields)
         {
-            if (f.role == FieldRole::Address && f.kind != DiskFieldKind::Rw18 && f.isAddressChecksumGood)
+            if (f.role == FieldRole::Address && f.kind != DiskFieldKind::Rw18 && f.isAddressChecksumGood && !f.IsNoiseAddress())
             {
                 volumes[f.volume]++;
             }
@@ -868,6 +869,32 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskAnalyzer::GetBootKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BootSectorKind DiskAnalyzer::GetBootKind (const DiskAnalysis & analysis)
+{
+    auto                          source = std::make_unique<SectorSource> (analysis);
+    const SectorSource::Sector &  boot   = source->GetPhysical (0, 0);
+    BootSectorKind                kind   = BootSectorKind::Other;
+
+
+
+    if (SectorSource::IsReadable (boot.result) && boot.bytes != nullptr)
+    {
+        kind = AppleIIIBootSector::GetKind (std::span<const Byte> (boot.bytes, SectorSource::kBytes));
+    }
+
+    return kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskAnalyzer::AddFileSystemFindings
 //
 //  The file and sector map of every volume found, built again from the
@@ -886,7 +913,8 @@ void DiskAnalyzer::AddFileSystemFindings (DiskAnalysis & inOut)
 
 
     inOut.fileMaps.clear();
-    inOut.verdict = FileSystemVerdict::None;
+    inOut.verdict  = FileSystemVerdict::None;
+    inOut.bootKind = BootSectorKind::Other;
 
     for (qt = 0; isReady && qt < DiskImage::kQuarterTrackCount; qt += DiskImage::kQuarterTracksPerWholeTrack)
     {
@@ -898,6 +926,7 @@ void DiskAnalyzer::AddFileSystemFindings (DiskAnalysis & inOut)
     {
         inOut.fileMaps = FileMapBuilder::Build (inOut);
         inOut.verdict  = FileMapBuilder::GetVerdict (inOut.fileMaps);
+        inOut.bootKind = GetBootKind (inOut);
 
         for (const FileMap & map : inOut.fileMaps)
         {

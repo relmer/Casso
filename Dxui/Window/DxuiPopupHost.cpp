@@ -5,6 +5,9 @@
 #include "Theme/DxuiDwm.h"
 #include "Theme/DxuiTheme.h"
 #include "Render/DxuiShadow.h"
+#include "Core/WindowTrace.h"
+#include "Core/DxuiThread.h"
+#include "Core/DxuiPanel.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -21,6 +24,10 @@
 //  what is behind it through a host backdrop brush.
 static constexpr DWORD    s_kDwmUseHostBackdropBrush = 17;
 
+//  The timer behind ShowParams::onTick.
+static constexpr UINT_PTR s_kTickTimerId             = 3;
+static constexpr UINT     s_kTickMs                  = 16;
+
 
 
 
@@ -30,7 +37,7 @@ static constexpr DWORD    s_kDwmUseHostBackdropBrush = 17;
 //  DxuiPopupHost::Composition
 //
 //  The window's composition tree. The slide moves slide and clips it;
-//  under the content, ackdrop shows the blurred desktop through the card
+//  under the content, `backdrop` shows the blurred desktop through the card
 //  when the popup asks for acrylic.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -47,6 +54,10 @@ struct DxuiPopupHost::Composition
 
 
 static constexpr UINT     s_kDefaultDpi          = 96;
+static constexpr UINT     s_kShowMessage         = WM_APP + 0x51;   // shows a popup drawn and committed
+static constexpr UINT     s_kGrowReadyMessage    = WM_APP + 1;      // the compositor has the grow's first frame
+static constexpr UINT_PTR s_kGrowReadyTimer      = 2;               // uncloaks the popup if that message doesn't come
+static constexpr UINT     s_kGrowReadyTimeoutMs  = 100;
 
 std::atomic<uint32_t>  s_classSerial { 0 };
 
@@ -64,32 +75,165 @@ std::atomic<uint32_t>  s_classSerial { 0 };
 //   giant synthetic work area if the multi-monitor lookup fails so
 //   callers always get a usable rect.
 //
+//   An edge, a rect with no height such as an in-place tip's anchor
+//   along the top of what it lies over, that runs from one monitor
+//   onto the next gets the work area the two share, so the popup is
+//   not slid onto one of them and off what it lies over.
+//
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 RECT  DxuiPopupHost::GetWorkAreaForRect (const RECT & rectScreenPx)
 {
     RECT          work     = { 0, 0, 1920, 1080 };
+    RECT          band     = {};
     HMONITOR      monitor  = nullptr;
     MONITORINFO   info     = {};
+    bool          isEdge   = rectScreenPx.bottom == rectScreenPx.top && rectScreenPx.right > rectScreenPx.left;
 
 
 
     // Either lookup failing leaves the synthetic 1920x1080 fallback, so a
     // popup always gets a usable rect to clamp against.
-    monitor = MonitorFromRect (&rectScreenPx, MONITOR_DEFAULTTONEAREST);
+    monitor = DxuiDisplay::Get().MonitorFromRect (&rectScreenPx, MONITOR_DEFAULTTONEAREST);
 
     if (monitor != nullptr)
     {
         info.cbSize = sizeof (info);
 
-        if (GetMonitorInfoW (monitor, &info))
+        if (DxuiDisplay::Get().GetMonitorInfoW (monitor, &info))
         {
             work = info.rcWork;
         }
     }
 
+    if (isEdge)
+    {
+        band = GetEdgeWorkArea (rectScreenPx, GetMonitorWorkAreas());
+        work = (band.right > band.left) ? band : work;
+    }
+
     return work;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::GetEdgeWorkArea
+//
+//  The work area the edge starts in, joined by the next one's to its right
+//  wherever the edge runs on into it and the two meet, as those of monitors
+//  side by side with no taskbar between them do, and so on along the edge.
+//  The band they make runs from the lowest top to the highest bottom among
+//  them, so all of it is on every monitor it crosses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiPopupHost::GetEdgeWorkArea (
+    const RECT               & edge,
+    const std::vector<RECT>  & workAreas)
+{
+    RECT  band     = {};
+    bool  isJoined = false;
+
+
+
+    for (const RECT & area : workAreas)
+    {
+        bool  isStart = edge.left >= area.left && edge.left < area.right && edge.top >= area.top && edge.top < area.bottom;
+
+        band = isStart ? area : band;
+    }
+
+    isJoined = band.right > band.left;
+
+    while (isJoined && edge.right > band.right)
+    {
+        isJoined = false;
+
+        for (const RECT & area : workAreas)
+        {
+            bool  isNext = !isJoined && area.left == band.right && area.right > area.left &&
+                           edge.top >= area.top && edge.top < area.bottom;
+
+            if (isNext)
+            {
+                band.right  = area.right;
+                band.top    = (std::max) (band.top,    area.top);
+                band.bottom = (std::min) (band.bottom, area.bottom);
+                isJoined    = true;
+            }
+        }
+    }
+
+    return band;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::GetMonitorWorkAreas
+//
+//  Every monitor's work area, in screen pixels. A monitor that cannot be
+//  read is left out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<RECT> DxuiPopupHost::GetMonitorWorkAreas()
+{
+    std::vector<RECT>  areas;
+    bool               isListed = false;
+
+
+
+    isListed = DxuiDisplay::Get().EnumDisplayMonitors (nullptr, nullptr, CollectWorkArea, (LPARAM) &areas) != FALSE;
+    IGNORE_RETURN_VALUE (isListed, false);
+
+    return areas;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::CollectWorkArea
+//
+//  EnumDisplayMonitors' callback for GetMonitorWorkAreas.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BOOL CALLBACK DxuiPopupHost::CollectWorkArea (
+    HMONITOR  monitor,
+    HDC       dc,
+    LPRECT    rect,
+    LPARAM    param)
+{
+    HRESULT              hr     = S_OK;
+    std::vector<RECT>  & areas  = *(std::vector<RECT> *) param;
+    MONITORINFO          info   = {};
+    bool                 isRead = false;
+
+
+
+    UNREFERENCED_PARAMETER (dc);
+    UNREFERENCED_PARAMETER (rect);
+
+    info.cbSize = sizeof (info);
+    isRead      = DxuiDisplay::Get().GetMonitorInfoW (monitor, &info) != FALSE;
+    CBR (isRead);
+
+    areas.push_back (info.rcWork);
+
+Error:
+    return TRUE;
 }
 
 
@@ -395,16 +539,18 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
 
     m_params = std::move (params);
 
+    // A popup's text is drawn in its owner's typography.
+    m_textRenderer.SetTypographyWindow (m_params.ownerHwnd);
+
     // Convert DIPs -> Px at the owner's DPI (fall back to 96 if no
     // owner HWND was supplied — typical in tests).
     if (m_params.ownerHwnd != nullptr)
     {
-        dpi = GetDpiForWindow (m_params.ownerHwnd);
+        dpi = DxuiDisplay::Get().GetDpiForWindow (m_params.ownerHwnd);
         if (dpi == 0) { dpi = s_kDefaultDpi; }
     }
 
-    sizePx.cx = MulDiv (m_params.sizeDip.cx, (int) dpi, (int) s_kDefaultDpi);
-    sizePx.cy = MulDiv (m_params.sizeDip.cy, (int) dpi, (int) s_kDefaultDpi);
+    sizePx = GetCardSizePx (dpi);
 
     workArea   = GetWorkAreaForRect (m_params.anchorRectScreen);
     placedRect = ComputePlacementForTest (m_params.anchorRectScreen,
@@ -418,12 +564,13 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     // placed rect stays the card, so a consumer measuring itself against it
     // and every placement decision above are unchanged.
     m_dpi                = dpi;
-    m_shadowMarginPx     = m_params.shadow ? MulDiv ((int) DxuiShadow::kMarginDip, (int) dpi, (int) s_kDefaultDpi) : 0;
+    m_shadowMarginPx     = m_params.shadow ? MulDiv ((int) std::ceil (DxuiShadow::GetMarginDip (m_params.shadowStyle)), (int) dpi, (int) s_kDefaultDpi) : 0;
     windowRect.left      = placedRect.left   - m_shadowMarginPx;
     windowRect.top       = placedRect.top    - m_shadowMarginPx;
     windowRect.right     = placedRect.right  + m_shadowMarginPx;
     windowRect.bottom    = placedRect.bottom + m_shadowMarginPx;
     m_windowRectScreenPx = windowRect;
+    m_tracedPaint        = false;
 
     // Reset the completion promise for this Show cycle.
     m_completionPromise  = std::promise<int>();
@@ -431,6 +578,7 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     m_open               = true;
     m_resultCode         = 0;
     m_swallowRelease     = false;
+    m_isDragging         = false;
 
     // Test mode: no HWND, no swap chain. The state set above is the entire
     // deliverable; tests inspect GetParams(), GetPlacedRectScreenPx(), and
@@ -443,6 +591,26 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     hr = CreateHwndAndComposition (windowRect);
     CHRA (hr);
 
+    if (WindowTrace::IsOn())
+    {
+        RECT  actualWindow = {};
+        RECT  actualClient = {};
+
+        GetWindowRect (m_hwnd, &actualWindow);
+        GetClientRect (m_hwnd, &actualClient);
+        WindowTrace::Log ("popup.show", "popup",
+                          "card " + std::to_string (placedRect.right - placedRect.left) + "x" +
+                          std::to_string (placedRect.bottom - placedRect.top) +
+                          " asked window " + std::to_string (windowRect.right - windowRect.left) + "x" +
+                          std::to_string (windowRect.bottom - windowRect.top) +
+                          " got window " + std::to_string (actualWindow.right - actualWindow.left) + "x" +
+                          std::to_string (actualWindow.bottom - actualWindow.top) +
+                          " client " + std::to_string (actualClient.right) + "x" +
+                          std::to_string (actualClient.bottom) +
+                          " margin " + std::to_string (m_shadowMarginPx) +
+                          " dpi " + std::to_string (dpi));
+    }
+
     // No DwmExtendFrameIntoClientArea. A glass frame on a surface composited
     // with premultiplied alpha paints DWM's frame fill into the transparent
     // margin, which is exactly where the drawn shadow has to show through.
@@ -451,6 +619,17 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     // card itself. With a shadow margin the window's corners are transparent
     // surround, and DWM's corner clip would cut the shadow off there.
     DxuiDwm::ApplyRoundedCorners (m_hwnd, m_shadowMarginPx == 0 && !m_params.squareCorners);
+
+    // DWM's fade on ShowWindow and SW_HIDE is off, since the popup animates
+    // itself. DWM's fade drew the menu's last picture, fully open, over the
+    // first frames of the slide.
+    {
+        BOOL     isDisabled = TRUE;
+        HRESULT  hrDwm      = DwmSetWindowAttribute (m_hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &isDisabled, sizeof (isDisabled));
+
+        IGNORE_RETURN_VALUE (hrDwm, S_OK);
+    }
+
     ApplyAcrylic();
 
     // PAINT BEFORE SHOWING. These popups come from a pool and are handed
@@ -461,42 +640,38 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     // flickering through the old one's rows on the way from one title to the
     // next. The HWND and swap chain are live from CreateHwndAndComposition;
     // visibility was never what they needed.
+    //
+    // A slide down starts from its first frame in the same commit. Without
+    // this, the pooled window's visual is fully open, where the last slide
+    // ended, and the commit that moves it to the start can land after
+    // ShowWindow.
+    if (m_params.revealMs > 0 && !m_params.revealFade && m_comp && placedRect.top >= m_params.anchorRectScreen.top)
+    {
+        float        distance = (float) (placedRect.bottom - placedRect.top) * kSlideFraction;
+        D2D1_RECT_F  clip     = { 0.0f, (float) m_shadowMarginPx + distance,
+                                  (float) (windowRect.right - windowRect.left), (float) (windowRect.bottom - windowRect.top) };
+
+        SetSlide (-distance, &clip);
+    }
+
     RenderNow();
 
-    // Arm the open animation and put the window into its FIRST frame before
-    // it is ever shown. Starting the reveal after ShowWindow let the popup
-    // appear full size for one frame and then jump back to the start of the
-    // animation, which is exactly the blink the animation exists to avoid.
-    if (m_params.revealMs > 0)
+    if (m_params.onTick)
     {
-        BeginReveal (m_params.revealMs, m_params.revealFade);
-        ApplyReveal (0.0f);
+        UINT_PTR  timer = SetTimer (m_hwnd, s_kTickTimerId, s_kTickMs, nullptr);
+
+        CWRA (timer != 0);
     }
 
-    // Raised to the top first: a popup taken again from the pool is where
-    // it was last in the z-order, under any window its owner opened since,
-    // such as a dialog the owner owns. Then shown without activating
-    // (WS_EX_NOACTIVATE) so the owner keeps keyboard focus / caption
-    // activation state. Raising an owned window moves its owner up with it,
-    // so a popup of a window in the background, such as a hover tooltip,
-    // isn't raised: that would put the owner in front of the active window.
-    if (IsOwnerInFront())
-    {
-        SetWindowPos (m_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
-
-    ShowWindow (m_hwnd, SW_SHOWNOACTIVATE);
-
-    // Click-outside dismiss: capture so off-popup clicks route to
-    // our WndProc as WM_CAPTURECHANGED / WM_LBUTTONDOWN-with-NCHITTEST.
-    // Skipped when grabsCapture is false (owner-driven dismiss): the
-    // popup then only receives events while the cursor is over it.
-    if (m_params.grabsCapture &&
-        (m_params.dismiss == DxuiPopupDismiss::OnClickOutside ||
-         m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
-    {
-        SetCapture (m_hwnd);
-    }
+    // SHOWN FROM THE MESSAGE LOOP, after the composition has committed the
+    // frame drawn above. The composition commits when this thread returns to
+    // its loop, so a window shown here appeared with the acrylic backdrop
+    // and none of the frame for a moment, worst for the first menu ever
+    // opened. The serial tells a message for this show from one posted for
+    // an earlier show of the same pooled window.
+    m_showSerial++;
+    m_isShowPending = true;
+    PostMessageW (m_hwnd, s_kShowMessage, (WPARAM) m_showSerial, 0);
 
 Error:
 
@@ -565,6 +740,7 @@ void DxuiPopupHost::Close (int resultCode)
 
     m_resultCode = resultCode;
     m_open       = false;
+    m_isDragging = false;
 
     // These popups are pooled, so a reveal left running would be inherited by
     // whatever opens next in this window.
@@ -572,7 +748,15 @@ void DxuiPopupHost::Close (int resultCode)
     m_revealOut   = false;
     m_revealAlpha = 1.0f;
 
-    SetSlide (0.0f, nullptr);
+    if (m_hwnd != nullptr)
+    {
+        (void) KillTimer (m_hwnd, kRevealTimerId);
+    }
+
+    if (!m_isGrown)
+    {
+        SetSlide (0.0f, nullptr);
+    }
 
     // Detach from chain bookkeeping.
     if (m_parent != nullptr && m_parent->m_activeChild == this)
@@ -585,14 +769,24 @@ void DxuiPopupHost::Close (int resultCode)
 
     if (!m_testMode && m_hwnd != nullptr)
     {
+        KillTimer (m_hwnd, s_kTickTimerId);
+
         if (GetCapture() == m_hwnd)
         {
             ReleaseCapture();
         }
 
         SetSlideCloaked (false);
+        m_isShowPending = false;
         SetSlideOpacity (1.0f);
         ShowWindow (m_hwnd, SW_HIDE);
+
+        //  After the window is hidden, so the content doesn't jump first.
+        if (m_isGrown)
+        {
+            KillTimer (m_hwnd, s_kGrowReadyTimer);
+            SetContentOffset (POINT {});
+        }
 
         //  A submenu took the mouse from the menu it opened from; closing hands
         //  it back, so a click outside still dismisses the menu left open.
@@ -606,7 +800,8 @@ void DxuiPopupHost::Close (int resultCode)
     // can clear its open/active state and return us to the pool. Close
     // early-exits on re-entry (m_open is already false), so a
     // ReleasePopup() from within onClosed does not recurse.
-    onClosed = m_params.onClosed;
+    m_isGrown = false;
+    onClosed  = m_params.onClosed;
     m_params.content.reset();
 
     if (m_completionPending)
@@ -762,6 +957,7 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     RECT     workArea   = {};
     RECT     placedRect = {};
     RECT     windowRect = {};
+    RECT     content    = {};
     RECT     priorRect  = m_windowRectScreenPx;
     bool     isSameSize = false;
     UINT     flags      = SWP_NOACTIVATE;
@@ -785,18 +981,33 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     windowRect.right  = placedRect.right  + m_shadowMarginPx;
     windowRect.bottom = placedRect.bottom + m_shadowMarginPx;
 
+    //  A window that grew out of a rect is larger than its content. It stays
+    //  that large, so its content isn't moved by the window and the
+    //  compositor in different frames.
+    content = windowRect;
+
+    if (m_isGrown)
+    {
+        UnionRect (&windowRect, &content, &priorRect);
+    }
+
     m_placedRectScreenPx = placedRect;
     m_windowRectScreenPx = windowRect;
 
     BAIL_OUT_IF (m_testMode, S_OK);
 
-    hr = ResizeSwapChain (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
+    hr = ResizeSwapChain (content.right - content.left, content.bottom - content.top);
     CHRA (hr);
 
     //  The composition's visuals are sized with the swap chain. Left at the
     //  old size, a tip updated in place to a longer string had its new text
     //  clipped at the old width.
-    SetCompositionSize (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
+    SetCompositionSize (content.right - content.left, content.bottom - content.top);
+
+    if (m_isGrown)
+    {
+        SetContentOffset (POINT { content.left - windowRect.left, content.top - windowRect.top });
+    }
 
     //  A tip that follows the pointer is moved every frame. A move without
     //  a change of size doesn't raise the window again, copy its old bits
@@ -823,6 +1034,60 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BeginDrag
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::BeginDrag (POINT screenPx)
+{
+    m_isDragging  = m_open && m_params.isDraggable;
+    m_dragPointPx = screenPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DragTo
+//
+//  Moves the window without a repaint: its content is composited from the swap
+//  chain, so it moves with it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::DragTo (POINT screenPx)
+{
+    int  dx = screenPx.x - m_dragPointPx.x;
+    int  dy = screenPx.y - m_dragPointPx.y;
+
+
+
+    if (!m_open || !m_isDragging || (dx == 0 && dy == 0))
+    {
+        return;
+    }
+
+    m_dragPointPx = screenPx;
+
+    OffsetRect (&m_params.anchorRectScreen, dx, dy);
+    OffsetRect (&m_placedRectScreenPx,      dx, dy);
+    OffsetRect (&m_windowRectScreenPx,      dx, dy);
+
+    if (m_hwnd != nullptr)
+    {
+        SetWindowPos (m_hwnd, nullptr, m_windowRectScreenPx.left, m_windowRectScreenPx.top, 0, 0,
+                      SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOREDRAW);
+    }
 }
 
 
@@ -1089,6 +1354,29 @@ bool DxuiPopupHost::ShouldDismissForTest (DxuiPopupDismiss        policy,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsHitTransparent
+//
+//  WS_EX_TRANSPARENT takes a window out of hit testing only together with
+//  WS_EX_LAYERED, which these popups do not have, so WndProc returns
+//  HTTRANSPARENT from WM_NCHITTEST for a pass-through popup. Before this, an
+//  in-place tip under the pointer was hit instead of the window beneath.
+//  That window received WM_MOUSELEAVE and hid the tip, the next move over it
+//  brought the tip back up, and the cycle repeated without end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupHost::IsHitTransparent (DxuiPopupInput  input,
+                                      bool            isInCard)
+{
+    return input == DxuiPopupInput::PassThrough || !isInCard;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  s_WndProcThunk
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1139,6 +1427,14 @@ RECT DxuiPopupHost::GetContentClientRect() const
 
 
 
+    if (m_isGrown)
+    {
+        rc = m_placedRectScreenPx;
+        OffsetRect (&rc, -m_windowRectScreenPx.left, -m_windowRectScreenPx.top);
+
+        return rc;
+    }
+
     GetClientRect (m_hwnd, &rc);
     InflateRect   (&rc, -m_shadowMarginPx, -m_shadowMarginPx);
 
@@ -1187,7 +1483,7 @@ DxuiPopupHost * DxuiPopupHost::FindAncestorAt (POINT clientPx, POINT & outCardPx
 
         if (PtInRect (&card, local))
         {
-            outCardPx = POINT { local.x - ancestor->m_shadowMarginPx, local.y - ancestor->m_shadowMarginPx };
+            outCardPx = POINT { local.x - card.left, local.y - card.top };
             return ancestor;
         }
     }
@@ -1246,6 +1542,7 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
     bool             haveCapture = false;
     bool             inside      = false;
     bool             claimed     = false;
+    bool             isRevealing = false;
     LRESULT          result      = 0;
     DxuiPopupHost *  ancestor    = nullptr;
     POINT            ancestorPx  = {};
@@ -1254,7 +1551,21 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
 
     switch (msg)
     {
+        case s_kShowMessage:
+            if (m_open && (uint32_t) wp == m_showSerial)
+            {
+                ShowDrawn();
+            }
+
+            return 0;
         case WM_LBUTTONUP:
+            if (m_isDragging)
+            {
+                EndDrag();
+                claimed = true;
+                break;
+            }
+
             //  The release of a press that picked a row and closed the menu
             //  ends here, so the window under the pointer doesn't take it as
             //  a click.
@@ -1291,6 +1602,20 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
             break;
 
         case WM_MOUSEMOVE:
+            if (m_isDragging && (wp & MK_LBUTTON) != 0)
+            {
+                POINT  screen = pt;
+
+                ClientToScreen (m_hwnd, &screen);
+                DragTo (screen);
+                claimed = true;
+                break;
+            }
+
+            //  A move with the button up ends a drag whose release went to
+            //  another window.
+            EndDrag();
+
             // Hover routing (popup-local pixels). The consumer compares
             // against its current highlight and MarkDirty()s on change,
             // so this stays cheap despite firing on every move.
@@ -1300,7 +1625,7 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
 
                 if (PtInRect (&rc, pt))
                 {
-                    m_params.onMoveInside (POINT { pt.x - m_shadowMarginPx, pt.y - m_shadowMarginPx });
+                    m_params.onMoveInside (POINT { pt.x - rc.left, pt.y - rc.top });
                     break;
                 }
             }
@@ -1350,9 +1675,17 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                     SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
+                else if (inside && msg == WM_LBUTTONDOWN && m_params.isDraggable)
+                {
+                    POINT  screen = pt;
+
+                    ClientToScreen (m_hwnd, &screen);
+                    BeginDrag (screen);
+                    claimed = true;
+                }
                 else if (inside && msg == WM_LBUTTONDOWN && m_params.onClickInside)
                 {
-                    m_params.onClickInside (POINT { pt.x - m_shadowMarginPx, pt.y - m_shadowMarginPx });
+                    m_params.onClickInside (POINT { pt.x - rc.left, pt.y - rc.top });
                     SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
@@ -1428,27 +1761,69 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
 
             // The shadow margin is drawn, not hit: a press there belongs to
             // whatever is underneath, the same as a press anywhere else
-            // outside the card. `pt` is in SCREEN coordinates for this message.
-            if (m_shadowMarginPx > 0)
+            // outside the card. A pass-through popup is not hit anywhere.
+            // `pt` is in SCREEN coordinates for this message.
+            ScreenToClient (m_hwnd, &pt);
+            rc     = GetContentClientRect();
+            inside = m_shadowMarginPx <= 0 || PtInRect (&rc, pt) != FALSE;
+
+            if (IsHitTransparent (m_params.input, inside))
             {
-                POINT  client = pt;
-
-                ScreenToClient (m_hwnd, &client);
-                rc = GetContentClientRect();
-
-                if (!PtInRect (&rc, client))
-                {
-                    result  = HTTRANSPARENT;
-                    claimed = true;
-                }
+                result  = HTTRANSPARENT;
+                claimed = true;
             }
 
+            break;
+
+        case s_kGrowReadyMessage:
+            if (wp == m_growSerial)
+            {
+                KillTimer (m_hwnd, s_kGrowReadyTimer);
+                SetSlideCloaked (false);
+            }
+
+            claimed = true;
             break;
 
         case WM_MOUSELEAVE:
             if (m_open && m_params.dismiss == DxuiPopupDismiss::OnPointerLeave)
             {
                 Close (0);
+                claimed = true;
+            }
+
+            break;
+
+        case WM_TIMER:
+            if (wp == s_kTickTimerId)
+            {
+                //  Copied first: a tick can close this popup, and a menu opened
+                //  from the closed callback can reuse this window and replace
+                //  the function while it runs.
+                if (m_open && m_params.onTick)
+                {
+                    std::function<void()>  tick = m_params.onTick;
+
+                    tick();
+                }
+
+                claimed = true;
+            }
+            else if (wp == kRevealTimerId)
+            {
+                isRevealing = m_open && !m_revealOut && AdvanceReveal ((int64_t) GetTickCount64());
+
+                if (!isRevealing)
+                {
+                    (void) KillTimer (m_hwnd, kRevealTimerId);
+                }
+
+                claimed = true;
+            }
+            else if (wp == s_kGrowReadyTimer)
+            {
+                KillTimer (m_hwnd, s_kGrowReadyTimer);
+                SetSlideCloaked (false);
                 claimed = true;
             }
 
@@ -1537,6 +1912,63 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShowDrawn
+//
+//  Shows a popup whose first frame is drawn and committed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::ShowDrawn()
+{
+    m_isShowPending = false;
+
+    if (m_params.growMs > 0 && !IsRectEmpty (&m_params.growFromScreenPx) && !IsRectEmpty (&m_params.growPartPx))
+    {
+        StartGrow();
+    }
+
+    // Arm the open animation and put the window into its FIRST frame before
+    // it is ever shown. Starting the reveal after ShowWindow let the popup
+    // appear full size for one frame and then jump back to the start of the
+    // animation, which is exactly the blink the animation exists to avoid.
+    if (m_params.revealMs > 0)
+    {
+        BeginReveal (m_params.revealMs, m_params.revealFade);
+        ApplyReveal (0.0f);
+    }
+
+    // Raised to the top first: a popup taken again from the pool is where
+    // it was last in the z-order, under any window its owner opened since,
+    // such as a dialog the owner owns. Then shown without activating
+    // (WS_EX_NOACTIVATE) so the owner keeps keyboard focus / caption
+    // activation state. Raising an owned window moves its owner up with it,
+    // so a popup of a window in the background, such as a hover tooltip,
+    // isn't raised: that would put the owner in front of the active window.
+    if (IsOwnerInFront())
+    {
+        SetWindowPos (m_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    ShowWindow (m_hwnd, SW_SHOWNOACTIVATE);
+
+    // Click-outside dismiss: capture so off-popup clicks route to
+    // our WndProc as WM_CAPTURECHANGED / WM_LBUTTONDOWN-with-NCHITTEST.
+    // Skipped when grabsCapture is false (owner-driven dismiss): the
+    // popup then only receives events while the cursor is over it.
+    if (m_params.grabsCapture &&
+        (m_params.dismiss == DxuiPopupDismiss::OnClickOutside ||
+         m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
+    {
+        SetCapture (m_hwnd);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CreateHwndAndComposition
 //
 //  Creates the WS_POPUP HWND (adds WS_EX_TRANSPARENT for pass-through
@@ -1550,26 +1982,20 @@ Error:
 
 HRESULT DxuiPopupHost::CreateHwndAndComposition (const RECT & placedRectScreenPx)
 {
-    HRESULT                hr            = S_OK;
-    DWORD                  style         = WS_POPUP;
-    DWORD                  exStyle       = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-    int                    widthPx       = placedRectScreenPx.right  - placedRectScreenPx.left;
-    int                    heightPx      = placedRectScreenPx.bottom - placedRectScreenPx.top;
-    ComPtr<IDXGIDevice>    dxgiDevice;
-    ComPtr<IDXGIAdapter>   dxgiAdapter;
-    ComPtr<IDXGIFactory2>  dxgiFactory;
-    DXGI_SWAP_CHAIN_DESC1  scd           = {};
+    HRESULT  hr       = S_OK;
+    DWORD    style    = WS_POPUP;
+    DWORD    exStyle  = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+    int      widthPx  = placedRectScreenPx.right  - placedRectScreenPx.left;
+    int      heightPx = placedRectScreenPx.bottom - placedRectScreenPx.top;
 
 
 
-    // WS_EX_TRANSPARENT alone is what makes the pointer pass through: it
-    // takes the window out of hit testing, which is the whole requirement
-    // for a tooltip. WS_EX_LAYERED used to ride along with it and bought
-    // nothing -- the content is composited by DirectComposition over an
-    // opaque clear, so there is no per-pixel alpha for layering to carry --
-    // while costing the drop shadow, because a layered window does not get
-    // CS_DROPSHADOW. Tooltips were the only popups that took it, and the
-    // only ones without a shadow.
+    // A window with WS_EX_TRANSPARENT and without WS_EX_LAYERED is hit
+    // tested, so the pointer passes through because WndProc returns
+    // HTTRANSPARENT from WM_NCHITTEST (IsHitTransparent). WS_EX_LAYERED used
+    // to be set with it and cost the drop shadow, because a layered window
+    // does not get CS_DROPSHADOW. Tooltips were the only popups that took
+    // it, and the only ones without a shadow.
     if (m_params.input == DxuiPopupInput::PassThrough)
     {
         exStyle |= WS_EX_TRANSPARENT;
@@ -1606,32 +2032,7 @@ HRESULT DxuiPopupHost::CreateHwndAndComposition (const RECT & placedRectScreenPx
 
     if (m_swapChain == nullptr)
     {
-        hr = m_device->QueryInterface (IID_PPV_ARGS (dxgiDevice.GetAddressOf()));
-        CHRA (hr);
-
-        hr = dxgiDevice->GetAdapter (dxgiAdapter.GetAddressOf());
-        CHRA (hr);
-
-        hr = dxgiAdapter->GetParent (IID_PPV_ARGS (dxgiFactory.GetAddressOf()));
-        CHRA (hr);
-
-        scd.Width            = (UINT) (widthPx  > 0 ? widthPx  : 1);
-        scd.Height           = (UINT) (heightPx > 0 ? heightPx : 1);
-        scd.Format           = DXGI_FORMAT_B8G8R8A8_UNORM;
-        scd.SampleDesc.Count = 1;
-        scd.BufferUsage      = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        scd.BufferCount      = 2;
-        scd.Scaling          = DXGI_SCALING_STRETCH;
-        scd.SwapEffect       = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        scd.AlphaMode        = DXGI_ALPHA_MODE_PREMULTIPLIED;
-
-        hr = dxgiFactory->CreateSwapChainForComposition (m_device,
-                                                         &scd,
-                                                         nullptr,
-                                                         m_swapChain.GetAddressOf());
-        CHRA (hr);
-
-        hr = CreateComposition (widthPx, heightPx);
+        hr = CreateSwapChain (widthPx, heightPx);
         CHRA (hr);
     }
     else
@@ -1655,6 +2056,148 @@ HRESULT DxuiPopupHost::CreateHwndAndComposition (const RECT & placedRectScreenPx
 Error:
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CreateSwapChain
+//
+//  The popup's swap chain and its composition visual.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::CreateSwapChain (int widthPx, int heightPx)
+{
+    HRESULT                hr          = S_OK;
+    ComPtr<IDXGIDevice>    dxgiDevice;
+    ComPtr<IDXGIAdapter>   dxgiAdapter;
+    ComPtr<IDXGIFactory2>  dxgiFactory;
+    DXGI_SWAP_CHAIN_DESC1  scd         = {};
+
+
+
+    hr = m_device->QueryInterface (IID_PPV_ARGS (dxgiDevice.GetAddressOf()));
+    CHRA (hr);
+
+    hr = dxgiDevice->GetAdapter (dxgiAdapter.GetAddressOf());
+    CHRA (hr);
+
+    hr = dxgiAdapter->GetParent (IID_PPV_ARGS (dxgiFactory.GetAddressOf()));
+    CHRA (hr);
+
+    scd.Width            = (UINT) (widthPx  > 0 ? widthPx  : 1);
+    scd.Height           = (UINT) (heightPx > 0 ? heightPx : 1);
+    scd.Format           = DXGI_FORMAT_B8G8R8A8_UNORM;
+    scd.SampleDesc.Count = 1;
+    scd.BufferUsage      = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    scd.BufferCount      = 2;
+    scd.Scaling          = DXGI_SCALING_STRETCH;
+    scd.SwapEffect       = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    scd.AlphaMode        = DXGI_ALPHA_MODE_PREMULTIPLIED;
+
+    hr = dxgiFactory->CreateSwapChainForComposition (m_device,
+                                                     &scd,
+                                                     nullptr,
+                                                     m_swapChain.GetAddressOf());
+    CHRA (hr);
+
+    hr = CreateComposition (widthPx, heightPx);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::OnDeviceLost
+//
+//  The window that owns the device is replacing it. A popup that is open stays
+//  open, with nothing drawn in it until OnDeviceRestored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::OnDeviceLost()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_renderReady)
+    {
+        ReleaseBackBufferRtv();
+        m_comp.reset();
+        m_swapChain.Reset();
+        m_backBufferSizePx = {};
+
+        m_painter.Shutdown();
+        m_textRenderer.Shutdown();
+
+        m_renderReady = false;
+        m_device      = nullptr;
+        m_context     = nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::OnDeviceRestored
+//
+//  A closed popup gets its swap chain the next time it opens. An open one is
+//  drawn again, or closed if that fails.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::OnDeviceRestored (ID3D11Device * device, ID3D11DeviceContext * context)
+{
+    HRESULT  hr     = S_OK;
+    SIZE     sizePx = { m_windowRectScreenPx.right  - m_windowRectScreenPx.left,
+                        m_windowRectScreenPx.bottom - m_windowRectScreenPx.top };
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    BAIL_OUT_IF (!m_initialized || m_testMode, S_OK);
+
+    m_device  = device;
+    m_context = context;
+
+    hr = m_painter.Initialize (device, context);
+    CHRA (hr);
+
+    hr = m_textRenderer.Initialize (device);
+    CHRA (hr);
+
+    m_renderReady = true;
+
+    if (m_open && m_hwnd != nullptr)
+    {
+        hr = CreateSwapChain (sizePx.cx, sizePx.cy);
+        CHRA (hr);
+
+        hr = CreateBackBufferRtv();
+        CHRA (hr);
+
+        ApplyAcrylic();
+        RenderNow();
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        Close (0);
+    }
 }
 
 
@@ -1913,12 +2456,37 @@ void DxuiPopupHost::PaintShadowAndCard()
     float  margin = (float) m_shadowMarginPx;
     float  cardW  = (float) m_backBufferSizePx.cx - margin * 2.0f;
     float  cardH  = (float) m_backBufferSizePx.cy - margin * 2.0f;
-    float  radius = DxuiTheme::kOverlayCornerRadiusDip * scale;
+    float  radius = (m_params.cornerRadiusPx >= 0.0f) ? m_params.cornerRadiusPx : DxuiTheme::kOverlayCornerRadiusDip * scale;
 
 
 
-    DxuiShadow::Paint (m_painter, margin, margin, cardW, cardH, radius, scale);
+    DxuiShadow::Paint (m_painter, margin, margin, cardW, cardH, radius, scale, 0, m_params.shadowStyle);
     m_painter.FillRoundedRect (margin, margin, cardW, cardH, radius, m_params.backgroundArgb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCardSizePx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SIZE DxuiPopupHost::GetCardSizePx (UINT dpi) const
+{
+    SIZE  sizePx = m_params.sizePx;
+
+
+
+    if (sizePx.cx <= 0 || sizePx.cy <= 0)
+    {
+        sizePx.cx = MulDiv (m_params.sizeDip.cx, (int) dpi, (int) s_kDefaultDpi);
+        sizePx.cy = MulDiv (m_params.sizeDip.cy, (int) dpi, (int) s_kDefaultDpi);
+    }
+
+    return sizePx;
 }
 
 
@@ -1942,7 +2510,7 @@ HRESULT DxuiPopupHost::PaintAcrylicShadow()
     float    margin       = (float) m_shadowMarginPx;
     float    cardW        = (float) m_backBufferSizePx.cx - margin * 2.0f;
     float    cardH        = (float) m_backBufferSizePx.cy - margin * 2.0f;
-    float    radius       = DxuiTheme::kOverlayCornerRadiusDip * scale;
+    float    radius       = (m_params.cornerRadiusPx >= 0.0f) ? m_params.cornerRadiusPx : DxuiTheme::kOverlayCornerRadiusDip * scale;
     bool     painterBegun = false;
     bool     textBegun    = false;
 
@@ -1953,7 +2521,7 @@ HRESULT DxuiPopupHost::PaintAcrylicShadow()
     painterBegun = true;
     m_painter.SetGlobalAlpha (m_revealAlpha);
 
-    DxuiShadow::Paint (m_painter, margin, margin, cardW, cardH, radius, scale);
+    DxuiShadow::Paint (m_painter, margin, margin, cardW, cardH, radius, scale, 0, m_params.shadowStyle);
 
     hr = m_painter.End (m_rtv.Get());
     painterBegun = false;
@@ -2066,6 +2634,16 @@ void DxuiPopupHost::RenderNow()
 
             m_painter.SetOrigin      ((float) m_shadowMarginPx, (float) m_shadowMarginPx);
             m_textRenderer.SetOrigin ((float) m_shadowMarginPx, (float) m_shadowMarginPx);
+
+            if (WindowTrace::IsOn() && !m_tracedPaint)
+            {
+                m_tracedPaint = true;
+                WindowTrace::Log ("popup.paint", "popup",
+                                  "back buffer " + std::to_string (m_backBufferSizePx.cx) + "x" +
+                                  std::to_string (m_backBufferSizePx.cy) +
+                                  " content origin " + std::to_string (m_shadowMarginPx) +
+                                  " reveal alpha " + std::to_string (m_revealAlpha));
+            }
         }
 
         m_params.renderContent (m_painter, m_textRenderer);
@@ -2121,6 +2699,10 @@ Error:
 
 void DxuiPopupHost::BeginReveal (int durationMs, bool fade)
 {
+    UINT_PTR  timerId = 0;
+
+
+
     DXUI_ASSERT_UI_THREAD();
 
     if (m_testMode || m_hwnd == nullptr || durationMs <= 0)
@@ -2135,6 +2717,11 @@ void DxuiPopupHost::BeginReveal (int durationMs, bool fade)
     m_revealUpward     = m_placedRectScreenPx.top < m_params.anchorRectScreen.top;
     m_revealOut        = false;
     m_revealAlpha      = fade ? 0.0f : 1.0f;
+
+    //  A fade left at its first frame is an empty card over the blurred
+    //  backdrop, so the reveal doesn't wait on the owner to drive it.
+    timerId = SetTimer (m_hwnd, kRevealTimerId, kRevealTickMs, nullptr);
+    IGNORE_RETURN_VALUE (timerId, 0);
 }
 
 
@@ -2309,12 +2896,16 @@ void DxuiPopupHost::ApplyReveal (float t)
     //  window stays cloaked until the next tick, by when they have landed.
     if (!m_revealUpward && m_comp)
     {
+        //  The window is uncloaked once the commit that starts the slide has
+        //  completed. A timer tick can come first, and uncloaking on it drew
+        //  the menu fully open for a frame. A commit that never reports is
+        //  given up on a quarter of the way in.
         if (t <= 0.0f)
         {
             StartCompositorSlide (fullW, fullH);
             SetSlideCloaked (true);
         }
-        else
+        else if (m_slideLanded == nullptr || m_slideLanded->load() || t >= kSlideUncloakLimit)
         {
             SetSlideCloaked (false);
         }
@@ -2408,6 +2999,8 @@ void DxuiPopupHost::StartCompositorSlide (int fullW, int fullH)
 
     (void) fullW;
 
+    m_slideLanded = nullptr;
+
     SetWindowPos (m_hwnd, nullptr,
                   m_windowRectScreenPx.left,
                   m_windowRectScreenPx.top,
@@ -2438,6 +3031,14 @@ void DxuiPopupHost::StartCompositorSlide (int fullW, int fullH)
         clip.TopInset (margin + distance);
         clip.StartAnimation (L"TopInset", clipTop);
         m_comp->slide.StartAnimation (L"Offset.Y", offset);
+
+        {
+            std::shared_ptr<std::atomic<bool>>                        landed = std::make_shared<std::atomic<bool>> (false);
+            winrt::Windows::UI::Composition::CompositionCommitBatch   batch  = compositor.GetCommitBatch (winrt::Windows::UI::Composition::CompositionBatchTypes::Animation);
+
+            m_slideLanded = landed;
+            batch.Completed ([landed] (auto &&, auto &&) { landed->store (true); });
+        }
     }
     catch (...)
     {
@@ -2485,6 +3086,165 @@ void DxuiPopupHost::StartCompositorFade()
         m_fadeLanded = std::make_shared<bool> (false);
 
         compositor.RequestCommitAsync().Completed ([landed = m_fadeLanded] (auto &&, auto &&) { *landed = true; });
+    }
+    catch (...)
+    {
+        hr = winrt::to_hresult();
+    }
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputeGrowPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPopupHost::GrowPath DxuiPopupHost::ComputeGrowPath (const RECT & contentScreenPx, const RECT & partPx, const RECT & fromScreenPx)
+{
+    GrowPath  path;
+    float     left  = 0.0f;
+    float     top   = 0.0f;
+    RECT      start = {};
+
+
+
+    path.scaleX = (float) (fromScreenPx.right  - fromScreenPx.left) / (float) (std::max) (1L, partPx.right  - partPx.left);
+    path.scaleY = (float) (fromScreenPx.bottom - fromScreenPx.top)  / (float) (std::max) (1L, partPx.bottom - partPx.top);
+
+    left = (float) fromScreenPx.left - (float) partPx.left * path.scaleX;
+    top  = (float) fromScreenPx.top  - (float) partPx.top  * path.scaleY;
+
+    start.left   = (LONG) std::floor (left);
+    start.top    = (LONG) std::floor (top);
+    start.right  = (LONG) std::ceil  (left + (float) (contentScreenPx.right  - contentScreenPx.left) * path.scaleX);
+    start.bottom = (LONG) std::ceil  (top  + (float) (contentScreenPx.bottom - contentScreenPx.top)  * path.scaleY);
+
+    UnionRect (&path.window, &contentScreenPx, &start);
+
+    path.rest   = { contentScreenPx.left - path.window.left, contentScreenPx.top - path.window.top };
+    path.startX = left - (float) path.window.left;
+    path.startY = top  - (float) path.window.top;
+
+    return path;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartGrow
+//
+//  Opens the popup at the rect it grows out of, and has the compositor move and
+//  scale it to its place. The window is as large as both for as long as it is
+//  open: the window and the compositor's visuals change in different frames, so
+//  fitting the window to the content afterward would make it jump.
+//
+//  The window is cloaked until the compositor has the first frame, as for a
+//  fade. Until then DWM draws the content where it last was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::StartGrow()
+{
+    HRESULT   hr   = S_OK;
+    RECT      part = m_params.growPartPx;
+    GrowPath  path;
+
+
+
+    if (!m_comp)
+    {
+        return;
+    }
+
+    OffsetRect (&part, m_shadowMarginPx, m_shadowMarginPx);
+
+    path                 = ComputeGrowPath (m_windowRectScreenPx, part, m_params.growFromScreenPx);
+    m_isGrown            = true;
+    m_windowRectScreenPx = path.window;
+    m_contentOffsetPx    = path.rest;
+    m_growSerial++;
+
+    SetWindowPos (m_hwnd, nullptr, path.window.left, path.window.top, path.window.right - path.window.left, path.window.bottom - path.window.top,
+                  SWP_NOZORDER | SWP_NOACTIVATE);
+
+    SetSlideCloaked (true);
+    SetTimer (m_hwnd, s_kGrowReadyTimer, s_kGrowReadyTimeoutMs, nullptr);
+
+    try
+    {
+        winrt::Windows::UI::Composition::Compositor                 compositor = m_comp->compositor;
+        winrt::Windows::UI::Composition::CubicBezierEasingFunction  decelerate = compositor.CreateCubicBezierEasingFunction ({ 0.1f, 0.9f }, { 0.2f, 1.0f });
+        winrt::Windows::UI::Composition::Vector3KeyFrameAnimation   offset     = compositor.CreateVector3KeyFrameAnimation();
+        winrt::Windows::UI::Composition::Vector3KeyFrameAnimation   scale      = compositor.CreateVector3KeyFrameAnimation();
+        winrt::Windows::Foundation::TimeSpan                        duration   = std::chrono::milliseconds (m_params.growMs);
+
+        offset.InsertKeyFrame (0.0f, { path.startX, path.startY, 0.0f });
+        offset.InsertKeyFrame (1.0f, { (float) path.rest.x, (float) path.rest.y, 0.0f }, decelerate);
+        offset.Duration       (duration);
+        scale.InsertKeyFrame  (0.0f, { path.scaleX, path.scaleY, 1.0f });
+        scale.InsertKeyFrame  (1.0f, { 1.0f, 1.0f, 1.0f }, decelerate);
+        scale.Duration        (duration);
+
+        m_comp->slide.Clip   (nullptr);
+        m_comp->slide.Offset ({ path.startX, path.startY, 0.0f });
+        m_comp->slide.Scale  ({ path.scaleX, path.scaleY, 1.0f });
+        m_comp->slide.StartAnimation (L"Offset", offset);
+        m_comp->slide.StartAnimation (L"Scale",  scale);
+
+        //  The callback can be on another thread, so it only posts.
+        compositor.RequestCommitAsync().Completed ([hwnd = m_hwnd, serial = m_growSerial] (auto &&, auto &&) { PostMessageW (hwnd, s_kGrowReadyMessage, serial, 0); });
+    }
+    catch (...)
+    {
+        hr = winrt::to_hresult();
+    }
+
+    if (FAILED (hr))
+    {
+        SetContentOffset (path.rest);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetContentOffset
+//
+//  Places the content in the window at full size, ending a grow in progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::SetContentOffset (POINT offsetPx)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_contentOffsetPx = offsetPx;
+
+    if (!m_comp)
+    {
+        return;
+    }
+
+    try
+    {
+        m_comp->slide.StopAnimation (L"Offset");
+        m_comp->slide.StopAnimation (L"Scale");
+        m_comp->slide.Offset ({ (float) offsetPx.x, (float) offsetPx.y, 0.0f });
+        m_comp->slide.Scale  ({ 1.0f, 1.0f, 1.0f });
     }
     catch (...)
     {
@@ -2895,6 +3655,198 @@ void DxuiPopupHost::MarkDirty()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MoveTo
+//
+//  Places an open popup against a new anchor at a new size, as Show would,
+//  but moves the window it already has instead of hiding it and showing it
+//  again. The new content is rendered before the window moves, so the old
+//  picture stays up until the new one replaces it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::MoveTo (RECT anchorRectScreen, SIZE sizeDip)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_params.sizeDip = sizeDip;
+    m_params.sizePx  = {};
+
+    hr = PlaceAndRender (anchorRectScreen);
+    CHR (hr);
+
+Error:
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MoveToPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::MoveToPx (
+    RECT  anchorRectScreen,
+    SIZE  sizePx)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_params.sizePx = sizePx;
+
+    hr = PlaceAndRender (anchorRectScreen);
+    CHR (hr);
+
+Error:
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlaceAndRender
+//
+//  The new content is rendered before the window moves, so the old picture
+//  stays up until the new one replaces it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::PlaceAndRender (RECT anchorRectScreen)
+{
+    HRESULT  hr         = S_OK;
+    RECT     placedRect = {};
+    RECT     windowRect = {};
+    SIZE     sizePx     = {};
+    UINT     dpi        = (m_dpi != 0) ? m_dpi : s_kDefaultDpi;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    CBRA (m_open);
+
+    m_params.anchorRectScreen = anchorRectScreen;
+
+    sizePx     = GetCardSizePx (dpi);
+    placedRect = ComputePlacementForTest (anchorRectScreen,
+                                          GetWorkAreaForRect (anchorRectScreen),
+                                          m_params.placement,
+                                          sizePx,
+                                          m_params.flipIfOffscreen);
+
+    windowRect.left      = placedRect.left   - m_shadowMarginPx;
+    windowRect.top       = placedRect.top    - m_shadowMarginPx;
+    windowRect.right     = placedRect.right  + m_shadowMarginPx;
+    windowRect.bottom    = placedRect.bottom + m_shadowMarginPx;
+    m_placedRectScreenPx = placedRect;
+    m_windowRectScreenPx = windowRect;
+
+    BAIL_OUT_IF (m_testMode || m_hwnd == nullptr, S_OK);
+
+    hr = ResizeSwapChain (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
+    CHRA (hr);
+
+    //  The visual that composites the swap chain, and the acrylic behind the
+    //  card, take the new size too. Left at the size the popup opened at, they
+    //  cut off whatever a larger card drew past it: a tip whose text grew, or
+    //  one that reused a smaller tip's window, lost its right edge.
+    SetCompositionSize (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
+    ApplyAcrylic();
+
+    RenderNow();
+
+    SetWindowPos (m_hwnd,
+                  nullptr,
+                  windowRect.left,
+                  windowRect.top,
+                  windowRect.right - windowRect.left,
+                  windowRect.bottom - windowRect.top,
+                  SWP_NOACTIVATE | SWP_NOZORDER);
+
+Error:
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Reposition
+//
+//  Places an open popup against a new anchor at its current size and moves
+//  the window there, without resizing or rendering it: the content already
+//  presented moves with the window. A placement that comes out where the
+//  popup already is moves nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::Reposition (RECT anchorRectScreen)
+{
+    HRESULT  hr         = S_OK;
+    RECT     placedRect = {};
+    SIZE     sizePx     = {};
+    UINT     dpi        = (m_dpi != 0) ? m_dpi : s_kDefaultDpi;
+    bool     isSame     = false;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    CBRA (m_open);
+
+    m_params.anchorRectScreen = anchorRectScreen;
+
+    sizePx     = GetCardSizePx (dpi);
+    placedRect = ComputePlacementForTest (anchorRectScreen,
+                                          GetWorkAreaForRect (anchorRectScreen),
+                                          m_params.placement,
+                                          sizePx,
+                                          m_params.flipIfOffscreen);
+
+    isSame = EqualRect (&placedRect, &m_placedRectScreenPx) != FALSE;
+    BAIL_OUT_IF (isSame, S_OK);
+
+    m_placedRectScreenPx        = placedRect;
+    m_windowRectScreenPx.left   = placedRect.left   - m_shadowMarginPx;
+    m_windowRectScreenPx.top    = placedRect.top    - m_shadowMarginPx;
+    m_windowRectScreenPx.right  = placedRect.right  + m_shadowMarginPx;
+    m_windowRectScreenPx.bottom = placedRect.bottom + m_shadowMarginPx;
+
+    BAIL_OUT_IF (m_testMode || m_hwnd == nullptr, S_OK);
+
+    SetWindowPos (m_hwnd,
+                  nullptr,
+                  m_windowRectScreenPx.left,
+                  m_windowRectScreenPx.top,
+                  0,
+                  0,
+                  SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE);
+
+Error:
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MeasureText
 //
 //  Forwards to the popup's own text renderer. Only the DWrite factory
@@ -2952,6 +3904,80 @@ HRESULT DxuiPopupHost::MeasureTextWrapped (const wchar_t  * text,
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::RepostPress
+//
+//  The popup has closed, so the window under the press is the one beneath
+//  it. A window of another thread or process is left alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupHost::RepostPress (
+    HWND    target,
+    POINT   screenPx,
+    UINT    msg,
+    WPARAM  wp)
+{
+    HRESULT  hr       = S_OK;
+    POINT    client   = screenPx;
+    bool     isOurs   = target != nullptr && GetWindowThreadProcessId (target, nullptr) == GetCurrentThreadId();
+    MSG      post     = {};
+    BOOL     isPosted = FALSE;
+
+
+
+    if (isOurs)
+    {
+        ScreenToClient (target, &client);
+    }
+
+    BAIL_OUT_IF (!TryMakeRepost (target, isOurs, client, msg, wp, post), S_OK);
+
+    isPosted = PostMessageW (post.hwnd, post.message, post.wParam, post.lParam);
+    CWR (isPosted);
+
+Error:
+    return isPosted != FALSE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::TryMakeRepost
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupHost::TryMakeRepost (
+    HWND     target,
+    bool     isThisThread,
+    POINT    clientPx,
+    UINT     msg,
+    WPARAM   wp,
+    MSG    & outPost)
+{
+    outPost = {};
+
+    if (target == nullptr || !isThisThread)
+    {
+        return false;
+    }
+
+    outPost.hwnd    = target;
+    outPost.message = msg;
+    outPost.wParam  = wp;
+    outPost.lParam  = MAKELPARAM (clientPx.x, clientPx.y);
+
+    return true;
 }
 
 

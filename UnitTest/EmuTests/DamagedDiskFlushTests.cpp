@@ -142,6 +142,38 @@ public:
         }
     }
 
+    //  The recovery copy has all of the guest's writes, so another disk can
+    //  replace this one.
+    TEST_METHOD (ADamagedDiskWithARecoveryCopyCanBeReplaced)
+    {
+        DiskImageStore       store;
+        vector<Byte>         dsk     = MakeDsk();
+        std::vector<string>  written;
+        DiskImage         *  mounted = nullptr;
+        HRESULT              hr      = S_OK;
+
+
+
+        store.SetFlushSink ([&written] (const string & path, const vector<Byte> &) -> HRESULT
+        {
+            written.push_back (path);
+            return S_OK;
+        });
+
+        hr = store.MountFromBytes (6, 1, "mem:good.dsk", DiskFormat::Dsk, dsk);
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        mounted = store.GetImage (6, 1);
+        DamagedDisk::BreakSector (*mounted, 20, 5);
+        mounted->MarkTrackDirty (20);
+
+        hr = store.MountFromBytes (6, 1, "mem:next.dsk", DiskFormat::Dsk, dsk);
+
+        Assert::IsTrue   (SUCCEEDED (hr));
+        Assert::AreEqual ((size_t) 1, written.size());
+        Assert::AreEqual (string ("mem:next.dsk"), store.GetSourcePath (6, 1));
+    }
+
     //  Eject is the path the emulator actually takes, and it drops FlushEntry's
     //  HRESULT -- which is how the loss stayed silent. The guarantee has to
     //  hold when nobody is reading the return value.

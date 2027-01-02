@@ -2,14 +2,36 @@
 
 #include "Pch.h"
 
+#include "Config/DebuggerSettings.h"
+
 #include "Core/JsonValue.h"
 #include "Config/CrtTypes.h"
 #include "Config/DiskInspectorPrefs.h"
-#include "Config/IFileSystem.h"
 #include "Config/PrinterWindowPrefs.h"
 #include "Config/RealSpeedDiskList.h"
+#include "Shell/Input/MachineKeys.h"
 #include "Ui/UiCommandTypes.h"
 #include "Ui/ColorUtil.h"
+
+class IFileSystem;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrefsWindow
+//
+//  The windows that edit the global preferences.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class PrefsWindow
+{
+    MachineConfig,
+    Settings
+};
 
 
 
@@ -44,6 +66,11 @@ struct GlobalUserPrefs
     // compact themes never draw the scene regardless. (Replaces the retired
     // skeuoMonitorFrame / deskScene keys, both ignored when loading.)
     bool         crtMonitor          = true;
+
+    // Whether the Apple /// itself is on the desk with its monitor and drives.
+    // The case is there only while the monitor is shown.
+    bool         showApple3Case      = true;
+    bool         IsApple3CaseOnDesk  () const { return crtMonitor && showApple3Case; }
 
     // Whether the drives collapse off the bottom of the window until the
     // pointer comes near the bottom edge, the way they do in fullscreen. While
@@ -166,7 +193,7 @@ struct GlobalUserPrefs
     // Text color used when the Color monitor is active (the monochrome
     // monitors derive their text from the phosphor tint instead). White is
     // the default; Green / Amber tint only the text; Custom uses the RGB in
-    // colorMonitorTextCustomArgb. Set from the Settings > Display panel.
+    // colorMonitorTextCustomArgb. Set from the Machine configuration > CRT effects.
     ColorMonitorTextMode  colorMonitorTextMode       = ColorMonitorTextMode::White;
     uint32_t              colorMonitorTextCustomArgb = ColorUtil::kWhiteArgb;
 
@@ -206,6 +233,17 @@ struct GlobalUserPrefs
         // single-monitor laptop layout and a docked multi-monitor
         // layout each get their own remembered bounds.
         std::map<std::string, WindowBounds>  placements;
+
+        // The debugger window's own bounds, keyed the same way. It is a
+        // window the user places, so it is remembered like the main one.
+        std::map<std::string, WindowBounds>  debuggerPlacements;
+
+        // The keys this session's user placed, which are the only ones a
+        // save writes: another Casso may have recorded a placement since
+        // this one read the file, and a window this one merely opened where
+        // it was told must not write that back over it. Not persisted.
+        std::vector<std::string>             touched;
+        std::vector<std::string>             touchedDebugger;
     } window;
 
     // Most-recently-used disk image absolute paths, most-recent-first,
@@ -229,7 +267,7 @@ struct GlobalUserPrefs
     // falls back to Documents\Casso Disks.
     std::string  lastDiskCreateFolder;
 
-    // Host print-service preferences (Settings > Printing, FR-011). Global --
+    // Host print-service preferences (Machine configuration > Printing, FR-011). Global --
     // host print services are shared by every machine. The delivery
     // destination is no longer a stored preference: Print always targets a
     // Windows printer and Save always writes a PNG through the file dialog
@@ -238,7 +276,7 @@ struct GlobalUserPrefs
     int          printOutputDpi   = 576;          // 288 | 576 (FR-028)
     std::string  printDotStyle    = "ink";        // "ink" | "plain" (FR-027)
 
-    // ImageWriter II mechanical-sound preferences (Settings > Printing audio,
+    // ImageWriter II mechanical-sound preferences (Machine configuration > Printing audio,
     // FR-034). `enabled` is the printer-sound master toggle (on by default);
     // when off the printer bus is silent (the shared "Drive audio" master
     // enable still gates it above this). Volume 0..1 (default matches
@@ -250,7 +288,7 @@ struct GlobalUserPrefs
     float        printerAudioPan          = 0.0f;   // -1 .. +1, used when override is on
 
     // WHAT THE SCREENSHOT COMMAND CAPTURES, and where it puts the file
-    // (Settings > Printing and Screenshots). Global: they describe the host
+    // (Machine configuration > Printing, and Settings > Screenshots). Global: they describe the host
     // and the user's habits, nothing about the emulated hardware.
     //
     // The mode is stored as ScreenshotModeToken's spelling rather than an
@@ -266,6 +304,11 @@ struct GlobalUserPrefs
     bool         screenshotSaveFile       = true;
     std::string  screenshotFolder;
 
+    // What the debugger keeps between sessions, under the same keys as before.
+    DebuggerSettings  debugger;
+    DebuggerSettings  debuggerAsRead;     // `debugger` as FromJson read it; while the two are equal a save writes the file's
+    mutable bool      isDebuggerChanged = false;   // a save found `debugger` changed; from then on every save writes this object's
+
     // Master output volume (the chrome toolbar's slider + mute): one gain over
     // the completed audio mix, so speaker, drives, printer, and Mockingboard
     // scale together. Mute keeps the slider value; the mix just gets gain 0.
@@ -279,6 +322,22 @@ struct GlobalUserPrefs
     int          settingsWidthDip         = 0;
     int          settingsHeightDip        = 0;
 
+    // The same for the Machine configuration window.
+    int          machineConfigWidthDip    = 0;
+    int          machineConfigHeightDip   = 0;
+
+    //  The keyboard shortcuts the user changed: command name to its list of
+    //  saved stroke text (ShortcutSet::Overrides). An empty list is a command
+    //  whose shortcuts were removed.
+    std::map<std::string, std::vector<std::string>>  shortcuts;
+
+    //  The PC keys for the Apple keys and the joystick buttons.
+    MachineKeys  machineKeys;
+
+    bool         reverseRecording         = true;
+    int          reverseBudgetMb          = 64;
+    int          reverseIntervalFrames    = 10;
+
     // THE UPDATE CHECK. Whether the once-a-day check runs at all; when it last
     // ran (Unix seconds, 0 == never); the newest release it found, so the
     // title-bar indicator can show between checks without a request; and the
@@ -288,6 +347,14 @@ struct GlobalUserPrefs
     std::int64_t  lastUpdateCheckUtc       = 0;
     std::string   latestKnownVersion;
     std::string   skippedVersion;
+
+    // Whether each machine's state is saved at exit and on a switch away
+    // from it, and resumed at startup and on a switch to it.
+    bool          autoSaveMachineState     = true;
+
+    // Whether the lists of machines have the experimental ones, which are for
+    // testing. Set by editing UserPrefs.json; Settings has no control for it.
+    bool          showExperimentalMachines = false;
 
     // AN UPDATE APPLIED WHEN CASSO CLOSES. The version it installs and how
     // ("zip" or "msix"), empty when none is waiting, and the failure of a zip
@@ -299,6 +366,22 @@ struct GlobalUserPrefs
 
     // Sets the update check and pending update fields above to those of `other`.
     void  CopyUpdateFieldsFrom (const GlobalUserPrefs & other);
+
+    static constexpr size_t       kWindowCount           = 2;
+    static constexpr PrefsWindow  kWindows[kWindowCount] = { PrefsWindow::MachineConfig, PrefsWindow::Settings };
+
+    // Sets the fields a window changes ahead of its OK to those of `other`.
+    // Machine configuration: the CRT overrides, the Color monitor's text
+    // color and the printing fields. Settings: the screenshot fields.
+    void  CopyMachineConfigEditsFrom (const GlobalUserPrefs & other);
+    void  CopySettingsEditsFrom      (const GlobalUserPrefs & other);
+    void  CopyEditsFrom              (PrefsWindow window, const GlobalUserPrefs & other);
+
+    // Whether any of those fields differs from `other`'s.
+    bool  HasMachineConfigEdits      (const GlobalUserPrefs & other) const;
+    bool  HasSettingsEdits           (const GlobalUserPrefs & other) const;
+    bool  HasEdits                   (PrefsWindow window, const GlobalUserPrefs & other) const;
+
     // The disk inspector window's state (FR-080).
     DiskInspectorPrefs  diskInspector;
 
@@ -311,7 +394,34 @@ struct GlobalUserPrefs
 
     HRESULT     Load     (const std::wstring & baseDir,
                           IFileSystem        & fs);
+
+    // Writes every field, except the placements and debugger settings this
+    // object didn't change, which MergeUntouched takes from the file.
     HRESULT     Save     (const std::wstring & baseDir,
+                          IFileSystem        & fs) const;
+
+    //  Takes the placements `onDisk` has for keys this object never set, and
+    //  the debugger settings when this object's are as it read them. Save
+    //  calls it, so that it never drops another instance's arrangement.
+    //  SaveChanges and UserConfigStore write only the keys that changed, and
+    //  don't need it.
+    void        MergeUntouched (const GlobalUserPrefs & onDisk);
+
+    //  Marks the debugger settings as this object's once they differ from
+    //  what was read. Save calls it before copying this object, so a
+    //  setting changed and then changed back is written, not replaced by the
+    //  file's in-between value.
+    void        NoteDebuggerChange () const { isDebuggerChanged = isDebuggerChanged || !(debugger == debuggerAsRead); }
+
+    // Writes only the fields that differ from `loaded`, the prefs as this
+    // Casso loaded them, so another running Casso's changes stay in the file.
+    // Writes nothing when none differ.
+    HRESULT     SaveChanges (const std::wstring    & baseDir,
+                             IFileSystem           & fs,
+                             const GlobalUserPrefs & loaded) const;
+
+    // Writes every field as it is in this object.
+    HRESULT     WriteAll (const std::wstring & baseDir,
                           IFileSystem        & fs) const;
 
     JsonValue   ToJson   () const;
@@ -361,4 +471,11 @@ private:
                                              std::vector<std::string> & recentDisks);
     static void         RecentDiskTimesFromJson (const JsonValue           & loadedArr,
                                                  std::vector<std::int64_t> & loadedAtUnix);
+    static JsonValue     FolderMapToJson     (const std::map<std::string, std::vector<std::string>> & folders);
+    static void          FolderMapFromJson   (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
+    static void          ShortcutsFromJson   (const JsonValue & object, std::map<std::string, std::vector<std::string>> & commands);
+    static JsonValue     MachineKeysToJson   (const MachineKeys & keys);
+    static void          MachineKeysFromJson (const JsonValue & object, MachineKeys & keys);
+    static JsonValue     AppleKeysToJson     (const AppleKeyPair & keys);
+    static AppleKeyPair  AppleKeysFromJson   (const JsonValue & object);
 };

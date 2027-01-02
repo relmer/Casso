@@ -245,7 +245,7 @@ std::wstring LinkWizardPageBase::GetModelName (AppleModel model)
 
 
 
-    return (index < std::size (s_kNames)) ? s_kNames[index] : L"Apple";
+    return (index < std::size (s_kNames)) ? s_kNames[index] : L"computer";
 }
 
 
@@ -260,29 +260,27 @@ std::wstring LinkWizardPageBase::GetModelName (AppleModel model)
 
 std::wstring LinkWizardPageBase::UseModelName (const std::wstring & text, AppleModel model)
 {
-    static constexpr std::wstring_view  s_kApple      = L"Apple";
+    static constexpr std::wstring_view  s_kComputer   = L"computer";
     static constexpr std::wstring_view  s_kBefore[]   = { L"your ", L"Your ", L"the ", L"The " };
-    static constexpr std::wstring_view  s_kModels[]   = { L" //", L" II", L" ][" };
     std::wstring                        name          = GetModelName (model);
     std::wstring                        named;
     size_t                              from          = 0;
-    size_t                              at            = text.find (s_kApple);
+    size_t                              at            = text.find (s_kComputer);
 
 
 
     while (at != std::wstring::npos)
     {
         std::wstring_view  before  = std::wstring_view (text).substr (0, at);
-        std::wstring_view  after   = std::wstring_view (text).substr (at + s_kApple.size());
+        std::wstring_view  after   = std::wstring_view (text).substr (at + s_kComputer.size());
         bool               isOwned = std::any_of (std::begin (s_kBefore), std::end (s_kBefore), [&before] (std::wstring_view word) { return before.ends_with (word); });
-        bool               isModel = std::any_of (std::begin (s_kModels), std::end (s_kModels), [&after]  (std::wstring_view word) { return after.starts_with (word); });
         bool               isWord  = after.empty() || !iswalnum (after.front());
 
         named += text.substr (from, at - from);
-        named += (isOwned && isWord && !isModel) ? name : std::wstring (s_kApple);
+        named += (isOwned && isWord) ? name : std::wstring (s_kComputer);
 
-        from = at + s_kApple.size();
-        at   = text.find (s_kApple, from);
+        from = at + s_kComputer.size();
+        at   = text.find (s_kComputer, from);
     }
 
     named += text.substr (from);

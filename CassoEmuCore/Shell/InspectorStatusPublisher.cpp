@@ -2,6 +2,58 @@
 
 #include "Shell/InspectorStatusPublisher.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DiskController.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorStatusPublisher::GetDriveCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int InspectorStatusPublisher::GetDriveCount (const Apple3DiskController * apple3)
+{
+    return (apple3 != nullptr) ? Apple3DiskController::kDriveCount : Disk2Controller::kDriveCount;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorStatusPublisher::GetLine
+//
+//  The Disk II logic's line a drive is on: its own number on a machine with
+//  the logic's two drives; on the Apple ///, 0 for the built-in drive and 1
+//  for the external drive the select lines have connected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int InspectorStatusPublisher::GetLine (const Apple3DiskController * apple3, int drive)
+{
+    int  line = -1;
+
+
+
+    if (apple3 == nullptr)
+    {
+        line = (drive >= 0 && drive < Disk2Controller::kDriveCount) ? drive : -1;
+    }
+    else if (drive == 0)
+    {
+        line = 0;
+    }
+    else if (drive > 0 && drive < Apple3DiskController::kDriveCount && drive - 1 == apple3->GetConnectedExternal() && drive <= apple3->GetExternalDriveCount())
+    {
+        line = 1;
+    }
+
+    return line;
+}
 
 
 
@@ -31,15 +83,19 @@ std::shared_ptr<const DriveHeadState> InspectorStatusPublisher::Get (int drive) 
 //  InspectorStatusPublisher::Publish
 //
 //  Each drive's state built outside the lock, then the pointers swapped
-//  under it, so a reader never waits on the build.
+//  under it, so a reader never waits on the build. A drive whose state is the
+//  same as the last one published gets that same object again, since the
+//  inspector repaints for a new one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & controllers, IInspectorDiskSource & source)
+void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & controllers, IInspectorDiskSource & source, const Apple3DiskController * apple3)
 {
     vector<std::shared_ptr<const DriveHeadState>>  next;
     std::shared_ptr<const DriveHeadState>          previous;
-    int                                            driveCount = static_cast<int> (controllers.size()) * kDrivesPerController;
+    std::shared_ptr<const DriveHeadState>          built;
+    int                                            perController = GetDriveCount (apple3);
+    int                                            driveCount    = static_cast<int> (controllers.size()) * perController;
 
 
 
@@ -48,7 +104,8 @@ void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & 
         for (int drive = 0; drive < driveCount; drive++)
         {
             previous = Get (drive);
-            next.push_back (std::make_shared<const DriveHeadState> (Build (controllers[drive / kDrivesPerController], source, drive, previous.get())));
+            built    = std::make_shared<const DriveHeadState> (Build (controllers[drive / perController], source, drive, previous.get(), apple3));
+            next.push_back ((previous != nullptr && *previous == *built) ? previous : built);
         }
 
         std::scoped_lock  lock (m_lock);
@@ -65,7 +122,7 @@ void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & 
 //
 //  InspectorStatusPublisher::Build
 //
-//  The drive is one of its controller's two, and `source` has it by its index
+//  The drive is one of its controller's drives, and `source` has it by its index
 //  among all of them.
 //
 //  The selected drive is the one that turns while the motor runs: it reads,
@@ -74,13 +131,14 @@ void InspectorStatusPublisher::Publish (const vector<const Disk2Controller *> & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controller, IInspectorDiskSource & source, int drive, const DriveHeadState * previous)
+DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controller, IInspectorDiskSource & source, int drive, const DriveHeadState * previous,
+                                                const Apple3DiskController * apple3)
 {
     DriveHeadState         state;
     InspectorDiskIdentity  identity;
     const DiskImage *      image    = source.GetImage (drive, identity);
+    int                    line     = GetLine (apple3, drive % GetDriveCount (apple3));
     int                    slot     = 0;
-    int                    port     = drive % kDrivesPerController;
 
 
 
@@ -88,12 +146,23 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
     state.hasDisk       = image != nullptr;
     state.mediaId       = identity.mediaId;
 
-    if (controller != nullptr)
+    //  An Apple /// external drive that is not connected has the head and
+    //  counts it had when it was swapped out, and no motor.
+    if (controller != nullptr && line < 0 && apple3 != nullptr)
     {
-        const Disk2NibbleEngine &  engine = controller->GetEngine (port);
+        Apple3DiskController::DriveActivity  activity = apple3->GetDriveActivity (drive);
 
-        state.isMotorOn        = controller->IsMotorOn();
-        state.isEnabled        = controller->GetActiveDrive() == port;
+        state.headQuarterTrack = std::max (activity.quarterTrack, 0);
+        state.readNibbles      = activity.readNibbles;
+        state.writeNibbles     = activity.writeNibbles;
+    }
+
+    if (controller != nullptr && line >= 0)
+    {
+        const Disk2NibbleEngine &  engine = controller->GetDrive (line).GetEngine();
+
+        state.isMotorOn        = controller->GetLines().IsMotorOn();
+        state.isEnabled        = controller->GetLines().GetActiveDrive() == line;
         state.isTurning        = state.isMotorOn && state.isEnabled;
         state.headQuarterTrack = engine.GetCurrentTrack();
         state.trackRecord      = engine.GetSlot();
@@ -103,7 +172,7 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
 
         if (state.isTurning && engine.IsWriteMode())
         {
-            state.activity = controller->IsWriteBlocked (port) ? HeadActivity::WriteBlocked : HeadActivity::Writing;
+            state.activity = controller->GetDrive (line).IsWriteBlocked() ? HeadActivity::WriteBlocked : HeadActivity::Writing;
         }
         else if (state.isTurning)
         {
@@ -112,12 +181,12 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
 
         for (int qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
         {
-            state.visitCounts[qt]  = controller->GetVisitCount (port, qt);
-            state.nibblesTaken[qt] = controller->GetAccessLog (port).GetNibblesTaken (qt);
+            state.visitCounts[qt]  = controller->GetDrive (line).GetVisitCount (qt);
+            state.nibblesTaken[qt] = controller->GetDrive (line).GetAccessLog().GetNibblesTaken (qt);
         }
 
         //  The spans are copied only when the log has changed.
-        state.accessGeneration = controller->GetAccessLog (port).GetGeneration();
+        state.accessGeneration = controller->GetDrive (line).GetAccessLog().GetGeneration();
 
         if (previous != nullptr && previous->access != nullptr && previous->accessGeneration == state.accessGeneration)
         {
@@ -127,17 +196,19 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
         {
             auto  access = std::make_shared<DriveAccess>();
 
-            access->reads  = controller->GetAccessLog (port).GetReads();
-            access->writes = controller->GetAccessLog (port).GetWrites();
-            access->scans  = controller->GetAccessLog (port).GetScans();
+            access->reads  = controller->GetDrive (line).GetAccessLog().GetReads();
+            access->writes = controller->GetDrive (line).GetAccessLog().GetWrites();
+            access->scans  = controller->GetDrive (line).GetAccessLog().GetScans();
             state.access   = access;
         }
     }
 
     if (image != nullptr)
     {
-        state.writeProtect = image->GetWriteProtectInfo();
-        state.saveCount    = image->GetSaveCount();
+        state.writeProtect     = image->GetWriteProtectInfo();
+        state.saveCount        = image->GetSaveCount();
+        state.layoutGeneration = image->GetLayoutGeneration();
+        state.trackGenerations = image->GetTrackGenerations();
 
         for (slot = 0; slot < image->GetTrackCount(); slot++)
         {

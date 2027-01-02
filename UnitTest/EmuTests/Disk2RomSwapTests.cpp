@@ -94,6 +94,32 @@ public:
 
 
 
+    //  The boot track's answer is cached between checks, so a disk whose
+    //  track 0 differs from the last one's must be checked again.
+    TEST_METHOD (ADiskWithAnotherBootTrack_SwapsTheRomBack)
+    {
+        TestMachine        machine   ("Apple2eEnhanced");
+        std::vector<Byte>  rom16     = ReadSlotRom (machine);
+        std::vector<Byte>  thirteen;
+        std::vector<Byte>  sixteen;
+        std::vector<Byte>  rom13;
+
+        Make13SectorWoz (thirteen);
+        Make16SectorBootWoz (sixteen);
+
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Woz, thirteen));
+        rom13 = ReadSlotRom (machine);
+        Assert::IsTrue (rom13 != rom16, L"13-sector disk");
+
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Woz, sixteen));
+        Assert::IsTrue (ReadSlotRom (machine) == rom16, L"16-sector boot track");
+
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Woz, thirteen));
+        Assert::IsTrue (ReadSlotRom (machine) == rom13, L"13-sector disk again");
+    }
+
+
+
     TEST_METHOD (A13SectorDisk_SwapsTheRomOfACardInSlot5)
     {
         for (const char * id : { "Apple2Plus", "Apple2eEnhanced" })
@@ -129,7 +155,7 @@ public:
 
             machine.PowerCycle();
             machine.GetMemoryBus().WriteByte (0x0300, 0);
-            machine.RunCycles (6'000'000);
+            machine.GetRunner().RunCycles (6'000'000);
 
             Assert::AreEqual (0x50, (int) machine.GetMemoryBus().ReadByte (0x0300), TextEncoding::NarrowToWide (id).c_str());
         }
@@ -154,17 +180,17 @@ public:
             for (int slot : { 5, 6 })
             {
                 AssertSucceeded (machine.GetDiskStore().MountFromBytes (slot, 0, "", DiskFormat::Dsk, disk));
-                Assert::IsNotNull (machine.FindDiskController (slot), where.c_str());
-                Assert::AreEqual (slot, machine.FindDiskController (slot)->GetSlot(), where.c_str());
+                Assert::IsNotNull (machine.GetStorage().FindDiskController (slot), where.c_str());
+                Assert::AreEqual (slot, machine.GetStorage().FindDiskController (slot)->GetSlot(), where.c_str());
             }
 
             machine.PowerCycle();
             machine.GetMemoryBus().WriteByte (0x0300, 0);
-            machine.RunCycles (6'000'000);
+            machine.GetRunner().RunCycles (6'000'000);
             Assert::AreEqual (0x60, (int) machine.GetMemoryBus().ReadByte (0x0300), where.c_str());
 
             machine.GetCpu()->SetPC (0xC500);
-            machine.RunCycles (6'000'000);
+            machine.GetRunner().RunCycles (6'000'000);
             Assert::AreEqual (0x50, (int) machine.GetMemoryBus().ReadByte (0x0300), where.c_str());
         }
     }
@@ -232,6 +258,27 @@ private:
         DiskImage          image;
 
         AssertSucceeded (ThirteenSectorCodec::Nibblize (flat, 254, image));
+        AssertSucceeded (WozLoader::Serialize (image, outWoz));
+    }
+
+    //  A 13-sector disk with a 16-sector track 0, as VisiCalc 2.08 has.
+    static void Make16SectorBootWoz (std::vector<Byte> & outWoz)
+    {
+        std::vector<Byte>  flat    (ThirteenSectorCodec::kImageByteSize, 0x5A);
+        DiskImage          image;
+        DiskImage          sixteen;
+        int                slot    = 0;
+        int                from    = 0;
+
+        AssertSucceeded (ThirteenSectorCodec::Nibblize (flat, 254, image));
+        sixteen.LoadFromBytes (DiskFormat::Dsk, std::vector<Byte> (143360, 0), "boot.dsk");
+
+        slot = image.ResolveWholeTrack (0);
+        from = sixteen.ResolveWholeTrack (0);
+
+        image.GetTrackBitsForWrite (slot) = sixteen.GetTrackBits (from);
+        image.SetTrackBitCount (slot, sixteen.GetTrackBitCount (from));
+
         AssertSucceeded (WozLoader::Serialize (image, outWoz));
     }
 };

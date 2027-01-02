@@ -14,7 +14,9 @@
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Core/JsonValue.h"
 
 
 
@@ -46,7 +48,8 @@ BootMachine::BootMachine() :
 //  Every card but the Disk II is dropped from the slots: a boot doesn't use one,
 //  and a card this build can't make, such as one a newer build of Casso
 //  added to the JSON, or one whose ROM isn't installed, would fail the whole
-//  machine. A Mockingboard is left out too: a title that finds one can
+//  machine. An Apple /// has 256K, so a program that requires it runs, and
+//  its ProFile card is dropped. A Mockingboard is left out too: a title that finds one can
 //  install an interrupt handler in the language card, which the enhanced
 //  //e's firmware switches to ROM before it jumps to the handler, as
 //  One-on-One does.
@@ -59,8 +62,7 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
     Win32FileSystem        files;
     bool                   thirteen    = machineId.ends_with (BootCheck::kThirteen);
     bool                   isHardDisk  = machineId.ends_with (BootCheck::kHardDisk);
-    size_t                 suffix      = thirteen ? std::strlen (BootCheck::kThirteen) : isHardDisk ? std::strlen (BootCheck::kHardDisk) : 0;
-    std::string            baseId      = machineId.substr (0, machineId.size() - suffix);
+    std::string            baseId      = machineId.substr (0, machineId.find ('/'));
     std::vector<fs::path>  searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
     fs::path               configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / baseId / (baseId + ".json"));
     bool                   hasConfig   = !configPath.empty();
@@ -82,11 +84,18 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
     hr = MachineConfigLoader::Load (jsonText, baseId, searchPaths, config, outError);
     CHR (hr);
 
+    if (baseId == BootCheck::kApple3)
+    {
+        config.memoryK = s_kApple3MemoryK;
+    }
+
     if (isHardDisk)
     {
         hr = AddHardDiskCard (baseId, searchPaths, config, outError);
         CHR (hr);
     }
+
+    AddZ80Card (machineId, config);
 
     SetPrng (std::make_unique<Prng> (s_kSeed));
     SetCurrentMachineName (TextEncoding::NarrowToWide (baseId));
@@ -229,6 +238,40 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootMachine::AddZ80Card
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BootMachine::AddZ80Card (const std::string & machineId, MachineConfig & ioConfig)
+{
+    bool        hasCard = machineId.ends_with (BootCheck::kZ80Card);
+    SlotConfig  card;
+
+
+
+    if (machineId.ends_with (BootCheck::kPremiumCard))
+    {
+        ioConfig.auxCard = kpszPremiumSoftCard;
+    }
+    else if (hasCard && machineId == std::string (BootCheck::kTwoC) + BootCheck::kZ80Card)
+    {
+        ioConfig.zramModel = (int) ZRam::Model::kZRam2;
+    }
+    else if (hasCard)
+    {
+        card.slot   = s_kZ80Slot;
+        card.device = kpszSoftCardDevice;
+
+        ioConfig.slots.push_back (std::move (card));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootCheck::BuildInstalled
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -266,7 +309,11 @@ std::string BootCheck::GetMachineId (const std::string & model)
 
 
 
-    if (model.starts_with ("Apple //c Plus"))
+    if (model.starts_with ("Apple ///"))
+    {
+        id = kApple3;
+    }
+    else if (model.starts_with ("Apple //c Plus"))
     {
         id = "Apple2cPlus";
     }
@@ -320,12 +367,25 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
         return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kHardDisk))) + " with a SCSI card";
     }
 
+    if (machineId.ends_with (kPremiumCard))
+    {
+        return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kPremiumCard))) + " with a Premium SoftCard";
+    }
+
+    if (machineId.ends_with (kZ80Card))
+    {
+        std::string  base = machineId.substr (0, machineId.size() - std::strlen (kZ80Card));
+
+        return GetMachineName (base) + (base == kTwoC ? " with a Z-RAM II" : " with a SoftCard");
+    }
+
     return machineId == "Apple2cPlus" ? "Apple //c Plus"
          : machineId == "Apple2c"     ? "Apple //c"
          : machineId == kEnhanced     ? "enhanced Apple //e"
          : machineId == "Apple2e"     ? "Apple //e"
          : machineId == kPlus         ? "Apple ][ plus"
          : machineId == "Apple2"      ? "Apple ]["
+         : machineId == kApple3       ? "Apple ///"
                                       : machineId;
 }
 
@@ -339,7 +399,7 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen, bool isThreeAndAHalf, bool isHardDisk)
+std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen, bool isThreeAndAHalf, bool isHardDisk, bool isAppleIII)
 {
     std::vector<std::string>  machines;
     std::string               first    = GetMachineId (capturedFrom);
@@ -355,14 +415,54 @@ std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFro
     {
         machines.push_back (kCPlus);
     }
+    else if (isAppleIII)
+    {
+        machines.push_back (kApple3);
+    }
     else
     {
+        //  An Apple II disk an Apple /// sent.
+        first = (first == kApple3) ? std::string() : first;
+
         for (const std::string & id : { thirteen, first, std::string (kEnhanced), std::string (kPlus) })
         {
             if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
             {
                 machines.push_back (id);
             }
+        }
+    }
+
+    return machines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootCheck::GetCpmMachines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> BootCheck::GetCpmMachines (const std::string & capturedFrom, bool isPremium)
+{
+    std::vector<std::string>  machines;
+    std::string               first = GetMachineId (capturedFrom);
+
+
+
+    if (isPremium)
+    {
+        return { (first == kTwoE ? first : std::string (kEnhanced)) + kPremiumCard };
+    }
+
+    for (const std::string & id : { first, std::string (kEnhanced), std::string (kTwoC) })
+    {
+        if (!id.empty() && id != kCPlus && std::find (machines.begin(), machines.end(), id + kZ80Card) == machines.end())
+        {
+            machines.push_back (id + kZ80Card);
         }
     }
 
@@ -416,6 +516,25 @@ bool BootCheck::IsFinal (BootVerdict verdict)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootCheck::IsFinalFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootCheck::IsFinalFor (BootVerdict verdict, const std::string & machineId)
+{
+    bool  isWrongCard = verdict == BootVerdict::NotTested && machineId.ends_with (kZ80Card);
+
+
+
+    return IsFinal (verdict) && !isWrongCard;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootCheck::IsBetter
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -447,10 +566,71 @@ bool BootCheck::IsBetter (BootVerdict verdict, BootVerdict than)
 //
 //  BootCheck::Run
 //
+//  A disk for hardware Casso doesn't emulate is found from its contents,
+//  with no machine built. A CP/M disk whose sectors can't be read is booted
+//  on machines with no Z80 card first, where its loader prints that it
+//  found none.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, const std::string & capturedFrom, const BootProbe::Limits & limits,
                         const MachineFn & build, BootReport & outReport, std::string & outMachine, std::vector<std::string> & outMissing)
+{
+    HRESULT                   hr         = S_OK;
+    HRESULT                   hrZ80      = S_OK;
+    bool                      isCpm      = false;
+    BootReport                z80Report;
+    std::string               z80Machine;
+    std::vector<std::string>  machines;
+    std::string               needs      = UnemulatedHardware::Find (image, format);
+
+
+
+    outReport = BootReport();
+    outMachine.clear();
+    outMissing.clear();
+
+    if (!needs.empty())
+    {
+        outReport.verdict = BootVerdict::NotTested;
+        outReport.reason  = needs;
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    isCpm    = UnemulatedHardware::IsCpmDisk (image, format);
+    machines = isCpm ? GetCpmMachines (capturedFrom, UnemulatedHardware::IsPremiumSoftCardDisk (image, format))
+                     : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format), BootImage::IsAppleIII (image, format));
+
+    hr = RunOn (machines, image, format, limits, build, outReport, outMachine, outMissing);
+    CHR (hr);
+
+    if (!isCpm && outReport.reason == BootProbe::kpszNoZ80)
+    {
+        hrZ80 = RunOn (GetCpmMachines (capturedFrom), image, format, limits, build, z80Report, z80Machine, outMissing);
+
+        if (SUCCEEDED (hrZ80))
+        {
+            outReport  = std::move (z80Report);
+            outMachine = z80Machine;
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootCheck::RunOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootCheck::RunOn (const std::vector<std::string> & machines, const std::vector<Byte> & image, DiskFormat format, const BootProbe::Limits & limits,
+                          const MachineFn & build, BootReport & outReport, std::string & outMachine, std::vector<std::string> & outMissing)
 {
     struct Attempt
     {
@@ -466,25 +646,12 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     bool                      isDone = false;
     std::deque<Attempt>       attempts;
     std::vector<std::thread>  threads;
-    std::string               needs  = UnemulatedHardware::Find (image, format);
+    std::string               unbuilt;
 
 
-
-    outReport = BootReport();
-    outMachine.clear();
-    outMissing.clear();
-
-    //  A disk for hardware Casso doesn't emulate is found from its contents,
-    //  with no machine built.
-    if (!needs.empty())
-    {
-        outReport.verdict = BootVerdict::NotTested;
-        outReport.reason  = needs;
-        BAIL_OUT_IF (true, S_OK);
-    }
 
     //  The machines are built on this thread, and each boots on another.
-    for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format)))
+    for (const std::string & id : machines)
     {
         Built        built;
         std::string  error;
@@ -494,6 +661,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         //  the ][+'s ROMs are checked with the plain ][+.
         if (FAILED (hrBuild) || built.host == nullptr || built.builder == nullptr)
         {
+            unbuilt = unbuilt.empty() ? id : unbuilt;
             outMissing.push_back (id.ends_with (kThirteen) ? std::string (kRom13) : error.empty() ? id : error);
             continue;
         }
@@ -503,8 +671,12 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         attempts.back().built = built;
     }
 
+    //  Each machine's disks move to the thread that boots it, and back here
+    //  once it is done, for the teardown.
     for (size_t at = 0; at < attempts.size(); at++)
     {
+        attempts[at].built.host->ReleaseDiskOwnership();
+
         threads.emplace_back ([&attempts, &image, &limits, format, at] ()
         {
             Attempt  & attempt = attempts[at];
@@ -515,19 +687,28 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
                 SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             }
 
+            attempt.built.host->ClaimDiskOwnership();
+
             attempt.hrProbe = BootProbe::Probe (*attempt.built.host, *attempt.built.builder, image, format, limits, attempt.report, &attempt.stop);
-            isLast          = SUCCEEDED (attempt.hrProbe) && IsFinal (attempt.report.verdict);
+            isLast          = SUCCEEDED (attempt.hrProbe) && IsFinalFor (attempt.report.verdict, attempt.id);
 
             for (size_t after = at + 1; isLast && after < attempts.size(); after++)
             {
                 attempts[after].stop = true;
             }
+
+            attempt.built.host->ReleaseDiskOwnership();
         });
     }
 
     for (std::thread & thread : threads)
     {
         thread.join();
+    }
+
+    for (Attempt & attempt : attempts)
+    {
+        attempt.built.host->ClaimDiskOwnership();
     }
 
     for (Attempt & attempt : attempts)
@@ -544,9 +725,10 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         }
 
         hasAny = true;
-        isDone = IsFinal (outReport.verdict);
+        isDone = IsFinalFor (outReport.verdict, outMachine);
     }
 
+    outMachine = hasAny ? outMachine : unbuilt;
     CBREx (hasAny, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
 Error:

@@ -169,6 +169,33 @@ namespace PrinterCardTests
         }
 
 
+        //  Apple's parallel card has the printer's busy line in bit 7 of
+        //  $CnC1, and CP/M finds the card by the $48 in $Cn05 and $Cn07.
+        TEST_METHOD (TheRomPageHasTheIdBytesAndTheBusyBit)
+        {
+            auto         ring = std::make_unique<PrinterByteRing> ();   // heap: 64KB (C6262)
+            PrinterCard  card (2);
+            uint32_t     i    = 0;
+
+            Assert::AreEqual ((Word) 0xC200, card.GetRom().GetStart());
+            Assert::AreEqual ((Word) 0xC2FF, card.GetRom().GetEnd());
+            Assert::AreEqual ((Byte) 0x48,   card.GetRom().Read (0xC205));
+            Assert::AreEqual ((Byte) 0x48,   card.GetRom().Read (0xC207));
+
+            Assert::IsTrue   ((card.GetRom().Read (0xC2C1) & 0x80) != 0, L"busy with no printer");
+
+            card.SetByteRing (ring.get());
+            Assert::IsTrue   ((card.GetRom().Read (0xC2C1) & 0x80) == 0, L"ready");
+
+            for (i = 0; i < PrinterByteRing::kByteRingCapacity - PrinterCard::kReadyHighWater; i++)
+            {
+                Assert::IsTrue (ring->TryPush (0));
+            }
+
+            Assert::IsTrue   ((card.GetRom().Read (0xC2C1) & 0x80) != 0, L"busy near a full ring");
+        }
+
+
         TEST_METHOD (AnEmptyConnector_ReadsBusyAndDropsWrites)
         {
             auto  card = std::make_unique<PrinterCard> (1);

@@ -34,8 +34,9 @@ public:
     static constexpr int  kScrollbarWidthDip = 10;
 
     // How far past its bounds a child in view may draw, for the focus
-    // rectangle a control draws outside itself.
-    static constexpr int  kFocusMarginDip    = 4;
+    // rectangle a control draws outside itself: DxuiFocusRing's padding and
+    // half its thickness.
+    static constexpr int  kFocusMarginDip    = 7;
 
     DxuiScrollPanel();
 
@@ -72,6 +73,8 @@ public:
     bool     OnMouse             (const DxuiMouseEvent & ev) override;
     bool     ShowScrollbarMenu   (HWND hwnd, POINT pt) override { return m_scrollbar.ShowContextMenu (hwnd, pt.x, pt.y, pt); }
     LPCWSTR  GetCursorForPoint   (POINT clientPx) const override;
+    bool     IsHitAt             (POINT pointPx) const override;
+    bool     TryGetTip           (POINT pointPx, DxuiTip & tip) const override;
     bool     IsPointClipped      (POINT clientPx) const override;
     bool     IsTabGroup          () const override { return true; }
     void     RevealDescendant    (const IDxuiControl & descendant) override;

@@ -4,6 +4,10 @@
 #include "Controllers/ControllerTokens.h"
 #include "Controllers/PlayerModeRules.h"
 #include "Ui/Chrome/EmulatorCommands.h"
+#include "Ui/Chrome/VolumeFlyout.h"
+#include "../Dxui/MockDxuiPainter.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
+#include "../Dxui/MockDxuiTheme.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -934,5 +938,51 @@ namespace ControllerTests
             picker                                                              = InputModeRules::BuildPicker (source);
 
             Assert::AreEqual (std::wstring (L"Gone Stick (disconnected) +1"), picker.label);
-        }    };
-}
+        }
+
+
+        //  The picker draws its device's icon, and its word starts after it:
+        //  the icon's room is reserved as a font glyph's is, rather than the
+        //  icon being painted over the start of the word.
+        TEST_METHOD (PickerWord_StartsAfterItsDrawnIcon)
+        {
+            static constexpr float        kPadPx     = 10.0f;
+            static constexpr float        kIconPx    = 15.0f;
+            static constexpr float        kIconGapPx = 7.0f;
+            EmulatorCommands              commands;
+            VolumeFlyout                  volume;
+            DxuiToolbar                   bar;
+            MockDxuiTextRenderer          text;
+            MockDxuiPainter               painter;
+            MockDxuiTheme                 theme;
+            DxuiDpiScaler                 scaler;
+            InputModeRules::PickerSource  source     = MakeSource();
+            RECT                          entry      = {};
+            float                         wordX      = -1.0f;
+            bool                          found      = false;
+            bool                          isInEntry  = false;
+
+
+
+            source.entries[0] = MakeEntry (PlayerEntryKind::Controller, Stick (source));
+            commands.SetPicker (InputModeRules::BuildPicker (source));
+            scaler.SetDpi (96);
+            bar.SetTextRenderer (&text);
+            commands.BuildStatusBar (bar, volume);
+            bar.Layout (RECT { 0, 0, 4000, DxuiToolbar::GetBandDip() }, scaler);
+            bar.Paint  (painter, text, theme);
+
+            found = bar.TryGetEntryRect (EmulatorCommands::kIdPaddle, entry);
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                isInEntry = !call.text.empty() && call.x >= (float) entry.left && call.x < (float) entry.right;
+                wordX     = (isInEntry && (wordX < 0.0f || call.x < wordX)) ? call.x : wordX;
+            }
+
+            Assert::IsTrue (found,         L"the picker is on the strip");
+            Assert::IsTrue (wordX >= 0.0f, L"and labeled at this width");
+            Assert::IsTrue (wordX >= (float) entry.left + kPadPx + kIconPx + kIconGapPx - 0.5f,
+                            std::format (L"the word at {} starts after the icon of the entry at {}", wordX, entry.left).c_str());
+        }
+    };}

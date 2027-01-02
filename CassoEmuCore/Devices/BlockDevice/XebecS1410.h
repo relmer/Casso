@@ -3,9 +3,14 @@
 #include "Pch.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockTransferStats.h"
 #include "Devices/BlockDevice/DriveTiming.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/ISasiController.h"
+
+class StateReader;
+class StateWriter;
+struct DiagnosticsGroup;
 
 
 
@@ -64,6 +69,8 @@ public:
     static constexpr Byte  kCmdReadLong           = 0xE5;
     static constexpr Byte  kCmdWriteLong          = 0xE6;
 
+    static const char *  GetCommandName (Byte command);
+
     static constexpr Byte  kSenseNone           = 0x00;
     static constexpr Byte  kSenseWriteFault     = 0x03;
     static constexpr Byte  kSenseNotReady       = 0x04;
@@ -83,7 +90,7 @@ public:
     Byte       ReadByte        () override;
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override { m_sink = sink; }
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_sinks.Set (slot, sink); }
 
     BlockDeviceMedia        & GetMedia       ()       { return m_media; }
     const BlockDeviceMedia  & GetMedia       () const { return m_media; }
@@ -107,6 +114,18 @@ public:
     //  activity lamp; 0 before the first.
     uint64_t                  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
 
+    //  The last read or write, for the debugger's panel.
+    const BlockTransferStats & GetActivity () const { return m_activity; }
+
+    //  The bus phase, the transfer under way, the drive parameters, the
+    //  head's cylinder and the disk's writes.
+    HRESULT  SaveState (StateWriter & writer) const;
+    HRESULT  LoadState (StateReader & reader);
+
+    //  The bus phase and the command, for the debugger's hard disk panel.
+    //  Nothing is changed by reading them.
+    void  AddDiagnostics (DiagnosticsGroup & group) const;
+
 private:
     struct Parameters
     {
@@ -121,7 +140,7 @@ private:
     void      FinishDataOut     ();
     void      Complete          (Byte sense, uint32_t sector, bool isAddressValid);
     void      StartDataIn       ();
-    void      StartDataOut      (size_t length);
+    void      StartDataOut      ();
     Byte      CheckRange        (uint32_t sector, uint32_t count) const;
     Byte      ReadSectors       (uint32_t sector, uint32_t count, size_t trailing);
     Byte      WriteSectors      (uint32_t sector, uint32_t count, size_t stride);
@@ -131,30 +150,35 @@ private:
     void      RunTransfer       (Byte code, uint32_t sector, uint32_t count);
     void      RunFormat         (Byte code, uint32_t sector);
     void      RunSeek           (uint32_t sector);
-    void      Emit              (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result);
-    void      Delay             (uint64_t cycles);
-    void      ApplyMechanics    ();
-    uint32_t  GetCommandSector  () const;
-    uint32_t  GetImageSectors   () const { return m_media.GetBlockCount() * 2; }
-    uint64_t  GetNow            () const { return m_clock != nullptr ? *m_clock : 0; }
+    void      EmitNotReady      (Byte code, uint32_t sector, uint32_t count);
+    void      Emit              (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result, std::span<const Byte> data = {});
 
-    int                      m_slot               = 0;
-    Byte                     m_idBit              = kIdBit;
-    Byte                     m_unit               = 0;
-    BlockDeviceMedia         m_media;
-    IBlockDeviceEventSink  * m_sink               = nullptr;
-    const uint64_t         * m_clock              = nullptr;
-    SasiPhase                m_phase              = SasiPhase::Idle;
-    std::vector<Byte>        m_command;
-    std::vector<Byte>        m_buffer;
-    size_t                   m_position           = 0;
-    Byte                     m_status             = 0;
-    Byte                     m_sense[kSenseBytes] = {};
-    Parameters               m_parameters;
-    std::vector<Byte>        m_sectorBuffer;
-    std::atomic<uint64_t>    m_lastActivity       { 0 };
-    DriveTiming              m_timing;
-    bool                     m_realTiming         = false;
-    uint32_t                 m_clockHz            = 0;
-    uint64_t                 m_readyCycle         = 0;
+    std::span<const Byte>  GetData          (Byte sense, uint32_t count) const;
+    void                   Delay            (uint64_t cycles);
+    void                   ApplyMechanics   ();
+    uint32_t               GetCommandSector () const;
+    size_t                 GetDataOutLength () const;
+    uint32_t               GetImageSectors  () const { return m_media.GetBlockCount() * 2; }
+    uint64_t               GetNow           () const { return m_clock != nullptr ? *m_clock : 0; }
+
+    int                                     m_slot               = 0;
+    Byte                                    m_idBit              = kIdBit;
+    Byte                                    m_unit               = 0;
+    BlockDeviceMedia                        m_media;
+    ObserverSlots<IBlockDeviceEventSink>    m_sinks;
+    const uint64_t                        * m_clock              = nullptr;
+    SasiPhase                               m_phase              = SasiPhase::Idle;
+    std::vector<Byte>                       m_command;
+    std::vector<Byte>                       m_buffer;
+    size_t                                  m_position           = 0;
+    Byte                                    m_status             = 0;
+    Byte                                    m_sense[kSenseBytes] = {};
+    Parameters                              m_parameters;
+    std::vector<Byte>                       m_sectorBuffer;
+    std::atomic<uint64_t>                   m_lastActivity       { 0 };
+    DriveTiming                             m_timing;
+    bool                                    m_realTiming         = false;
+    uint32_t                                m_clockHz            = 0;
+    uint64_t                                m_readyCycle         = 0;
+    BlockTransferStats                      m_activity;
 };

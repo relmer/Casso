@@ -95,11 +95,11 @@ static bool WriteWholeFile (const char * path, const std::vector<uint8_t> & byte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  main
+//  Bake
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int main (int argc, char ** argv)
+static int Bake (int argc, char ** argv)
 {
     std::string                        objText;
     std::string                        mtlText;
@@ -162,4 +162,44 @@ int main (int argc, char ** argv)
               << objText.size() << " -> " << blob.size() << " bytes\n";
 
     return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  main
+//
+//  A failure goes to stderr with a non-zero exit code and never to a message
+//  box. A message box stops the build until someone closes it, and a build
+//  run by a script has nobody to close it. Running out of memory while
+//  several builds run at once is the failure seen so far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int main (int argc, char ** argv)
+{
+    int  result = 1;
+
+
+
+    _set_abort_behavior (0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    _CrtSetReportMode   (_CRT_ASSERT, _CRTDBG_MODE_FILE);
+    _CrtSetReportFile   (_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+    _CrtSetReportMode   (_CRT_ERROR,  _CRTDBG_MODE_FILE);
+    _CrtSetReportFile   (_CRT_ERROR,  _CRTDBG_FILE_STDERR);
+    SetErrorMode        (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+
+    try
+    {
+        result = Bake (argc, argv);
+    }
+    catch (const std::exception & error)
+    {
+        std::cerr << "MeshCreator: " << ((argc > 1) ? argv[1] : "") << " -- " << error.what() << "\n";
+    }
+
+    return result;
 }

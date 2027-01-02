@@ -24,6 +24,8 @@
 class DxuiLabel : public IDxuiControl
 {
 public:
+    using ColorFn = std::function<uint32_t (const IDxuiTheme & theme)>;
+
     DxuiLabel  () = default;
 
     //
@@ -57,6 +59,15 @@ public:
     void  SetTextAlign   (DxuiTextHAlign h, DxuiTextVAlign v) { m_hAlign = h; m_vAlign = v; }
     void  SetFontWeight  (DxuiFontWeight w) { m_weight = w; }
 
+    //  A field's label that the field must be filled in for: a red * follows
+    //  the text, in the theme's error color. A dialog marks its required
+    //  fields only when it also has fields that may be left empty.
+    static constexpr const wchar_t *  kRequiredMark = L" *";
+    static constexpr const wchar_t *  kRequiredTip  = L"This field is required";
+
+    void  SetRequired    (bool isRequired) { m_isRequired = isRequired; }
+    bool  IsRequired     () const { return m_isRequired; }
+
     //  One line, cut to the label's width as the elision says, rather than
     //  wrapped onto lines below; None, the default, wraps.
     void  SetElide       (DxuiElide elide) { m_elide = elide; }
@@ -71,6 +82,10 @@ public:
     //  migrated to roles; new code passes a DxuiTextRole instead.
     //
     void  SetColor       (DxuiArgb color) { m_argb = color; m_useThemeRole = false; }
+
+    //  A color computed from the theme at each paint, for text whose color
+    //  indicates a state. An empty function goes back to the text role.
+    void  SetColorFn     (ColorFn fn) { m_colorFn = std::move (fn); }
 
     const RECT          & GetRect        () const { return m_boundsDip; }
     const std::wstring  & GetText        () const { return m_text; }
@@ -105,8 +120,12 @@ public:
     std::wstring        GetAccessibleName () const override { return m_text; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Label; }
 
+    //  Over the required mark, a tip that the field is required.
+    bool  TryGetTip (POINT pointPx, DxuiTip & tip) const override;
+
 private:
-    void  DrawResolved (IDxuiTextRenderer & text, uint32_t argb, float fontDip) const;
+    void  DrawResolved     (IDxuiTextRenderer & text, uint32_t argb, float fontDip) const;
+    void  DrawRequiredMark (IDxuiTextRenderer & text, uint32_t argb, float fontDip) const;
 
 
     static constexpr float  s_kFallbackFontDip = 13.0f;
@@ -123,6 +142,8 @@ private:
     DxuiElide       m_elide        = DxuiElide::None;
     bool            m_elideHeight  = false;
     DxuiTextRole    m_role         = DxuiTextRole::Body;
+    bool            m_isRequired   = false;
+    mutable RECT    m_markRect     = {};
 
     // Theme resolution is the DEFAULT, including for the default-constructed
     // label. It was once opt-in, set only by the text-taking constructor and
@@ -131,5 +152,6 @@ private:
     // settings pages build their labels that way, and every one of them drew
     // white text on the retro and modern palettes. SetColor still opts out.
     bool            m_useThemeRole = true;
+    ColorFn         m_colorFn;
     DxuiDpiScaler   m_scaler;
 };

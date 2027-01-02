@@ -33,13 +33,14 @@
 ; Read blocks (CMDBLKREAD): the slot, the unit, the SmartPort flag, the first
 ; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), the
 ; percentages at the request's start and end, the Full Send drive whose row
-; has the progress, or 0, and the stride, or 0 for 1. The blocks are read
-; RUNMAX at a time into RUNBUF, each with verify read again and compared, and
-; then sent, so a 3.5-inch disk's next sector isn't missed while a block is on
-; the line. A run's blocks are read in passes of every stride'th block, each
-; to its place in RUNBUF, so the next block read is one the disk brings round
-; after the firmware's return; a stride of 1 reads them in order. Each goes in a Block plain packet
-; (CMDBLKPLAIN): its number (three bytes), its 512 bytes and their
+; has the progress, or 0, and the order's length and its blocks. The blocks
+; are read RUNMAX at a time into RUNBUF, with verify read again and compared,
+; and then sent, so a 3.5-inch disk's next sector isn't missed while a block
+; is on the line. An order is for a request of one run: each of its bytes is a
+; block to read, from the run's first, so the next block read is one the disk
+; brings round after the firmware's return. With a length of 0, or any other
+; than the run's, the blocks are read as they are numbered. Each goes in a
+; Block plain packet (CMDBLKPLAIN): its number (three bytes), its 512 bytes and their
 ; CRC-16/XMODEM, low byte first, or 0 with no CRC; or, with runs of a byte, in
 ; a Block runs packet (CMDBLKRUNS), as sendrle has it. A block that fails
 ; ends the request once the blocks before it are sent. Then Status:
@@ -50,8 +51,11 @@
 ; Write blocks (CMDBLKWRITE): as Read blocks. For each block an Acknowledge
 ; with its index in the request is the request for it, and the host's Block data
 ; packet is checked by its CRC, with a NAK for another copy, up to 8 times;
-; ERRLINK after that. The block is written, and with verify read back and
-; compared. Then Status.
+; ERRLINK after that. The blocks are collected RUNMAX at a time in RUNBUF and
+; then written, in the request's order, and with verify all read back and
+; compared. When a block can't be written, the run is written again as it is
+; numbered, so Status counts the blocks before that one. Some after it may
+; have been written as well.
 ;
 ; Eject (CMDBLKEJECT): as Read blocks, with a count of 0. A SmartPort
 ; CONTROL call, code 4, ejects the unit's disk. Then Status, its error the
@@ -82,7 +86,7 @@ PKTMEM     = DEVTAB             ; a Block runs packet, to $65FF, where no place 
 STBUF      = $6800              ; a SmartPort STATUS's reply
 MZBUF      = $6900              ; the module's zero page during a Sider's call
 MZLEN      = $30
-RUNBUF     = $6A00              ; a run of blocks read before it is sent, to $8FFF
+RUNBUF     = $6A00              ; a run of blocks, read before it is sent or received before it is written, to $8FFF
 RUNMAX     = 19
 ENTRYLEN   = 40                 ; an entry: slot, unit, SmartPort, blocks (3), kind, name (16), device (16), subtype
 IDSTART    = 23                 ; the entry's device name
@@ -92,7 +96,7 @@ SLOTCXROM  = $C006              ; a //e's or a IIgs's slot firmware at $C100 to 
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 9    ; block, version 9
+        .byte 'C', 'M', 2, 10   ; block, version 10
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -134,16 +138,16 @@ rbase    = $6C                  ; and $6D: where the packet is written
 rsp      = $6E                  ; the stack pointer, for a packet that grows too long
 brun     = $6F                  ; nonzero when the last block read had runs
 bsrc     = $70                  ; and $71: a block in RUNBUF, or the block reread checks
-bgot     = $72                  ; the blocks of the run read
+bgot     = $72                  ; the blocks of the run read or written
 brn      = $73                  ; the blocks the run asks for, then the ones sent
 bfirst   = $74                  ; and $75, $76: the run's first block
 berr     = $77                  ; the error that ended the run, or 0
 bwn      = $78                  ; Wait for a disk or a key: its units
 bwi      = $79                  ; and the unit being read
-bstep    = $7A                  ; the request's stride, 1 to read a run's blocks in order
-bstp     = $7B                  ; and the run's, 1 once a block of the run fails
-bpass    = $7C                  ; the run's first block read in this pass
-bidx     = $7D                  ; and the block being read, from the run's first
+bon      = $7A                  ; the length of the request's order, or 0
+bsort    = $7B                  ; nonzero while a run is in that order
+bop      = $7C                  ; runop: its operation
+bidx     = $7D                  ; and its block, from the run's first
 RESC     = $DB                  ; the escape byte in Block runs
 
 ; ---------------------------------------------------------------------------
@@ -542,38 +546,65 @@ bwrite: lda #p_OPWRITE
 bwloop: lda p_index
         cmp p_count
         beq bwdone
-        lda #TRIES
+        jsr runsize
+        jsr getrunblks
+        lda #p_ERRLINK
+        bcs bwfail
+        lda #2
+        jsr runop
+        lda bvfy
+        beq bwnext
+        jsr runcheck
+bwnext: ldx bgot
+        beq bwerr
+bwadd:  jsr incblk
+        inc p_index
+        dex
+        bne bwadd
+        jsr setbar
+        jsr p_showprog
+bwerr:  lda berr
+        beq bwloop
+bwfail: sta p_err
+bwdone: jmp bdone
+
+; getrunblks: the run's blocks from the host into RUNBUF, each requested with
+; an Acknowledge of its index in the request, or a NAK for another copy. C is
+; set when one doesn't arrive whole in TRIES. bblk is the run's first block
+; after. The bytes received so far are dropped first, as the PC may have sent
+; a resync during the last run's write.
+getrunblks: jsr p_pollcancel
+        lda #0
+        sta bidx
+grnext: lda #TRIES
         sta btry
         lda #p_ACK
-bwask:  ldx p_index
+grask:  pha
+        jsr runblk
+        lda p_index
+        clc
+        adc bidx
+        tax
+        pla
         ldy #0
         jsr p_sendack
         jsr getblk
-        bcc bwgot
+        bcc grgot
+        ifdef p_CASSETTE
         jsr p_drain
-        dec btry
-        beq bwlink
+        endif
         lda #p_NAK
-        jmp bwask
-bwlink: lda #p_ERRLINK
-        bne bwfail              ; always
-bwgot:  lda #<BLKBUF
-        sta bptr
-        sta bsrc
-        lda #>BLKBUF
-        sta bptr+1
-        sta bsrc+1
-        lda #2
-        jsr devio
-        bcs bwfail
-        lda bvfy
-        beq bwnext
-        jsr reread
-        bcs bwfail
-bwnext: jsr nextblk
-        jmp bwloop
-bwfail: sta p_err
-bwdone: jmp bdone
+        dec btry
+        bne grask
+        sec
+        rts
+grgot:  inc bidx
+        lda bidx
+        cmp brn
+        bne grnext
+        jsr runfirst
+        clc
+        rts
 
 ; bargs: the request's fields, for the operation in A; C set, with
 ; ERRDRIVE, when the slot's firmware isn't a block device's. Errors aren't
@@ -620,10 +651,18 @@ bacrc:  sta srfcrc
         sta p_phi
         lda p_PKTBUF+10
         sta p_bardrv
-        lda p_PKTBUF+11
-        bne bastep
-        lda #1
-bastep: sta bstep
+        ldx p_PKTBUF+11         ; the order's length, and its blocks
+        cpx #RUNMAX+1
+        bcc baorder
+        ldx #0
+baorder: stx bon
+        txa
+        beq babar
+bacopy: lda p_PKTBUF+11,x
+        sta bord-1,x
+        dex
+        bne bacopy
+babar:
         jsr setbar
         jsr p_showop
         lda bslot
@@ -641,38 +680,35 @@ badrive: lda #p_ERRDRIVE
         rts
 
 ; readrun: up to RUNMAX of the request's blocks left read into RUNBUF, bgot
-; of them, and berr the error of the block that ended the run, or 0. The
-; blocks are read in passes of every bstep'th block. When one fails, the run
-; is read again in order, so the blocks read are the ones before it. bblk is
-; the run's first block again after. A Sider's zero page is saved once for
-; the run, as sidcall has it with zplazy set.
-readrun: lda #1
-        sta zplazy
-        lda p_count
+; of them, and berr the error of the block that ended the run, or 0.
+readrun: jsr runsize
+        lda #1
+        jsr runop
+        lda bvfy
+        beq rnread
+        jsr runcheck
+rnread: jmp runstart
+
+; runsize: brn, the blocks of the next run, and bfirst, its first.
+runsize: lda p_count
         sec
         sbc p_index
         cmp #RUNMAX
-        bcc rnsize
+        bcc rzset
         lda #RUNMAX
-rnsize: sta brn
+rzset:  sta brn
         lda bblk
         sta bfirst
         lda bblk+1
         sta bfirst+1
         lda bblk+2
         sta bfirst+2
-        lda bstep
-        sta bstp
-rnagain: lda #0
-        sta bgot
-        sta berr
-        sta bpass
-rnpass: lda bpass
-        sta bidx
-rnloop: lda bidx
-        cmp brn
-        bcs rnnext
-        clc                     ; bblk: the run's first block and bidx
+        rts
+
+; runblk: block bidx of the run: bblk, and bsrc and bptr at its place in
+; RUNBUF.
+runblk: lda bidx
+        clc
         adc bfirst
         sta bblk
         lda bfirst+1
@@ -681,7 +717,7 @@ rnloop: lda bidx
         lda bfirst+2
         adc #0
         sta bblk+2
-        lda #<RUNBUF            ; bsrc and bptr: its place in RUNBUF
+        lda #<RUNBUF
         sta bsrc
         sta bptr
         lda bidx
@@ -690,44 +726,81 @@ rnloop: lda bidx
         adc #>RUNBUF
         sta bsrc+1
         sta bptr+1
+        rts
+
+; runcheck: the run's bgot blocks read again and compared with RUNBUF. bgot
+; is then the blocks before the first that differs, with ERRVERIFY or its
+; read's error in berr; with none, berr is the one runcheck was called with.
+runcheck: lda bgot
+        sta brn
+        lda berr
+        pha
+        lda #3
+        jsr runop
+        pla
+        ldx berr
+        bne rcdone
+        sta berr
+rcdone: rts
+
+; runop: the run's brn blocks read into RUNBUF (A = 1), written from it (2),
+; or read again and compared with it (3), in the request's order when it is
+; for as many blocks. When one fails, the run is started again with the
+; blocks as they are numbered, so bgot is the blocks before the one that
+; fails, and berr its error, or 0. bblk is the run's first block after. A
+; Sider's zero page is saved once for the run, as sidcall has it with zplazy
+; set.
+runop:  sta bop
         lda #1
-        jsr devio
-        bcs rnfail
-        lda bvfy
-        beq rnok
-        jsr reread
-        bcs rnfail
-rnok:   inc bgot
-        lda bidx
-        clc
-        adc bstp
-        sta bidx
-        jmp rnloop
-rnnext: inc bpass
-        lda bpass
-        cmp bstp
-        bcs rnend
+        sta zplazy
+        lda bon
         cmp brn
-        bcc rnpass
-        bcs rnend
-rnfail: ldx bstp
-        cpx #1
-        beq rnerr
-        ldx #1
-        stx bstp
-        jmp rnagain
-rnerr:  sta berr
-rnend:  lda #0
+        beq rosort
+        lda #0
+rosort: sta bsort
+roagain: lda #0
+        sta bgot
+        sta berr
+roloop: lda bgot
+        cmp brn
+        beq roend
+        ldx bsort
+        beq roplace
+        tax
+        lda bord,x
+roplace: sta bidx
+        jsr runblk
+        lda bop
+        cmp #3
+        beq rocmp
+        jsr devio
+        bcs rofail
+        bcc rodone              ; always
+rocmp:  jsr reread
+        bcs rofail
+rodone: inc bgot
+        bne roloop              ; always
+rofail: ldx bsort
+        beq roerr
+        ldx #0
+        stx bsort
+        beq roagain             ; always
+roerr:  sta berr
+roend:  lda #0
         sta zplazy
         jsr zpback
-        lda bfirst
+        ; falls through
+
+; runfirst: bblk at the run's first block.
+runfirst: lda bfirst
         sta bblk
         lda bfirst+1
         sta bblk+1
         lda bfirst+2
         sta bblk+2
-        ; falls through
+        rts
 
+bord:   .ds RUNMAX              ; the request's order
 ; runstart: bsrc at the first block of RUNBUF.
 runstart: lda #<RUNBUF
         sta bsrc
@@ -1272,36 +1345,61 @@ srtoo:  ldx rsp
         txs
         jmp sendblk
 
-; getblk: the host's Block data for bblk into BLKBUF. C is set on a
-; timeout, a packet that isn't Block data, another block or a failed CRC. The
-; bytes are stored as they arrive and checked after, as at the line's speed there are too
-; few cycles a byte for the CRC as well.
+; getblk: the host's Block data for bblk into the 512 bytes at bsrc. C is set
+; on a failed CRC, and in the cassette build on a timeout. Any other packet,
+; or one for another block, is dropped. The bytes are stored as they arrive
+; and checked after, as at the line's speed there are too few cycles a byte
+; for the CRC as well.
 getblk: jsr p_getenvt
+        ifdef p_CASSETTE
         bcs gbfail
         cmp #CMDCANCEL
         bne gbcmd
         jmp p_cancel
-gbcmd:  cmp #CMDBLKDATA
-        bne gbfail
+gbcmd:
+        endif
+        cmp #CMDBLKDATA
+        bne gbother
         ldx #0
 gbnum:  jsr p_getbtq
         bcs gbfail
         cmp bblk,x
-        bne gbfail
+        bne gbother
         inx
         cpx #3
         bne gbnum
-        ldy #0
+        beq gbdata              ; always
+gbother:
+        ifndef p_CASSETTE
+        jmp getblk
+        endif
+gbfail: sec
+        rts
+gbdata: ldy #0
+        ifdef p_W5100
+        lda bsrc
+        sta p_ptr
+        lda bsrc+1
+        sta p_ptr+1
+        tya
+        jsr p_getrun
+        inc p_ptr+1
+        tya
+        jsr p_getrun
+        else
 gblo:   jsr p_getbtq
         bcs gbfail
-        sta BLKBUF,y
+        sta (bsrc),y
         iny
         bne gblo
+        inc bsrc+1
 gbhi:   jsr p_getbtq
         bcs gbfail
-        sta BLKBUF+256,y
+        sta (bsrc),y
         iny
         bne gbhi
+        dec bsrc+1
+        endif
         jsr p_getbtq
         bcs gbfail
         sta blen
@@ -1310,18 +1408,13 @@ gbhi:   jsr p_getbtq
         sta blen+1
         jsr p_getbtq            ; the payload's EOR; the CRC checks the block
         bcs gbfail
+        lda bsrc
+        ldy bsrc+1
+        jsr setsrc
         lda #0
         sta p_crclo
         sta p_crchi
-        ldy #0
-gbclo:  lda BLKBUF,y
-        jsr p_crcupd
-        iny
-        bne gbclo
-gbchi:  lda BLKBUF+256,y
-        jsr p_crcupd
-        iny
-        bne gbchi
+        jsr blkcrc
         lda p_crclo
         cmp blen
         bne gbfail
@@ -1329,8 +1422,6 @@ gbchi:  lda BLKBUF+256,y
         cmp blen+1
         bne gbfail
         clc
-        rts
-gbfail: sec
         rts
 
 ; ---------------------------------------------------------------------------
@@ -1387,19 +1478,14 @@ wdchar: ldx p_left
         jmp wdchar
 wdnext: inc p_sbyte
         jmp wdline
-wdround: lda #50
-        sta btry
-wdpoll: lda $C000
-        bpl wdtick
-        sta $C010
+wdround: lda #p_WKROUNDS / 2
+        sta p_tries
+wdpoll: jsr p_wkwait
+        bcc wdtick
         jsr keymap
         bne wdsend
-wdtick: jsr p_pollcancel
-        lda #10
-        jsr p_delayms
-        dec btry
-        bne wdpoll
-        jsr hasdisk
+        jmp wdpoll
+wdtick: jsr hasdisk
         bcc wdsend
         lda #0
         jsr p_sendkey
@@ -1515,7 +1601,10 @@ ibno:   sec
         rts
 
 ; entry: pdjmp at bslot's ProDOS entry, $Cn00 plus the byte at $CnFF, and
-; spjsr at its SmartPort dispatch, three bytes past it.
+; spjsr at its SmartPort dispatch, three bytes past it. On a IIgs, fwslow is
+; nonzero for a SmartPort whose ID byte at $CnFB is 0, a UniDisk 3.5 card's:
+; its ROM times the drive with counted loops, so it is called at 1 MHz. A
+; IIgs's built-in SmartPort and a SCSI card's have bits set there.
 entry:  lda bslot
         ora #$C0
         sta bptr+1
@@ -1529,7 +1618,22 @@ entry:  lda bslot
         clc
         adc #3
         sta spjsr+1
-        rts
+        sty fwslow
+        bit p_fastm
+        bpl endone
+        ldy #$FC                ; $CnFB, from $CnFF in the page before
+        dec bptr+1
+        lda (bptr),y
+        ldy #$08                ; and $CnFF+8 less a page, $Cn07
+        ora (bptr),y
+        bne endone
+        inc fwslow
+endone: rts
+
+; fwspeed: 1 MHz ahead of a call when fwslow is set; fwdone ends it.
+fwspeed: lda fwslow
+        beq endone
+        jmp p_slow
 
 ; devio: block bblk of the unit read (A = 1) or written (A = 2) at bptr,
 ; through its SmartPort or its ProDOS driver, whose commands have the same
@@ -1600,9 +1704,9 @@ pdunit: sta $43
         sta $46
         lda bblk+1
         sta $47
+        jsr fwspeed
         php
         sei
-        jsr gsfast
         jsr pdjmp
         jmp fwdone
 pdjmp:  jmp $C000               ; patched: the ProDOS entry
@@ -1644,9 +1748,11 @@ sdcmd:  lda bblk                ; the sector, 21 bits, high byte first
         sta sidjsr+2
         php
         sei
+        jsr p_slow              ; the ROM counts loops while it waits
         lda #>sidcmd
         ldy #<sidcmd
 sidjsr: jsr $C01A               ; patched: $Cn1A, the command block call
+        jsr p_fast
         lda #0
         bcc sidok
         lda #$27
@@ -1693,23 +1799,24 @@ mzrl:   lda MZBUF,x
 spcall: sta spcmd
         jsr p_motoroff
         jsr zpsave
+        jsr fwspeed
         php
         sei
-        jsr gsfast
 spjsr:  jsr $C000               ; patched: the SmartPort dispatch
 spcmd:  .byte 0
         .word splist
-; fwdone: a call's results saved, a IIgs at 1 MHz again, the zero page put
-; back, and the interrupt flag restored; C is the call's, with its error in A
-; and X and Y.
+; fwdone: a call's results saved, the zero page put back, and the interrupt
+; flag restored; C is the call's, with its error in A and X and Y.
 fwdone: sta fwres
         stx fwx
         sty fwy
         php
         pla
         sta fwflags
-        jsr gsslow1
-        jsr zprest
+        lda fwslow
+        beq fwrest
+        jsr p_fast
+fwrest: jsr zprest
         plp
         lda fwflags
         lsr a                   ; the call's carry
@@ -1717,26 +1824,6 @@ fwdone: sta fwres
         ldx fwx
         ldy fwy
         rts
-
-; gsfast: a IIgs at its fast speed for a firmware call (T1473); gsslow1: at 1
-; MHz again. SHIMGS has bit 0 set on a IIgs alone, and other machines have
-; the speaker at $C036, so both change nothing without it. Only bit 7 of the
-; speed register changes. A is changed.
-gsfast: lda p_SHIMGS
-        lsr a
-        bcc gsfret
-        lda p_CYAREG
-        ora #$80
-        sta p_CYAREG
-gsfret: rts
-
-gsslow1: lda p_SHIMGS
-        lsr a
-        bcc gssret
-        lda p_CYAREG
-        and #$7F
-        sta p_CYAREG
-gssret: rts
 
 ; zpsave and zprest: the zero page into ZPBUF and back, four bytes a round.
 zpsave: ldx #0
@@ -1775,6 +1862,7 @@ fwres:   .byte 0
 fwx:     .byte 0
 fwy:     .byte 0
 fwflags: .byte 0
+fwslow:  .byte 0                ; nonzero to call the slot's ROM at 1 MHz
 zplazy:  .byte 0                ; nonzero for sidcall to save the zero page once
 zpheld:  .byte 0                ; nonzero once it has, until zpback
 bpage:   .byte 0                ; the block's first page, as setsrc set it

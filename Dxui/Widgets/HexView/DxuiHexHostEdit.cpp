@@ -80,7 +80,7 @@ bool DxuiHexHostEdit::GetByteStyle (
 {
     ByteStyle      host;
     ByteStyle      edit;
-    EditColors     colors;
+    EditColors     colors = { theme.Accent(), theme.ContentBackground(), theme.Foreground() };
     EditByteState  state;
     bool           isHost = hostStyle && hostStyle (offset, mark, isSelected, column, host);
     bool           isEdit = false;
@@ -93,7 +93,6 @@ bool DxuiHexHostEdit::GetByteStyle (
         return isHost;
     }
 
-    colors            = { theme.Accent(), theme.ContentBackground(), theme.Foreground() };
     state.isEditing   = m_isEditing;
     state.isCaret     = isCaret;
     state.isTyping    = isCaret && m_isEditing && IsTypingAt (offset);
@@ -186,7 +185,7 @@ bool DxuiHexHostEdit::PickEditStyle (const EditColors & colors, const EditByteSt
 
 uint32_t DxuiHexHostEdit::GetChangedInk (uint32_t background)
 {
-    constexpr uint32_t  kDarkChanged  = 0xFFFF6B68;
+    constexpr uint32_t  kDarkChanged  = 0xFFFF9F9D;
     constexpr uint32_t  kLightChanged = 0xFFD00000;
     constexpr uint32_t  kBlack        = 0xFF000000;
     constexpr float     kRowShade     = 0.15f;

@@ -86,6 +86,16 @@ enum class InputEventType : uint8_t
 
     // Synthetic
     EventsLost      = 10,   // producer-side ring overflow marker
+
+    // Host-side, from the input journal
+    HostPaste       = 11,   // a pasted character
+    HostMouseMove   = 12,   // payload.motion
+    HostMouseButton = 13,   // payload.io.value: 1 down, 0 up
+
+    // Guest-side, the Apple ///'s addresses
+    Apple3KbPortRead = 14,  // $C008 read: the KB port's modifier lines
+    Apple3SwitchRead = 15,  // $C060-$C063 read: a joystick switch in bit 7
+    Apple3AnalogRead = 16,  // $C066 read: the A/D timeout in bit 7
 };
 
 
@@ -102,9 +112,10 @@ enum class InputEventType : uint8_t
 //
 //      offset 0  : InputEventCategory  category   (uint8_t)
 //      offset 1  : InputEventType       type       (uint8_t)
-//      offset 2  : uint8_t              reserved   (alignment padding)
-//      offset 3  : uint8_t              reserved2  (alignment padding)
-//      offset 4  : uint32_t             reserved3  (alignment padding for cycle)
+//      offset 2  : uint16_t             instruction  (the reading instruction's
+//                                       address, for a Guest event)
+//      offset 4  : uint8_t[3]           code       (the bytes at that address)
+//      offset 7  : uint8_t              reserved   (alignment padding for cycle)
 //      offset 8  : uint64_t             cycle      (CPU cycle snapshot)
 //      offset 16 : payload union                   (8 bytes max)
 //
@@ -143,18 +154,25 @@ struct InputEvent
         uint32_t            count;
     };
 
+    struct MotionPayload
+    {
+        int16_t             dx;
+        int16_t             dy;
+    };
+
     union Payload
     {
         KeyPayload          key;
         IoPayload           io;
         LostPayload         lost;
+        MotionPayload       motion;
     };
 
     InputEventCategory      category;
     InputEventType          type;
+    uint16_t                instruction;
+    std::array<uint8_t, 3>  code;
     uint8_t                 reserved;
-    uint8_t                 reserved2;
-    uint32_t                reserved3;
     uint64_t                cycle;
     Payload                 payload;
 };

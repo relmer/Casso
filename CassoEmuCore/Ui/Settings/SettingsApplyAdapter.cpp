@@ -4,10 +4,15 @@
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellPrinter.h"
+#include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Core/JsonWriter.h"
+#include "Shell/DiskDriveCommands.h"
+#include "Shell/MachineHost.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "resource.h"
 
 
@@ -249,12 +254,11 @@ void SettingsApplyAdapter::ApplyWriteProtect (int drive, bool wp)
     // eject) so the mounted DiskImage's write-protect flag -- read
     // by the controller on that thread -- is mutated there. The
     // command id encodes the drive; the payload carries the bool.
-    WORD  id = (drive == 0) ? IDM_DISK_WRITEPROTECT1
-                            : IDM_DISK_WRITEPROTECT2;
+    WORD  id = DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::UserWriteProtect, drive);
 
 
 
-    if (drive == 0 || drive == 1)
+    if (id != 0)
     {
         m_shell.PostCommand (id, wp ? std::string ("1") : std::string ("0"));
     }
@@ -313,6 +317,47 @@ void SettingsApplyAdapter::ApplyMouseConnected (bool connected)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SettingsApplyAdapter::ApplyTextInterlace
+//
+//  Sets the switch on the UI thread, as a click on the desk's switch does, with
+//  the machine locked against a rebuild. A rebuild restores the switch from the
+//  saved pref.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyAdapter::ApplyTextInterlace (bool isOn)
+{
+    std::shared_lock<std::shared_mutex>  lifetime (m_shell.GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+
+
+    if (lifetime.owns_lock() && TextInterlaceSwitch::Set (m_shell.GetMachine(), isOn))
+    {
+        m_shell.GetRenderer().GetD3D().MarkRedrawNeeded();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsApplyAdapter::ApplyProFilePlacement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyAdapter::ApplyProFilePlacement (SettingsProFilePlacement placement)
+{
+    m_shell.GetDeskScene().ApplyProFilePlacement (placement);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplySerialPortDevice
 //
 //  CPU-thread routed: the bridge on the port runs with every instruction,
@@ -361,13 +406,14 @@ void SettingsApplyAdapter::ApplyParallelPrinter (int slot, bool attached)
 //
 //  Through the CPU-thread command queue, like write-protect: the switches are
 //  read by the card on that thread, and SW2-6 connects or disconnects its
-//  interrupt there. The payload is the two banks' text, separated by '|'.
+//  interrupt there. The payload is the card's slot and the two banks' text,
+//  separated by '|'.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsApplyAdapter::ApplySerialCardSwitches (const std::string & sw1, const std::string & sw2)
+void SettingsApplyAdapter::ApplySerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2)
 {
-    m_shell.PostCommand (IDM_SSC_SWITCHES, sw1 + "|" + sw2);
+    m_shell.PostCommand (IDM_SSC_SWITCHES, std::format ("{}|{}|{}", slot, sw1, sw2));
 }
 
 

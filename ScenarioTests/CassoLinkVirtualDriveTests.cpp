@@ -77,7 +77,7 @@ public:
         {
             for (const char * path : { kDrive1, kDrive2 })
             {
-                std::vector<Byte>  volume = MakeVolume (path == kDrive1 ? "ONE" : "TWO");
+                std::vector<Byte>  volume = MakeVolume (std::string_view (path) == kDrive1 ? "ONE" : "TWO");
 
                 io.files[path]  = volume;
                 io.stamps[path] = FileStamp { volume.size(), 1 };
@@ -91,7 +91,7 @@ public:
 
         void  Serve (TestMachine & machine)
         {
-            AssertSucceeded (machine.AttachSerialStream (kPort, machineEnd));
+            AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             host = std::make_unique<CassoLinkHost> (std::make_shared<SteppedByteStream> (machine, pcEnd), folder, [] () { return std::array<Byte, 4> {}; });
             host->SetVirtualDrives (&drives);
@@ -216,8 +216,7 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         rows = BootLinkDisk (machine);
 
@@ -277,8 +276,7 @@ public:
                                   config.slots.push_back (serial);
                               });
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         rows = BootLinkDisk (machine);
 

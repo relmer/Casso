@@ -56,8 +56,10 @@ struct MachineDefinition
 
     //  Presentation facts the shell used to answer by asking whether the
     //  machine was a //c.
-    bool                         hasCaseSwitches = false;
-    bool                         hasBuiltInDrive = false;
+    bool  hasCaseSwitches        = false;
+    bool  hasTextInterlaceSwitch = false;
+    bool  hasApple3DeleteKey     = false;
+    bool  hasBuiltInDrive        = false;
 
     //  The 5.25-inch drives at the end of the disk port's chain.
     int                          diskPortFloppyCount = 0;
@@ -67,4 +69,14 @@ struct MachineDefinition
 
     //  The machine's bit in a WOZ image's compatible-hardware field.
     uint16_t                     wozHardwareFlag = 0;
+
+    //  A machine for testing, left out of the lists of machines by default.
+    bool                         isExperimental = false;
+    //  The drives built into the machine, and whether its RAM is banked
+    //  behind a memory map, with the `memory` values it accepts and the
+    //  external drives its drive port takes.
+    int                          builtInDriveCount = 0;
+    bool                         hasBankedMemory   = false;
+    std::vector<std::string>     memoryOptions;
+    int                          maxExternalDrives = 0;
 };

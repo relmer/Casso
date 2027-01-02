@@ -10,6 +10,7 @@
 #include "DiskCheck/BootImage.h"
 #include "Devices/Disk/MemoryImageFileIo.h"
 #include "Core/EmuCpu.h"
+#include "Core/TextEncoding.h"
 #include "Disassembler.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Sony35Drive.h"
@@ -21,10 +22,17 @@
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Machines/Apple3/Apple3DiskController.h"
+#include "Machines/Apple3/Apple3System.h"
+#include "Machines/Apple3/Apple3VideoOutput.h"
+#include "Shell/ClipboardManager.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Chrome/ChromeMetrics.h"
+#include "Video/VideoFrameComposer.h"
 
 
 
@@ -129,7 +137,7 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
         CBREx (!isStopped, E_ABORT);
 
-        host.RunCycles (limits.sliceCycles);
+        host.GetRunner().RunCycles (GetClocks (host, limits.sliceCycles));
 
         isJammed = host.GetCpu()->IsJammed();
 
@@ -154,8 +162,8 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
         }
         else
         {
-            sample.quarterTrack = drive != nullptr ? drive->GetQuarterTrack() : 0;
-            sample.isMotorOn    = drive != nullptr && drive->IsMotorOn();
+            sample.quarterTrack = drive != nullptr ? drive->GetLines().GetQuarterTrack() : 0;
+            sample.isMotorOn    = drive != nullptr && drive->GetLines().IsMotorOn();
         }
 
         trace.samples.push_back (sample);
@@ -189,12 +197,7 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
     outReport.endPcs = trace.endPcs;
 
-    ReadTextRows (host, trace.rows);
-
-    trace.hasDos = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
-
-    trace.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
-    trace.isBlank    = IsBlank (trace.rows, trace.isTextMode, outReport.frame);
+    ReadScreen (host, outReport.frame, trace);
 
     outReport.rows       = trace.rows;
     outReport.isTextMode = trace.isTextMode;
@@ -213,11 +216,18 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     if (isHard && outReport.verdict != BootVerdict::Booted && IsBlockZeroEmpty (image))
     {
         outReport.verdict = BootVerdict::NotBootable;
-        outReport.reason  = "This hard disk has no boot loader in its first block.";
+        outReport.reason  = kpszNoBootLoader;
     }
     else if (isHard && trace.driveStarted < 0)
     {
         outReport.reason = "The screen never changed after the hard disk was attached.";
+    }
+
+    //  A program that crashes at the same address as an empty boot sector.
+    if (outReport.reason == kpszNoBootSector && !IsBootSectorEmpty (image, path))
+    {
+        outReport.verdict = BootVerdict::DidNotBoot;
+        outReport.reason  = s_kpszAtMonitor;
     }
 
     //  A real 6502 stops at a JAM until a reset, so the disk didn't boot.
@@ -310,6 +320,29 @@ bool BootProbe::IsBlockZeroEmpty (const std::vector<Byte> & image)
 
 
     return std::all_of (image.begin(), image.begin() + (ptrdiff_t) bytes, [] (Byte each) { return each == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsBootSectorEmpty
+//
+//  The disk's ROM loads the boot sector at $800 and jumps to $801.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsBootSectorEmpty (const std::vector<Byte> & image, const std::string & path)
+{
+    std::vector<Byte>   sectors;
+    SectorDecodeReport  decoded;
+    HRESULT             hr      = VolumeImage::Load (image, path, sectors, decoded);
+
+
+
+    return FAILED (hr) || sectors.size() <= s_kBootEntry || sectors[s_kBootEntry] == 0;
 }
 
 
@@ -464,6 +497,8 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
     uint64_t                     io       = bus.GetIoAccessCount();
     uint64_t                     video    = bus.GetVideoWriteCount();
     EmuCpu                     * cpu      = host.GetCpu();
+    Apple3System               * apple3   = host.GetApple3();
+    uint32_t                     picture  = apple3 != nullptr ? apple3->GetVideo().GetFrameSignature() : 0;
     std::vector<CpuTraceStep>    steps;
 
 
@@ -475,12 +510,19 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
 
     for (int i = 0; i < kEndPcs; i++)
     {
-        host.RunCycles (kEndCycles);
+        host.GetRunner().RunCycles (kEndCycles);
         ioTrace.endPcs.push_back (cpu->GetPC());
     }
 
     ioTrace.endIoAccesses  = bus.GetIoAccessCount() - io;
     ioTrace.endVideoWrites = bus.GetVideoWriteCount() - video;
+    ioTrace.isAppleIII     = apple3 != nullptr;
+
+    //  The bus doesn't count the Apple ///'s writes to its display.
+    if (apple3 != nullptr && apple3->GetVideo().GetFrameSignature() != picture)
+    {
+        ioTrace.endVideoWrites++;
+    }
 
     cpu->GetTraceSteps (steps);
     cpu->EnableTrace (0);
@@ -551,7 +593,7 @@ void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & s
     for (int step = 0; step < kLoopSteps; step++)
     {
         pcs.push_back (host.GetCpu()->GetPC());
-        host.RunCycles (1);
+        host.GetRunner().RunCycles (1);
     }
 
     firstHalf.insert (pcs.begin(), pcs.begin() + kLoopSteps / 2);
@@ -688,7 +730,7 @@ bool BootProbe::DoesRespondToKey (MachineHost & host, MachineBuilder & builder, 
     before = HashFrame (frame);
 
     keyboard->PressKey (kSpace);
-    host.RunCycles (kKeyCycles);
+    host.GetRunner().RunCycles (GetClocks (host, kKeyCycles));
 
     isRead = keyboard->IsStrobeClear();
     pc     = host.GetCpu()->GetPC();
@@ -733,7 +775,7 @@ void BootProbe::CountCrashSigns (const std::vector<CpuTraceStep> & steps, const 
     for (const CpuTraceStep & step : steps)
     {
         bool  isWild    = step.pc < kStackEnd || (step.pc >= s_kTextPage1 && step.pc < s_kTextPage2);
-        bool  isBootRom = step.pc >= kFirstBootRom && step.pc <= kLastBootRom && (step.pc & kPageOffset) == 0;
+        bool  isBootRom = !ioTrace.isAppleIII && step.pc >= kFirstBootRom && step.pc <= kLastBootRom && (step.pc & kPageOffset) == 0;
 
         ioTrace.endWildSteps      += isWild ? 1 : 0;
         ioTrace.endBootRomEntries += isBootRom ? 1 : 0;
@@ -837,16 +879,15 @@ bool BootProbe::IsBlank (const std::vector<std::string> & rows, bool isTextMode,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BootProbe::Judge
+//  BootProbe::JudgeMessage
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::string & outReason)
+bool BootProbe::JudgeMessage (const Trace & trace, BootVerdict & outVerdict, std::string & outReason)
 {
-    BootVerdict  verdict  = BootVerdict::Unclear;
     std::string  last;
-    std::string  crash;
-    bool         hasError = HasRow (trace.rows, "ERR");
+    bool         hasError   = HasRow (trace.rows, "ERR");
+    bool         hasMessage = true;
 
 
 
@@ -855,88 +896,190 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         last = row.empty() ? last : row;
     }
 
-    if (trace.samples.empty() || trace.driveStarted < 0)
+    if (trace.hasZ80 && trace.isTextMode && IsCpmPrompt (last))
     {
-        outReason = "The emulated machine never turned on the disk drive, which indicates a problem with its configuration.";
+        outVerdict = BootVerdict::Booted;
+        outReason  = "CP/M booted to the A> prompt.";
     }
     else if (HasRow (trace.rows, "UNABLE TO LOAD PRODOS") || HasRow (trace.rows, "not a startup disk") || HasRow (trace.rows, "NOT A STARTUP DISK"))
     {
         //  The boot block of a disk with no PRODOS file prints the first; a
         //  later formatter's prints "This is a data disk, not a startup disk."
-        verdict   = BootVerdict::NotBootable;
-        outReason = "The disk has a ProDOS file system but no boot files.";
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "The disk has a ProDOS file system but no boot files.";
     }
     else if (HasRow (trace.rows, "I/O ERROR"))
     {
         //  DOS couldn't read the disk: a bad disk, or a capture of one, ends
         //  at a prompt after DOS's message.
-        verdict   = BootVerdict::NotBootable;
-        outReason = "DOS reported an I/O error while loading from the disk.";
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "DOS reported an I/O error while loading from the disk.";
     }
     else if (HasRow (trace.rows, "HAS NO DOS TO BOOT"))
     {
         //  An Eamon adventure's disk is a data disk, run from the Eamon master,
         //  and its boot code prints "THIS DISK HAS NO DOS TO BOOT."
-        verdict   = BootVerdict::NotBootable;
-        outReason = "The disk is a data disk with no DOS to boot.";
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "The disk is a data disk with no DOS to boot.";
     }
     else if (HasRow (trace.rows, "BOOT FROM ANOTHER DISK") || HasRow (trace.rows, "THIS IS A PLAYER DISK"))
     {
         //  A game's data disk, such as Wizardry V's second disk or an Ultima
         //  III player disk, has boot code that prints one of these.
-        verdict   = BootVerdict::NotBootable;
-        outReason = "The disk is a data disk. Its boot code prompts for another disk.";
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "The disk is a data disk. Its boot code prompts for another disk.";
     }
     else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE") || HasRow (trace.rows, "UNABLE TO FIND A BOOTABLE DISK"))
     {
         //  The //c ROM prints the first when the disk in its drive has no
         //  boot code it can load, a blank or a data disk, and the //c Plus
         //  ROM prints the last.
-        verdict   = BootVerdict::NotBootable;
-        outReason = "The disk has no boot code on it.";
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = kpszNoBootCode;
     }
     else if (HasRow (trace.rows, "REQUIRES APPLE IIGS"))
     {
         //  A GS/OS disk's boot code prints this and waits on a machine that
         //  isn't a IIgs.
-        verdict   = BootVerdict::NotTested;
-        outReason = kpszNoIIgs;
+        outVerdict = BootVerdict::NotTested;
+        outReason  = kpszNoIIgs;
     }
-    else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
+    else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80") || HasRow (trace.rows, "CAN'T FIND STUPID CARD")))
     {
-        //  A CP/M disk's loader looks for its Z-80 card and stops at the
-        //  monitor without one. Casso doesn't emulate the card.
-        verdict   = BootVerdict::NotTested;
-        outReason = kpszNoZ80;
+        //  A CP/M disk's loader looks for its Z80 card and stops at the
+        //  monitor without one. The last message is Microsoft's. BootCheck
+        //  runs the disk again on machines that have a card.
+        outVerdict = BootVerdict::NotTested;
+        outReason  = kpszNoZ80;
     }
     else if (trace.isTextMode && last.starts_with ("*") && HasRow (trace.rows, "0803-"))
     {
         //  A first sector of zeros is a BRK at $801, so the monitor prints
         //  the registers at $803: a blank or data disk with no boot code.
-        verdict   = BootVerdict::NotBootable;
-        outReason = "The disk has no boot code in its first sector.";
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = kpszNoBootSector;
     }
     else if (trace.isTextMode && last.starts_with ("*"))
     {
-        verdict   = BootVerdict::DidNotBoot;
-        outReason = "The machine stopped at the monitor prompt, usually indicating an error or crash.";
+        outVerdict = BootVerdict::DidNotBoot;
+        outReason  = s_kpszAtMonitor;
     }
     else if (trace.isTextMode && HasMonitorError (trace.rows))
     {
         //  The monitor prints ERR when the 13-sector boot ROM can't find a
         //  boot sector, or when a crashed program jumps into it.
-        verdict   = BootVerdict::DidNotBoot;
-        outReason = "The machine stopped after the monitor's ERR message, usually indicating a crash.";
+        outVerdict = BootVerdict::DidNotBoot;
+        outReason  = "The machine stopped after the monitor's ERR message, usually indicating a crash.";
     }
     else if (trace.isTextMode && last.starts_with ("]") && hasError)
     {
-        verdict   = BootVerdict::DidNotBoot;
-        outReason = "The machine stopped at a BASIC prompt after an error.";
+        outVerdict = BootVerdict::DidNotBoot;
+        outReason  = "The machine stopped at a BASIC prompt after an error.";
     }
     else if (IsBarePrompt (trace))
     {
-        verdict   = BootVerdict::DidNotBoot;
-        outReason = "The machine stopped at a BASIC prompt with nothing else on the screen. A load that failed, or a failed copy-protection check, often ends this way.";
+        outVerdict = BootVerdict::DidNotBoot;
+        outReason  = "The machine stopped at a BASIC prompt with nothing else on the screen. A load that failed, or a failed copy-protection check, often ends this way.";
+    }
+    else
+    {
+        hasMessage = false;
+    }
+
+    return hasMessage;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::JudgeSosMessage
+//
+//  The loader in block 0 prints the first messages, and SOS prints the rest
+//  as it starts. A program prints its errors too, such as Business BASIC's
+//  FILE NOT FOUND ERROR, so each text here is one that only a failed boot
+//  prints. The ROM prints RETRY when it can't read the first block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::JudgeSosMessage (const Trace & trace, BootVerdict & outVerdict, std::string & outReason)
+{
+    bool  hasMessage = true;
+
+
+
+    if (HasRow (trace.rows, "FILE 'SOS.KERNEL' NOT FOUND"))
+    {
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "The disk has a SOS file system but no SOS.KERNEL file.";
+    }
+    else if (HasRow (trace.rows, "INTERPRETER FILE NOT FOUND"))
+    {
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "The disk has SOS but no SOS.INTERP file.";
+    }
+    else if (HasRow (trace.rows, "DRIVER FILE NOT FOUND"))
+    {
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "The disk has SOS but no SOS.DRIVER file.";
+    }
+    else if (HasRow (trace.rows, "INVALID KERNEL FILE") || HasRow (trace.rows, "INVALID INTERPRETER FILE") ||
+             HasRow (trace.rows, "INCOMPATIBLE INTERPRETER") || HasRow (trace.rows, "INVALID DRIVER FILE"))
+    {
+        outVerdict = BootVerdict::DidNotBoot;
+        outReason  = "SOS reported that one of its startup files is invalid.";
+    }
+    else if (HasRow (trace.rows, "SYSTEM FAILURE = $"))
+    {
+        outVerdict = BootVerdict::DidNotBoot;
+        outReason  = "SOS stopped with a system failure.";
+    }
+    else if (IsOnlyRow (trace.rows, "I/O ERROR"))
+    {
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "SOS reported an I/O error while loading from the disk.";
+    }
+    else if (IsOnlyRow (trace.rows, "RETRY"))
+    {
+        outVerdict = BootVerdict::NotBootable;
+        outReason  = "The disk has no boot code on it.";
+    }
+    else
+    {
+        hasMessage = false;
+    }
+
+    return hasMessage;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::Judge
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::string & outReason)
+{
+    BootVerdict  verdict    = BootVerdict::Unclear;
+    std::string  crash;
+    bool         hasMessage = trace.isAppleIII ? JudgeSosMessage (trace, verdict, outReason) : JudgeMessage (trace, verdict, outReason);
+
+
+
+    if (trace.samples.empty() || trace.driveStarted < 0)
+    {
+        verdict   = BootVerdict::Unclear;
+        outReason = "The emulated machine never turned on the disk drive, which indicates a problem with its configuration.";
+    }
+    else if (hasMessage)
+    {
+        return verdict;
     }
     else if (HasCrashed (trace, crash))
     {
@@ -1016,12 +1159,9 @@ bool BootProbe::HasEndedAtMessage (MachineHost & host, const Trace & trace, cons
     now.samples      = trace.samples;
     now.driveStarted = trace.driveStarted;
 
-    ReadTextRows (host, now.rows);
+    ReadScreen (host, frame, now);
 
-    now.hasDos     = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
-    now.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
-    now.isBlank    = IsBlank (now.rows, now.isTextMode, frame);
-    verdict        = Judge (now, limits, outReason);
+    verdict = Judge (now, limits, outReason);
 
     return (verdict == BootVerdict::DidNotBoot || verdict == BootVerdict::NotBootable) && outReason != s_kpszNothingAppeared;
 }
@@ -1100,19 +1240,14 @@ const char * BootProbe::GetVerdictName (BootVerdict verdict)
 //
 //  BootProbe::RenderFrame
 //
-//  As ShellRenderer::RenderFramebuffer draws a color monitor's frame: the
-//  active mode, then the four text rows of a mixed screen. The flash state
-//  is fixed, so two frames of one screen have one hash.
+//  As ShellRenderer::RenderFramebuffer draws a color monitor's frame. The
+//  flash state is fixed, so two frames of one screen have one hash.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BootProbe::RenderFrame (MachineHost & host, MachineBuilder & builder, std::vector<uint32_t> & outFrame, int & outWidth, int & outHeight)
 {
-    static constexpr int      kMixedFirstRow = 20;
-    static constexpr int      kMixedLastRow  = 24;
-    MachineRefs             & refs           = host.GetRefs();
-    const SoftSwitchMirror  & mirror         = host.GetSoftSwitchMirror();
-    bool                      is80           = refs.iieSoftSwitches != nullptr && refs.iieSoftSwitches->Is80ColMode();
+    MachineRefs  & refs = host.GetRefs();
 
 
 
@@ -1147,23 +1282,73 @@ void BootProbe::RenderFrame (MachineHost & host, MachineBuilder & builder, std::
         refs.doubleHiRes->SetMonochrome (false);
     }
 
-    builder.SelectVideoMode();
-
-    if (refs.activeVideoMode != nullptr)
+    if (refs.apple3Video != nullptr)
     {
-        refs.activeVideoMode->Render (nullptr, outFrame.data(), outWidth, outHeight);
+        refs.apple3Video->SetMonochrome (false);
     }
 
-    if (mirror.mixedMode && mirror.graphicsMode && is80 && refs.text80 != nullptr)
+    VideoFrameComposer::Compose (host, builder, outFrame.data(), outWidth, outHeight);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::ReadScreen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BootProbe::ReadScreen (MachineHost & host, const std::vector<uint32_t> & frame, Trace & ioTrace)
+{
+    Apple3System               * apple3 = host.GetApple3();
+    std::vector<std::wstring>    rows;
+
+
+
+    ioTrace.isAppleIII = apple3 != nullptr;
+
+    if (apple3 != nullptr)
     {
-        refs.text80->SetPage2 (false);
-        refs.text80->RenderRowRange (kMixedFirstRow, kMixedLastRow, nullptr, outFrame.data(), outWidth, outHeight);
+        const Apple3Video  & video = apple3->GetVideo();
+
+        ClipboardManager::ReadApple3Rows (video, rows);
+
+        ioTrace.rows.clear();
+
+        for (const std::wstring & row : rows)
+        {
+            ioTrace.rows.push_back (TextEncoding::WideToNarrow (row));
+        }
+
+        ioTrace.isTextMode = video.IsEmulationMode() ? video.IsApple2Text() : !video.IsGraphics();
     }
-    else if (mirror.mixedMode && mirror.graphicsMode)
+    else
     {
-        refs.text40->SetPage2 (mirror.page2);
-        refs.text40->RenderRowRange (kMixedFirstRow, kMixedLastRow, nullptr, outFrame.data(), outWidth, outHeight);
+        ReadTextRows (host, ioTrace.rows);
+
+        ioTrace.hasDos     = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
+        ioTrace.hasZ80     = host.GetRefs().coprocessor != nullptr || host.GetRefs().parallelProcessor != nullptr;
+        ioTrace.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
     }
+
+    ioTrace.isBlank = IsBlank (ioTrace.rows, ioTrace.isTextMode, frame);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::GetClocks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t BootProbe::GetClocks (MachineHost & host, uint64_t cycles)
+{
+    return host.GetApple3() != nullptr ? cycles * Apple3DiskController::kTicksPerCycle : cycles;
 }
 
 
@@ -1269,6 +1454,27 @@ bool BootProbe::HasMonitorError (const std::vector<std::string> & rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootProbe::IsCpmPrompt
+//
+//  A row with CP/M's prompt for drive A, and at most the cursor after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsCpmPrompt (const std::string & row)
+{
+    constexpr std::string_view  kPrompt = "A>";
+
+
+
+    return row.starts_with (kPrompt) && row.size() <= kPrompt.size() + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootProbe::HasRow
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1276,4 +1482,35 @@ bool BootProbe::HasMonitorError (const std::vector<std::string> & rows)
 bool BootProbe::HasRow (const std::vector<std::string> & rows, std::string_view text)
 {
     return std::any_of (rows.begin(), rows.end(), [text] (const std::string & row) { return row.find (text) != std::string::npos; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsOnlyRow
+//
+//  Whether the text is the one row on the screen that isn't blank, with any
+//  spaces before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsOnlyRow (const std::vector<std::string> & rows, std::string_view text)
+{
+    int   used  = 0;
+    bool  found = false;
+
+
+
+    for (const std::string & row : rows)
+    {
+        size_t  first = row.find_first_not_of (' ');
+
+        used  += first != std::string::npos ? 1 : 0;
+        found  = found || (first != std::string::npos && std::string_view (row).substr (first) == text);
+    }
+
+    return found && used == 1;
 }

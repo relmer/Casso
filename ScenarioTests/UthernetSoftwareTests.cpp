@@ -120,7 +120,7 @@ namespace UthernetSoftwareTests
 
             while (spent < cycles)
             {
-                spent += m_machine.RunCycles (kSliceCycles);
+                spent += m_machine.GetRunner().RunCycles (kSliceCycles);
 
                 if (m_poll)
                 {

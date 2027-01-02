@@ -62,7 +62,7 @@ public:
         Assert::IsTrue (sider.HasFirmware(), L"the fixture ROM is installed");
 
         sider.SetBlockDeviceEventSink (&sink);
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
 
         for (const BlockDeviceEvent & event : sink.events)
         {

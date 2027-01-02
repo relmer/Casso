@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Capture/ScreenshotMetadata.h"
+#include "Devices/Printer/PngMetadata.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;

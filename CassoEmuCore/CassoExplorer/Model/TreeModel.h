@@ -2,7 +2,9 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/FolderChanges.h"
 #include "CassoExplorer/Model/HostFolderReader.h"
+#include "CassoExplorer/Model/HostPathMove.h"
 #include "CassoExplorer/Model/Location.h"
 #include "CassoExplorer/Model/TreeChildChecks.h"
 #include "CassoExplorer/Model/TreeImageNodes.h"
@@ -27,7 +29,7 @@ enum class VolumeKind;
 
 struct TreeNode
 {
-    enum class Kind { CassoRoot, ThisPcRoot, RecycleBinRoot, KnownFolder, Drive, HostFolder, DiskImage, DiskDirectory, ShellRoot, CassoLinkConnection, AppleDrive, CassoLinkRoot, AddLink, Partition };
+    enum class Kind { CassoRoot, ThisPcRoot, RecycleBinRoot, KnownFolder, Drive, HostFolder, DiskImage, DiskDirectory, ShellRoot, CassoLinkConnection, AppleDrive, CassoLinkRoot, AddLink, Partition, DriveTest };
 
     std::wstring  id;
     Kind          kind         = Kind::HostFolder;
@@ -297,6 +299,25 @@ public:
     //  folder leaves them current, so the tree doesn't read the folder again.
     bool  IsHostListingCurrent (const std::wstring & id);
 
+    //  Applies changes in a host folder to its cached children without reading
+    //  the folder. Each changed entry is looked up once.
+    enum class HostUpdate
+    {
+        Current,        // the changes don't affect the children
+        Updated,
+        Unread,         // the folder has to be read: nothing is cached, or the changed entries aren't known
+    };
+
+    HostUpdate  UpdateHostListing (const std::wstring & id, const FolderChanges & changes);
+
+    //  Changes the cached nodes of a renamed file or folder, and of everything
+    //  in it, to their new ids and paths. Returns whether the children of
+    //  Casso's node were dropped, as when a known folder is renamed.
+    bool  MoveHostItem (const HostPathMove & move);
+
+    //  The same for one id. An id of the shell's is not affected.
+    static HostPathMove::Effect  MoveId (const HostPathMove & move, std::wstring & inOutId);
+
     //  How many times a listing was actually produced, so a test can prove
     //  the cache answers the second expand.
     int   GetFetchCount () const { return m_fetchCount; }
@@ -366,6 +387,10 @@ public:
     //  dialog, and the list stays where it was.
     static constexpr const wchar_t *  kAddLinkId       = L"addlink:";
 
+    //  The node under CassoLink whose page opens the drive test window. It is
+    //  there with nothing connected too.
+    static constexpr const wchar_t *  kDriveTestId     = L"drivetest:";
+
     //  A storage card under This PC: card:<its path>.
     static constexpr const wchar_t *  kStorageCardTag  = L"card:";
 
@@ -430,8 +455,17 @@ private:
     TreeNode         MakeShellNode      (const IShellItemVerbs::ShellFolderItem & item) const;
     bool             IsHiddenDrive      (const std::wstring & path) const;
     HRESULT          ListHostFolder     (bool underCasso, const std::wstring & path, std::vector<TreeNode> & outNodes);
+    TreeNode         MakeHostNode       (bool underCasso, const HostFolderItem & item);
+    bool             ApplyHostItem      (bool underCasso, const HostFolderItem & item, std::vector<TreeNode> & inOutNodes);
     bool             HasTreeChildren    (const std::wstring & path);
     bool             GetFolderExpands   (const std::wstring & id, const HostFolderItem & item);
+
+    //  The order of a host folder's nodes: folders, archives, then disk images,
+    //  each by name.
+    static bool          IsHostNodeBefore (const TreeNode & a, const TreeNode & b);
+
+    //  The node at a path, in any case, or the end.
+    static std::vector<TreeNode>::iterator  FindNodeAt (std::vector<TreeNode> & nodes, const std::wstring & path);
 
     //  The node id for an item ListHostFolder lists, or empty for a plain file.
     static std::wstring  GetHostItemId (bool underCasso, const HostFolderItem & item);

@@ -9,6 +9,8 @@
 
 #include "EmbeddedMachineJson.h"
 #include "FixtureProvider.h"
+#include "HResultAssert.h"
+#include "Machines/MachineDefinition.h"
 #include "Machines/MachineDefinitions.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -26,7 +28,8 @@ namespace fs = std::filesystem;
 ////////////////////////////////////////////////////////////////////////////////
 
 TestMachine::TestMachine (const std::string & machineId, Slots slots)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, nullptr);
@@ -65,8 +68,8 @@ TestMachine::TestMachine (
     const std::string  & machineId,
     Slots                slots,
     const Customize    & customize)
-    : m_nothingListening (MakeServices (machineId, customize)),
-      m_builder          (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices> (MakeServices (machineId, customize))),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, customize);
@@ -88,8 +91,8 @@ TestMachine::TestMachine (
     const std::vector<BlockCard>  & cards,
     IDiskFileIo                   & fileIo,
     const Customize               & customize)
-    : m_nothingListening (MakeServices (machineId, customize)),
-      m_builder          (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices> (MakeServices (machineId, customize))),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
@@ -97,7 +100,7 @@ TestMachine::TestMachine (
 
 
 
-    SetBlockMediaFileIo (&fileIo);
+    GetStorage().SetBlockMediaFileIo (&fileIo);
     m_hasOwnBlockFiles = true;
 
     Construct (machineId, slots, [&] (MachineConfig & config, MachineBuildServices & services)
@@ -144,7 +147,8 @@ TestMachine::TestMachine (
     const std::string              & machineId,
     const std::vector<PortConfig>  & ports,
     IDiskFileIo                    & fileIo)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
@@ -152,7 +156,7 @@ TestMachine::TestMachine (
 
 
 
-    SetBlockMediaFileIo (&fileIo);
+    GetStorage().SetBlockMediaFileIo (&fileIo);
     m_hasOwnBlockFiles = true;
 
     Construct (machineId, Slots::AsShipped, [&] (MachineConfig & config, MachineBuildServices &)
@@ -188,7 +192,8 @@ TestMachine::TestMachine (
 TestMachine::TestMachine (
     const std::string                         & machineId,
     const std::function<void (MachineConfig &)> & configure)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     MachineConfig  config;
@@ -214,7 +219,8 @@ TestMachine::TestMachine (
     const std::string                         & machineId,
     Video                                       video,
     const std::function<void (MachineConfig &)> & configure)
-    : m_builder (*this, m_nothingListening)
+    : m_nothingListening (std::make_unique<MachineBuildServices>()),
+      m_builder          (std::make_unique<MachineBuilder> (*this, *m_nothingListening))
 {
     MachineConfig  config;
 
@@ -309,7 +315,43 @@ void TestMachine::Construct (
         customize (config, unused);
     }
 
+    //  The emulator gives every machine a video timing model before it is
+    //  built, so $C019 and the //c mouse see the frame; so does a test
+    //  machine built this way, as HeadlessMachineFactory::Build does.
+    SetVideoTiming (std::make_unique<VideoTiming>());
+
     BuildFrom (machineId, config);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::EnsureVideoTiming
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TestMachine::EnsureVideoTiming()
+{
+    bool  isUntimed = GetVideoTiming() == nullptr;
+
+
+
+    if (isUntimed)
+    {
+        SetVideoTiming (std::make_unique<VideoTiming>());
+    }
+
+    GetCpu()->SetVideoTiming (GetVideoTiming());
+
+    //  The build wired the floating bus with no timing, so it reads the last
+    //  byte on the bus; rewired, it reads what the video scanner reads.
+    if (isUntimed)
+    {
+        m_builder->WireFloatingBus();
+    }
 }
 
 
@@ -324,23 +366,23 @@ void TestMachine::Construct (
 
 void TestMachine::BuildFrom (const std::string & machineId, const MachineConfig & config)
 {
-    std::wstring  wide = TextEncoding::NarrowToWide (machineId);
+    std::wstring  wide = TextEncoding::NarrowToWide (GetShippedId (machineId));
     HRESULT       hr   = S_OK;
 
 
 
     SetPrng (std::make_unique<Prng> (kSeed));
     SetCurrentMachineName (wide);
-    SetStockImageFolder (kpszStockFolder);
+    GetStorage().SetStockImageFolder (kpszStockFolder);
 
     if (!m_hasOwnBlockFiles)
     {
-        SetBlockMediaFileIo (&m_blockFiles);
+        GetStorage().SetBlockMediaFileIo (m_blockFiles.get());
     }
 
     GetConfig() = config;
 
-    hr = m_builder.Build (config);
+    hr = m_builder->Build (config);
 
     AssertSucceeded (hr, std::format (L"{} must build", wide).c_str());
 }
@@ -365,18 +407,29 @@ void TestMachine::BuildFrom (const std::string & machineId, const MachineConfig 
 
 void TestMachine::LoadConfig (const std::string & machineId, MachineConfig & outConfig)
 {
-    FixtureProvider  fixtures;
-    fs::path         root       = fs::path (fixtures.GetRoot());
-    int              resourceId = 0;
-    std::string      jsonText;
-    std::string      error;
-    HRESULT          hr         = S_OK;
+    LoadConfigJson (machineId, GetShippedJson (machineId), outConfig);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::GetShippedJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TestMachine::GetShippedJson (const std::string & machineId)
+{
+    std::string  shippedId  = GetShippedId (machineId);
+    int          resourceId = 0;
 
 
 
     for (const EmbeddedConfig & cfg : s_kEmbeddedConfigs)
     {
-        if (cfg.machineName == machineId)
+        if (cfg.machineName == shippedId)
         {
             resourceId = cfg.resourceId;
             break;
@@ -387,14 +440,40 @@ void TestMachine::LoadConfig (const std::string & machineId, MachineConfig & out
         std::format (L"'{}' is not a machine Casso ships",
                      TextEncoding::NarrowToWide (machineId)).c_str());
 
-    jsonText = EmbeddedMachineJson::Load (resourceId);
+    return EmbeddedMachineJson::Load (resourceId);
+}
 
-    auto  resolveFlat = MakeFixtureResolver();
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::LoadConfigJson
+//
+//  A config's JSON through the shipped loader, with the ROMs resolved as
+//  LoadConfig resolves them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TestMachine::LoadConfigJson (
+    const std::string  & machineId,
+    const std::string  & jsonText,
+    MachineConfig      & outConfig)
+{
+    FixtureProvider  fixtures;
+    fs::path         root       = fs::path (fixtures.GetRoot());
+    std::string      shippedId  = GetShippedId (machineId);
+    std::string      error;
+    HRESULT          hr         = S_OK;
+    auto             resolver   = MakeFixtureResolver();
+
+
 
     hr = MachineConfigLoader::Load (jsonText,
-                                    machineId,
+                                    shippedId,
                                     { root },
-                                    resolveFlat,
+                                    resolver,
                                     outConfig,
                                     error);
 
@@ -402,6 +481,77 @@ void TestMachine::LoadConfig (const std::string & machineId, MachineConfig & out
         std::format (L"{} config must load: {}",
                      TextEncoding::NarrowToWide (machineId),
                      TextEncoding::NarrowToWide (error)).c_str());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::PlugInSerialLoopbacks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TestMachine::PlugInSerialLoopbacks (MachineConfig & config)
+{
+    for (PortConfig & port : config.ports)
+    {
+        if (port.name == kpszSerialPort1Name || port.name == kpszSerialPort2Name)
+        {
+            port.device = kpszSerialLoopback;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::GetShippedId
+//
+//  The shipped id a name matches when case is ignored, or the name unchanged,
+//  as HeadlessMachineFactory matches it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TestMachine::GetShippedId (const std::string & machineId)
+{
+    for (const EmbeddedConfig & cfg : s_kEmbeddedConfigs)
+    {
+        std::string  name (cfg.machineName);
+
+
+
+        if (_stricmp (name.c_str(), machineId.c_str()) == 0)
+        {
+            return name;
+        }
+    }
+
+    return machineId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestMachine::ResolveCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TestMachine::ResolveCard (const std::string & machineId, SlotConfig & slot)
+{
+    FixtureProvider  fixtures;
+    fs::path         root = fs::path (fixtures.GetRoot());
+
+
+
+    MachineConfigLoader::ResolveBlockCard (machineId, { root }, MakeFixtureResolver(), slot);
 }
 
 

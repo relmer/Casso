@@ -7,6 +7,7 @@
 #include "Devices/Disk/SectorFieldWriter.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 
+struct TrackCopy;
 struct TrackMarks;
 
 
@@ -52,6 +53,11 @@ public:
     //  with no address field on track 0, IsThirteenSector returns the answer.
     static bool     IsThirteenSectorBoot (const DiskImage & image);
 
+    //  The IsThirteenSectorBoot answer from a copy of track 0 alone. Returns
+    //  false when the track has no address field, so the answer comes from
+    //  the other tracks.
+    static bool     TryReadBootTrack     (const TrackCopy & track, bool & outIsThirteen);
+
     //  Succeeds over damage: a sector that failed to decode is zeros in the
     //  buffer and its track is Partial in the report.
     static void     Denibblize (const DiskImage & image, vector<Byte> & outSectors, SectorDecodeReport & outReport);
@@ -75,23 +81,25 @@ public:
     static void     CollectSectorWrites  (const vector<Byte> & priorSectors, const vector<Byte> & editedSectors, vector<SectorWrite> & outWrites);
 
 private:
-    static FieldMarks  MakeMarks         ();
-    static void        AddMark           (vector<DiskMarkPattern> & ioMarks, const DiskMarkPattern & mark);
-    static FieldMarks  MakeStampedMarks  (const TrackMarks & marks);
-    static void        LocateTrack       (const DiskImage & image, int track, const FieldMarks & marks, vector<LocatedField> & outFields);
-    static void        TakeSectors       (const vector<LocatedField>  &  fields,
-                                          int                            track,
-                                          Word                           skip,
-                                          Word                        &  ioCoverage,
-                                          bool                        &  ioDuplicated,
-                                          int                         &  ioAddresses,
-                                          vector<Byte>                &  outSectors);
-    static bool        IsGoodSector      (const vector<LocatedField> & fields, const LocatedField & address);
-    static bool        IsUnwrittenSector (const LocatedField & address);
-    static bool        HasOtherData      (const DiskImage & image, int track, const FieldMarks & marks);
-    static bool        HasDataInGap      (const FramedTrack & framed, const vector<LocatedField> & fields, const LocatedField & address);
-    static void        AppendNibble      (vector<Byte> & bits, size_t & bitOffset, Byte nibble);
-    static void        AppendSync        (vector<Byte> & bits, size_t & bitOffset, int count);
-    static void        AppendMark        (vector<Byte> & bits, size_t & bitOffset, const DiskMarkPattern & mark);
-    static void        AppendSector      (vector<Byte> & bits, size_t & bitOffset, Byte volume, Byte track, Byte sector, std::span<const Byte> bytes);
+    static FieldMarks  MakeMarks          ();
+    static void        AddMark            (vector<DiskMarkPattern> & ioMarks, const DiskMarkPattern & mark);
+    static FieldMarks  MakeStampedMarks   (const TrackMarks & marks);
+    static void        LocateTrack        (const DiskImage & image, int track, const FieldMarks & marks, vector<LocatedField> & outFields);
+    static void        TakeSectors        (const vector<LocatedField>  &  fields,
+                                           int                            track,
+                                           Word                           skip,
+                                           Word                        &  ioCoverage,
+                                           bool                        &  ioDuplicated,
+                                           int                         &  ioAddresses,
+                                           vector<Byte>                &  outSectors);
+    static bool        IsGoodSector       (const vector<LocatedField> & fields, const LocatedField & address);
+    static bool        IsUnwrittenSector  (const LocatedField & address);
+    static void        CountAddressFields (const vector<LocatedField> & fields, int & ioThirteen, int & ioSixteen);
+    static bool        IsStampedThirteen  (const DiskImage & image);
+    static bool        HasOtherData       (const DiskImage & image, int track, const FieldMarks & marks);
+    static bool        HasDataInGap       (const FramedTrack & framed, const vector<LocatedField> & fields, const LocatedField & address);
+    static void        AppendNibble       (vector<Byte> & bits, size_t & bitOffset, Byte nibble);
+    static void        AppendSync         (vector<Byte> & bits, size_t & bitOffset, int count);
+    static void        AppendMark         (vector<Byte> & bits, size_t & bitOffset, const DiskMarkPattern & mark);
+    static void        AppendSector       (vector<Byte> & bits, size_t & bitOffset, Byte volume, Byte track, Byte sector, std::span<const Byte> bytes);
 };

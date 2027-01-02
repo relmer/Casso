@@ -1,0 +1,35 @@
+newmtl interlace_well
+Ka 0 0 0 
+Kd 0.055 0.055 0.062
+d 1
+
+newmtl interlace_plate
+Ka 0 0 0 
+Kd 0.84 0.83 0.79
+d 1
+
+newmtl interlace_off_mark
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl interlace_on_mark
+Ka 0 0 0 
+Kd 0.2 0.2 0.21
+d 1
+
+newmtl interlace_lever
+Ka 0 0 0 
+Kd 0.56 0.545 0.51
+d 1
+
+newmtl plus_ground
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl plus_word
+Ka 0 0 0 
+Kd 0.56 0.76 0.33
+d 1
+

@@ -75,15 +75,13 @@ public:
             AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/prodos.po", bytes));
             prodos.assign (bytes.begin(), bytes.end());
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
             machine.PowerCycle();
 
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Dsk, dos));
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Po, prodos));
 
             InProcessByteStream::CreateVirtualPair (machineEnd, hostEnd);
-            Assert::AreEqual (S_OK, machine.AttachSerialStream (2, machineEnd));
+            Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, machineEnd));
 
             stream = std::make_shared<SteppedByteStream> (machine, hostEnd);
             host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
@@ -96,6 +94,19 @@ public:
             }
 
             machine.GetCpu()->SetPC (LinkProgram::kShimAddress);
+        }
+
+        //  Heartbeats from the PC, the first after 50 ms.
+        void  Beat (int count)
+        {
+            static constexpr uint64_t  kBeatCycles = 3 * kFrame;
+            const Byte                 beat        = CassoLinkCodec::kStreamHeartbeat;
+
+            for (int i = 0; i < count; i++)
+            {
+                machine.GetRunner().RunCycles (kBeatCycles);
+                AssertSucceeded (hostEnd->Write (&beat, 1));
+            }
         }
 
         std::string  Screen()
@@ -244,7 +255,7 @@ public:
 
         for (int frame = 0; frame < 60; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         //  FLASHBIT, at $F3, is set off rather than put back.
@@ -334,10 +345,11 @@ public:
 
 
 
-    //  With no reply for several seconds, the PC is gone: the label of its
-    //  operation is cleared, the history has the link lost with no time, as
-    //  the Apple has no clock, and the PC is waited for again.
-    TEST_METHOD (APcThatStopsAnswering_ClearsItsLabel_AndIsWaitedForAgain)
+    //  With no heartbeat for several seconds, the PC is gone: the history has
+    //  the link lost with no time, as the Apple has no clock, and the status
+    //  row reads that there is no reply. The label of its operation stays, as the PC may be
+    //  back.
+    TEST_METHOD (APcThatStopsAnswering_IsWaitedForAgain_AndItsLabelStays)
     {
         Rig                       rig;
         std::vector<std::string>  rows;
@@ -345,16 +357,17 @@ public:
         rig.Connect();
 
         Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->SendLabel ("READING THE CATALOG OF D2"); }));
+        rig.Beat (5);
 
         for (int frame = 0; frame < 60 * 7; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         rows = TextScreenScraper::Scrape (rig.machine);
 
-        Assert::AreEqual (std::string::npos, rows[4].find_first_not_of (' '), L"the label row is blank");
-        Assert::AreNotEqual (std::string::npos, rows[0].find ("Waiting"), L"the PC is waited for");
+        Assert::AreEqual ((size_t) 0, rows[4].find ("READING THE CATALOG OF D2"), L"the label row");
+        Assert::AreNotEqual (std::string::npos, rows[0].find ("No reply"), L"the status row");
         Assert::AreEqual (0, (int) rows[15].find ("--:-- Link lost: no reply from the PC"), L"the history's top line");
     }
 
@@ -371,17 +384,18 @@ public:
         std::vector<std::string>  rows;
 
         rig.Connect();
+        rig.Beat (5);
 
         rig.machine.GetRefs().serialChips[1]->SetModemInputs (false, true, true);
 
         for (int frame = 0; frame < 60 * 12; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         rows = TextScreenScraper::Scrape (rig.machine);
 
-        Assert::AreNotEqual (std::string::npos, rows[0].find ("Waiting"), TextEncoding::NarrowToWide (rows[0]).c_str());
+        Assert::AreNotEqual (std::string::npos, rows[0].find ("No reply"), TextEncoding::NarrowToWide (rows[0]).c_str());
     }
 
 
@@ -611,7 +625,7 @@ public:
 
         for (int frame = 0; frame < 60; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         rows = TextScreenScraper::Scrape (rig.machine);
@@ -622,7 +636,7 @@ public:
 
         for (int frame = 0; frame < 60; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         rows = TextScreenScraper::Scrape (rig.machine);
@@ -649,7 +663,7 @@ public:
 
         for (int frame = 0; frame < 60; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         rows = TextScreenScraper::Scrape (rig.machine);
@@ -659,7 +673,7 @@ public:
 
         for (int frame = 0; frame < 60; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         rows = TextScreenScraper::Scrape (rig.machine);
@@ -689,7 +703,7 @@ public:
 
         for (int frame = 0; frame < 60; frame++)
         {
-            rig.machine.RunCycles (kFrame);
+            rig.machine.GetRunner().RunCycles (kFrame);
         }
 
         rows = TextScreenScraper::Scrape (rig.machine);

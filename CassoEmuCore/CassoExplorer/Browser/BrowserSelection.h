@@ -33,6 +33,10 @@ public:
 
     void  SetSelectedRows  (const std::vector<int> & rows);
 
+    //  The rows the selected items are on now, after other rows came or went.
+    //  The items are the same, so the preview isn't read again.
+    void  MoveSelection    (const std::vector<int> & rows);
+
     //  Selects the rows whose keys are in `keys`, in one pass over the rows.
     void  SelectRowsByKeys (const std::vector<std::wstring> & keys);
 
@@ -48,6 +52,9 @@ public:
     //  The key a selection stores for a row: its name and its occurrence among
     //  rows with that name, since a DOS 3.3 catalog can repeat a name.
     std::wstring  GetSelectionKey (size_t row) const;
+
+    //  The key of the row with a name, after `occurrence` others with it.
+    static std::wstring  MakeKey  (const std::wstring & name, size_t occurrence) { return std::to_wstring (occurrence) + L":" + name; }
 
     //  The catalog entry behind the one selected row, when the location is a
     //  volume.
@@ -87,6 +94,8 @@ public:
 
 private:
     static bool  IsCassoNodeLocation (const Location & location);
+
+    void  StoreSelection (const std::vector<int> & rows);
 
     BrowserModel             & m_model;
     std::vector<CatalogRow>  & m_rows;

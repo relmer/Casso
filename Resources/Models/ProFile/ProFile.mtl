@@ -1,6 +1,6 @@
 newmtl case
 Ka 0 0 0 
-Kd 0.88 0.85 0.76
+Kd 0.905 0.84 0.7
 d 1
 
 newmtl vent_shadow_198
@@ -523,32 +523,27 @@ Ka 0 0 0
 Kd 0.98 0.01 0.24
 d 1
 
-newmtl foot_31_27
+newmtl foot_44_37
 Ka 0 0 0 
 Kd 0.12 0.11 0.1
 d 1
 
-newmtl foot_31_197
+newmtl foot_246_37
 Ka 0 0 0 
 Kd 0.12 0.11 0.1
 d 1
 
-newmtl foot_219_27
+newmtl foot_380_37
 Ka 0 0 0 
 Kd 0.12 0.11 0.1
 d 1
 
-newmtl foot_219_197
+newmtl foot_47_197
 Ka 0 0 0 
 Kd 0.12 0.11 0.1
 d 1
 
-newmtl foot_408_27
-Ka 0 0 0 
-Kd 0.12 0.11 0.1
-d 1
-
-newmtl foot_408_197
+newmtl foot_395_197
 Ka 0 0 0 
 Kd 0.12 0.11 0.1
 d 1

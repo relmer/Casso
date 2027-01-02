@@ -261,6 +261,9 @@ public:
     //  typed, so the tip never sits over an edit in progress.
     bool       TryGetByteTipAt  (POINT clientDip, RECT & outCellDip, std::wstring & outTip) const;
 
+    //  The same for the byte at the keyboard caret, in the active column.
+    bool       TryGetCaretTip   (RECT & outCellDip, std::wstring & outTip) const;
+
     //  The full text of a region label cut off at the view's right, when a
     //  point is on it, and the label's rect.
     bool       TryGetLabelTipAt (POINT clientDip, RECT & outRectDip, std::wstring & outTip) const { return m_regions.TryGetCutLabel (clientDip, outTip, outRectDip); }
@@ -285,6 +288,11 @@ public:
 
     void  SetMarkColor     (MarkColorFn fn)   { m_painter.m_markColor = std::move (fn); }
 
+    //  Bytes with this mark that are drawn on a fill get a box in the mark's
+    //  color and the ordinary ink in place of the mark's, so the mark is easy
+    //  to see on a fill near its color. Zero turns the box off.
+    void  SetOutlinedMark  (uint8_t mark)     { m_painter.m_outlinedMark = mark; }
+
     //  A byte's fill in the value and text columns, under the selection and
     //  the caret, which are drawn over it.
     void  SetByteFill      (ByteFillFn fn)    { m_painter.m_byteFill = std::move (fn); }
@@ -297,7 +305,6 @@ public:
     //  A byte the host draws its way, ahead of the match, caret, selection
     //  and byte fills.
     void  SetByteStyle     (ByteStyleFn fn)   { m_painter.m_byteStyle = std::move (fn); }
-    void  SetOnContextMenu (ContextMenuFn fn) { m_onContextMenu = std::move (fn); }
 
     //  Outlines around the source's regions, off unless the host turns them
     //  on. Each region gets a rounded box that follows its values, stepping
@@ -338,10 +345,13 @@ public:
 
     //  Called after the top row or the left edge changes, however it moved.
     void  SetOnScrolled         (std::function<void ()> fn) { m_onScrolled = std::move (fn); }
-    void  ShowContextMenu       (POINT atDip);
 
-    //  The menu's items, the host's included; ShowContextMenu shows them.
-    void  BuildContextMenu (std::vector<DxuiPopupMenuItem> & items);
+    //  The context menu's items, the host's included. A right-click on a byte
+    //  opens the menu at the pointer, and the Menu key and Shift+F10 open it
+    //  under the caret's byte, scrolled into view.
+    void  BuildContextMenu  (std::vector<DxuiPopupMenuItem> & items);
+    bool  TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+
     //  The window a copy names as the clipboard's owner.
     void  SetOwnerWindow (HWND hwnd) { m_hwnd = hwnd; }
 
@@ -487,7 +497,6 @@ private:
     HWND                           m_hwnd           = nullptr;
     TextEncoding                   m_encoding       = TextEncoding::Ascii;
     DxuiDpiScaler                  m_scaler;
-    ContextMenuFn                  m_onContextMenu;
     BuildMenuFn                    m_onBuildMenu;
     SettingsFn                     m_onSettings;
     std::function<void ()>         m_onSelectionChanged;

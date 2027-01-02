@@ -383,21 +383,51 @@ bool EditingPart::GetEditTarget (const TrackAnalysis *& outTrack, int & outSecto
 //
 //  EditingPart::GetBEditBlock
 //
-//  Why B's sectors cannot be edited, or empty when they can: B is saved to
-//  its file, so it must be an image file Casso can write.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring EditingPart::GetBEditBlock() const
 {
-    const DiskCopy *  copy = m_session.comparison.GetB().copy.get();
+    return GetBEditBlock (m_session.comparison.GetSourceB(), m_session.comparison.GetB().copy.get(), *m_session.host);
+}
 
 
 
-    return (copy == nullptr)                                                             ? std::wstring (L"No second image")
-         : (m_session.comparison.GetSourceB().kind != ComparisonSourceKind::ImageFile)   ? std::wstring (L"The second image is a drive's disk; edit it in its own inspector")
-         : copy->isReadOnly                                                              ? std::wstring (L"The second image's file is read-only")
-                                                                                         : std::wstring();
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBEditBlock, for a source and its copy
+//
+//  B is saved to its file, so it must be an image file Casso can write. A
+//  mounted file is saved from the drive's disk, which can have later writes
+//  than the file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EditingPart::GetBEditBlock (const ComparisonSource & source, const DiskCopy * copy, const IDiskInspectorHost & host)
+{
+    std::wstring  block;
+
+
+
+    if (copy == nullptr)
+    {
+        block = L"No second image";
+    }
+    else if (source.kind != ComparisonSourceKind::ImageFile)
+    {
+        block = L"The second image is a drive's disk; edit it in that drive's inspector";
+    }
+    else if (copy->isReadOnly)
+    {
+        block = L"The second image's file is read-only";
+    }
+    else if (host.FindDriveOf (source.path) >= 0)
+    {
+        block = L"The second image is in a drive; edit it in that drive's inspector";
+    }
+
+    return block;
 }
 
 
@@ -1734,7 +1764,7 @@ bool EditingPart::ConfirmDiscardEdits (const std::wstring & action, std::functio
 
     if (!isGoingOn)
     {
-        lines.push_back (InspectorText::FormatUnsavedChanges (counts.sectors, L"sector", L"sectors", m_session.GetFileName()));
+        lines.push_back (GetUnsavedText (m_session));
 
         if (canSave)
         {
@@ -1770,6 +1800,25 @@ bool EditingPart::ConfirmDiscardEdits (const std::wstring & action, std::functio
     }
 
     return isGoingOn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EditingPart::GetUnsavedText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EditingPart::GetUnsavedText (const InspectorSession & session)
+{
+    int  sectors = session.edits.GetCounts().sectors;
+
+
+
+    return (sectors == 0) ? std::wstring() : InspectorText::FormatUnsavedChanges (sectors, L"sector", L"sectors", session.GetFileName());
 }
 
 

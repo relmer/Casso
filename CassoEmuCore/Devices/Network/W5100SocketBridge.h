@@ -31,6 +31,22 @@ class W5100SocketBridge : public IW5100Backend
 {
 public:
 
+    static constexpr int  kSocketCount = 4;
+
+    //  What history has of the card's traffic, for Resync: the blocks each
+    //  socket received after the point the machine resumes from, and which
+    //  sockets closed after it; and socket 0's MACRAW frames to and from the
+    //  guest, oldest first, with the index of the first after the point.
+    struct ResumeTraffic
+    {
+        std::array<std::vector<std::vector<Byte>>, kSocketCount>   received;
+        std::array<bool, kSocketCount>                             isClosedAfter       = {};
+        std::vector<std::span<const Byte>>                         toGuest;
+        size_t                                                     firstToGuestAfter   = 0;
+        std::vector<std::span<const Byte>>                         fromGuest;
+        size_t                                                     firstFromGuestAfter = 0;
+    };
+
     //  A listener whose port the PC has in use moves to the next port, up to
     //  this many ports from the guest's, so a second Casso on the PC listens
     //  as well as the first.
@@ -69,6 +85,7 @@ public:
     bool  IsActive       () const;
     void  Pump           (uint64_t now);
     void  CloseAll       ();
+    void  Resync         (const ResumeTraffic & traffic, uint64_t now);
 
     //  The PC ports the guest's sockets have, which other computers send to
     //  while LAN access is on: each listening TCP socket's, and each UDP
@@ -96,7 +113,6 @@ public:
 
 private:
 
-    static constexpr int     kSocketCount   = 4;
     static constexpr size_t  kReceiveBuffer = 65535;
 
     enum class Phase
@@ -118,14 +134,19 @@ private:
 
     struct Slot
     {
-        Phase                         phase       = Phase::Idle;
-        std::unique_ptr<IHostSocket>  host;
-        std::vector<Byte>             txQueue;   // copied from TX, not yet taken by the host
-        bool                          sendPending = false;
-        std::set<uint64_t>            udpPeers;   // packed endpoints sent to
-        std::deque<Datagram>          udpPending;   // received, waiting for RX space
-        uint16_t                      hostPort    = 0;   // the PC port a listener or UDP socket has; 0 for an ephemeral one
-        bool                          deferred    = false;   // waiting for the gate to admit hostPort
+        Phase                          phase              = Phase::Idle;
+        std::unique_ptr<IHostSocket>   host;
+        std::vector<Byte>              txQueue;                   // copied from TX, not yet taken by the host
+        bool                           sendPending        = false;
+        uint16_t                       sourcePort         = 0;    // the chip's endpoints when the phase began
+        uint32_t                       destinationIp      = 0;
+        uint16_t                       destinationPort    = 0;
+        std::set<uint64_t>             udpPeers;                  // packed endpoints sent to
+        std::deque<Datagram>           udpPending;                // received, waiting for RX space
+        std::deque<std::vector<Byte>>  resent;                    // blocks received after a resume's point, for the RX buffer again
+        bool                           isCloseAfterResent = false;
+        uint16_t                       hostPort           = 0;    // the PC port a listener or UDP socket has; 0 for an ephemeral one
+        bool                           deferred           = false;   // waiting for the gate to admit hostPort
     };
 
     bool          IsDeferred          (HostSocketKind protocol, uint16_t port) const;
@@ -145,6 +166,10 @@ private:
     void          RewriteAnnouncement (std::vector<Byte> & payload) const;
     void          SendMacRaw          (int socket, uint64_t now);
     void          Fail                (int socket, Byte interrupt);
+    void          NoteEndpoints       (int socket);
+    bool          IsInStep            (int socket) const;
+    void          ResyncSocket        (int socket, const ResumeTraffic & traffic, uint64_t now);
+    bool          PumpResent          (int socket);
 
     void  PumpSocket         (int socket, uint64_t now);
     void  PumpConnecting     (int socket);

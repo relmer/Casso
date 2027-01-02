@@ -25,7 +25,6 @@ public:
     void  Rebuild     (const InspectorCommands & commands);
     void  Layout      (const RECT & area, const RECT & client, const DxuiDpiScaler & scaler);
     int   GetHeightPx (const DxuiDpiScaler & scaler) const;
-    void  Tick        (int64_t nowMs);
     bool  OnKey       (const DxuiKeyEvent & ev);
     bool  IsActive    () const;
 

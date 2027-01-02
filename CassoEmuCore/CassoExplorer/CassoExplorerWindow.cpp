@@ -696,7 +696,7 @@ DxuiMessageResult CassoExplorerWindow::OnEndSession (bool ending)
 {
     if (ending && m_context.host != nullptr)
     {
-        m_context.host->ExitAll();
+        m_context.host->EndSession();
     }
 
     return DxuiMessageResult::NotHandled;
@@ -1101,7 +1101,7 @@ DxuiMessageResult CassoExplorerWindow::OnActivateApp (bool active)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoExplorerWindow::OnSetFocus
+//  CassoExplorerWindow::OnWindowFocusChanged
 //
 //  A walkthrough queued while the window was behind another or minimized
 //  opens once it is in front. The images of this window's active tab are
@@ -1109,16 +1109,19 @@ DxuiMessageResult CassoExplorerWindow::OnActivateApp (bool active)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult CassoExplorerWindow::OnSetFocus()
+void CassoExplorerWindow::OnWindowFocusChanged (bool focused)
 {
+    if (!focused)
+    {
+        return;
+    }
+
     m_parts->walkthroughs.OpenQueued();
 
     if (m_context.folderThumbnails != nullptr)
     {
         m_context.folderThumbnails->SetFrontWindow (GetHwnd());
     }
-
-    return DxuiMessageResult::NotHandled;
 }
 
 
@@ -1189,17 +1192,6 @@ DxuiMessageResult CassoExplorerWindow::OnTimer (UINT_PTR timerId)
 
     if (m_parts->addressBar.Tick (GetNowMs()))
     {
-        Invalidate();
-    }
-
-    //  Menus slide open and submenus wait out a delay, both on ticks the host
-    //  supplies; Casso supplies them from its frame loop, and this window from
-    //  its timer.
-    if (m_parts->toolbars.WantsTick() || m_parts->preview.GetToolbar().WantsTick() || GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        m_parts->toolbars.TickMenus (GetNowMs());
-        m_parts->preview.GetToolbar().TickMenus (GetNowMs());
-        GetPopupHost()->GetContextMenu().Tick (GetNowMs());
         Invalidate();
     }
 
@@ -1361,9 +1353,6 @@ void CassoExplorerWindow::EndFastClock()
 bool CassoExplorerWindow::IsTickWanted() const
 {
     return m_parts->tips.WantsTick() || m_parts->addressBar.WantsTick() || m_parts->tabManager.IsSliding()
-        || m_parts->toolbars.IsMenuOpen() || m_parts->preview.GetToolbar().IsMenuOpen()
-        || m_parts->toolbars.WantsTick() || m_parts->preview.GetToolbar().WantsTick()
-        || GetPopupHost()->GetContextMenu().IsVisible() || GetPopupHost()->GetContextMenu().WantsTick()
         || m_parts->input.HasCaretFocus() || m_parts->rename.IsRenaming() || m_parts->statusBar.IsZoomShown() || m_parts->preview.GetText().IsPinging()
         || m_parts->preview.GetPicture().IsAnimating() || m_parts->walkthroughs.WantsTick();
 }
@@ -1479,6 +1468,35 @@ DxuiMessageResult CassoExplorerWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
     }
 
     return DxuiWindow::OnRButtonUp (wParam, lParam);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerWindow::GetKeyboardControl
+//
+//  The text box being typed in, or the focused pane's control. None under a
+//  walkthrough or while a menu bar or toolbar menu is open, which has the
+//  keys.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * CassoExplorerWindow::GetKeyboardControl() const
+{
+    IDxuiControl  * control = nullptr;
+
+
+
+    if (!m_parts->walkthroughs.IsOpen() && !m_parts->toolbars.IsMenuOpen())
+    {
+        control = DxuiWindow::GetKeyboardControl();
+        control = (control != nullptr) ? control : m_parts->input.GetKeyboardControl();
+    }
+
+    return control;
 }
 
 

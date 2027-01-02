@@ -61,6 +61,9 @@ public:
     //  How long opening waits for the Apple's Ready.
     void       SetConnectTimeout (DWORD timeoutMs) { m_connector.m_connectTimeoutMs = timeoutMs; }
 
+    //  For tests: CassoLinkHost::SetStreamRulesVersion for each line opened.
+    void       SetStreamRulesVersion (Word version) { m_connector.m_streamRulesVersion = version; }
+
     //  Starts the session on an Apple with no link program: the loader is
     //  typed in first, and the returned operation finishes when the
     //  program is running or the Apple does not answer.
@@ -203,8 +206,16 @@ public:
     //  A Sider report's work, run on the session's thread with its host.
     std::shared_ptr<LinkOperation>  RunSiderReport (LinkOperation::HostWorkFn work);
 
+    //  A drive test on a drive, run the same way; Cancel stops it.
+    std::shared_ptr<LinkOperation>  RunDriveTest (int drive, LinkOperation::HostWorkFn work);
+
     //  The devices the last list found, by drive from kFirstDrive; any thread.
     std::vector<CassoLinkBlockDevice>  GetBlockDevices () const { return m_blockDevices.GetDevices(); }
+
+    //  The drive test module's results area, as the Apple sent it when the
+    //  link connected with that module loaded: a test that ran on while the
+    //  link was down. False when none was read; any thread.
+    bool  TryGetDriveTestResults (std::vector<Byte> & outResults) const;
 
     //  The chip the Apple side talks through on a transport: the W5100 for
     //  an Uthernet II, a 6551 for the rest.
@@ -261,12 +272,17 @@ private:
     void  SetState               (LinkState state);
 
     HRESULT  Execute       (LinkOperation & operation);
+    HRESULT  CheckCanceled () const;
     void     ArmNextFault  ();
     HRESULT  Revalidate    (int drive);
     HRESULT  CheckCatalog  (int drive);
     HRESULT  RunWrite      (LinkOperation & operation, const LinkedDisk::WriteOperation & write);
     HRESULT  RunKrunch     (LinkOperation & operation);
     void     Report        (LinkOperation & operation, int progress);
+
+    //  On connect, the results of a drive test the Apple ran on while the
+    //  link was down, before any disk operation clears the module.
+    void     ReadDriveTestResults();
 
     static bool  IsSameCatalog (const VolumeListing & a, const VolumeListing & b);
     static bool  IsLineLost    (HRESULT hr);
@@ -288,6 +304,8 @@ private:
     std::atomic<bool>                              m_runEnded       { false };   // the session's thread sent its farewell and is closing
     std::shared_ptr<LinkOperation>                 m_running;
     const ListenGate                             * m_gate           = nullptr;
+    mutable std::mutex                             m_driveTestLock;
+    std::vector<Byte>                              m_driveTestResults;           // under m_driveTestLock
 
     //  The session's parts, each with the state it uses.
     friend class CassoLinkConnector;

@@ -23,6 +23,7 @@
 #include "CassoExplorer/Window/Managers/CassoLinkListActions.h"
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
@@ -107,6 +108,7 @@ void ExplorerListPane::Create()
     m_context.window.SetMouseHandler (m_list, [this] (const DxuiMouseEvent & ev) { return HandleListMouse (ev); });
 
     m_linkEmpty.Create();
+    m_driveTest.Create();
 
     //  The row the list is scrolled to is saved with a location left, for Back.
     m_context.browser.GetBrowserModel().SetTopRowSource ([this]() { return m_list->GetTopRow(); });
@@ -133,6 +135,7 @@ void ExplorerListPane::Configure()
     m_list->SetShowHeader (true);
     m_list->SetIconColumn (0);
     m_list->SetExplorerDetails (true);
+    m_list->SetGdiTextMetrics  (true);
     m_list->SetExplorerCheckBoxes (true);
     ExplorerTextStyles::Apply (*m_list, ExplorerTextStyles::kProse);
     m_list->SetRowHeightPxFn (m_context.explorerOptions.compactView ? &ExplorerLayout::GetCompactRowPx : &ExplorerLayout::GetListRowHeightPx);
@@ -178,7 +181,7 @@ void ExplorerListPane::Configure()
     m_list->SetOnSelectionChanged ([this] (int) { OnSelectionChanged(); });
 
     //  An item's check box adds it to the selection or takes it out.
-    m_list->SetOnCheckToggled ([this] (int row)
+    m_list->SetOnCheckToggled ([this] (int row, size_t, bool)
     {
         std::vector<int>  rows    = m_list->GetSelectedRows();
         auto              checked = std::find (rows.begin(), rows.end(), row);
@@ -418,6 +421,7 @@ void ExplorerListPane::Layout (const RECT & rect)
     m_list->Layout        (listRect, m_context.scaler);
     m_listMessage->Layout (GetListMessageRect(), m_context.scaler);
     m_linkEmpty.Layout    (listRect);
+    m_driveTest.Layout    (listRect);
 }
 
 
@@ -504,9 +508,27 @@ bool ExplorerListPane::HandleListMouse (const DxuiMouseEvent & ev)
     //  The header's menu is for its columns.
     if (press && ev.button == DxuiMouseButton::Right && local.positionDip.y < m_list->GetHeaderHeightPx())
     {
-        m_context.input.ReleasePressed();
-        m_menus.ShowListHeaderMenu (point.x, point.y, m_list->HitTestHeaderColumn (local.positionDip.x, local.positionDip.y));
+        m_headerMenu = m_list->HitTestHeaderColumn (local.positionDip.x, local.positionDip.y);
         return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_headerMenu.has_value())
+    {
+        int  column = *m_headerMenu;
+
+        m_headerMenu.reset();
+
+        if (ExplorerLayout::Contains (m_list->GetBounds(), point) && local.positionDip.y < m_list->GetHeaderHeightPx())
+        {
+            m_menus.ShowListHeaderMenu (point.x, point.y, column);
+        }
+
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Leave)
+    {
+        m_headerMenu.reset();
     }
 
     if (press && ev.button == DxuiMouseButton::Right)
@@ -608,7 +630,12 @@ bool ExplorerListPane::HandleRightPress (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right)
     {
         m_rightPress.active = false;
-        m_menus.ShowListContextMenu (point.x, point.y, m_rightPress.group);
+
+        if (ExplorerLayout::Contains (m_list->GetBounds(), point))
+        {
+            m_menus.ShowListContextMenu (point.x, point.y, m_rightPress.group);
+        }
+
         return true;
     }
 
@@ -708,9 +735,10 @@ bool ExplorerListPane::HandleShortcutKey (const DxuiKeyEvent & ev)
 {
     if ((ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift)) && m_context.input.GetFocusPane() == ExplorerPane::List)
     {
-        RECT  bounds = m_list->GetBounds();
+        POINT  at = m_list->GetKeyboardMenuPoint();
 
-        m_menus.ShowListContextMenu (bounds.left + m_context.scaler.ToPx (24), bounds.top + m_context.scaler.ToPx (40));
+        m_context.window.Invalidate();
+        m_menus.ShowListContextMenu (at.x, at.y);
         return true;
     }
 
@@ -1135,6 +1163,7 @@ void ExplorerListPane::OnSelectionChanged()
     //  A double-click that opens a folder, disk image or archive leaves
     //  nothing selected, which hides the pane again.
     m_context.preview.FillPreview();
+    m_context.screenPopup.Refresh();
 
     //  An image selected on an A2Pico card may be offered as a drive.
     if (m_bars.Fill())
@@ -1201,11 +1230,12 @@ void ExplorerListPane::SetDarkSurface (bool isDark)
 
 void ExplorerListPane::FillList()
 {
-    const BrowserModel                            & model     = m_context.browser.GetBrowserModel();
-    std::wstring                                    message   = m_context.browser.GetListError();
-    size_t                                          count     = m_context.browser.GetRows().size();
-    bool                                            changed   = false;
-    bool                                            linkEmpty = false;
+    const BrowserModel  & model       = m_context.browser.GetBrowserModel();
+    std::wstring          message     = m_context.browser.GetListError();
+    size_t                count       = m_context.browser.GetRows().size();
+    bool                  changed     = false;
+    bool                  linkEmpty   = false;
+    bool                  isDriveTest = false;
 
 
 
@@ -1421,12 +1451,14 @@ void ExplorerListPane::FillList()
         Layout (m_paneRect);
     }
 
+    isDriveTest = message.empty() && DriveTestHomePage::IsDriveTest (m_context.browser.GetLocation());
+
     //  An empty search's message is File Explorer's, at the top of the list;
     //  any other empty location's is centered in the pane. Until a search
     //  finds its first match or ends, the message is that it is searching.
     m_listMessageTop = false;
 
-    if (message.empty() && m_context.browser.GetRows().empty() && m_context.browser.GetLocation().kind != Location::Kind::None)
+    if (message.empty() && !isDriveTest && m_context.browser.GetRows().empty() && m_context.browser.GetLocation().kind != Location::Kind::None)
     {
         m_listMessageTop = SearchQuery::IsId (m_context.browser.GetLocation().path);
         message                   = m_listMessageTop ? std::wstring (m_context.browser.IsSearchRunning() ? kSearching : kNoSearchMatches) : GetEmptyLocationMessage (m_context.browser.GetLocation().kind);
@@ -1440,8 +1472,9 @@ void ExplorerListPane::FillList()
 
     m_listMessage->SetText (message);
     m_listMessage->SetVisible (!message.empty());
-    m_list->SetVisible (message.empty() && !linkEmpty);
+    m_list->SetVisible (message.empty() && !linkEmpty && !isDriveTest);
     m_linkEmpty.SetVisible (linkEmpty);
+    m_driveTest.SetVisible (isDriveTest);
 
     m_context.linkListActions.FillListAction (!message.empty());
 
@@ -2129,7 +2162,7 @@ LPCWSTR ExplorerListPane::GetCursorForPoint (POINT clientPx) const
 //  ExplorerListPane::Tick
 //
 //  Returns whether a scrollbar, the header or a group is moving, or the
-//  CassoLink empty state is animating.
+//  CassoLink empty state is animating, or the Drive Test page is being measured.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2138,7 +2171,8 @@ bool ExplorerListPane::Tick (int64_t nowMs)
     int  moved = (int) m_list->TickScrollbars (nowMs)
                | (int) m_list->IsHeaderSliding (nowMs)
                | (int) m_list->IsGroupSliding()
-               | (int) m_linkEmpty.Tick (nowMs);
+               | (int) m_linkEmpty.Tick (nowMs)
+               | (int) m_driveTest.Tick (nowMs);
 
 
 

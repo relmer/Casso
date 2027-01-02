@@ -17,7 +17,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  NetworkSettingsTests
 //
-//  The Uthernet II in the Settings sheet's model: turning it on in the
+//  The Uthernet II in Machine configuration's model: turning it on in the
 //  Machine tab, its MAC address, LAN access and port forwards, what a save
 //  writes, and what applies to the running card.
 //
@@ -65,9 +65,11 @@ namespace NetworkSettingsTests
         void  ApplyWriteProtect           (int, bool)                    override {}
         void  ApplyExternalDriveConnected (bool)                         override {}
         void  ApplyMouseConnected         (bool)                         override {}
+        void  ApplyTextInterlace          (bool)                         override {}
+        void  ApplyProFilePlacement       (SettingsProFilePlacement)     override {}
         void  ApplySerialPortDevice       (int, const std::string &, const std::string &) override {}
         void  ApplyParallelPrinter        (int, bool)                    override {}
-        void  ApplySerialCardSwitches     (const std::string &, const std::string &) override {}
+        void  ApplySerialCardSwitches     (int, const std::string &, const std::string &) override {}
         void  ApplyNetworkCard            (const NetworkCardSettings & settings) override { last = settings; ++applied; }
         void  QueueMachineReset           ()                             override { ++resets; }
 

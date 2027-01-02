@@ -1218,7 +1218,7 @@ HRESULT CassoLinkBlockDevices::LinkStore::WriteBlocks (uint32_t first, std::span
 
     while (done < blocks)
     {
-        size_t  run = std::min (CassoLinkHost::kMaxBlocksARequest, blocks - done);
+        size_t  run = std::max<size_t> (1, m_device.GetRunCount (first + (uint32_t) done, (uint32_t) (blocks - done)));
 
         hr = m_io.WriteBlocks (m_device, first + (uint32_t) done, bytes.subspan (done * s_kBlock, run * s_kBlock), true, status);
         CHR (hr);

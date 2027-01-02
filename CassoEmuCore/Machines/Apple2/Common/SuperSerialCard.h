@@ -2,7 +2,9 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/Acia6551.h"
 #include "Machines/Apple2/Common/IExpansionRomCard.h"
 #include "Machines/Apple2/Common/SlotRomPage.h"
@@ -40,7 +42,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class SuperSerialCard : public MemoryDevice, public IExpansionRomCard
+class SuperSerialCard : public MemoryDevice, public IExpansionRomCard, public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr size_t  kFirmwareSize       = 0x800;
@@ -60,6 +62,7 @@ public:
     // MemoryDevice: the I/O window.
     Byte    Read       (Word address) override;
     void    Write      (Word address, Byte value) override;
+    bool    TryPeekIo  (Word address, Byte & value) override;
     Word    GetStart   () const override { return m_ioStart; }
     Word    GetEnd     () const override { return m_ioEnd; }
     void    Reset      () override;
@@ -68,9 +71,12 @@ public:
 
     // IExpansionRomCard
     Byte    OnSlotPageAccess       (Word address, bool isWrite, Byte value) override;
+    Byte    PeekSlotPage           (Word address) const override;
     bool    IsExpansionRomSelected () const override { return m_expansionSelected; }
     Byte    ReadExpansionRom       (Word address) override;
+    Byte    PeekExpansionRom       (Word address) const override;
     void    DeselectExpansionRom   () override { m_expansionSelected = false; }
+    int     GetSlot                () const override { return m_slot; }
 
     // Firmware of exactly kFirmwareSize bytes, or empty for none. Any other
     // size fails, and the card then has no firmware.
@@ -78,13 +84,34 @@ public:
     bool    HasFirmware () const { return !m_firmware.empty(); }
 
     // Takes effect at once: the switch registers read the new positions and
-    // SW2-6 connects or disconnects the IRQ.
+    // SW2-6 connects or disconnects the IRQ. GetSwitches returns the last
+    // ones set, which behind live can differ from the ones the guest reads.
     void                 SetSwitches (const SscSwitches & switches);
-    const SscSwitches &  GetSwitches () const { return m_switches; }
+    const SscSwitches &  GetSwitches () const { return m_setSwitches; }
+
+    // The machine is live again at a point in the past, or a state file was
+    // loaded: the guest reads the last switches set. True when that is a
+    // change.
+    bool                 UseCurrentSwitches ();
 
     Acia6551     &  GetAcia     () { return m_acia; }
     SlotRomPage  &  GetSlotPage () { return m_slotPage; }
-    int             GetSlot     () const { return m_slot; }
+
+    // IMachineState: the expansion-ROM latch, the 6551's section and the
+    // switches the guest reads. The firmware comes from the slot's config, and
+    // the attachment is wiring. Version 1 has no switches.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'S', 'C', 'D');
+    static constexpr uint16_t  kStateVersion = 2;
+
+    // IDiagnosticsProvider: the slot, the switches, the expansion-ROM latch
+    // and the firmware, then the 6551.
+    std::string  GetDiagnosticsId    () const override { return "serial-card"; }
+    std::string  GetDiagnosticsTitle () const override { return "Super Serial Card"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+    void         AddIoRegisters      (std::vector<DiagnosticsIoRegister> & registers) const override;
 
     // Why the serial connector has nothing attached when its config specifies an
     // attachment (a file that could not be opened); empty when it does.
@@ -92,13 +119,16 @@ public:
     const string &  GetAttachmentProblem () const { return m_attachmentProblem; }
 
 private:
+    static std::string  FormatSwitches (const SscSwitches & switches);
+
     int             m_slot              = 0;
     Word            m_ioStart           = 0;
     Word            m_ioEnd             = 0;
     MemoryBus    &  m_bus;
     Acia6551        m_acia;
     SlotRomPage     m_slotPage;
-    SscSwitches     m_switches          = SscSwitches::MakeDefault();
+    SscSwitches     m_switches          = SscSwitches::MakeDefault();   // at this point in history
+    SscSwitches     m_setSwitches       = SscSwitches::MakeDefault();
     vector<Byte>    m_firmware;
     bool            m_expansionSelected = false;
     string          m_attachmentProblem;

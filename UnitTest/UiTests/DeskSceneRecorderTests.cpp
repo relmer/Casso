@@ -10,6 +10,7 @@
 #include "Ui/Scene/DeskSceneHitTester.h"
 #include "Ui/Scene/DeskSceneLayout.h"
 #include "Ui/Scene/DeskSceneModel.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -595,11 +596,11 @@ public:
         Bake (DriveObj(),    drive);
         Bake (RecorderObj(), recorder);
 
-        AssertSucceeded (scene->LoadModels (DeskDeviceKind::Monitor2, monitor, drive, recorder));
+        AssertSucceeded (scene->LoadModels (DeskDeviceKind::Monitor2, monitor, DeskDeviceKind::DiskII, drive, recorder));
         Assert::IsTrue (scene->HasRecorder());
         Assert::IsTrue (scene->Metrics().hasRecorder);
 
-        AssertSucceeded (scene->LoadModels (DeskDeviceKind::Monitor2, monitor, drive));
+        AssertSucceeded (scene->LoadModels (DeskDeviceKind::Monitor2, monitor, DeskDeviceKind::DiskII, drive));
         Assert::IsFalse (scene->HasRecorder());
         Assert::IsFalse (scene->Metrics().hasRecorder);
 

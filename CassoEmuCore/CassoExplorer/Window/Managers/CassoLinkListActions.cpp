@@ -67,7 +67,7 @@ CassoLinkListActions::~CassoLinkListActions()
 //  networks.
 //
 //  The list's button under its message: Connect for a link the user
-//  disconnected, Bootstrap the Apple for a serial link whose Apple is
+//  disconnected, Bootstrap the computer for a serial link whose Apple is
 //  not replying, or Allow in Windows Firewall for a connection the
 //  firewall blocks. On a public network the second button beside it is
 //  Make this network private.
@@ -78,7 +78,7 @@ CassoLinkListActions::~CassoLinkListActions()
 
 void CassoLinkListActions::CreateListActions()
 {
-    m_listAction = m_context.window.CreateChild<DxuiButton> (L"Bootstrap the Apple");
+    m_listAction = m_context.window.CreateChild<DxuiButton> (L"Bootstrap the computer");
     m_listAction->SetVisible (false);
     m_listAction->SetOnClick ([this] ()
     {
@@ -328,7 +328,7 @@ void CassoLinkListActions::FillListAction (bool hasMessage)
     m_listActionConnection              = m_listActionFirewall ? std::string() : m_listActionConnects ? disconnected : hasMessage ? GetBootstrapConnection() : std::string();
 
     //  The driver using the virtual drives: their images as links, and no
-    //  Bootstrap the Apple, as the Apple is running.
+    //  Bootstrap the computer, as the Apple is running.
     if (onLink && !m_listActionFirewall && disconnected.empty() && IsUsingVirtualDrives (TextEncoding::WideToNarrow (name), drives))
     {
         m_listActionConnection.clear();
@@ -342,7 +342,7 @@ void CassoLinkListActions::FillListAction (bool hasMessage)
     m_driveLinkConnection = drives.empty() ? std::string() : TextEncoding::WideToNarrow (name);
 
     m_context.listPane.AlignMessage (m_listActionFirewall || m_driveLinksShown);
-    m_listAction->SetLabel      (m_listActionFirewall ? FirewallText::kAllowAction : server ? L"Start server" : m_listActionConnects ? L"Connect" : L"Bootstrap the Apple");
+    m_listAction->SetLabel      (m_listActionFirewall ? FirewallText::kAllowAction : server ? L"Start server" : m_listActionConnects ? L"Connect" : L"Bootstrap the computer");
     m_listActionAlt->SetVisible (m_listActionFirewall && entry.firewallPublic);
     m_listAction->Layout        (GetListActionRect(), m_context.scaler);
     m_listActionAlt->Layout     (GetListActionAltRect(), m_context.scaler);

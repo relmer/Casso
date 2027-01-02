@@ -3,8 +3,10 @@
 #include "Config/UserConfigStore.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SlotsPage.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/SettingsPanelState.h"
@@ -82,7 +84,7 @@ public:
 
 
 
-        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 8, onIIe.size(), L"no card, the Memory, Sound, Storage and Other headings, every storage card, and the memory, sound and clock cards");
+        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 9, onIIe.size(), L"no card, the Memory, Sound, Storage and Other headings, every storage card, and the memory, sound, SoftCard and clock cards");
         Assert::IsTrue (onIIe[0].device.empty());
         Assert::IsTrue (onIIe[1].isHeading);
         Assert::AreEqual (std::string (kpszMemoryExpansionDevice), onIIe[2].device);
@@ -391,7 +393,7 @@ public:
         AssertSucceeded (st.SetSlotCard (2, "", error));
         AssertSucceeded (st.SetSlotCard (1, kpszSuperSerialCardDevice, error));
         AssertSucceeded (st.SetSlotCard (5, SettingsPanelState::kpszNetworkCardDevice, error));
-        AssertSucceeded (st.SetSerialCardSwitches ("0110110", "0101101"));
+        AssertSucceeded (st.SetSerialCardSwitches (1, "0110110", "0101101"));
         st.SetNetworkLanAccess (true);
         SaveAndReload (st, reloaded, kShipped);
 
@@ -441,7 +443,7 @@ public:
         AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
         choices = st.GetCardChoices();
 
-        Assert::AreEqual (std::wstring (L"Other"),              choices[choices.size() - 2].label);
+        Assert::AreEqual (std::wstring (L"Other"),              choices[choices.size() - 3].label);
         Assert::AreEqual (std::wstring (L"ThunderClock card"),  choices.back().label);
         Assert::AreEqual (std::string (kpszThunderClockDevice), choices.back().device);
         Assert::IsTrue   (choices.back().allowed);
@@ -552,6 +554,129 @@ public:
         Assert::AreEqual (std::string (kpszProFileCardDevice), st.GetHardware()[(size_t) SlotCards::FindSlot (st.GetHardware(), 4)].type);
         Assert::AreEqual (std::string (kpszProFileCardDevice), chosen);
         Assert::IsTrue   (st.RequiresReset());
+    }
+
+
+    //  An error in the serial card's options is found while another slot is
+    //  selected, and moving to it selects the card's slot. It has no effect
+    //  once the card is out of its slot.
+    TEST_METHOD (Page_FindsAnErrorInTheSerialCardsOptions)
+    {
+        constexpr int          kSerialSlot    = 2;
+        SettingsPanelState     st;
+        SlotsPage              page;
+        JsonValue              machine        = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom" } ]
+        })JSON");
+        SerialAttachmentView  & view           = page.GetSerialPage().GetAttachment();
+        IDxuiControl          * focused        = nullptr;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, { "tcp:1977", "" }, kSerialSlot));
+        page.SetState (&st);
+        page.SetOnFocusRequest ([&focused] (IDxuiControl * control) { focused = control; });
+        page.SelectSlot (kSerialSlot);
+        Assert::IsFalse (page.HasSerialError());
+
+        view.GetPortInput().SetFocused (true);
+        view.GetPortInput().OnChar     (L'x');
+        Assert::IsTrue (page.HasSerialError());
+
+        page.SelectSlot (kSerialSlot + 1);
+        Assert::IsTrue (page.HasSerialError());
+
+        page.FocusSerialError();
+        Assert::AreEqual (kSerialSlot, page.GetSelectedSlot());
+        Assert::IsTrue   (page.HasSerialError(), L"the text to correct is there");
+        Assert::IsTrue   (focused == &view.GetPortInput());
+
+        page.ChooseCard (0);
+        Assert::IsFalse  (page.HasSerialError(), L"the slot is empty");
+    }
+
+
+    //  The page needs the height of the tallest options in the machine, with
+    //  any slot selected, and the panel fills a taller page.
+    TEST_METHOD (Page_NeedsTheHeightOfItsTallestCard)
+    {
+        constexpr int       kSerialSlot = 2;
+        constexpr int       kPageBottom = 2000;
+        constexpr int       kPadPx      = 16;
+        SettingsPanelState  st;
+        SlotsPage           page;
+        DxuiDpiScaler       scaler;
+        JsonValue           machine     = Parse (kMachineJson);
+        JsonValue           withSerial  = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "slots": [ { "slot": 2, "device": "super-serial-card" } ]
+        })JSON");
+        int                 bare        = 0;
+        int                 serial      = 0;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.Layout   ({ 0, 0, 780, kPageBottom }, scaler);
+        bare = page.GetContentHeightPx();
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", withSerial, withSerial));
+        page.Rebuild();
+        serial = page.GetContentHeightPx();
+        Assert::IsTrue   (serial > bare, L"the serial card has the tallest options");
+        Assert::IsTrue   (serial < kPageBottom);
+        Assert::AreEqual (kPageBottom - kPadPx, (int) page.GetPanelRect().bottom);
+
+        for (int slot = SlotsPage::kFirstSlot; slot <= SlotsPage::kLastSlot; slot++)
+        {
+            page.SelectSlot (slot);
+            Assert::AreEqual (serial, page.GetContentHeightPx(), std::format (L"slot {}", slot).c_str());
+        }
+
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, SerialAttachmentChoice { "modem", {} }, kSerialSlot));
+        page.Rebuild();
+        Assert::IsTrue (page.GetContentHeightPx() > serial, L"a modem has more options");
+
+        page.Layout ({ 0, 0, 780, 100 }, scaler);
+        Assert::AreEqual ((int) page.GetPanelRect().bottom + kPadPx, page.GetContentHeightPx(), L"a short page is as tall as its options");
+    }
+
+    //  A slot whose running card differs from settings lists the running
+    //  card until a card is picked for it; then it lists the card picked.
+    TEST_METHOD (Page_ListsTheCardPickedForASlotWithARunningCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        int                 profile = -1;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+        page.SelectSlot (4);
+
+        Assert::AreNotEqual (std::wstring (L"ProFile interface card"), page.GetCardDropdown().GetItems()[(size_t) page.GetCardDropdown().GetSelectedIndex()]);
+
+        for (size_t i = 0; i < page.GetCardDropdown().GetItems().size(); i++)
+        {
+            if (page.GetCardDropdown().GetItems()[i] == L"ProFile interface card")
+            {
+                profile = (int) i;
+            }
+        }
+
+        Assert::IsTrue (profile >= 0);
+        page.ChooseCard (profile);
+
+        Assert::AreEqual (std::wstring (L"ProFile interface card"), page.GetCardDropdown().GetItems()[(size_t) page.GetCardDropdown().GetSelectedIndex()]);
     }
 
 
@@ -726,6 +851,163 @@ public:
     }
 
 
+    //  Both //e models have a row for the auxiliary slot, after slot 7. The
+    //  row is a tab stop, a RamWorks picked in it has a size, and either change
+    //  takes a restart.
+    TEST_METHOD (Page_AuxiliarySlotTakesItsCards)
+    {
+        JsonValue  machine = Parse (kMachineJson);
+
+
+
+        for (const char * machineId : { "Apple2e", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  st;
+            SettingsPanelState  reloaded;
+            SlotsPage           page;
+            DxuiDpiScaler       scaler;
+            JsonValue           saved;
+            DxuiComboBox      & box    = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+            DxuiComboBox      & memory = page.GetCountDropdown();
+
+            AssertSucceeded (st.LoadFromMachine (machineId, machine, machine));
+            page.SetState (&st);
+            page.Layout   (RECT { 0, 0, 760, 700 }, scaler);
+
+            Assert::IsTrue   (box.IsVisible());
+            Assert::AreEqual (IDxuiControl::kTabIndexGeometry, box.GetTabIndex());
+            Assert::IsTrue   (box.GetBounds().top >= page.GetSlotDropdown (SlotsPage::kLastSlot).GetBounds().bottom, L"below slot 7");
+            Assert::AreEqual (std::wstring (L"Extended 80-column card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+
+            box.OnFocusChanged (true);
+            Assert::AreEqual ((int) SlotsPage::kAuxSlot, page.GetSelectedSlot());
+            Assert::IsTrue   (page.GetPromptText().find (L"main board") != std::wstring::npos, page.GetPromptText().c_str());
+            Assert::IsFalse  (memory.IsVisible(), L"Apple's card has one size");
+
+            page.ChooseCard (1);
+            Assert::AreEqual (std::string (kpszPremiumSoftCard), st.GetPrefs().auxCard);
+            Assert::AreEqual (0, st.GetPrefs().auxMemoryKB);
+            Assert::IsTrue   (st.RequiresReset());
+            Assert::AreEqual (std::wstring (L"Microsoft Premium SoftCard IIe"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+            Assert::IsTrue   (page.GetPromptText().find (L"CP/M") != std::wstring::npos, page.GetPromptText().c_str());
+            Assert::IsFalse  (memory.IsVisible(), L"the SoftCard has one size");
+
+            page.ChooseCard (2);
+            Assert::AreEqual (std::string (kpszRamWorksDevice), st.GetPrefs().auxCard);
+            Assert::AreEqual (1024, st.GetPrefs().auxMemoryKB);
+            Assert::IsTrue   (st.RequiresReset());
+            Assert::IsTrue   (page.GetPromptText().find (L"RamWorks III adds") != std::wstring::npos, page.GetPromptText().c_str());
+            Assert::AreEqual (std::wstring (L"RamWorks III"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+            Assert::IsTrue   (memory.IsVisible());
+            Assert::IsTrue   (memory.GetItems() == std::vector<std::wstring> { L"256 KB", L"512 KB", L"1 MB", L"1.5 MB", L"3 MB" });
+            Assert::AreEqual (std::wstring (L"1 MB"), memory.GetItems()[(size_t) memory.GetSelectedIndex()]);
+            Assert::AreEqual (IDxuiControl::kTabIndexGeometry, memory.GetTabIndex());
+
+            page.ChooseDriveCount (4);
+            Assert::AreEqual (3072, st.GetPrefs().auxMemoryKB);
+
+            page.ChooseCard (2);
+            Assert::AreEqual (3072, st.GetPrefs().auxMemoryKB, L"picking the same card doesn't change its size");
+            Assert::AreEqual (std::wstring (L"64K RAM + 3 MB RamWorks card in the auxiliary slot (3,136K total)"), st.GetRamSummary());
+
+            saved = st.BuildCurrentJson();
+            AssertSucceeded  (reloaded.LoadFromMachine (machineId, machine, saved));
+            Assert::AreEqual (std::string (kpszRamWorksDevice), reloaded.GetPrefs().auxCard);
+            Assert::AreEqual (3072, reloaded.GetPrefs().auxMemoryKB);
+            Assert::IsFalse  (reloaded.RequiresReset());
+
+            reloaded.SetAuxMemoryKB (512);
+            Assert::IsTrue   (reloaded.RequiresReset(), L"a new size takes a restart");
+
+            page.ChooseCard (0);
+            Assert::IsTrue   (st.GetPrefs().auxCard.empty());
+            Assert::AreEqual (std::wstring (L"128K RAM"), st.GetRamSummary());
+            Assert::IsFalse  (st.RequiresReset());
+            Assert::IsTrue   (Write (st.BuildCurrentJson()).find ("aux") == std::string::npos, L"Apple's card isn't written");
+        }
+    }
+
+
+    //  A machine picked while the auxiliary slot's row is selected can have no
+    //  such row. It is hidden then, and slot 1 is selected.
+    TEST_METHOD (Page_AuxiliarySlotIsHiddenOnOtherMachines)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        DxuiDpiScaler       scaler;
+        JsonValue           machine = Parse (kMachineJson);
+        int                 height  = 0;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState   (&st);
+        page.Layout     (RECT { 0, 0, 760, 100 }, scaler);
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        height = page.GetContentHeightPx();
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        page.Rebuild();
+
+        Assert::IsFalse  (page.GetSlotDropdown (SlotsPage::kAuxSlot).IsVisible());
+        Assert::AreEqual (1, page.GetSelectedSlot());
+        Assert::IsFalse  (page.GetSlotDropdown (1).IsQuiet());
+        Assert::IsTrue   (page.GetContentHeightPx() < height, L"the page is a row shorter");
+
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        Assert::AreEqual ((int) SlotsPage::kLastSlot, page.GetSelectedSlot());
+    }
+
+
+    //  The auxiliary slot lists a running card that differs from settings,
+    //  until a card is picked for it.
+    TEST_METHOD (Page_AuxiliarySlotListsItsRunningCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        DxuiComboBox      & box     = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState              (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "RamWorks III (1 MB)", "Extended 80-column card" } });
+        page.SelectSlot            (SlotsPage::kAuxSlot);
+        Assert::IsTrue (box.GetItems()[(size_t) box.GetSelectedIndex()].starts_with (L"RamWorks III"));
+
+        page.ChooseCard (0);
+        Assert::AreEqual (std::wstring (L"Extended 80-column card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+    }
+
+
+    //  A machine document with no size, with one the card wasn't sold in, or
+    //  with a card Casso doesn't have.
+    TEST_METHOD (TheAuxiliaryCardInADocumentIsRead)
+    {
+        SettingsPanelState  st;
+        JsonValue           stock  = Parse (kMachineJson);
+        JsonValue           noSize = Parse (R"({ "name": "Apple //e", "slots": [], "auxCard": "ramworks" })");
+        JsonValue           odd    = Parse (R"({ "name": "Apple //e", "slots": [], "auxCard": "ramworks", "auxMemoryKB": 2048 })");
+        JsonValue           other  = Parse (R"({ "name": "Apple //e", "slots": [], "auxCard": "another-card" })");
+
+
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2e", stock, noSize));
+        Assert::AreEqual (1024, st.GetPrefs().auxMemoryKB);
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2e", stock, odd));
+        Assert::AreEqual (1536, st.GetPrefs().auxMemoryKB);
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2e", stock, other));
+        Assert::AreEqual (0, st.GetPrefs().auxMemoryKB);
+        Assert::IsTrue   (Write (st.BuildCurrentJson()).find (R"("auxCard":"another-card")") != std::string::npos, L"the document's card is saved again");
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2c", stock, noSize));
+        Assert::IsTrue   (st.GetPrefs().auxCard.empty(), L"a //c has no auxiliary slot");
+    }
+
+
     //  Only the selected slot's card is drawn as a dropdown. A click on
     //  another slot's card selects that slot and focuses its dropdown
     //  without opening it.
@@ -792,6 +1074,111 @@ public:
         Assert::IsTrue (page.GetPromptText().ends_with (L" has no options."));
     }
 
+
+    //  A parallel card put in a slot has the printer, also when another
+    //  connector has it, and its panel has the "Attached" dropdown in place
+    //  of the note for a card with no options.
+    TEST_METHOD (Page_ANewParallelCardHasThePrinter)
+    {
+        using Kind = PrinterConnection::Kind;
+
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [
+                { "slot": 1, "device": "parallel-printer" },
+                { "slot": 6, "device": "disk-ii", "rom": "Disk2.rom", "ports": [ "disk-ii-drive", "disk-ii-drive" ] }
+            ]
+        })JSON");
+        DxuiDpiScaler       scaler;
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (5, kpszParallelPrinterDevice, error));
+
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 }, { Kind::ParallelCard, 5 } });
+
+        page.SetState (&st);
+        page.SelectSlot (5);
+        page.Layout ({ 0, 0, 1000, 700 }, scaler);
+
+        Assert::IsTrue   (page.GetPromptText().empty(), page.GetPromptText().c_str());
+        Assert::IsTrue   (page.GetParallelPane().GetDropdown().IsVisible());
+        Assert::AreEqual ((int) ParallelCardPane::kPrinterChoice, page.GetParallelPane().GetDropdown().GetSelectedIndex());
+
+        page.SelectSlot (6);
+        page.Layout ({ 0, 0, 1000, 700 }, scaler);
+        Assert::IsFalse (page.GetParallelPane().GetDropdown().IsVisible(), L"another card's panel doesn't have it");
+    }
+
+
+    //  With two Super Serial Cards, the panel edits the one in the selected
+    //  slot.
+    TEST_METHOD (Page_TheSecondSerialCardIsTheOneEdited)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [
+                { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true },
+                { "slot": 4, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true, "ports": [ "modem" ] }
+            ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (4);
+
+        Assert::AreEqual (std::string ("modem"), page.GetSerialPage().GetAttachment().GetChoice().device);
+
+        page.GetSerialPage().GetRestoreButton().Click();
+
+        Assert::AreEqual (std::string(), st.GetSerialAttachment (SerialPortId::Card, 4).device);
+
+        page.SelectSlot (2);
+        Assert::AreEqual (std::string(), page.GetSerialPage().GetAttachment().GetChoice().device, L"the first card's connector");
+    }
+
+
+    //  A card that has the printer is no longer one of the printer's
+    //  connections once it is replaced or removed.
+    TEST_METHOD (ReplacingOrRemovingACardRemovesItsPrinterConnection)
+    {
+        using Kind = PrinterConnection::Kind;
+
+        SettingsPanelState  st;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [
+                { "slot": 1, "device": "parallel-printer" },
+                { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true, "ports": [ "imagewriter" ] }
+            ]
+        })JSON");
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 }, { Kind::SerialCard, 2 } });
+
+        AssertSucceeded (st.SetSlotCard (1, kpszProFileCardDevice, error));
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialCard, 2 } }, L"the parallel card was replaced");
+
+        AssertSucceeded (st.SetSlotCard (2, "", error));
+        Assert::IsTrue (st.GetPrinterConnections().empty(), L"the serial card was removed");
+    }
 
     //  A note icon is a tab stop only from its slot's dropdown, and the
     //  dropdown leaves room after the card's name for it.
@@ -960,6 +1347,108 @@ public:
     }
 
 
+    //  Only a slot with a change has a running card that differs.
+    TEST_METHOD (RunningCards_FindTheSlotsThatDiffer)
+    {
+        std::vector<MachineCardChange>  changes = { { "Slot 4", "Empty", "Mockingboard A (sound)" },
+                                                    { "Port serial1", "Empty", "ImageWriter II" },
+                                                    { "Slot 7", "Uthernet II", "Empty" } };
+
+
+
+        Assert::AreEqual (0,  SlotsPage::FindRunningChange (changes, 4));
+        Assert::AreEqual (2,  SlotsPage::FindRunningChange (changes, 7));
+        Assert::AreEqual (-1, SlotsPage::FindRunningChange (changes, 1));
+        Assert::AreEqual (-1, SlotsPage::FindRunningChange ({}, 4));
+    }
+
+
+    //  A running card's description matches its choice, with the drives on
+    //  its ports and a settings difference ignored. A card turned off is an
+    //  empty slot.
+    TEST_METHOD (RunningCards_FindTheRunningChoice)
+    {
+        std::vector<SlotCardChoice>  choices = SlotCards::GetChoices ("Apple2e", {});
+        int                          profile = -1;
+        std::string                  name;
+
+
+
+        for (size_t i = 0; i < choices.size(); i++)
+        {
+            profile = (choices[i].device == kpszProFileCardDevice) ? (int) i : profile;
+        }
+
+        Assert::IsTrue (profile >= 0);
+        name = TextEncoding::WideToUtf8 (choices[(size_t) profile].label);
+
+        Assert::AreEqual (0,       SlotsPage::FindRunningChoice (choices, "Empty"));
+        Assert::AreEqual (0,       SlotsPage::FindRunningChoice (choices, name + " (turned off)"));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name + ": ProFile"));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name + " (different settings)"));
+        Assert::AreEqual (-1,      SlotsPage::FindRunningChoice (choices, "No such card"));
+    }
+
+
+    //  A slot's note follows the running card's tip after a blank line,
+    //  and a slot without a note has the running card's tip alone.
+    TEST_METHOD (RunningCards_TipIncludesTheSlotNote)
+    {
+        Assert::AreEqual (std::wstring (L"Running.\n\nNote."), SlotsPage::MakeRunningSlotTip (L"Running.", L"Note."));
+        Assert::AreEqual (std::wstring (L"Running."),          SlotsPage::MakeRunningSlotTip (L"Running.", L""));
+    }
+
+    //  A slot whose running card differs lists the running card, with an
+    //  info tip that contains the card in settings, and the page has the
+    //  infobar. Slot 4 in settings has its card.
+    TEST_METHOD (Page_ListsTheRunningCardWithATip)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        MachineCardChange   change { "Slot 4", "Empty", "Mockingboard C (sound)" };
+        DxuiComboBox      * slot4   = nullptr;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { change });
+        slot4 = &page.GetSlotDropdown (4);
+
+        Assert::AreEqual (std::wstring (L"Empty"), slot4->GetItems()[(size_t) slot4->GetSelectedIndex()]);
+        Assert::IsTrue   (page.GetRunningTip (4).IsVisible());
+        Assert::IsTrue   (page.GetRunningTip (4).IsFocusable(), L"the tip is a tab stop");
+        Assert::AreEqual (HardwarePage::MakeRunningCardTip (change, L"Apple //e"), page.GetRunningTip (4).GetText());
+        Assert::IsFalse  (page.GetRunningTip (6).IsVisible());
+        Assert::IsFalse  (page.GetAdviceTip (4).IsVisible(), L"the running tip includes the note");
+        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
+        Assert::AreEqual (HardwarePage::MakeRunningCardsNotice (L"Apple //e"), page.GetRunningCardsNotice().GetText());
+        Assert::IsTrue   (st.IsSlotFilled (4), L"slot 4 is filled in settings");
+    }
+
+
+    //  The running cards are another machine's, so the page lists the
+    //  settings.
+    TEST_METHOD (Page_RunningCardsHiddenForAnotherMachine)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2Plus", L"Apple ][+", { { "Slot 4", "Empty", "Mockingboard C (sound)" } });
+
+        Assert::IsFalse (page.GetRunningTip (4).IsVisible());
+        Assert::IsFalse (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsTrue  (page.GetSlotDropdown (4).GetItems()[(size_t) page.GetSlotDropdown (4).GetSelectedIndex()].starts_with (L"Mockingboard"));
+    }
+
+
     //  A second Super Serial Card is listed but can't be picked, and the
     //  card's slot has it as a choice.
     TEST_METHOD (Page_OneSuperSerialCard)
@@ -988,5 +1477,70 @@ public:
 
         Assert::IsFalse (st.IsSlotFilled (1), L"slot 1 stays empty");
         Assert::AreEqual (std::wstring (L"Settings has options for one Super Serial Card, and it's in slot 2."), page.GetPromptText());
+    }
+
+
+    //  Every machine with slots offers the SoftCard, no machine starts with
+    //  one, and the saved entry has only its slot and device.
+    TEST_METHOD (SoftCard_OfferedAndSaved)
+    {
+        for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced" })
+        {
+            SettingsPanelState           st;
+            SettingsRecordingSink        sink;
+            JsonValue                    machine = Parse (kMachineJson);
+            JsonValue                    out;
+            std::wstring                 error;
+            std::vector<SlotCardChoice>  choices;
+            int                          index   = -1;
+
+
+
+            AssertSucceeded (st.LoadFromMachine (machineId, machine, machine));
+            choices = st.GetCardChoices();
+
+            Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & choice)
+                                         { return choice.device == kpszSoftCardDevice && choice.allowed && choice.label == L"Microsoft Z-80 SoftCard"; }));
+            Assert::IsTrue (std::none_of (st.GetHardware().begin(), st.GetHardware().end(), [] (const HardwareEntry & entry)
+                                          { return entry.type == kpszSoftCardDevice; }));
+
+            AssertSucceeded (st.SetSlotCard (4, kpszSoftCardDevice, error));
+            index = SlotCards::FindSlot (st.GetHardware(), 4);
+            Assert::AreEqual (std::string ("Slot 4: Microsoft Z-80 SoftCard"), st.GetHardware()[(size_t) index].displayName);
+            Assert::IsTrue   (st.RequiresReset());
+
+            st.Apply (sink, out);
+            Assert::IsTrue (Write (out).find (R"("slot":4,"device":"softcard")") != std::string::npos);
+        }
+    }
+
+
+    //  The machine steps one Z80, so a second SoftCard can't be picked.
+    TEST_METHOD (Page_OneSoftCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "slots": [ { "slot": 4, "device": "softcard" } ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (5);
+
+        for (int i = 0; i < (int) page.GetSlotDropdown (5).GetItems().size(); i++)
+        {
+            if (page.GetSlotDropdown (5).GetItems()[(size_t) i].starts_with (L"Microsoft Z-80 SoftCard"))
+            {
+                page.ChooseCard (i);
+            }
+        }
+
+        Assert::IsFalse (st.IsSlotFilled (5), L"slot 5 stays empty");
+        Assert::AreEqual (std::wstring (L"Only one SoftCard can be installed."), page.GetPromptText());
     }
 };

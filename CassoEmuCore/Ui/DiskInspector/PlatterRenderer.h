@@ -71,6 +71,10 @@ public:
     void     SetPalette (const DiskInspectorPalette & palette);
     HRESULT  Render     (const DxuiCustomDrawArgs & args, const PlatterPlacement & view);
 
+    //  Whether Initialize succeeded for `pDevice`. The window's device changes
+    //  when the system removes it, as a driver update does.
+    bool     IsReadyFor (const ID3D11Device * pDevice) const { return m_raster != nullptr && m_device.Get() == pDevice; }
+
     //  Whether the next draw uploads the rings.
     bool     IsDirty    () const { return m_isDirty; }
 
@@ -112,7 +116,7 @@ private:
     HRESULT      EnsureKinds (UINT rows);
     static void  ToFloat4    (uint32_t argb, float (&out)[4]);
 
-    ID3D11Device                      * m_device       = nullptr;   // non-owning
+    ComPtr<ID3D11Device>                m_device;
     ComPtr<ID3D11VertexShader>          m_vs;
     ComPtr<ID3D11PixelShader>           m_ps;
     ComPtr<ID3D11Buffer>                m_constants;

@@ -4,7 +4,10 @@
 #include "Widgets/DxuiListView.h"
 #include "Core/DxuiIconImage.h"
 #include "Theme/DxuiColor.h"
+#include "Theme/DxuiRowLook.h"
 #include "Theme/DxuiVisualStyleCheckBox.h"
+#include "Core/DxuiTip.h"
+#include "Widgets/DxuiPopupMenu.h"
 
 
 
@@ -63,6 +66,7 @@ void DxuiListView::SetColumns (std::vector<Column> cols)
     m_columnSizing.m_overrideWPx.assign (m_columns.size(), -1);
 
     m_header.MatchColumnCount (m_columns.size());
+    m_columnSizing.RequeueFitTexts();
 
     // NOTE: deliberately does NOT ResetAutoFit. Consumers re-issue
     // SetColumns on width / visibility changes (and per mouse-move
@@ -95,15 +99,25 @@ void DxuiListView::SetRows (std::vector<std::vector<Cell>> rows)
     m_rowProvider = nullptr;
     m_rowSource   = nullptr;
 
+    //  A text selection is places in the text, and text that changed under it
+    //  no longer has what was selected.
+    if (m_textSelect.HasSelection() && !HasSameText (m_rowData, rows))
+    {
+        m_textSelect.Clear();
+    }
+
     m_rowData = std::move (rows);
     m_rows.InvalidateRowHeights();
 
-    //  NOT RE-MEASURED HERE. Measuring walks every cell of every row through
-    //  the text renderer, and a folder of a few thousand files paid that on
-    //  every refill. Columns are sized once for the view and then left alone,
-    //  as Explorer's are; a divider double-click re-fits one on demand.
+    //  NOT RE-MEASURED HERE, unless asked. Measuring walks every cell of every
+    //  row through the text renderer, and a folder of a few thousand files paid
+    //  that on every refill. Columns are sized once for the view and then left
+    //  alone, as Explorer's are; a divider double-click re-fits one on demand.
+    //  A small list whose rows change every refresh opts in instead.
+    m_columnSizing.m_measureDirty = m_columnSizing.m_measureDirty || m_refitOnSetRows;
 
     ClampTopAfterCountChange (wasSticky);
+    RefreshFindMarks();
 }
 
 
@@ -196,6 +210,253 @@ void DxuiListView::SetRowProvider (int rowCount, RowProvider provider)
     m_rowData.clear();
 
     ClampTopAfterCountChange (wasSticky);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::SelectMatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiFindResult DxuiListView::SelectMatch (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex, bool forward, int & outIndex, int & outCount)
+{
+    DxuiFindResult  result = m_find.SelectMatch (needle, matchCase, wholeWord, isRegex, forward, outIndex, outCount);
+
+
+
+    RefreshFindMarks();
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::SelectMatchInView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiFindResult DxuiListView::SelectMatchInView (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex, int & outIndex, int & outCount)
+{
+    DxuiFindResult  result = m_find.SelectMatchInView (needle, matchCase, wholeWord, isRegex, outIndex, outCount);
+
+
+
+    RefreshFindMarks();
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::KeepRowClearOfFind
+//
+//  The rows the find box covers count from the top of the list, the header
+//  among them, so a row in them is scrolled down to the first row below.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::KeepRowClearOfFind (int row)
+{
+    int  rowH    = GetRowHeightPx();
+    int  covered = 0;
+
+
+
+    if (m_findCoveredPx <= 0 || rowH <= 0 || row < m_topRow)
+    {
+        return;
+    }
+
+    covered = (m_findCoveredPx + rowH - 1) / rowH;
+
+    if (row - m_topRow < covered)
+    {
+        SetTopRow ((std::max) (0, row - covered));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::SetMarkedRows
+//
+//  The scrollbar has the ranges as fractions of the rows, so the host sets them
+//  again after the number of rows changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SetMarkedRows (RowRanges ranges, uint32_t argb)
+{
+    float                                 count = (float) (std::max) (GetRowCount(), 1);
+    std::vector<std::pair<float, float>>  strips;
+
+
+
+    m_markedRows     = std::move (ranges);
+    m_markedRowsArgb = argb;
+
+    for (const auto & [first, end] : m_markedRows)
+    {
+        strips.push_back ({ (float) first / count, (float) end / count });
+    }
+
+    m_scrollbars.m_vertScroll.SetStrips (std::move (strips), argb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::IsRowMarked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::IsRowMarked (int row) const
+{
+    RowRanges::const_iterator  after = std::ranges::upper_bound (m_markedRows, row, {}, &std::pair<int, int>::first);
+
+
+
+    return after != m_markedRows.begin() && row < std::prev (after)->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::ClearFindHighlights
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::ClearFindHighlights()
+{
+    m_find.ClearHighlights();
+    m_scrollbars.m_vertScroll.ClearMarks();
+    RefreshFindMarks();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::HighlightFindMatches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::HighlightFindMatches (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex)
+{
+    m_find.HighlightMatches (needle, matchCase, wholeWord, isRegex);
+    RefreshFindMarks();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::GetFindRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<int, int>> DxuiListView::GetFindRows() const
+{
+    std::vector<std::pair<int, int>>  ranges = { { 0, GetRowCount() } };
+
+
+
+    if (m_findRowSource)
+    {
+        ranges = m_findRowSource();
+    }
+
+    for (std::pair<int, int> & range : ranges)
+    {
+        range.first  = std::clamp (range.first,  0,           GetRowCount());
+        range.second = std::clamp (range.second, range.first, GetRowCount());
+    }
+
+    return ranges;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::SetScrollMarks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SetScrollMarks (std::vector<DxuiScrollbar::Mark> marks)
+{
+    m_scrollbars.m_vertScroll.SetMarks (std::move (marks), m_find.GetMatchArgb(), m_find.GetCurrentArgb());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::RefreshFindMarks
+//
+//  A mark for each row with a match, at the row's middle down the rows, and
+//  the selected match's row marked as the current one. The marks of a list
+//  whose host scrolls it are the host's, and aren't changed here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::RefreshFindMarks()
+{
+    std::vector<DxuiScrollbar::Mark>  marks;
+    int                               rows    = GetRowCount();
+    int                               last    = -1;
+    int                               current = m_find.GetCurrent().has_value() ? m_find.GetCurrent()->row : (m_find.IsActive() ? m_selectedRow : -1);
+
+
+
+    if (m_scrollbars.m_vertModel.has_value())
+    {
+        return;
+    }
+
+    if (!m_find.IsActive() || rows <= 0)
+    {
+        m_scrollbars.m_vertScroll.ClearMarks();
+        return;
+    }
+
+    for (const FindSpot & spot : m_find.GetSpots())
+    {
+        if (spot.row != last)
+        {
+            marks.push_back ({ ((float) spot.row + 0.5f) / (float) rows, spot.row == current });
+            last = spot.row;
+        }
+    }
+
+    SetScrollMarks (std::move (marks));
 }
 
 
@@ -366,6 +627,9 @@ void DxuiListView::SetSelectedRow (int r)
         return;
     }
 
+    //  With one row selected at a time, a selected header is no longer selected.
+    m_focusGroup = m_multiSelect ? m_focusGroup : -1;
+
     EnsureVisible (r);
     m_focusGroup  = -1;
     m_selectedRow = r;
@@ -452,6 +716,29 @@ void DxuiListView::SetSelectedRows (std::vector<int> rows, int anchor)
 bool DxuiListView::IsRowSelected (int row) const
 {
     return std::binary_search (m_selectedRows.begin(), m_selectedRows.end(), row);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRowLook
+//
+//  While the focus rectangle is hidden, the row the keyboard is on is drawn as
+//  the other rows of a multiple selection are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiRowLook DxuiListView::GetRowLook (bool isSelected, bool isKeyboardRow, bool isHovered) const
+{
+    bool  isCueShown = IsFocusCueVisible();
+    bool  isMultiple = m_selectedRows.size() > 1;
+
+
+
+    return DxuiRowLook::Resolve (*m_theme, isSelected, isKeyboardRow && (isCueShown || !isMultiple), isHovered, m_listFocused, isCueShown);
 }
 
 
@@ -622,6 +909,40 @@ void DxuiListView::PruneSelection()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListView::GetKeyboardMenuPoint
+//
+//  The selected row's name in Details, or its label in an icon view. A row
+//  not yet laid out, or none selected, has the rows' top left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+POINT DxuiListView::GetKeyboardMenuPoint()
+{
+    int    row  = m_selectedRow;
+    RECT   name = {};
+    POINT  at   = { m_boundsDip.left, m_boundsDip.top + GetHeaderHeightPx() };
+
+
+
+    if (row >= 0 && row < GetRowCount())
+    {
+        EnsureVisible (row);
+
+        if (GetCellTextRectPx (row, 0, name))
+        {
+            at = { m_boundsDip.left + (std::max) (name.left, 0L), m_boundsDip.top + name.bottom };
+        }
+    }
+
+    return at;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EnsureVisible
 //
 //  Scroll the minimum needed to bring `row` into the visible window. Unlike
@@ -741,6 +1062,10 @@ LPCWSTR DxuiListView::GetCursorForPoint (POINT clientPx) const
     {
         cursor = IDC_SIZEWE;
     }
+    else if (m_textSelect.IsEnabled() && m_textSelect.IsOverCellText (POINT { lx, ly }))
+    {
+        cursor = IDC_IBEAM;
+    }
 
     return cursor;
 }
@@ -796,7 +1121,10 @@ int DxuiListView::GetColumnsRightPx() const
 
 int DxuiListView::HitTestRow (int xPx, int yPx) const
 {
-    int  line = 0;
+    int               line  = 0;
+    int               right = 0;
+    std::vector<int>  colXPx;
+    std::vector<int>  colWPx;
 
 
 
@@ -870,7 +1198,7 @@ DxuiListView::Palette DxuiListView::MakePalette() const
     pal.fg       = m_theme->Foreground();
     pal.fgDim    = (pal.fg & 0x00FFFFFFu) | 0xA0000000u;
     pal.hdrFg    = m_theme->HeadingForeground();
-    pal.bgRow    = (m_rowBackground != 0) ? m_rowBackground : m_theme->ContentBackground();
+    pal.bgRow    = GetRowBackground (*m_theme);
     pal.bgHover  = m_theme->ContentHover();
     pal.bgSel    = m_textSelectionColors ? m_theme->SelectionBackground() : m_theme->ContentSelection();
     pal.edgeSel  = m_textSelectionColors ? 0u : m_theme->ContentSelectionEdge();
@@ -879,6 +1207,7 @@ DxuiListView::Palette DxuiListView::MakePalette() const
     //  File Explorer's search match: a yellow box, filled faintly and edged.
     pal.matchBg   = 0x59E8D44Du;
     pal.matchEdge = (DxuiColor::ComputeRelativeLuminance (pal.bgRow) < 0.5f) ? 0xFFC8B43Cu : 0xFFB59B00u;
+    pal.textSel   = m_theme->SelectionBackground();
 
     return pal;
 }
@@ -969,13 +1298,14 @@ void DxuiListView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) cons
 
     BAIL_OUT_IF (m_theme == nullptr || m_columns.empty(), S_OK);
 
-    //  Names drawn by GDI's advances, as Explorer's list draws them; its
-    //  columns are sized and its names cut by the same measure.
-    gdiText = text.SetGdiClassicText (true);
+    //  A list set to GDI's metrics draws its text by GDI's advances, as
+    //  Explorer's list does, and sizes its columns and cuts its names by the
+    //  same measure.
+    gdiText = text.SetGdiClassicText (m_gdiTextMetrics);
 
     pal = MakePalette();
 
-    if (m_columnSizing.m_measuredWPx.size() != m_columns.size() || (m_columnSizing.m_preciseAutoFit && m_columnSizing.m_measureDirty))
+    if (m_columnSizing.m_measuredWPx.size() != m_columns.size() || (m_columnSizing.m_preciseAutoFit && m_columnSizing.m_measureDirty) || !m_columnSizing.m_pendingFitTexts.empty())
     {
         m_columnSizing.MeasureColumnsPx (text);
         m_columnSizing.m_measureDirty = false;
@@ -1003,7 +1333,7 @@ void DxuiListView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) cons
     {
         hr = text.PushClipRect (x, y, layoutW, contentH);
         IGNORE_RETURN_VALUE (hr, S_OK);
-        painter.PushClipRect (x, y, layoutW, contentH);
+        painter.PushClip (x, y, layoutW, contentH);
     }
 
     //  The rows first and the header over them, so a row drawn partly above
@@ -1022,7 +1352,7 @@ void DxuiListView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) cons
         {
             hr = text.PushClipRect (x, y + bodyTop, layoutW, contentH - bodyTop);
             IGNORE_RETURN_VALUE (hr, S_OK);
-            painter.PushClipRect (x, y + bodyTop, layoutW, contentH - bodyTop);
+            painter.PushClip (x, y + bodyTop, layoutW, contentH - bodyTop);
         }
 
         m_rows.Paint (painter, text, pal, x, y, layoutW, firstRow, lastRow, colXPx, colWPx);
@@ -1032,7 +1362,7 @@ void DxuiListView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) cons
         {
             hr = text.PopClipRect();
             IGNORE_RETURN_VALUE (hr, S_OK);
-            painter.PopClipRect();
+            painter.PopClip();
         }
     }
 
@@ -1047,7 +1377,7 @@ void DxuiListView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) cons
     {
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
-        painter.PopClipRect();
+        painter.PopClip();
     }
 
     if (!m_contentHidden)
@@ -1159,7 +1489,12 @@ bool DxuiListView::QueryCommand (DxuiStandardCommand command, bool & outEnabled)
     }
     else if (command == DxuiStandardCommand::Copy && m_ownerHwnd != nullptr)
     {
-        outEnabled = !m_selectedRows.empty();
+        outEnabled = m_textSelect.HasSelection() || !m_selectedRows.empty();
+        handled    = true;
+    }
+    else if (command == DxuiStandardCommand::Paste && m_onPaste)
+    {
+        outEnabled = true;
         handled    = true;
     }
 
@@ -1190,6 +1525,10 @@ bool DxuiListView::InvokeCommand (DxuiStandardCommand command)
     else if (handled && enabled && command == DxuiStandardCommand::Copy)
     {
         DxuiClipboard::SetText (m_ownerHwnd, GetSelectionText());
+    }
+    else if (handled && enabled && command == DxuiStandardCommand::Paste)
+    {
+        m_onPaste();
     }
 
     return handled;
@@ -1279,10 +1618,22 @@ void DxuiListView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     // Paint below (the per-paint palette), so this is safe.
     m_theme = &theme;
 
+    //  With grow-to-visible-rows on, new rows or a new scroll position grow
+    //  the fitted columns to the rows on screen, measured as they are drawn.
+    if (m_growToVisible && (m_rowsVersion != m_grownRowsVersion || GetRowCount() != m_grownRowCount || m_topRow != m_grownTopRow))
+    {
+        m_grownRowsVersion = m_rowsVersion;
+        m_grownRowCount    = GetRowCount();
+        m_grownTopRow      = m_topRow;
+
+        m_columnSizing.QueueGrowsToVisibleRows();
+    }
+
     //  Before the pass below, so the frame draws the width a fit asked for.
     //  Here rather than inside that pass because a width is real state, and
     //  measuring needs the renderer only the paint holds.
     m_columnSizing.ApplyPendingFit (text);
+    m_columnSizing.ApplyAutoGrows  (text);
 
     //  Small icons and List size their columns to the names, so the names
     //  are measured before the pass lays anything out.
@@ -1348,7 +1699,8 @@ bool DxuiListView::TryGetHoverState (uint64_t & outState) const
 //  Self-contained mouse handling. ev.positionDip is in the parent's
 //  coordinates, as for every control; the list subtracts its bounds to get
 //  the 0-based point its hit-test accessors take. Dispatches by event kind
-//  and returns true when the list consumed it.
+//  and returns true when the list consumed it. The release of the right
+//  button is left to the window, which opens the menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1369,7 +1721,7 @@ bool DxuiListView::OnMouse (const DxuiMouseEvent & ev)
         case DxuiMouseEventKind::Move:  handled = (ev.button != DxuiMouseButton::Left && IsInteracting())
                                                   ? OnRelease (lx, ly, inside)
                                                   : OnDrag    (lx, ly, inside);     break;
-        case DxuiMouseEventKind::Up:    handled = OnRelease (lx, ly, inside);      break;
+        case DxuiMouseEventKind::Up:    handled = ev.button != DxuiMouseButton::Right && OnRelease (lx, ly, inside); break;
         case DxuiMouseEventKind::Wheel: handled = m_scrollbars.OnWheel (ev, inside);          break;
         case DxuiMouseEventKind::Leave: m_homeHoverAction = -1; SetHoveredRow (-1); m_grouping.ClearHover(); m_header.OnHover (-1, -1, false); break;
         default:                                                                            break;
@@ -1387,12 +1739,12 @@ bool DxuiListView::OnMouse (const DxuiMouseEvent & ev)
 //  OnPress
 //
 //  Left-press priority chain: the scrollbars, then the header's dividers and
-//  columns, then a group's header, then a data row, then empty space, which
+//  columns, then a check box or a tree row's chevron, then a group's header, then a data row, then empty space, which
 //  starts a rubber band, as in Explorer: between items, below the last row,
 //  or past the last column. Without multiple selection, a plain click on the
 //  empty space below the rows selects nothing. A left-press anywhere inside
-//  the list is consumed so the host can claim focus. (Right-click stays with
-//  the host: its menu content is host-specific.)
+//  the list is consumed so the host can focus the list. A right-press selects
+//  only when the list has a context menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1401,6 +1753,11 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
     int  row = -1;
 
 
+
+    if (ev.button == DxuiMouseButton::Right && inside && m_contextMenu && m_enabled)
+    {
+        return OnContextPress (lx, ly);
+    }
 
     if (ev.button != DxuiMouseButton::Left || !inside)
     {
@@ -1414,7 +1771,7 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
 
     row = HitTestRow (lx, ly);
 
-    if (m_rows.OnCheckPress (lx, row))
+    if (m_rows.OnCheckPress (lx, ly, row) || m_rows.OnChevronPress (lx, ly, row))
     {
         m_checkPressed = true;
         return true;
@@ -1422,7 +1779,7 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
 
     if (m_onCheckToggled && m_items.IsOnItemCheckBox (row, lx, ly))
     {
-        m_onCheckToggled (row);
+        m_onCheckToggled (row, 0, GetRowCells (row).empty() || GetRowCells (row)[0].check != Cell::Check::On);
         m_checkPressed = true;
         return true;
     }
@@ -1436,9 +1793,13 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
         return true;
     }
 
-    if (m_grouping.OnPress (lx, ly) || m_rows.OnPress (ev, row))
+    if (m_grouping.OnPress (lx, ly))
     {
         // Taken.
+    }
+    else if (m_rows.OnPress (ev, row))
+    {
+        m_textSelect.OnPress (lx, ly, ev.ctrl);
     }
     else if (m_multiSelect && (IsItemsView() || ly >= GetHeaderHeightPx() + (m_showHeader ? GetHeaderGapPx() : 0)))
     {
@@ -1458,6 +1819,82 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnContextPress
+//
+//  A right-press on a selected row doesn't change the selection, so the menu acts on
+//  every selected row. One on another row selects it, and one on the empty
+//  space selects nothing. The header has no menu here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::OnContextPress (int lx, int ly)
+{
+    int  row = HitTestRow (lx, ly);
+
+
+
+    if (ly < GetHeaderHeightPx())
+    {
+        return false;
+    }
+
+    if (row < 0)
+    {
+        ClearSelection();
+    }
+    else if (!IsRowSelected (row))
+    {
+        ClickRow (row, false, false);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetContextMenu  (IDxuiControl override)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    int  lx  = request.pointPx.x - m_boundsDip.left;
+    int  ly  = request.pointPx.y - m_boundsDip.top;
+    int  row = m_selectedRow;
+
+
+
+    if (!m_contextMenu || !m_enabled || (!request.isKeyboard && (!PtInRect (&m_boundsDip, request.pointPx) || ly < GetHeaderHeightPx())))
+    {
+        return false;
+    }
+
+    if (request.isKeyboard)
+    {
+        row   = (row < GetRowCount()) ? row : -1;
+        outAt = GetKeyboardMenuPoint();
+    }
+    else
+    {
+        row   = HitTestRow (lx, ly);
+        outAt = request.pointPx;
+    }
+
+    outItems = m_contextMenu (row);
+
+    return !outItems.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnDrag
 //
 //  Drives an in-progress resize, header, thumb, band or selection drag;
@@ -1468,7 +1905,7 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
 
 bool DxuiListView::OnDrag (int lx, int ly, bool inside)
 {
-    if (m_header.OnDrag (lx) || m_scrollbars.OnDrag (lx, ly) || m_band.OnDrag (lx, ly) || m_rows.OnDrag (ly))
+    if (m_header.OnDrag (lx) || m_scrollbars.OnDrag (lx, ly) || m_band.OnDrag (lx, ly) || m_rows.OnDrag (ly) || m_textSelect.OnDrag (lx, ly))
     {
         return true;
     }
@@ -1518,9 +1955,17 @@ bool DxuiListView::OnRelease (int lx, int ly, bool inside)
 {
     int   row     = inside ? HitTestRow (lx, ly) : -1;
     bool  ranged  = m_rows.EndPress();
+    bool  dragged = m_textSelect.OnRelease();
     bool  handled = false;
 
 
+
+    //  A drag that selected text is finished; it is not also a click.
+    if (dragged)
+    {
+        m_rows.ClearRowPress();
+        return true;
+    }
 
     if (m_checkPressed)
     {
@@ -1544,12 +1989,34 @@ bool DxuiListView::OnRelease (int lx, int ly, bool inside)
         return true;
     }
 
-    handled = m_band.OnRelease() || ranged || m_scrollbars.OnRelease() || m_header.OnRelease (lx, ly) || m_rows.OnRelease (row);
+    handled = m_band.OnRelease() || ranged || m_scrollbars.OnRelease() || m_header.OnRelease (lx, ly) || m_rows.OnRelease (row, lx, ly);
 
     //  A release that something else took ends the row's press as well.
     m_rows.ClearRowPress();
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::OnFocusEntered
+//
+//  Focus brought in by Shift+Tab starts on the header, when it is a Tab stop,
+//  so walking the window backward runs the list's stops in reverse.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::OnFocusEntered (bool forward)
+{
+    if (!forward && m_kbColNavEnabled && !m_kbColResize && m_showHeader && m_isHeaderTabStop)
+    {
+        m_header.m_kbColFocus = 1;
+        m_header.ApplyBodyHeaderFocus();
+    }
 }
 
 
@@ -1599,12 +2066,38 @@ void DxuiListView::OnFocusChanged (bool focused)
         //  pointer after the jump.
         //  With groups, the top is a line, and a header line has no row: its
         //  group's first row is the one below it.
-        if (m_seedRowOnFocus && GetSelectedRow() < 0 && GetRowCount() > 0)
+        if (m_seedRowOnFocus && GetSelectedRow() < 0)
         {
-            row = IsItemsView() ? m_topRow : m_grouping.GetRowOfLine (m_topRow);
-            row = (row >= 0) ? row : m_grouping.GetRowOfLine (m_topRow + 1);
-            SetSelectedRow ((std::max) (0, (std::min) (row, GetRowCount() - 1)));
+            SelectSeedLine (m_topRow);
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::SelectSeedLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SelectSeedLine (int line)
+{
+    int  row = IsItemsView() ? line : m_grouping.GetRowOfLine (line);
+
+
+
+    row = (row >= 0) ? row : m_grouping.GetRowOfLine (line + 1);
+
+    if (row < 0 && HasGroupLines())
+    {
+        m_grouping.SelectGroup ((std::max) (0, m_grouping.GetGroupOfLine (line)));
+    }
+    else if (GetRowCount() > 0)
+    {
+        SetSelectedRow (std::clamp (row, 0, GetRowCount() - 1));
     }
 }
 
@@ -1630,15 +2123,29 @@ bool DxuiListView::OnKey (const DxuiKeyEvent & ev)
 
 
 
-    //  In a list with check boxes, Space checks or clears the selected row's,
-    //  unless it is typed in a type-ahead search.
-    if (m_onCheckToggled && ev.vk == VK_SPACE && GetSelectedRow() >= 0 && !m_keyboard.IsTypingAhead())
+    //  In a list with check boxes, Space checks or clears the selected rows',
+    //  unless it is typed in a type-ahead search; the character it also sends
+    //  is then spent. With the keyboard on a group's header with a box, that
+    //  one box toggles. On the header sub-stop it sorts instead, as Enter does
+    //  there.
+    if (ev.vk == VK_SPACE && !ev.ctrl && !ev.alt && m_header.m_focusedHeaderCol < 0 && !m_keyboard.IsTypingAhead() && m_grouping.HasGroupCheck (m_focusGroup))
     {
         if (ev.kind == DxuiKeyEventKind::Down)
         {
-            m_onCheckToggled (GetSelectedRow());
+            m_grouping.ToggleGroupCheck (m_focusGroup);
         }
 
+        return true;
+    }
+
+    if (ev.vk == VK_SPACE && !ev.ctrl && !ev.alt && m_header.m_focusedHeaderCol < 0 && !m_keyboard.IsTypingAhead() && m_rows.ToggleChecks (false))
+    {
+        return (ev.kind == DxuiKeyEventKind::Down) ? m_rows.ToggleChecks (true) : true;
+    }
+
+    if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT) && !ev.ctrl && !ev.alt && !ev.shift && m_header.m_focusedHeaderCol < 0
+        && m_rows.OnTreeKey (ev.vk == VK_LEFT))
+    {
         return true;
     }
 
@@ -1653,6 +2160,14 @@ bool DxuiListView::OnKey (const DxuiKeyEvent & ev)
     if (dispatches)
     {
         handled = m_kbColResize ? m_header.OnKeyColumnResizeNav (ev) : m_header.OnKeyBodyHeaderNav (ev);
+    }
+    else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_RETURN && !ev.ctrl && !ev.alt && !ev.shift &&
+             GetSelectedRow() >= 0 && m_onActivateRow)
+    {
+        //  Enter activates the selected row, as a double-click does, in a
+        //  list without keyboard column navigation too.
+        m_onActivateRow (GetSelectedRow());
+        handled = true;
     }
 
     return handled;
@@ -1677,6 +2192,12 @@ std::wstring DxuiListView::GetSelectionText() const
 
 
 
+    //  Selected characters, where there are any, are what was asked for.
+    if (m_textSelect.HasSelection())
+    {
+        return m_textSelect.GetText();
+    }
+
     std::sort (rows.begin(), rows.end());
 
     for (int row : rows)
@@ -1688,6 +2209,11 @@ std::wstring DxuiListView::GetSelectionText() const
             for (size_t col = 0; col < cells.size(); col++)
             {
                 text += (col > 0 ? L"\t" : L"") + cells[col].text;
+
+                if (cells[col].spansRow)
+                {
+                    break;
+                }
             }
 
             text += L"\r\n";
@@ -1718,7 +2244,17 @@ std::vector<DxuiPopupMenuItem> DxuiListView::GetScrollbarMenu (POINT pt)
     m_scrollbars.SyncVertScroll();
     m_scrollbars.SyncHorzScroll();
 
-    m_scrollbars.m_vertScroll.SetOnScroll ([this] (int, int pos) { m_scrollbars.SetTopRow (pos); });
+    m_scrollbars.m_vertScroll.SetOnScroll ([this] (int code, int pos)
+    {
+        if (!m_scrollbars.m_vertModel.has_value())
+        {
+            m_scrollbars.SetTopRow (pos);
+        }
+        else if (m_scrollbars.m_onVertModel)
+        {
+            m_scrollbars.m_onVertModel (code, pos);
+        }
+    });
     m_scrollbars.m_horzScroll.SetOnScroll ([this] (int, int pos) { m_scrollbars.SetLeftPx (pos); });
 
     if (!m_vertBarHidden && m_scrollbars.m_vertScroll.GetMetrics().visible && IsOverBar (m_scrollbars.m_vertScroll, pt))
@@ -1835,3 +2371,190 @@ int DxuiListView::GetCheckBoxSpanPx() const
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasSameText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::HasSameText (const std::vector<std::vector<Cell>> & a, const std::vector<std::vector<Cell>> & b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < a.size(); i++)
+    {
+        for (size_t col = 0; col < a[i].size() && col < b[i].size(); col++)
+        {
+            if (a[i][col].text != b[i][col].text)
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetColumnFiltered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SetColumnFiltered (size_t idx, bool isFiltered)
+{
+    if (idx >= m_columns.size() || m_columns[idx].filtered == isFiltered)
+    {
+        return;
+    }
+
+    m_columns[idx].filtered       = isFiltered;
+    m_columnSizing.m_measureDirty = true;
+    m_columnSizing.m_measuredWPx.clear();
+    m_columnSizing.RequeueFitTexts();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCellPaddingDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SetCellPaddingDip (int left, int right)
+{
+    m_cellPadLeftDip  = (left  >= 0) ? left  : DxuiListColumns::s_kCellPadLeftDip;
+    m_cellPadRightDip = (right >= 0) ? right : s_kCellPadRightDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RestoreSelectedRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::RestoreSelectedRows (std::vector<int> rows, int anchor, int keyboardRow)
+{
+    int   count    = GetRowCount();
+    auto  isInList = [count] (int r) { return r >= 0 && r < count; };
+
+
+
+    std::erase_if (rows, [&isInList] (int r) { return !isInList (r); });
+    std::sort (rows.begin(), rows.end());
+    rows.erase (std::unique (rows.begin(), rows.end()), rows.end());
+
+    if (!m_multiSelect && rows.size() > 1)
+    {
+        rows.assign (1, std::ranges::binary_search (rows, keyboardRow) ? keyboardRow : rows.back());
+    }
+
+    m_selectedRows = std::move (rows);
+
+    if (m_selectedRows.empty())
+    {
+        m_selectedRow = -1;
+        m_anchorRow   = -1;
+        return;
+    }
+
+    m_anchorRow   = isInList (anchor)      ? anchor      : m_selectedRows.back();
+    m_selectedRow = isInList (keyboardRow) ? keyboardRow : m_selectedRows.back();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowNewRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::ShowNewRow (const std::vector<std::wstring> & keys)
+{
+    auto  found = keys.end();
+    int   row   = -1;
+
+
+
+    if (m_rowKeys.has_value())
+    {
+        found = std::ranges::find_if (keys, [this] (const std::wstring & key) { return !std::ranges::binary_search (*m_rowKeys, key); });
+
+        if (found != keys.end())
+        {
+            row = (int) (found - keys.begin());
+
+            //  A row under a collapsed header has its header brought into view.
+            if (m_grouping.GetLineOfRow (row) < 0)
+            {
+                m_grouping.EnsureLineVisible (m_grouping.GetLineOfGroup (m_grouping.GetGroupOfRow (row)));
+            }
+            else
+            {
+                EnsureVisible (row);
+            }
+        }
+    }
+
+    m_rowKeys = keys;
+    std::ranges::sort (*m_rowKeys);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetTip  (IDxuiControl override)
+//
+//  What the host computes for the row under the point first, as a Win32
+//  list's LVN_GETINFOTIP, then what the cells have. The point and the
+//  anchor are in the parent's coordinates, as OnMouse takes them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::TryGetTip (POINT pointPx, DxuiTip & tip) const
+{
+    POINT  local  = { pointPx.x - m_boundsDip.left, pointPx.y - m_boundsDip.top };
+    bool   isOver = false;
+
+
+
+    isOver = IsVisible() && PtInRect (&m_boundsDip, pointPx) != FALSE && !IsOverScrollbar (local);
+
+    if (!isOver)
+    {
+        return false;
+    }
+
+    if (TryGetTipFromFn (pointPx, tip))
+    {
+        return true;
+    }
+
+    if (m_tips.TryGetCellTip (local, tip))
+    {
+        OffsetRect (&tip.anchor, m_boundsDip.left, m_boundsDip.top);
+        return true;
+    }
+
+    return IDxuiControl::TryGetTip (pointPx, tip);
+}

@@ -76,6 +76,39 @@ public:
         Assert::IsTrue (fsm.Mode() == StripMode::Shown);
     }
 
+    //  A drag that turns the desk ends wherever it ends. The strip comes up
+    //  only when the pointer returns to the edge with no button down.
+    TEST_METHOD (A_Drag_To_The_Bottom_Edge_Does_Not_Reveal)
+    {
+        FullscreenStripState  fsm;
+        StripInputs           inputs;
+        int64_t               now = 1000;
+
+
+
+        inputs.pointerAtBottomEdge = true;
+        inputs.buttonDown          = true;
+        RunFor (fsm, inputs, now, 2000);
+        Assert::IsTrue (fsm.Mode() == StripMode::Hidden, L"during the drag");
+
+        inputs.buttonDown = false;
+        RunFor (fsm, inputs, now, 2000);
+        Assert::IsTrue (fsm.Mode() == StripMode::Hidden, L"after the release");
+
+        inputs.pointerAtBottomEdge = false;
+        RunFor (fsm, inputs, now, 60);
+        inputs.pointerAtBottomEdge = true;
+        RunFor (fsm, inputs, now, FullscreenStripState::kSlideMs * 3);
+        Assert::IsTrue (fsm.Mode() == StripMode::Shown, L"on the pointer's return");
+
+        // A press on a drive of the raised strip doesn't lower it.
+        inputs.pointerAtBottomEdge = false;
+        inputs.pointerOverStrip    = true;
+        inputs.buttonDown          = true;
+        RunFor (fsm, inputs, now, 2000);
+        Assert::IsTrue (fsm.Mode() == StripMode::Shown, L"during a press on a drive");
+    }
+
     //  The strip stays up while the pointer rests in the reveal zone, as it
     //  does while the pointer rests on it, so a strip that rises below the
     //  pointer does not hide and rise again.
@@ -230,42 +263,42 @@ public:
         Assert::AreEqual (1.0f, fsm.SlideProgress (now));
     }
 
-    TEST_METHOD (RevealTop_Is_One_Inch_Above_The_Area_Bottom_When_The_Free_Space_Is_Small)
+    TEST_METHOD (RevealTop_Is_Half_An_Inch_Above_The_Area_Bottom_When_The_Free_Space_Is_Small)
     {
         constexpr int   kDpi = 96;
         constexpr LONG  kTop = 0;
         constexpr LONG  kBot = 800;
 
-        // 150 px free is under two inches (192 px): one inch (96 px).
-        Assert::AreEqual (kBot - kDpi, FullscreenStripState::GetRevealTopPx (kTop, kBot, kBot - 150, kDpi));
+        // 150 px free is under two inches (192 px): half an inch (48 px).
+        Assert::AreEqual (kBot - kDpi / 2, FullscreenStripState::GetRevealTopPx (kTop, kBot, kBot - 150, kDpi));
 
-        // Exactly two inches free is not "more than": still one inch.
-        Assert::AreEqual (kBot - kDpi, FullscreenStripState::GetRevealTopPx (kTop, kBot, kBot - 2 * kDpi, kDpi));
+        // Exactly two inches free is not "more than": half an inch.
+        Assert::AreEqual (kBot - kDpi / 2, FullscreenStripState::GetRevealTopPx (kTop, kBot, kBot - 2 * kDpi, kDpi));
 
-        // Content reaching the bottom (fullscreen glass): one inch.
-        Assert::AreEqual (kBot - kDpi, FullscreenStripState::GetRevealTopPx (kTop, kBot, kBot, kDpi));
+        // Content at the bottom (fullscreen glass): half an inch.
+        Assert::AreEqual (kBot - kDpi / 2, FullscreenStripState::GetRevealTopPx (kTop, kBot, kBot, kDpi));
     }
 
-    TEST_METHOD (RevealTop_Is_The_Bottom_Half_Of_The_Free_Space_When_It_Exceeds_Two_Inches)
+    TEST_METHOD (RevealTop_Is_The_Bottom_Quarter_Of_The_Free_Space_When_It_Exceeds_Two_Inches)
     {
         constexpr int   kDpi = 96;
         constexpr LONG  kTop = 0;
         constexpr LONG  kBot = 800;
 
-        // 400 px free: the bottom 200 px.
-        Assert::AreEqual ((LONG) 600, FullscreenStripState::GetRevealTopPx (kTop, kBot, 400, kDpi));
+        // 400 px free: the bottom 100 px.
+        Assert::AreEqual ((LONG) 700, FullscreenStripState::GetRevealTopPx (kTop, kBot, 400, kDpi));
     }
 
     TEST_METHOD (RevealTop_Scales_With_Dpi_And_Stays_Inside_The_Area)
     {
-        // 144 dpi: an inch is 144 px.
-        Assert::AreEqual ((LONG) 656, FullscreenStripState::GetRevealTopPx (0, 800, 790, 144));
+        // 144 dpi: half an inch is 72 px.
+        Assert::AreEqual ((LONG) 728, FullscreenStripState::GetRevealTopPx (0, 800, 790, 144));
 
         // A tiny area never yields a top above the area.
-        Assert::AreEqual ((LONG) 0, FullscreenStripState::GetRevealTopPx (0, 50, 50, 96));
+        Assert::AreEqual ((LONG) 0, FullscreenStripState::GetRevealTopPx (0, 40, 40, 96));
 
         // Content below the area clamps to the area's bottom.
-        Assert::AreEqual ((LONG) 704, FullscreenStripState::GetRevealTopPx (0, 800, 5000, 96));
+        Assert::AreEqual ((LONG) 752, FullscreenStripState::GetRevealTopPx (0, 800, 5000, 96));
     }
 
 };

@@ -48,7 +48,7 @@ void OmfListing::List (
     const OmfSegmentImage     & image,
     uint32_t                    origin,
     bool                        code,
-    const DisassemblyOptions  & options,
+    const DisassemblyContext  & options,
     std::vector<std::wstring> & outLines)
 {
     State  state;
@@ -87,13 +87,13 @@ void OmfListing::List (
 ////////////////////////////////////////////////////////////////////////////////
 
 void OmfListing::ListFixed (
-    std::span<const Byte>           bytes,
-    Word                            origin,
-    bool                            longRegisters,
-    bool                            followFlags,
-    const DisassemblyOptions      & options,
-    std::vector<DisassembledLine> & outLines,
-    std::map<Word, std::string>   & outLabels)
+    std::span<const Byte>                  bytes,
+    Word                                   origin,
+    bool                                   longRegisters,
+    bool                                   followFlags,
+    const DisassemblyContext             & options,
+    std::vector<DisassembledInstruction> & outLines,
+    std::map<Word, std::string>          & outLabels)
 {
     OmfSegmentImage  image;
     State            state;
@@ -222,7 +222,7 @@ void OmfListing::FindCode (State & state)
     {
         for (auto [offset, widths] : tracer.GetInstructions())
         {
-            DisassembledLine         line;
+            DisassembledInstruction  line;
             std::optional<uint32_t>  target;
 
             Disassembler65816::TryDecodeOne (state.image->bytes, offset, (Word) state.origin, state.followFlags, widths.wideM, widths.wideX, line);
@@ -297,12 +297,12 @@ bool OmfListing::TraceTarget::TryRead (uint32_t address, Byte & outValue) const
 
 bool OmfListing::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, CodeStep & outStep) const
 {
-    std::span<const Byte>  bytes  = m_state.image->bytes;
-    DisassembledLine       line;
-    Byte                   opcode = 0;
-    std::optional<Word>    branch;
-    auto                   field  = m_state.fields.end();
-    CodeWidths             widths = ioWidths;
+    std::span<const Byte>    bytes  = m_state.image->bytes;
+    DisassembledInstruction  line;
+    Byte                     opcode = 0;
+    std::optional<Word>      branch;
+    auto                     field  = m_state.fields.end();
+    CodeWidths               widths = ioWidths;
 
 
 
@@ -388,7 +388,7 @@ bool OmfListing::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool OmfListing::IsPlausible (const State & state, uint32_t at, const DisassembledLine & line)
+bool OmfListing::IsPlausible (const State & state, uint32_t at, const DisassembledInstruction & line)
 {
     Byte                 opcode    = line.bytes[0];
     bool                 relocated = state.fields.contains (at + 1);
@@ -425,7 +425,7 @@ bool OmfListing::IsPlausible (const State & state, uint32_t at, const Disassembl
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void OmfListing::AddFixedStep (const State & state, const DisassembledLine & line, CodeStep & ioStep)
+void OmfListing::AddFixedStep (const State & state, const DisassembledInstruction & line, CodeStep & ioStep)
 {
     Byte                     opcode = line.bytes[0];
     std::optional<uint32_t>  target;
@@ -479,7 +479,7 @@ void OmfListing::AddFixedLabels (State & state)
 
     for (auto [offset, widths] : state.code)
     {
-        DisassembledLine         line;
+        DisassembledInstruction  line;
         std::optional<uint32_t>  target;
 
         Disassembler65816::TryDecodeOne (bytes, offset, (Word) state.origin, state.followFlags, widths.wideM, widths.wideX, line);
@@ -493,10 +493,10 @@ void OmfListing::AddFixedLabels (State & state)
 
     for (uint32_t target : targets)
     {
-        auto              before = state.code.upper_bound (target);
-        DisassembledLine  line;
-        CodeWidths        widths;
-        bool              inside = false;
+        auto                     before = state.code.upper_bound (target);
+        DisassembledInstruction  line;
+        CodeWidths               widths;
+        bool                     inside = false;
 
         if (!state.code.contains (target) && before != state.code.begin())
         {
@@ -531,7 +531,7 @@ void OmfListing::AddFixedLabels (State & state)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<uint32_t> OmfListing::GetFixedTarget (const State & state, const DisassembledLine & line)
+std::optional<uint32_t> OmfListing::GetFixedTarget (const State & state, const DisassembledInstruction & line)
 {
     Byte                 opcode   = line.bytes.empty() ? 0 : line.bytes[0];
     std::optional<Word>  absolute = GetAbsoluteOperand (line);
@@ -578,7 +578,7 @@ std::optional<uint32_t> OmfListing::GetFixedTarget (const State & state, const D
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> OmfListing::GetAbsoluteOperand (const DisassembledLine & line)
+std::optional<Word> OmfListing::GetAbsoluteOperand (const DisassembledInstruction & line)
 {
     const std::string  & operand  = line.operand;
     Byte                 opcode   = line.bytes.empty() ? 0 : line.bytes[0];
@@ -864,7 +864,7 @@ void OmfListing::AddOsCall (State & state, uint32_t & ioAt)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void OmfListing::ApplyRelocations (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine)
+void OmfListing::ApplyRelocations (const State & state, uint32_t fieldOffset, DisassembledInstruction & ioLine)
 {
     auto  [first, last] = state.fields.equal_range (fieldOffset);
 
@@ -904,7 +904,7 @@ void OmfListing::ApplyRelocations (const State & state, uint32_t fieldOffset, Di
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void OmfListing::ApplySymbol (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine)
+void OmfListing::ApplySymbol (const State & state, uint32_t fieldOffset, DisassembledInstruction & ioLine)
 {
     std::optional<SymbolOperand>  operand = Disassembler65816::GetSymbolOperand (ioLine);
     const std::string           * name    = nullptr;

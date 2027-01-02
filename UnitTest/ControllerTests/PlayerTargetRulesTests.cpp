@@ -137,6 +137,26 @@ namespace ControllerTests
             Assert::AreEqual ((size_t) 8, swept, L"all eight targets were checked");
         }
 
+        //  A machine with a joystick port for each player: the second port
+        //  has a second button, PB3, and every other target is as elsewhere.
+        TEST_METHOD (ButtonRoute_ThePlayerPortsAddASecondButtonToTheSecondPort)
+        {
+            using Route = PlayerTargetRules::ButtonRoute;
+
+            constexpr size_t  kPb3   = 3;
+            const Route       kPortB = { kPb2, kPb3 };
+            int               target = 0;
+
+            for (target = (int) PlayerAxisTarget::Joystick0; target <= (int) PlayerAxisTarget::Paddles23; target++)
+            {
+                PlayerAxisTarget  axis     = (PlayerAxisTarget) target;
+                bool              isPortB  = axis == PlayerAxisTarget::Joystick1 || axis == PlayerAxisTarget::Paddles23;
+                Route             expected = isPortB ? kPortB : PlayerTargetRules::GetButtonRoute (axis);
+
+                Assert::IsTrue (PlayerTargetRules::GetButtonRoute (axis, true) == expected, std::format (L"target {}", target).c_str());
+            }
+        }
+
 
         TEST_METHOD (SingleRoute_DrivesPdl0Pdl1AndEveryButton)
         {

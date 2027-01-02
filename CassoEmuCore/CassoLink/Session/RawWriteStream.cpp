@@ -150,6 +150,10 @@ void RawWriteStream::Split (std::span<const uint8_t> bits, RawWriteStream & outS
 //
 //  RawWriteStream::FindSyncs
 //
+//  A data prolog can have zero bits after it, as The Coveted Mirror's do, so
+//  its bytes aren't sync bytes either. Its $AD and a first data byte of $AD
+//  would otherwise be a run of filler.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
@@ -167,11 +171,11 @@ void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
 
     for (size_t at = 0; at < count; at++)
     {
-        size_t  length = IsDataProlog (at) ? GetDataLength (at) : 0;
+        size_t  length = IsDataProlog (at) ? s_kPrologBytes + GetDataLength (at) : 0;
 
         for (size_t i = 0; i < length; i++)
         {
-            outSyncs[(at + s_kPrologBytes + i) % count] = false;
+            outSyncs[(at + i) % count] = false;
         }
     }
 }
@@ -1478,7 +1482,7 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
             continue;
         }
 
-        if (IsOffCenterRead (track.stream, below, above) && GetSharedPart (track.stream, below, above) >= s_kBleedShare)
+        if (IsOffCenterRead (track.stream, below, above) && IsHalfTrackEdge (track.stream, below, above))
         {
             dropped.insert (track.position);
             erasedAll.insert (track.position);
@@ -1856,18 +1860,21 @@ std::string RawWriteStream::DescribeReason (const std::vector<int> & positions, 
 //
 //  RawWriteStream::GetSharedPart
 //
-//  The part of a stream's s_kChunkBytes-byte chunks found in either neighbor,
-//  each neighbor looked at around twice so a chunk that wraps is found.
+//  The part of a stream's s_kChunkBytes-byte chunks with minValues different
+//  bytes or more that is found in either neighbor, with outChunks how many
+//  there are. Each neighbor is looked at around twice so a chunk that wraps
+//  is found.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above)
+double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above, size_t minValues, size_t & outChunks)
 {
     std::vector<Byte>  turns[2];
-    size_t             chunks = 0;
-    size_t             found  = 0;
+    size_t             found = 0;
 
 
+
+    outChunks = 0;
 
     for (size_t i = 0; i < 2; i++)
     {
@@ -1886,16 +1893,48 @@ double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWr
         auto  last  = first + (ptrdiff_t) s_kChunkBytes;
         bool  hit   = false;
 
+        if (std::set<Byte> (first, last).size() < minValues)
+        {
+            continue;
+        }
+
         for (const std::vector<Byte> & turn : turns)
         {
             hit = hit || std::search (turn.begin(), turn.end(), first, last) != turn.end();
         }
 
-        chunks++;
+        outChunks++;
         found += hit ? 1 : 0;
     }
 
-    return chunks == 0 ? 0.0 : (double) found / (double) chunks;
+    return outChunks == 0 ? 0.0 : (double) found / (double) outChunks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsHalfTrackEdge
+//
+//  Most of a track of sync bytes is found in any other track with long runs
+//  of them, so its data is compared apart from them. Lode Runner's track 33
+//  is nine tenths sync bytes, and none of its data is in track 32.5. Over
+//  half of the data of Karateka's track 3 is in track 2.5.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsHalfTrackEdge (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above)
+{
+    size_t  chunks    = 0;
+    size_t  data      = 0;
+    double  share     = GetSharedPart (track, below, above, 1, chunks);
+    double  dataShare = GetSharedPart (track, below, above, s_kDataValues, data);
+
+
+
+    return share >= s_kBleedShare && (data < s_kMinDataChunks || dataShare >= s_kDataShare);
 }
 
 
@@ -1927,7 +1966,9 @@ bool RawWriteStream::IsOffCenterRead (const RawWriteStream & quarter, const RawW
 //  Sectors are looked for apart from the rest because a slip in framing after
 //  a weak-bit stretch changes the bytes for a while, but a sector starts at
 //  its prolog. Each stream is looked at around twice, so a sector that wraps
-//  past its end is found too.
+//  past its end is found too. A read half a track off center has a few bytes
+//  misread, as Hard Hat Mack's track 34.5 has, so a few of its starts can
+//  differ by a few bytes (s_kMisreadStarts and s_kMisreadBytes).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1936,6 +1977,8 @@ bool RawWriteStream::HasSectorStarts (const RawWriteStream & quarter, const RawW
     std::vector<Byte>  turns[2];
     std::vector<Byte>  own     = quarter.values;
     size_t             count   = quarter.values.size();
+    size_t             starts  = 0;
+    size_t             misread = 0;
     bool               hasSide = below != nullptr || above != nullptr;
 
 
@@ -1975,13 +2018,31 @@ bool RawWriteStream::HasSectorStarts (const RawWriteStream & quarter, const RawW
             found = found || std::search (turn.begin(), turn.end(), first, last) != turn.end();
         }
 
+        starts++;
+
+        if (found)
+        {
+            continue;
+        }
+
+        misread++;
+
+        for (const std::vector<Byte> & turn : turns)
+        {
+            for (size_t i = 0; i + s_kSectorBytes <= turn.size() && !found; i++)
+            {
+                found = turn[i] == s_kPrologFirst && turn[i + 1] == s_kPrologSecond
+                        && std::inner_product (first, last, turn.begin() + (ptrdiff_t) i, (size_t) 0, std::plus<>(), std::not_equal_to<>()) <= s_kMisreadBytes;
+            }
+        }
+
         if (!found)
         {
             return false;
         }
     }
 
-    return true;
+    return (double) misread <= s_kMisreadStarts * (double) starts;
 }
 
 

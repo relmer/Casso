@@ -4,6 +4,7 @@
 
 #include "Render/SceneCamera.h"
 #include "Ui/Chrome/DriveWidget.h"
+#include "Ui/Scene/DeskSceneLayout.h"
 
 
 
@@ -499,4 +500,73 @@ void DeskSceneHitTester::ClassifyRecorder (const DeskSceneComposition & comp,
             result.recorderKey = (int) key;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneHitTester::IsOverApple3Drive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskSceneHitTester::IsOverApple3Drive (const DeskSceneComposition & comp,
+                                            const float                  world[16],
+                                            float                        screenX,
+                                            float                        screenY)
+{
+    float  boxMin[3] = { kApple3DriveMinXMm, 0.0f,                kApple3DriveMinZMm };
+    float  boxMax[3] = { kApple3DriveMaxXMm, kApple3DriveDepthMm, kApple3DriveMaxZMm };
+    float  distance  = 0.0f;
+
+
+
+    return TryGetRayEntry (comp, world, boxMin, boxMax, screenX, screenY, distance);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneHitTester::GetApple3DriveFront
+//
+//  The machine's model has the keyboard at its front, and the drive is in the
+//  sloped face behind it. The slope leans back by the face's depth over its
+//  height.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneHitTester::GetApple3DriveFront (const float world[16],
+                                              float       outWorld[16],
+                                              float       outMin[3],
+                                              float       outMax[3])
+{
+    float  rise      = kApple3DriveMaxZMm - kApple3DriveMinZMm;
+    float  length    = std::hypot (rise, kApple3DriveDepthMm);
+    float  cosLean   = rise / length;
+    float  sinLean   = kApple3DriveDepthMm / length;
+    float  local[16] = {};
+
+
+
+    SceneCamera::Identity44 (local);
+
+    local[5]  = cosLean;
+    local[6]  = -sinLean;
+    local[9]  = sinLean;
+    local[10] = cosLean;
+    local[14] = kApple3DriveMinZMm;
+
+    SceneCamera::Mul44 (local, world, outWorld);
+
+    outMin[0] = kApple3DriveMinXMm;
+    outMin[1] = 0.0f;
+    outMin[2] = 0.0f;
+    outMax[0] = kApple3DriveMaxXMm;
+    outMax[1] = kApple3DriveDepthMm;
+    outMax[2] = length;
 }

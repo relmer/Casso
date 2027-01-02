@@ -3,9 +3,12 @@
 #include "InMemoryFileSystem.h"
 
 #include "Config/GlobalUserPrefs.h"
+#include "Config/WindowPlacementProfile.h"
 #include "Ui/ColorUtil.h"
 
 #include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -41,6 +44,24 @@ TEST_CLASS (GlobalUserPrefsTests)
 {
 public:
 
+    //  The View menu offers Show Apple /// case while either is hidden.
+    TEST_METHOD (Apple3Case_IsOnTheDesk_OnlyWithItsMonitor)
+    {
+        GlobalUserPrefs  prefs;
+
+
+
+        Assert::IsTrue (prefs.IsApple3CaseOnDesk());
+
+        prefs.crtMonitor = false;
+        Assert::IsFalse (prefs.IsApple3CaseOnDesk());
+
+        prefs.crtMonitor     = true;
+        prefs.showApple3Case = false;
+        Assert::IsFalse (prefs.IsApple3CaseOnDesk());
+    }
+
+
     TEST_METHOD (DefaultConstruction_HasExpectedValues)
     {
         GlobalUserPrefs  prefs;
@@ -48,6 +69,7 @@ public:
         Assert::AreEqual (1, prefs.version);
         Assert::AreEqual (string ("Skeuomorphic"), prefs.activeTheme);
         Assert::AreEqual (true,  prefs.activeTheme.size() > 0);
+        Assert::IsTrue   (prefs.showApple3Case);
         Assert::AreEqual (true, prefs.crtMonitor);            // desk scene default ON; checkbox is the opt-out
         Assert::AreEqual ((size_t) 0, prefs.crtOverrides.size());
         Assert::AreEqual (size_t (0), prefs.window.placements.size());
@@ -76,6 +98,7 @@ public:
 
         orig.activeTheme            = "Retro Terminal";
         orig.crtMonitor              = false;
+        orig.showApple3Case          = false;
         orig.lastSelectedMachine    = "Apple2e";
         orig.lastDiskCreateFolder   = "C:\\Users\\me\\Disks";
         orig.arrowsToJoystick       = true;
@@ -90,6 +113,7 @@ public:
         orig.crtOverrides["AppleMonitorIIc/amber"].colorBleedEnabled = true;
         orig.crtOverrides["AppleMonitorIIc/amber"].colorBleedWidth   = 1.5f;
         orig.window.placements["topology-A"] = { 100, 50, 1280, 720, true };
+        orig.window.debuggerPlacements["topology-A"] = { 300, 120, 1100, 840 };
         orig.window.placements["topology-B"] = { 200, 75, 1920, 1080 };
         orig.window.fullscreen      = true;
         orig.printOutputDpi         = 288;
@@ -109,6 +133,7 @@ public:
 
         Assert::AreEqual (orig.activeTheme,         loaded.activeTheme);
         Assert::AreEqual (orig.crtMonitor,           loaded.crtMonitor);
+        Assert::AreEqual (orig.showApple3Case,       loaded.showApple3Case);
         Assert::AreEqual (orig.lastSelectedMachine, loaded.lastSelectedMachine);
         Assert::AreEqual (orig.lastDiskCreateFolder, loaded.lastDiskCreateFolder);
         Assert::AreEqual (orig.arrowsToJoystick, loaded.arrowsToJoystick);
@@ -119,6 +144,9 @@ public:
         Assert::IsTrue   (orig.crtOverrides == loaded.crtOverrides);
         Assert::AreEqual ((size_t) 2, loaded.crtOverrides.size());
         Assert::AreEqual (size_t (2),                            loaded.window.placements.size());
+        Assert::AreEqual (size_t (1),                            loaded.window.debuggerPlacements.size());
+        Assert::AreEqual (300, loaded.window.debuggerPlacements["topology-A"].x,  L"the debugger window keeps its own place");
+        Assert::AreEqual (840, loaded.window.debuggerPlacements["topology-A"].h);
         Assert::AreEqual (100, loaded.window.placements["topology-A"].x);
         Assert::AreEqual (720, loaded.window.placements["topology-A"].h);
         Assert::AreEqual (1920, loaded.window.placements["topology-B"].w);
@@ -171,6 +199,44 @@ public:
         Assert::AreEqual (string ("1.31.0"),       loaded.latestKnownVersion);
         Assert::AreEqual (string ("1.30.1"),       loaded.skippedVersion);
         Assert::IsTrue   (loaded.unknownPassthrough.empty(), L"update keys are known keys");
+    }
+
+
+    TEST_METHOD (AutoSaveMachineState_DefaultsOnAndRoundTrips)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     defaults;
+        GlobalUserPrefs     orig;
+        GlobalUserPrefs     loaded;
+        GlobalUserPrefs     fromOlderFile;
+        HRESULT             hr       = S_OK;
+
+
+
+        Assert::IsTrue (defaults.autoSaveMachineState, L"on by default");
+
+        Assert::IsFalse (defaults.showExperimentalMachines, L"off by default");
+
+        orig.autoSaveMachineState     = false;
+        orig.showExperimentalMachines = true;
+
+        hr = orig.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsFalse (loaded.autoSaveMachineState, L"turned off and saved, it loads off");
+        Assert::IsTrue  (loaded.showExperimentalMachines, L"turned on and saved, it loads on");
+        Assert::IsTrue  (loaded.unknownPassthrough.empty(), L"the key is a known key");
+
+        hr = fs.WriteAllText (L"C:\\Casso\\UserPrefs.json", "{ \"autoUpdateCheck\": true }");
+        AssertSucceeded (hr);
+
+        hr = fromOlderFile.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (fromOlderFile.autoSaveMachineState, L"a prefs file from before the setting reads on");
     }
 
 
@@ -284,6 +350,24 @@ public:
     }
 
 
+    //  A log kind past the logs gets no log's options, not another log's.
+    TEST_METHOD (ALogKindPastTheLogsHasNoOptions)
+    {
+        DebuggerSettings  settings;
+
+
+
+        Assert::IsTrue (settings.GetLogOptions (0) == &settings.diskLogOptions);
+        Assert::IsTrue (settings.GetLogOptions (3) == &settings.soundLogOptions);
+        Assert::IsTrue (settings.GetLogOptions (4) == &settings.serialLogOptions);
+        Assert::IsTrue (settings.GetLogOptions (5) == &settings.networkLogOptions);
+        Assert::IsTrue (settings.GetLogOptions (6) == &settings.dosLogOptions);
+        Assert::IsTrue (settings.GetLogOptions (9) == &settings.deviceLogOptions);
+        Assert::IsNull (settings.GetLogOptions (10), L"not the disk log's again");
+        Assert::IsNull (settings.GetLogOptions (-1));
+    }
+
+
     TEST_METHOD (Load_MissingFields_Tolerated)
     {
         InMemoryFileSystem  fs;
@@ -358,6 +442,40 @@ public:
     }
 
 
+    //  The debugger window's placements are a top-level key, which a build
+    //  without the debugger passes through as it does any unknown key, so
+    //  they survive its rewrite of "window"; one written inside
+    //  "window" by an earlier build is read too.
+    TEST_METHOD (DebuggerPlacements_AreATopLevelKeyAndTheOldPlaceIsRead)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        GlobalUserPrefs     older;
+        HRESULT             hr;
+        std::string         text;
+
+
+
+        prefs.window.debuggerPlacements["topology-A"] = { 300, 120, 1100, 840 };
+
+        hr = prefs.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        text = fs.PeekContent (GlobalUserPrefs::GetFilePath (L"C:\\Casso"));
+        Assert::IsTrue (text.find ("\"debuggerPlacements\"") != std::string::npos);
+        Assert::IsTrue (text.find ("\"debuggerPlacements\"") > text.find ("\"fullscreen\""), L"the placements are inside window");
+
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"),
+                              "{\"$cassoGlobalPrefsVersion\":1,\"window\":{\"debuggerPlacements\":{\"topology-B\":{\"x\":10,\"y\":20,\"w\":900,\"h\":700}}}}");
+        AssertSucceeded (hr);
+
+        hr = older.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+        Assert::AreEqual (size_t (1), older.window.debuggerPlacements.size(), L"the placement an earlier build wrote is lost");
+        Assert::AreEqual (10, older.window.debuggerPlacements["topology-B"].x);
+    }
+
+
     TEST_METHOD (ShowSwitchBar_DefaultsOn_AndRoundTrips)
     {
         InMemoryFileSystem  fs;
@@ -412,6 +530,392 @@ public:
         Assert::AreEqual (string ("raw"), loaded.screenshotMode);
         Assert::AreEqual (false, loaded.screenshotSaveFile);
         Assert::AreEqual (string ("D:\\Shots"), loaded.screenshotFolder);
+    }
+
+
+    TEST_METHOD (DebuggerKeyScheme_DefaultsToVisualStudioAndRoundTrips)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+        Assert::AreEqual (string ("VisualStudio"), saved.debugger.keyScheme);
+
+        saved.debugger.keyScheme = "AppleWin";
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual (string ("AppleWin"), loaded.debugger.keyScheme);
+    }
+
+
+    TEST_METHOD (Cc65NoticePrefs_DefaultToNothingShownAndRoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+        Assert::IsTrue  (saved.debugger.cc65NoticeShownPaths.empty());
+        Assert::IsFalse (saved.debugger.isCc65NoticeHidden);
+
+        saved.debugger.cc65NoticeShownPaths = { "C:\\Work\\a\\prog.dbg", "C:\\Work\\b\\prog.dbg" };
+        saved.debugger.isCc65NoticeHidden   = true;
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual ((size_t) 2, loaded.debugger.cc65NoticeShownPaths.size());
+        Assert::AreEqual (string ("C:\\Work\\a\\prog.dbg"), loaded.debugger.cc65NoticeShownPaths.at (0));
+        Assert::AreEqual (string ("C:\\Work\\b\\prog.dbg"), loaded.debugger.cc65NoticeShownPaths.at (1));
+        Assert::IsTrue   (loaded.debugger.isCc65NoticeHidden);
+    }
+
+
+    TEST_METHOD (WalkthroughPrefs_DefaultToAutomaticAndNoneSeenAndRoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+        Assert::IsTrue (saved.debugger.autoWalkthroughs);
+        Assert::IsTrue (saved.debugger.walkthroughsSeen.empty());
+
+        saved.debugger.autoWalkthroughs = false;
+        saved.debugger.walkthroughsSeen = { "general", "heatMap" };
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsFalse  (loaded.debugger.autoWalkthroughs);
+        Assert::AreEqual ((size_t) 2, loaded.debugger.walkthroughsSeen.size());
+        Assert::AreEqual (string ("general"), loaded.debugger.walkthroughsSeen.at (0));
+        Assert::AreEqual (string ("heatMap"), loaded.debugger.walkthroughsSeen.at (1));
+    }
+
+
+    TEST_METHOD (SoftRegisterView_DefaultsToNoneSavedAndRoundTrips)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+        Assert::AreEqual (-1, saved.debugger.softRegisterView);
+
+        saved.debugger.softRegisterView = 1;
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual (1, loaded.debugger.softRegisterView);
+    }
+
+
+    //  Two Casso instances: one the user moves, one they do not. A save from
+    //  the instance that was never moved -- prefs are written for all sorts
+    //  of reasons -- must leave the other's placement alone.
+    TEST_METHOD (APlacementSurvivesAWriterThatWasNeverToldAboutIt)
+    {
+        GlobalUserPrefs  onDisk;
+        GlobalUserPrefs  writer;
+
+
+
+        //  What another instance left in the file.
+        onDisk.window.placements["T"]         = { 10, 20, 800, 600 };
+        onDisk.window.debuggerPlacements["T"] = { 30, 40, 700, 500 };
+
+        //  A writer that only ever set its own window, saving the whole
+        //  document: the debugger map it never touched must come back.
+        WindowPlacementProfile (writer).Save ("T", { 1, 2, 300, 200 });
+        writer.MergeUntouched (onDisk);
+
+        Assert::AreEqual ((size_t) 1, writer.window.debuggerPlacements.size(), L"kept, not wiped");
+        Assert::AreEqual (30, writer.window.debuggerPlacements["T"].x);
+        Assert::AreEqual (1,  writer.window.placements["T"].x, L"its own window still wins");
+    }
+
+
+    //  The debugger's settings are another instance's too: a save from an
+    //  instance that never changed them writes what is on disk, and one that
+    //  did writes the change.
+    TEST_METHOD (DebuggerSettingsSurviveAWriterThatNeverChangedThem)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     bystander;
+        GlobalUserPrefs     arranger;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+
+
+        hr = bystander.Load (L"C:\\Casso", fs);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        arranger.debugger.layout = "arranged";
+        hr = arranger.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = bystander.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+        Assert::AreEqual (string ("arranged"), loaded.debugger.layout, L"the bystander wrote what was on disk");
+
+        bystander.debugger.layout = "mine";
+        hr = bystander.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+        Assert::AreEqual (string ("mine"), loaded.debugger.layout, L"a change of its own is written");
+
+        //  Changed back to what it read: the file has "mine", and the save
+        //  writes this object's value over it.
+        bystander.debugger.layout = "";
+        hr = bystander.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+        Assert::AreEqual (string (""), loaded.debugger.layout, L"a change back is written too");
+    }
+
+
+    TEST_METHOD (APlacementIsOnlyWrittenByTheInstanceThatWasMoved)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     mover;
+        GlobalUserPrefs     bystander;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+
+
+        mover.window.placements["T"] = { 10, 10, 800, 600 };
+        hr = mover.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        //  Both instances now hold that placement.
+        hr = bystander.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        //  The user moves the first instance's window, which records it.
+        WindowPlacementProfile (mover).Save ("T", { 400, 300, 900, 700 });
+
+        hr = mover.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        //  The other instance saves for a reason of its own.
+        bystander.recentDisks.push_back ("C:\\Disks\\game.dsk");
+        hr = bystander.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual (400,        loaded.window.placements["T"].x, L"the window the user moved keeps its place");
+        Assert::AreEqual (900,        loaded.window.placements["T"].w);
+        Assert::AreEqual (size_t (1), loaded.recentDisks.size(),       L"the other instance's own change is still saved");
+    }
+
+    TEST_METHOD (Shortcuts_RoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr = S_OK;
+
+
+
+        saved.shortcuts["machine.reset"] = { "Ctrl+F9", "F9" };
+        saved.shortcuts["view.zoomIn"]   = {};
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (loaded.shortcuts == saved.shortcuts);
+    }
+
+
+    TEST_METHOD (Shortcuts_AreNotWrittenWhenEmpty)
+    {
+        const JsonValue  * object = nullptr;
+        JsonValue          json   = GlobalUserPrefs().ToJson();
+
+
+
+        Assert::IsFalse (json.HasObject ("shortcuts", object));
+    }
+
+
+    TEST_METHOD (Shortcuts_AValueThatIsNotAListOfText_IsIgnored)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        HRESULT             hr = S_OK;
+
+
+
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"),
+                              "{\"$cassoGlobalPrefsVersion\":1,\"activeTheme\":\"X\",\"shortcuts\":{\"machine.reset\":\"Ctrl+F9\",\"machine.pause\":[\"F5\",7],\"edit.paste\":[\"F6\"]}}");
+        AssertSucceeded (hr);
+
+        hr = prefs.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual ((size_t) 1, prefs.shortcuts.size());
+        Assert::AreEqual (string ("F6"), prefs.shortcuts["edit.paste"].front());
+        Assert::AreEqual (string ("X"),  prefs.activeTheme);
+    }
+
+
+    static GlobalUserPrefs ReadPrefs (const std::string & members)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        HRESULT             hr = S_OK;
+
+
+
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"), "{\"$cassoGlobalPrefsVersion\":1," + members + "}");
+        AssertSucceeded (hr);
+
+        hr = prefs.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        return prefs;
+    }
+
+
+    static MachineKeys ReadMachineKeys (const std::string & text)
+    {
+        return ReadPrefs ("\"machineKeys\":" + text).machineKeys;
+    }
+
+
+    TEST_METHOD (MachineKeys_RoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr = S_OK;
+
+
+
+        saved.machineKeys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Closed, AppleKeyChoice::Menu);
+        saved.machineKeys.SetAppleKey (AppleKeyFamily::Apple3,  AppleKeyId::Open,   AppleKeyChoice::RightAlt);
+        Assert::IsTrue (saved.machineKeys.TrySetJoystickButton (0, 'Z'));
+        Assert::IsTrue (saved.machineKeys.TrySetJoystickButton (1, VK_DELETE));
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (loaded.machineKeys == saved.machineKeys);
+    }
+
+
+    TEST_METHOD (MachineKeys_AreNotWrittenAtTheDefaults)
+    {
+        const JsonValue  * object = nullptr;
+        JsonValue          json   = GlobalUserPrefs().ToJson();
+
+
+
+        Assert::IsFalse (json.HasObject ("machineKeys", object));
+    }
+
+
+    TEST_METHOD (MachineKeys_AValueThatCanNotBeUsed_IsTheDefault)
+    {
+        MachineKeys  keys = ReadMachineKeys ("{\"appleII\":{\"open\":\"Menu\",\"closed\":\"Shift\"},\"apple3\":7,\"joystickButtons\":[\"F5\",\"Tab\"]}");
+
+
+
+        Assert::IsTrue (keys.GetAppleKeys (AppleKeyFamily::AppleII) == AppleKeyPair { AppleKeyChoice::Menu, AppleKeyChoice::RightAlt });
+        Assert::IsTrue (keys.GetAppleKeys (AppleKeyFamily::Apple3)  == AppleKeyPair());
+        Assert::IsTrue (keys.GetJoystickButtons() == MachineKeys().GetJoystickButtons());
+
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\",\"F5\"]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\"]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\",7]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"Z\",\"X\"]}").GetJoystickButtons() == std::array<WPARAM, 2> { 'Z', 'X' });
+    }
+
+
+    //  The setting an earlier version saved for the Apple ///'s layout.
+    TEST_METHOD (MachineKeys_TheOldAppleThreeSetting_IsReadOnlyWithNoSavedPair)
+    {
+        AppleKeyPair  atLeft = MachineKeys::GetLayoutKeys (AppleKeyLayout::Apple3Positions);
+        AppleKeyPair  saved  = { AppleKeyChoice::Menu, AppleKeyChoice::RightAlt };
+
+
+
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true").machineKeys.GetAppleKeys  (AppleKeyFamily::Apple3)  == atLeft);
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true").machineKeys.GetAppleKeys  (AppleKeyFamily::AppleII) == AppleKeyPair());
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":false").machineKeys.IsDefault());
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true,\"machineKeys\":{\"appleII\":{\"open\":\"Menu\",\"closed\":\"RightAlt\"}}").machineKeys.GetAppleKeys (AppleKeyFamily::Apple3) == atLeft);
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true,\"machineKeys\":{\"apple3\":{\"open\":\"Menu\",\"closed\":\"RightAlt\"}}").machineKeys.GetAppleKeys (AppleKeyFamily::Apple3) == saved);
+    }
+
+
+    //  The pair takes the old setting's place in the file.
+    TEST_METHOD (MachineKeys_TheOldAppleThreeSetting_IsNotWritten)
+    {
+        GlobalUserPrefs    prefs = ReadPrefs ("\"apple3KeysAtLeft\":true");
+        JsonValue          json  = prefs.ToJson();
+        const JsonValue  * keys  = nullptr;
+        bool               flag  = false;
+
+
+
+        Assert::IsFalse (json.HasBool ("apple3KeysAtLeft", flag));
+        Assert::IsTrue  (json.HasObject ("machineKeys", keys));
+    }
+
+
+    TEST_METHOD (DebuggerLayout_RoundTrips)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+        string              text = "dxui-layout 1\ntree (split h 0.6000 (tabs 0 \"code\") (tabs 0 \"registers\"))\n";
+
+        Assert::IsTrue (saved.debugger.layout.empty(), L"empty until a pane moves");
+
+        saved.debugger.layout = text;
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual (text, loaded.debugger.layout);
     }
 
 
@@ -974,5 +1478,141 @@ public:
         Assert::AreEqual (string ("DarkModern"), prefs.activeTheme);
         Assert::IsTrue (prefs.showFrameRate,
                         L"a key after the damaged block must still be read");
+    }
+
+
+    // One change to each field a window edits ahead of its OK.
+    using Change = std::function<void (GlobalUserPrefs &)>;
+
+    static std::vector<Change> GetMachineConfigChanges()
+    {
+        return
+        {
+            [] (GlobalUserPrefs & p) { p.crtOverrides["color/color"].brightness = 0.25f; },
+            [] (GlobalUserPrefs & p) { p.colorMonitorTextMode       = ColorMonitorTextMode::Amber; },
+            [] (GlobalUserPrefs & p) { p.colorMonitorTextCustomArgb = 0xFF102030; },
+            [] (GlobalUserPrefs & p) { p.printOutputDpi             = 288; },
+            [] (GlobalUserPrefs & p) { p.printDotStyle              = "plain"; },
+            [] (GlobalUserPrefs & p) { p.printerAudioEnabled        = false; },
+            [] (GlobalUserPrefs & p) { p.printerAudioVolume         = 0.25f; },
+            [] (GlobalUserPrefs & p) { p.printerAudioPanOverride    = true; },
+            [] (GlobalUserPrefs & p) { p.printerAudioPan            = -0.5f; },
+        };
+    }
+
+
+    static std::vector<Change> GetSettingsChanges()
+    {
+        return
+        {
+            [] (GlobalUserPrefs & p) { p.screenshotMode     = "crt"; },
+            [] (GlobalUserPrefs & p) { p.screenshotSaveFile = false; },
+            [] (GlobalUserPrefs & p) { p.screenshotFolder   = "C:\\Shots"; },
+        };
+    }
+
+
+    // Fields that are in neither window's list.
+    static void ChangeOtherFields (GlobalUserPrefs & p)
+    {
+        p.activeTheme         = "DarkModern";
+        p.masterVolume        = 0.5f;
+        p.showStatusBar       = false;
+        p.settingsWidthDip    = 800;
+        p.settingsHeightDip   = 600;
+        p.lastSelectedMachine = "Apple2e";
+    }
+
+
+    TEST_METHOD (EachMachineConfigField_IsAnEditAndIsCopied)
+    {
+        std::vector<Change>  changes = GetMachineConfigChanges();
+
+
+
+        Assert::AreNotEqual (size_t (0), changes.size());
+
+        for (size_t i = 0; i < changes.size(); i++)
+        {
+            GlobalUserPrefs  baseline;
+            GlobalUserPrefs  edited;
+            GlobalUserPrefs  copy;
+            std::wstring     which = std::format (L"change {}", i);
+
+            changes[i] (edited);
+
+            Assert::IsTrue  (edited.HasMachineConfigEdits (baseline),               which.c_str());
+            Assert::IsTrue  (edited.HasEdits (PrefsWindow::MachineConfig, baseline), which.c_str());
+            Assert::IsFalse (edited.HasSettingsEdits (baseline),                    which.c_str());
+
+            copy.CopySettingsEditsFrom (edited);
+            Assert::IsTrue (edited.HasMachineConfigEdits (copy), which.c_str());
+
+            copy.CopyMachineConfigEditsFrom (edited);
+            Assert::IsFalse (edited.HasMachineConfigEdits (copy), which.c_str());
+        }
+    }
+
+
+    TEST_METHOD (EachSettingsField_IsAnEditAndIsCopied)
+    {
+        std::vector<Change>  changes = GetSettingsChanges();
+
+
+
+        Assert::AreNotEqual (size_t (0), changes.size());
+
+        for (size_t i = 0; i < changes.size(); i++)
+        {
+            GlobalUserPrefs  baseline;
+            GlobalUserPrefs  edited;
+            GlobalUserPrefs  copy;
+            std::wstring     which = std::format (L"change {}", i);
+
+            changes[i] (edited);
+
+            Assert::IsTrue  (edited.HasSettingsEdits (baseline),               which.c_str());
+            Assert::IsTrue  (edited.HasEdits (PrefsWindow::Settings, baseline), which.c_str());
+            Assert::IsFalse (edited.HasMachineConfigEdits (baseline),          which.c_str());
+
+            copy.CopyMachineConfigEditsFrom (edited);
+            Assert::IsTrue (edited.HasSettingsEdits (copy), which.c_str());
+
+            copy.CopyEditsFrom (PrefsWindow::Settings, edited);
+            Assert::IsFalse (edited.HasSettingsEdits (copy), which.c_str());
+        }
+    }
+
+
+    TEST_METHOD (CopyingAWindowsEdits_CopiesNoOtherField)
+    {
+        GlobalUserPrefs  source;
+        GlobalUserPrefs  machineCopy;
+        GlobalUserPrefs  settingsCopy;
+        GlobalUserPrefs  machineExpected;
+        GlobalUserPrefs  settingsExpected;
+
+
+
+        for (const Change & change : GetMachineConfigChanges())
+        {
+            change (source);
+            change (machineExpected);
+        }
+
+        for (const Change & change : GetSettingsChanges())
+        {
+            change (source);
+            change (settingsExpected);
+        }
+
+        ChangeOtherFields (source);
+
+        machineCopy.CopyEditsFrom  (PrefsWindow::MachineConfig, source);
+        settingsCopy.CopyEditsFrom (PrefsWindow::Settings,      source);
+
+        Assert::AreEqual (JsonWriter::Write (machineExpected.ToJson()),  JsonWriter::Write (machineCopy.ToJson()));
+        Assert::AreEqual (JsonWriter::Write (settingsExpected.ToJson()), JsonWriter::Write (settingsCopy.ToJson()));
+        Assert::AreNotEqual (JsonWriter::Write (source.ToJson()), JsonWriter::Write (machineCopy.ToJson()));
     }
 };

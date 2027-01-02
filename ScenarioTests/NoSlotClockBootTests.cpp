@@ -109,8 +109,7 @@ public:
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
 
         GuestSession::StartFromPowerOn (machine);
         GuestWait::RunUntilText (machine, kpszBanner, kBootCycles, L"CASSONSC.SYSTEM ran the next system file");

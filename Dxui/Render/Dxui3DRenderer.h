@@ -284,15 +284,17 @@ public:
     // the target the scene is drawn into, with the caller's mvp and
     // viewport; every other draw is skipped. Submit the opaque bodies with
     // the same matrices and viewport the color pass uses, so the pixels line
-    // up. End computes the occlusion from that depth and blurs it, using
-    // `proj`, the camera projection the scene's viewProj ends in, and its
-    // inverse.
+    // up. End computes the occlusion from that depth and blurs it, using that
+    // viewport, `proj`, the camera projection the scene's viewProj ends in,
+    // and its inverse. The viewport can be smaller than the target, whose
+    // size is rounded up when a window is resized, and its origin has to be
+    // on a whole pixel.
     //
     // SetOcclusionEnabled turns on reading it for later draws: their ambient
     // light is scaled by the occlusion at their pixel. Turn it off before
     // drawing into any other target.
     HRESULT  BeginOcclusionPass  (int width, int height);
-    HRESULT  EndOcclusionPass    (const float proj[16], const float invProj[16]);
+    HRESULT  EndOcclusionPass    (const D3D11_VIEWPORT & viewportPx, const float proj[16], const float invProj[16]);
     void     SetOcclusionEnabled (bool enabled) { m_occlusionOn = enabled; }
 
     // The occlusion's sampling radius in the scene's units (mm), and the
@@ -356,8 +358,9 @@ public:
     struct StaticMesh
     {
         ComPtr<ID3D11Buffer>  buffer;
-        size_t                vertexCount = 0;
-        uint32_t              revision    = 0;
+        size_t                vertexCount  = 0;
+        uint32_t              revision     = 0;
+        uint32_t              deviceSerial = 0;   // the device the buffer was made on
     };
 
     // DrawTriangles for geometry that does not change every frame, which in
@@ -453,6 +456,11 @@ private:
 
     ID3D11Device        *             m_device  = nullptr;   // non-owning
     ID3D11DeviceContext *             m_context = nullptr;   // non-owning
+
+    //  A new number for each Initialize, so a mesh's buffer from an earlier
+    //  device isn't drawn with this one.
+    static inline uint32_t            s_lastDeviceSerial = 0;
+    uint32_t                          m_deviceSerial     = 0;
 
     ComPtr<ID3D11VertexShader>        m_vs;
     ComPtr<ID3D11PixelShader>         m_ps;

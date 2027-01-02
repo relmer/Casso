@@ -97,6 +97,8 @@ public:
         Assert::IsTrue (Parse ({ "prog.bin" }).disasm.dialect                         == DialectId::As65);
         Assert::IsTrue (Parse ({ "prog.bin", "--as65" }).disasm.dialect               == DialectId::As65);
         Assert::IsTrue (Parse ({ "prog.bin", "--merlin" }).disasm.dialect             == DialectId::Merlin);
+        Assert::IsTrue (Parse ({ "prog.bin", "--ca65" }).disasm.dialect               == DialectId::Ca65);
+        Assert::IsTrue (Parse ({ "/ca65", "prog.bin" }).disasm.dialect                == DialectId::Ca65);
         Assert::IsTrue (Parse ({ "/merlin", "prog.bin" }).disasm.dialect              == DialectId::Merlin);
         Assert::IsTrue (Parse ({ "prog.bin", "--merlin", "--as65" }).disasm.dialect   == DialectId::As65, L"The last one applies");
     }
@@ -192,6 +194,28 @@ public:
     }
 
 
+    TEST_METHOD (Run_WithCa65_WritesCa65Source)
+    {
+        DisasmCommandResult  result = RunCommand ({ "prog.bin", "--org", "6000", "--ca65", "--label", "START=6000" }, { 0xA7, 0x12, 0x4C, 0x00, 0x60 });
+
+
+
+        Assert::AreEqual (DisasmCommandResult::kDone, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+        AssertHas (result.source, "\n        .setcpu \"6502X\"\n");
+        AssertHas (result.source, "\nSTART:\n        LAX   $12\n        JMP   START\n");
+    }
+
+
+    //  ca65 has its instructions in either case, and more of them than as65.
+    TEST_METHOD (Run_WithCa65_ReportsALabelThatIsAnInstruction)
+    {
+        AssertHas (RunCommand ({ "a.bin", "--org", "6000", "--ca65", "--label", "lda=6000" }, { 0x60 }).diagnostics,       "Label name conflicts with mnemonic: lda");
+        AssertHas (RunCommand ({ "a.bin", "--org", "6000", "--ca65", "--label", "SLO=6000" }, { 0x60 }).diagnostics,       "Label name conflicts with mnemonic: SLO");
+        AssertHas (RunCommand ({ "a.bin", "--org", "6000", "--ca65", "-x", "--label", "STZ=6000" }, { 0x60 }).diagnostics, "Label name conflicts with mnemonic: STZ");
+        Assert::AreEqual (DisasmCommandResult::kDone, RunCommand ({ "a.bin", "--org", "6000", "--ca65", "-x", "--label", "SLO=6000" }, { 0x60 }).exitStatus);
+    }
+
+
     TEST_METHOD (Run_ListsTheJumpsItCouldNotFollow)
     {
         DisasmCommandResult  result = RunCommand ({ "prog.bin", "--org", "6000" }, { 0x6C, 0x06, 0x00 });
@@ -236,7 +260,7 @@ public:
 
 
 
-        for (const char * option : { "--org", "--out", "--as65", "--merlin", "-x", "--entry", "--data", "--label", "--trace" })
+        for (const char * option : { "--org", "--out", "--as65", "--merlin", "--ca65", "-x", "--entry", "--data", "--label", "--trace" })
         {
             AssertHas (dashes, option);
         }

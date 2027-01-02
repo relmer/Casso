@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Ui/Scene/DeskSceneDisk3Labels.h"
 #include "Ui/Scene/DeskSceneHardDiskLabels.h"
 #include "Ui/Scene/DeskSceneModel.h"
 
@@ -244,6 +245,15 @@ static constexpr float   s_kDisk2cNotchMin[3] = {  52.0f, -8.0f, 13.9f };
 static constexpr float   s_kDisk2cNotchMax[3] = { 100.0f,  3.0f, 46.0f };
 static constexpr float   s_kDisk2cBodyMin[3]  = {   0.0f, -8.0f,  0.0f };
 static constexpr float   s_kDisk2cBodyMax[3]  = { 152.0f, 216.0f, 46.0f };
+
+// The Disk ///'s, from cad_disk3.py: the slot band across the latch's tab,
+// the notch from the finger recess's floor to the latch's top, and the case.
+static constexpr float   s_kDisk3EjectMin[3]  = {  11.0f, -6.0f, 46.4f };
+static constexpr float   s_kDisk3EjectMax[3]  = { 148.9f,  3.0f, 61.2f };
+static constexpr float   s_kDisk3NotchMin[3]  = {  59.2f, -6.0f, 22.8f };
+static constexpr float   s_kDisk3NotchMax[3]  = { 100.7f,  3.0f, 83.4f };
+static constexpr float   s_kDisk3BodyMin[3]   = {   0.0f, -6.0f,  0.0f };
+static constexpr float   s_kDisk3BodyMax[3]   = { 159.9f, 229.0f, 98.9f };
 
 // Write-protect padlock stamp on the drive faceplate (model mm), top-right
 // like the 2D widget's badge. Flat proud quads in the brand-stamp style; each
@@ -541,6 +551,8 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
     float                                anchorHi      = -FLT_MAX;
     float                                frontLo       = FLT_MAX;
     float                                frontHi       = -FLT_MAX;
+    std::array<float, 3>                 tiltLow       = { 0.0f, 0.0f, FLT_MAX };
+    std::array<float, 3>                 tiltHigh      = { 0.0f, 0.0f, -FLT_MAX };
     bool                                 lampOk        = false;
     bool                                 doorOk        = false;
     bool                                 hasGeometry   = false;
@@ -551,6 +563,7 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
     m_opaque.clear();
     m_glass.clear();
     m_lamp.clear();
+    m_powerLed.clear();
     m_door.clear();
     m_padlock.clear();
     m_lamps.clear();
@@ -566,9 +579,10 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
     // never part of it.
     m_tiltable.clear();
     m_tiltGrips.clear();
-    m_tiltPivotY = 0.0f;
-    m_tiltPivotZ = 0.0f;
-    m_maxTiltRad = 0.0f;
+    m_tiltPivotY  = 0.0f;
+    m_tiltPivotZ  = 0.0f;
+    m_maxTiltRad  = 0.0f;
+    m_restTiltRad = 0.0f;
 
     lampKd = IsMonitorKind (kind) ? kMonitorLampKd : kDriveLampKd;
 
@@ -637,6 +651,26 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
             continue;
         }
 
+        // The lowest and highest corners of the anchor are the ends of the
+        // line the face leans along.
+        if (part == s_kpszRestTiltAnchor)
+        {
+            for (const float * p : { tri.p0, tri.p1, tri.p2 })
+            {
+                if (p[2] < tiltLow[2])
+                {
+                    tiltLow = { p[0], p[1], p[2] };
+                }
+
+                if (p[2] > tiltHigh[2])
+                {
+                    tiltHigh = { p[0], p[1], p[2] };
+                }
+            }
+
+            continue;
+        }
+
         // The back of a 3.5-inch drive's slot is drawn with the case, and its
         // box is where a disk in the drive is drawn.
         if (part == s_kpszSlotBack)
@@ -688,6 +722,10 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
             {
                 GrowTiltGrip ((part == s_kpszTiltUp) ? 1 : -1, first);
             }
+        }
+        else if (part == s_kpszPowerLed)
+        {
+            AppendFlatTri (m_powerLed, tri);
         }
         else if (part == s_kpszLamp || part == s_kpszLed)
         {
@@ -873,7 +911,7 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
     {
         // The mark sits where each case has room for it: on the //c's chin
         // under the screen, and on the Monitor II's divided right strip, down
-        // beside the power button.
+        // beside the power button. The Monitor ///'s badge is in its mesh.
         if (kind == DeskDeviceKind::Monitor2)
         {
             // Center the silhouette's MASS, not its grid box: the drawn
@@ -918,7 +956,7 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
                                  s_kMon2BrandThickMm);
             }
         }
-        else
+        else if (kind == DeskDeviceKind::Monitor2c)
         {
             BuildBrandStamp (s_kBrandLeftMm, s_kBrandTopZMm, s_kBrandHeightMm, s_kBrandFrontY);
         }
@@ -1009,6 +1047,24 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
         BuildWordmarkStamp();
     }
 
+    // The Disk ///'s face is modeled whole: its label, logo plate, lamp and
+    // latch are all in the mesh.
+    if (kind == DeskDeviceKind::Disk3)
+    {
+        m_doorMotion  = DeskDoorMotion::Cantilever;
+        m_doorPivotY  = kDisk3DoorPoleY;
+        m_doorPivotZ  = kDisk3DoorPoleZ;
+        m_doorOpenRad = kDisk3DoorOpenRad;
+    }
+
+    if (kind == DeskDeviceKind::Apple3Body)
+    {
+        m_doorMotion  = DeskDoorMotion::Cantilever;
+        m_doorPivotY  = kApple3DoorPoleY;
+        m_doorPivotZ  = kApple3DoorPoleZ;
+        m_doorOpenRad = kApple3DoorOpenRad;
+    }
+
     {
         DeskLampAnchor   anchor;
         float            lo[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
@@ -1087,6 +1143,7 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
 
     AddRegionBoxes();
     ComputeTiltTravel();
+    ApplyRestTiltAnchor (tiltLow.data(), tiltHigh.data());
     ComputeBounds();
 
 Error:
@@ -2500,6 +2557,55 @@ void DeskSceneModel::StampDriveLabel (std::vector<Dxui3DRenderer::Vertex> & out,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneModel::StampDisk3Number
+//
+//  The number is centered on the label's white field, below "DRIVE", in
+//  black. Its size and position are measured from the photograph that
+//  cad_disk3.py's label is modeled from. It is printed, so it is unlit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneModel::StampDisk3Number (std::vector<Dxui3DRenderer::Vertex> & out, int driveNumber)
+{
+    constexpr float       kCapMm     = 2.95f;
+    constexpr float       kCenterXMm = 17.2f;
+    constexpr float       kCenterZMm = 74.3f;
+    constexpr float       kFrontY    = -0.6f;
+    constexpr float       kInkRgb[3] = { 0.06f, 0.06f, 0.06f };
+    const char * const  * rows       = s_kDisk3Digit1Mask;
+    int                   rowCount   = kDisk3Digit1MaskRows;
+    int                   colCount   = kDisk3Digit1MaskCols;
+    float                 cell       = 0.0f;
+    std::vector<float>    ink;
+
+
+
+    switch (driveNumber)
+    {
+        case 2:  rows = s_kDisk3Digit2Mask;  rowCount = kDisk3Digit2MaskRows;  colCount = kDisk3Digit2MaskCols;  break;
+        case 3:  rows = s_kDisk3Digit3Mask;  rowCount = kDisk3Digit3MaskRows;  colCount = kDisk3Digit3MaskCols;  break;
+        case 4:  rows = s_kDisk3Digit4Mask;  rowCount = kDisk3Digit4MaskRows;  colCount = kDisk3Digit4MaskCols;  break;
+        default: break;
+    }
+
+    cell = kCapMm / (float) rowCount;
+
+    for (int row = 0; row < rowCount; row++)
+    {
+        ink.insert (ink.end(), kInkRgb, kInkRgb + 3);
+    }
+
+    StampFaceMask (out, rows, rowCount, colCount,
+                   kCenterXMm - (float) colCount * cell * 0.5f, kCenterZMm + kCapMm * 0.5f,
+                   cell, kFrontY, ink.data(), false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneModel::BuildDiskInSlot
 //
 //  A 3.5-inch disk is 90 mm wide and 3.3 mm thick, and in the drive its back
@@ -2676,6 +2782,11 @@ void DeskSceneModel::AddRegionBoxes()
         memcpy (box.boxMin, s_kDisk2cEjectMin, sizeof (box.boxMin));
         memcpy (box.boxMax, s_kDisk2cEjectMax, sizeof (box.boxMax));
     }
+    else if (m_kind == DeskDeviceKind::Disk3)
+    {
+        memcpy (box.boxMin, s_kDisk3EjectMin, sizeof (box.boxMin));
+        memcpy (box.boxMax, s_kDisk3EjectMax, sizeof (box.boxMax));
+    }
     else
     {
         memcpy (box.boxMin, s_kDiskIiEjectMin, sizeof (box.boxMin));
@@ -2694,6 +2805,11 @@ void DeskSceneModel::AddRegionBoxes()
     {
         memcpy (box.boxMin, s_kDisk2cNotchMin, sizeof (box.boxMin));
         memcpy (box.boxMax, s_kDisk2cNotchMax, sizeof (box.boxMax));
+    }
+    else if (m_kind == DeskDeviceKind::Disk3)
+    {
+        memcpy (box.boxMin, s_kDisk3NotchMin, sizeof (box.boxMin));
+        memcpy (box.boxMax, s_kDisk3NotchMax, sizeof (box.boxMax));
     }
     else
     {
@@ -2733,6 +2849,11 @@ void DeskSceneModel::AddRegionBoxes()
     {
         memcpy (box.boxMin, s_kDisk2cBodyMin, sizeof (box.boxMin));
         memcpy (box.boxMax, s_kDisk2cBodyMax, sizeof (box.boxMax));
+    }
+    else if (m_kind == DeskDeviceKind::Disk3)
+    {
+        memcpy (box.boxMin, s_kDisk3BodyMin, sizeof (box.boxMin));
+        memcpy (box.boxMax, s_kDisk3BodyMax, sizeof (box.boxMax));
     }
     else
     {
@@ -2857,6 +2978,30 @@ void DeskSceneModel::ComputeTiltTravel()
     }
 
     m_maxTiltRad = std::asin (std::min (proud / half, 1.0f));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneModel::ApplyRestTiltAnchor
+//
+//  The mesh's rest tilt, from the ends of its anchor's line: the low end is
+//  the pivot, and the line's lean from the vertical is the angle. A mesh with
+//  no anchor has a high end below its low end, and no rest tilt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneModel::ApplyRestTiltAnchor (const float low[3], const float high[3])
+{
+    if (high[2] > low[2])
+    {
+        m_tiltPivotY  = low[1];
+        m_tiltPivotZ  = low[2];
+        m_restTiltRad = std::atan2 (high[1] - low[1], high[2] - low[2]);
+    }
 }
 
 

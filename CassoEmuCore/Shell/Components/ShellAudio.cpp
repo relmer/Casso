@@ -370,44 +370,47 @@ HRESULT ShellAudio::SetDriveAudioMechanism (const std::wstring & mechanism)
 //  ShellAudio::ApplyMachinePrefs
 //
 //  The drive sounds' switch and mechanism, their gains and pans, and the
-//  tape's gain. The gains and pans are pre-seeded to their built-in defaults,
-//  and GetNumber leaves a default in place when its key is absent, so the
-//  read results are deliberately discarded: absence means keep the default.
+//  tape's gain. Each local starts at its default, and a getter doesn't change
+//  it when the key is absent, so the read results are discarded.
+//
+//  SetMechanism is always called, because it is what loads samples into the
+//  sources a machine switch just created.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellAudio::ApplyMachinePrefs (const JsonValue & uiPrefs)
 {
-    HRESULT      hrOpt      = S_OK;
-    bool         enabled    = true;
-    std::string  mechNarrow;
-    double       motorV     = Disk2AudioSource::kMotorVolume;
-    double       headV      = Disk2AudioSource::kHeadVolume;
-    double       doorV      = Disk2AudioSource::kDoorVolume;
-    double       pan0       = DriveAudioMixer::kDefaultDriveOnePan;
-    double       pan1       = DriveAudioMixer::kDefaultDriveTwoPan;
-    double       tapeVolume = 1.0;
+    HRESULT       hrOpt      = S_OK;
+    bool          enabled    = true;
+    std::string   mechNarrow;
+    std::wstring  mechWide;
+    double        motorV     = Disk2AudioSource::kMotorVolume;
+    double        headV      = Disk2AudioSource::kHeadVolume;
+    double        doorV      = Disk2AudioSource::kDoorVolume;
+    double        pan0       = DriveAudioMixer::kDefaultDriveOnePan;
+    double        pan1       = DriveAudioMixer::kDefaultDriveTwoPan;
+    double        tapeVolume = 1.0;
 
 
 
     hrOpt = uiPrefs.GetBool ("floppySoundEnabled", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        m_driveAudioMixer.SetEnabled (enabled);
-    }
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    m_driveAudioMixer.SetEnabled (enabled);
 
+    // DriveAudioMixer ignores case in a mechanism's name, so the saved
+    // lower-case token ("alps"/"shugart") is valid as it is. A name it doesn't
+    // recognize gets the default.
     hrOpt = uiPrefs.GetString ("floppyMechanism", mechNarrow);
-    if (SUCCEEDED (hrOpt) && !mechNarrow.empty())
-    {
-        // DriveAudioMixer matches mechanism names case-insensitively, so
-        // the persisted lower-case token ("alps"/"shugart") can be handed
-        // over as-is. A stale/unknown name leaves the mixer on its default
-        // mechanism, which is fine -- not worth aborting startup for.
-        std::wstring  mechWide = TextEncoding::Utf8ToWide (mechNarrow);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    mechWide = TextEncoding::Utf8ToWide (mechNarrow);
 
-        hrOpt = m_driveAudioMixer.SetMechanism (mechWide);
-        IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    if (!m_driveAudioMixer.IsValidMechanism (mechWide))
+    {
+        mechWide = DriveAudioMixer::kpszDefaultMechanism;
     }
+
+    hrOpt = m_driveAudioMixer.SetMechanism (mechWide);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
 
     hrOpt = uiPrefs.GetNumber ("driveMotorVolume", motorV);
     IGNORE_RETURN_VALUE (hrOpt, S_OK);
@@ -425,8 +428,6 @@ void ShellAudio::ApplyMachinePrefs (const JsonValue & uiPrefs)
     SetDriveAudioPan (1, (float) pan1);
 
     hrOpt = uiPrefs.GetNumber ("tapeVolume", tapeVolume);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetTapeVolume ((float) tapeVolume);
-    }
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    SetTapeVolume ((float) tapeVolume);
 }

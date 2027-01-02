@@ -165,14 +165,14 @@ public:
     }
 
 
-    //  The build with no card is the bytes of version 23 at kProgramVersion,
+    //  The build with no card is the bytes of version 29 at kProgramVersion,
     //  whose symbols the module is assembled with. A module changed with no new
     //  version is never loaded on an Apple that has the old one, as the PC
     //  loads a module again only for another id or version.
     TEST_METHOD (TheBuildWithNoCard_IsUnchanged)
     {
-        static constexpr Word      kHashedVersion = 128;
-        static constexpr uint64_t  kHash          = 0x631A2399D8D34EB3;
+        static constexpr Word      kHashedVersion = 136;
+        static constexpr uint64_t  kHash          = 0x17DBFED529D1D68C;
 
         std::vector<Byte>  module;
         uint64_t           hash   = 14695981039346656037ull;

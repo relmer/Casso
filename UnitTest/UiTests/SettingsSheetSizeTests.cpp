@@ -33,7 +33,7 @@ public:
     TEST_METHOD (InitialSize_IsTheDesignUntilOneIsRemembered)
     {
         GlobalUserPrefs  prefs;
-        SIZE             sizeDip = SettingsSheetSize::GetInitialSizeDip (prefs, kDesignDip, kMinDip);
+        SIZE             sizeDip = SettingsSheetSize::GetInitialSizeDip (prefs, PrefsWindow::Settings, kDesignDip, kMinDip);
 
         Assert::AreEqual (kDesignDip.cx, sizeDip.cx);
         Assert::AreEqual (kDesignDip.cy, sizeDip.cy);
@@ -51,7 +51,7 @@ public:
 
         prefs.settingsWidthDip  = kWidthDip;
         prefs.settingsHeightDip = kHeightDip;
-        sizeDip                 = SettingsSheetSize::GetInitialSizeDip (prefs, kDesignDip, kMinDip);
+        sizeDip                 = SettingsSheetSize::GetInitialSizeDip (prefs, PrefsWindow::Settings, kDesignDip, kMinDip);
 
         Assert::AreEqual (kWidthDip,  (int) sizeDip.cx);
         Assert::AreEqual (kHeightDip, (int) sizeDip.cy);
@@ -68,7 +68,7 @@ public:
 
         prefs.settingsWidthDip  = kTinyDip;
         prefs.settingsHeightDip = kTinyDip;
-        sizeDip                 = SettingsSheetSize::GetInitialSizeDip (prefs, kDesignDip, kMinDip);
+        sizeDip                 = SettingsSheetSize::GetInitialSizeDip (prefs, PrefsWindow::Settings, kDesignDip, kMinDip);
 
         Assert::AreEqual (kMinDip.cx, sizeDip.cx);
         Assert::AreEqual (kMinDip.cy, sizeDip.cy);
@@ -85,8 +85,8 @@ public:
 
 
 
-        Assert::IsTrue  (SettingsSheetSize::TryStoreSizeDip (saved, kResizeDip), L"a new size is a change");
-        Assert::IsFalse (SettingsSheetSize::TryStoreSizeDip (saved, kResizeDip), L"the same size again is not");
+        Assert::IsTrue  (SettingsSheetSize::TryStoreSizeDip (saved, PrefsWindow::Settings, kResizeDip), L"a new size is a change");
+        Assert::IsFalse (SettingsSheetSize::TryStoreSizeDip (saved, PrefsWindow::Settings, kResizeDip), L"the same size again is not");
 
         hr = saved.Save (L"C:\\Casso", fs);
         Assert::AreEqual (S_OK, hr);
@@ -118,5 +118,79 @@ public:
         Assert::AreEqual (kDesignDip.cx * (LONG) kScaledDpi / USER_DEFAULT_SCREEN_DPI, sizePx.cx);
         Assert::AreEqual (kDesignDip.cx, back.cx);
         Assert::AreEqual (kDesignDip.cy, back.cy);
+    }
+
+
+    TEST_METHOD (EachWindow_StoresAndOpensAtItsSize)
+    {
+        GlobalUserPrefs  prefs;
+        SIZE             settingsDip;
+        SIZE             machineDip;
+        constexpr SIZE   kSettingsDip = { 730, 640 };
+        constexpr SIZE   kMachineDip  = { 900, 700 };
+
+
+
+        Assert::IsTrue (SettingsSheetSize::TryStoreSizeDip (prefs, PrefsWindow::Settings,      kSettingsDip));
+        Assert::IsTrue (SettingsSheetSize::TryStoreSizeDip (prefs, PrefsWindow::MachineConfig, kMachineDip));
+
+        settingsDip = SettingsSheetSize::GetInitialSizeDip (prefs, PrefsWindow::Settings,      kDesignDip, kMinDip);
+        machineDip  = SettingsSheetSize::GetInitialSizeDip (prefs, PrefsWindow::MachineConfig, kDesignDip, kMinDip);
+
+        Assert::AreEqual (kSettingsDip.cx, settingsDip.cx);
+        Assert::AreEqual (kSettingsDip.cy, settingsDip.cy);
+        Assert::AreEqual (kMachineDip.cx,  machineDip.cx);
+        Assert::AreEqual (kMachineDip.cy,  machineDip.cy);
+
+        Assert::AreEqual ((int) kSettingsDip.cx, prefs.settingsWidthDip);
+        Assert::AreEqual ((int) kSettingsDip.cy, prefs.settingsHeightDip);
+        Assert::AreEqual ((int) kMachineDip.cx,  prefs.machineConfigWidthDip);
+        Assert::AreEqual ((int) kMachineDip.cy,  prefs.machineConfigHeightDip);
+    }
+
+
+    TEST_METHOD (MachineConfigSize_SurvivesASaveAndALoad)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr         = S_OK;
+        constexpr SIZE      kResizeDip = { 900, 700 };
+
+
+
+        SettingsSheetSize::TryStoreSizeDip (saved, PrefsWindow::MachineConfig, kResizeDip);
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        Assert::AreEqual (S_OK, hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        Assert::AreEqual (S_OK, hr);
+
+        Assert::AreEqual ((int) kResizeDip.cx, loaded.machineConfigWidthDip);
+        Assert::AreEqual ((int) kResizeDip.cy, loaded.machineConfigHeightDip);
+        Assert::AreEqual (0, loaded.settingsWidthDip,  L"the Settings size is a separate pair");
+        Assert::AreEqual (0, loaded.settingsHeightDip, L"the Settings size is a separate pair");
+    }
+
+
+    TEST_METHOD (APairWithAZero_IsNotWritten)
+    {
+        GlobalUserPrefs  prefs;
+        JsonValue        json;
+        int              valueDip   = 0;
+        constexpr int    kWidthDip  = 900;
+        constexpr int    kHeightDip = 640;
+
+
+
+        prefs.machineConfigWidthDip = kWidthDip;
+        prefs.settingsHeightDip     = kHeightDip;
+        json                        = prefs.ToJson();
+
+        Assert::IsFalse (json.HasInt ("machineConfigWidthDip",  valueDip));
+        Assert::IsFalse (json.HasInt ("machineConfigHeightDip", valueDip));
+        Assert::IsFalse (json.HasInt ("settingsWidthDip",       valueDip));
+        Assert::IsFalse (json.HasInt ("settingsHeightDip",      valueDip));
     }
 };

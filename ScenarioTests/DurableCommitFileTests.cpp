@@ -7,6 +7,7 @@
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Seams/RawDevice/Win32PhysicalCardHost.h"
 #include "Seams/Win32DiskFileIo.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

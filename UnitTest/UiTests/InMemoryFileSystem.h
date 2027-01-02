@@ -47,6 +47,11 @@ public:
             return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
         }
 
+        if (FAILED (it->second.readError))
+        {
+            return it->second.readError;
+        }
+
         outContent = it->second.content;
         return S_OK;
     }
@@ -66,6 +71,24 @@ public:
 
         m_files[key].content  = content;
         m_files[key].original = NormalizeSeparators (path);
+        return S_OK;
+    }
+
+
+    HRESULT AppendAllText        (const std::wstring & path,
+                                  const std::string  & content) override
+    {
+        std::lock_guard<std::mutex>  lock (m_mutex);
+        std::wstring                 key  = Normalize (path);
+        auto                         it   = m_files.find (key);
+
+        if (it != m_files.end() && it->second.readOnly)
+        {
+            return E_ACCESSDENIED;
+        }
+
+        m_files[key].content  += content;
+        m_files[key].original  = NormalizeSeparators (path);
         return S_OK;
     }
 
@@ -183,8 +206,38 @@ public:
     HRESULT EnumerateAllEntries  (const std::wstring           & directory,
                                   std::vector<FileSystemEntry> & outEntries) override
     {
+        m_fullListings++;
+
         return ListEntries (directory, true, outEntries);
     }
+
+
+    HRESULT FindEntry            (const std::wstring & directory,
+                                  const std::wstring & name,
+                                  FileSystemEntry    & outEntry,
+                                  bool               & outFound) override
+    {
+        std::vector<FileSystemEntry>  entries;
+        HRESULT                       hr = ListEntries (directory, true, entries);
+
+        outEntry = FileSystemEntry();
+        outFound = false;
+
+        for (const FileSystemEntry & entry : entries)
+        {
+            if (_wcsicmp (entry.name.c_str(), name.c_str()) == 0)
+            {
+                outEntry = entry;
+                outFound = true;
+            }
+        }
+
+        return hr;
+    }
+
+
+    //  How many times a whole folder was listed with EnumerateAllEntries.
+    int  GetFullListingCount () const { return m_fullListings; }
 
 
     HRESULT ListEntries          (const std::wstring           & directory,
@@ -362,6 +415,19 @@ public:
     }
 
 
+    //  Every read of the file fails with hr, as one another process has
+    //  open without read sharing does; S_OK reads it again.
+    void        SetReadError (const std::wstring & path, HRESULT hr)
+    {
+        std::lock_guard<std::mutex>  lock (m_mutex);
+        auto                         it   = m_files.find (Normalize (path));
+        if (it != m_files.end())
+        {
+            it->second.readError = hr;
+        }
+    }
+
+
     void        SetFolderModifiedUnix (const std::wstring & path, int64_t modifiedUnix)
     {
         std::lock_guard<std::mutex>  lock (m_mutex);
@@ -397,6 +463,7 @@ private:
         std::wstring  original;       // case-preserved path, separators unified
         bool          readOnly     = false;
         int64_t       modifiedUnix = 0;
+        HRESULT       readError    = S_OK;
         bool          hidden       = false;
         bool          system       = false;
         bool          compressed   = false;
@@ -442,6 +509,7 @@ private:
     std::mutex                            m_mutex;
     std::map<std::wstring, Entry>         m_files;
     std::map<std::wstring, int64_t>       m_folderTimes;
+    std::atomic<int>                      m_fullListings = 0;
     std::set<std::wstring>                m_directories;
     std::map<std::wstring, std::wstring>  m_links;
 };

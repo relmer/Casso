@@ -17,14 +17,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  CassoLinkSuperSerialScenarioTests
 //
 //  The cassette bootstrap on a //e with Apple's Super Serial Card in slot 5,
-//  over the in-process bridge to the card's 6551. The host runs on the test's
-//  thread, so nothing waits on the PC's clock.
+//  and an older link disk at 19,200 baud, over the in-process bridge to the
+//  card's 6551. The host runs on the test's thread, so nothing waits on the
+//  PC's clock.
 //
-//  This is a scenario test because the audio is about 17 seconds of the
-//  machine's time and is sent twice, which takes seconds in a Debug build.
-//  Apple's firmware for the card is read from
+//  These are scenario tests because of the machine's time they take: the
+//  audio is about 17 seconds and is sent twice, and the whole program at
+//  19,200 baud is over 6, which is seconds in a Debug build. Apple's firmware
+//  for the bootstrap's card is read from
 //  <data folder>\Devices\SuperSerialCard\SSC.rom, which
-//  scripts/FetchRoms.ps1 fetches; the test fails without it.
+//  scripts/FetchRoms.ps1 fetches; that test fails without it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -51,7 +53,7 @@ public:
 
 
         AssertSucceeded (LinkAudioBootstrap::BuildWav (options, wav, command));
-        Assert::AreEqual (std::string ("39A0.40FCR 39A0G\r"), command, L"the slot finder ahead of the shim");
+        Assert::AreEqual (std::string ("39A0.4105R 39A0G\r"), command, L"the slot finder ahead of the shim");
         Assert::AreEqual (S_OK, TapeImageLoader::Load (wav, "bootstrap.wav", false, mp3, image, error), TextEncoding::NarrowToWide (error).c_str());
 
         seconds = (double) image.signal.lengthSamples / image.signal.sampleRate;
@@ -61,10 +63,10 @@ public:
             rig.Type (command);
         }
 
-        rig.machine.GetTapeDeck().Insert (std::move (image));
-        rig.machine.GetTapeDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
-        rig.machine.RunCycles ((uint64_t) ((seconds + 1.0) * rig.machine.GetConfig().clockSpeed));
-        rig.machine.GetTapeDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetTape().GetDeck().Insert (std::move (image));
+        rig.machine.GetTape().GetDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetRunner().RunCycles ((uint64_t) ((seconds + 1.0) * rig.machine.GetConfig().clockSpeed));
+        rig.machine.GetTape().GetDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
     }
 
     //  Faults on for the test, and off with none left armed after it.
@@ -111,5 +113,20 @@ public:
 
         rig.StartProgram();
         rig.AssertReads (kTrack, kSector, L"drive 2's catalog over the link the cassette started");
+    }
+
+
+    //  A link disk whose shim is older than the current one is sent the
+    //  current shim, then the program, and a disk is read.
+    TEST_METHOD (ALinkDiskWithAnOlderShim_Links_AndReadsADisk)
+    {
+        static constexpr int  kDisksSlot = 2;
+
+        SscLinkRig  rig ({ .slot = kDisksSlot });
+
+
+
+        rig.BootToWaiting (SscLinkRig::ReadLinkDisk ("link-shim11-19200.dsk"));
+        rig.AssertReadsWithTheCurrentProgram (kTrack, kSector);
     }
 };

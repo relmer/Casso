@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Apple2cSwitchBar.h"
-#include "Core/UnicodeSymbols.h"
+#include "Ui/AppleKeyText.h"
 
 
 
@@ -337,8 +337,8 @@ void Apple2cSwitchBar::SetMachineDisplayName (const std::wstring & displayName)
 //  Two chords, one per line, because that is what the key does: nothing on its
 //  own, a reset with Ctrl, a reboot with Ctrl and the open Apple key. The
 //  Apple key is written as its keycap symbol rather than by name -- the reader
-//  is looking for that symbol on the keyboard, and the keyboard map is where
-//  the pair is taught.
+//  is looking for that symbol on the keyboard, and the Keyboard tab in Settings
+//  has the PC key used for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -346,14 +346,39 @@ void Apple2cSwitchBar::RebuildResetTip() const
 {
     std::wstring  machine = m_machineName.empty() ? std::wstring (L"machine")
                                                   : m_machineName;
-    std::wstring  apple   = DxuiTextRenderer::HasSymbolFont()
-                                ? std::wstring (s_kpszOpenApple)
-                                : std::wstring (L"Open Apple");
+    std::wstring  apple   = AppleKeyText::GetOpen();
 
 
 
     m_resetTip = L"Ctrl + Reset to reset the " + machine + L"\n" +
                  L"Ctrl + " + apple + L" + Reset to reboot";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cSwitchBar::TryGetTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cSwitchBar::TryGetTip (POINT pointPx, DxuiTip & tip) const
+{
+    const wchar_t  * text = IsHitAt (pointPx) ? GetTooltipTextAt (pointPx.x, pointPx.y) : nullptr;
+
+
+
+    if (text == nullptr)
+    {
+        return false;
+    }
+
+    tip        = DxuiTip();
+    tip.text   = text;
+    tip.anchor = GetBounds();
+    return true;
 }
 
 

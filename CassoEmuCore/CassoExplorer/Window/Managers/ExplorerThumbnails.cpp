@@ -7,8 +7,55 @@
 #include "CassoExplorer/Window/Managers/ExplorerMenus.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewOutput.h"
 #include "Devices/Disk/DiskThumbnailCommand.h"
+#include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Seams/IDiskPictures.h"
 #include "Seams/IHostDialogs.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerThumbnails::ReadScreen
+//
+//  An image with no thumbnail yet is queued to be booted by the read, ahead
+//  of the other waiting images, and the window is posted a message when its
+//  thumbnail is made. A partition of a card isn't booted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExplorerThumbnails::Screen ExplorerThumbnails::ReadScreen (ExplorerContext & context, const std::wstring & path)
+{
+    IDiskPictures  * pictures = context.app.pictures;
+    Screen           screen;
+    bool             found    = false;
+
+
+
+    if (path.empty() || pictures == nullptr)
+    {
+        return screen;
+    }
+
+    if (!PhysicalCards::IsOnCard (path))
+    {
+        found = pictures->Find (path, screen.picture, screen.result);
+    }
+
+    if (!found)
+    {
+        screen.picture.reset();
+        screen.isBooting = pictures->IsBooting (path);
+    }
+
+    if (screen.isBooting)
+    {
+        pictures->BootFirst (path);
+    }
+
+    return screen;
+}
 
 
 

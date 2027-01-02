@@ -68,6 +68,22 @@ public:
     virtual HRESULT WriteAllText         (const std::wstring & path,
                                           const std::string  & content) = 0;
 
+    // Adds `content` to the end of `path`, creating it when it is not there.
+    virtual HRESULT AppendAllText        (const std::wstring & path,
+                                          const std::string  & content) = 0;
+
+    // Runs `work`, which reads `path` and writes it back, while no other
+    // RunLocked on the same path runs in any process. Returns the result of
+    // `work`, or a failure without running it. When only one process uses the
+    // file system, a lock isn't needed, so the default only runs `work`.
+    virtual HRESULT RunLocked            (const std::wstring             & path,
+                                          const std::function<HRESULT()> & work)
+    {
+        UNREFERENCED_PARAMETER (path);
+
+        return work();
+    }
+
     // True iff `path` exists and is a regular file.
     virtual bool    Exists               (const std::wstring & path) = 0;
 
@@ -102,6 +118,36 @@ public:
                                           std::vector<FileSystemEntry> & outEntries)
     {
         return EnumerateEntries (directory, outEntries);
+    }
+
+    // One entry of a directory, as EnumerateAllEntries lists it. `outFound` is
+    // false, and the result S_OK, when the directory has no such entry. The
+    // default finds it in the full listing.
+    virtual HRESULT FindEntry            (const std::wstring & directory,
+                                          const std::wstring & name,
+                                          FileSystemEntry    & outEntry,
+                                          bool               & outFound)
+    {
+        HRESULT                       hr = S_OK;
+        std::vector<FileSystemEntry>  entries;
+
+
+
+        outEntry = FileSystemEntry();
+        outFound = false;
+
+        hr = EnumerateAllEntries (directory, entries);
+
+        for (const FileSystemEntry & entry : entries)
+        {
+            if (!outFound && _wcsicmp (entry.name.c_str(), name.c_str()) == 0)
+            {
+                outEntry = entry;
+                outFound = true;
+            }
+        }
+
+        return hr;
     }
 
     // The file's read-only attribute (drives the write-protect toggle for

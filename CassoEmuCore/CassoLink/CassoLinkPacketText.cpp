@@ -113,11 +113,78 @@ std::string CassoLinkPacketText::Describe (Byte command, std::span<const Byte> p
         case CassoLinkCodec::kExit:
             return "Exit";
 
+        case CassoLinkCodec::kHello:
+            return "Hello";
+
         case CassoLinkCodec::kLabel:
             return "Label: " + GetText (payload);
 
         case CassoLinkCodec::kDriveNote:
             return (size >= 1) ? std::format ("Drive note for D{}: {}", payload[0], GetText (payload.subspan (1))) : std::string ("Drive note");
+
+        case CassoLinkCodec::kDriveTestSpeed:
+            return (size >= 1) ? std::format ("Drive test speed: drive {}", payload[0]) : std::string ("Drive test speed");
+
+        case CassoLinkCodec::kDriveTestSpeedReading:
+            return (size >= 4) ? std::format ("Drive test speed reading: {} revolutions, {} cycles", payload[0], payload[1] | (payload[2] << 8) | (payload[3] << 16)) : std::string ("Drive test speed reading");
+
+        case CassoLinkCodec::kDriveTestVerify:
+            if (size >= 6)
+            {
+                return std::format ("Drive test verify: drive {}, tracks {} to {}, pass {}, pattern ${:02X}, flags ${:02X}", payload[0], payload[1], payload[2], payload[3], payload[4], payload[5]);
+            }
+
+            return (size >= 5) ? std::format ("Drive test verify: drive {}, tracks {} to {}, pass {}, pattern ${:02X}", payload[0], payload[1], payload[2], payload[3], payload[4]) : std::string ("Drive test verify");
+
+        case CassoLinkCodec::kDriveTestTrack:
+            return (size >= 1) ? std::format ("Drive test track: track {}, {} bytes", payload[0], size - 1) : std::string ("Drive test track");
+
+        case CassoLinkCodec::kDriveTestScan:
+            return (size >= 3) ? std::format ("Drive test scan: drive {}, positions {} to {}", payload[0], payload[1], payload[2]) : std::string ("Drive test scan");
+
+        case CassoLinkCodec::kDriveTestScanReading:
+            return (size >= 1) ? std::format ("Drive test scan reading: from position {}, {} bytes", payload[0], size - 1) : std::string ("Drive test scan reading");
+
+        case CassoLinkCodec::kStepTestStep:
+            return (size >= 4) ? std::format ("Step test: drive {}, stage {}, positions {} to {}", payload[0], payload[1], payload[2], payload[3]) : std::string ("Step test");
+
+        case CassoLinkCodec::kStepTestStepReading:
+            return (size >= 1) ? std::format ("Step test reading: position {}, {} bytes", payload[0], size - 1) : std::string ("Step test reading");
+
+        case CassoLinkCodec::kStepTestAlign:
+            return (size >= 1) ? std::format ("Alignment test: drive {}", payload[0]) : std::string ("Alignment test");
+
+        case CassoLinkCodec::kStepTestAlignReading:
+            return (size >= 1) ? std::format ("Alignment test reading: track {}, {} bytes", payload[0], size - 1) : std::string ("Alignment test reading");
+
+        case CassoLinkCodec::kDiskScanRead:
+            return (size >= 4) ? std::format ("Disk scan: drive {}, tracks {} to {}, {} retries", payload[0], payload[1], payload[2], payload[3]) : std::string ("Disk scan");
+
+        case CassoLinkCodec::kDiskScanTrack:
+            return (size >= 1) ? std::format ("Disk scan track: track {}, {} bytes", payload[0], size - 1) : std::string ("Disk scan track");
+
+        case CassoLinkCodec::kDriveTestCheck:
+            return (size >= 1) ? std::format ("Disk check: drive {}", payload[0]) : std::string ("Disk check");
+
+        case CassoLinkCodec::kDriveTestCheckReply:
+            return (size >= 1) ? std::format ("Disk check reply: flags ${:02X}, {} bytes", payload[0], size) : std::string ("Disk check reply");
+
+        case CassoLinkCodec::kDriveTestGo:
+            return (size >= 1) ? std::format ("Disk check go-ahead: command ${:02X}, {} bytes", payload[0], size - 1) : std::string ("Disk check go-ahead");
+
+        case CassoLinkCodec::kDriveTestPhase:
+            if (size >= 3)
+            {
+                return std::format ("Drive test phase: track {}, phase {}, sector {}", payload[0], payload[1], payload[2]);
+            }
+
+            return (size >= 2) ? std::format ("Drive test phase: track {}, phase {}", payload[0], payload[1]) : std::string ("Drive test phase");
+
+        case CassoLinkCodec::kDriveTestResults:
+            return "Drive test results";
+
+        case CassoLinkCodec::kDriveTestPage:
+            return (size >= 1) ? std::format ("Drive test page {}, {} bytes", payload[0], size) : std::string ("Drive test page");
 
         case CassoLinkCodec::kLog:
             return (size >= 2) ? std::format ("History line at {:02}:{:02}: {}", payload[0], payload[1], GetText (payload.subspan (2))) : std::string ("History line");

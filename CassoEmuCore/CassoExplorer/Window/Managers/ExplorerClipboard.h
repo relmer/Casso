@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/CassoExplorerActions.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "Seams/IShellItemVerbs.h"
 
 struct ExplorerContext;
@@ -42,6 +43,7 @@ public:
     struct PendingPaste
     {
         std::wstring                  folder;
+        FolderWatchPause              pause;              // a cut folder can't be moved while a folder inside it is watched
         IShellItemVerbs::PasteResult  pasted;
         HRESULT                       hr     = S_OK;
     };
@@ -59,8 +61,9 @@ private:
         ActionsAppleDrive::DriveDeletion  drive;
     };
 
-    void  ReportPasted (IDataObject * data, const CassoExplorerActions::Outcome & outcome);
-    bool  IsCutFrom    (const std::string & inner) const;
+    void         ReportPasted (IDataObject * data, const CassoExplorerActions::Outcome & outcome);
+    static bool  IsCut        (IDataObject * data);
+    bool         IsCutFrom    (const std::string & inner) const;
 
     ExplorerContext  & m_context;
     CutSource          m_cut;

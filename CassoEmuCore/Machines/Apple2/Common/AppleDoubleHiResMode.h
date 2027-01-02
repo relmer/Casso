@@ -2,7 +2,8 @@
 
 #include "Pch.h"
 #include "Video/VideoOutput.h"
-#include "Core/MemoryBus.h"
+
+class MemoryBus;
 
 
 
@@ -15,14 +16,15 @@
 //  560x192 double hi-res from interleaved main/aux hi-res memory.
 //
 //  Two decodes, picked by the monitor the user selected. A color monitor
-//  gets the 16-color decode, where four consecutive dots form the nibble
-//  that indexes the DHR palette. A monochrome monitor gets all 560 dots at
-//  full horizontal resolution, one dot per framebuffer pixel, because that
-//  is what the hardware puts on a monochrome monitor: the color is an NTSC
-//  chroma artifact that a monochrome CRT never produces. Software written
-//  for 560x192 mono -- which is most DHR art that uses dithering for
-//  shading -- is unreadable through the color decode, since each 4-dot cell
-//  collapses to a single color and the dither pattern disappears.
+//  gets the 16-color decode, where the four dots of one subcarrier period
+//  form the nibble that indexes the DHR palette. A monochrome monitor gets
+//  all 560 dots at full horizontal resolution, one dot per framebuffer
+//  pixel, because that is what the hardware puts on a monochrome monitor:
+//  the color is an NTSC chroma artifact that a monochrome CRT never
+//  produces. Software written for 560x192 mono -- which is most DHR art
+//  that uses dithering for shading -- is unreadable through the color
+//  decode, since four dots collapse to a single color and the dither
+//  pattern disappears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,6 +38,14 @@ public:
         uint32_t * framebuffer,
         int fbWidth,
         int fbHeight) override;
+
+    void RenderScanlines (
+        int          firstLine,
+        int          endLine,
+        const Byte * videoRam,
+        uint32_t   * framebuffer,
+        int          fbWidth,
+        int          fbHeight) override;
 
     Word GetActivePageAddress (bool page2) const override;
 

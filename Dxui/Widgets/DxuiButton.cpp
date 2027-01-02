@@ -4,6 +4,9 @@
 #include "DxuiButton.h"
 #include "Core/DxuiFocusRing.h"
 #include "Theme/DxuiColor.h"
+#include "Render/IDxuiPainter.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Core/DxuiEvents.h"
 
 
 
@@ -283,7 +286,7 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
         //  run of words, which reads as a text field rather than as focus,
         //  and collides with whatever sits on the next row.
         //
-        if (m_focused && m_focusCueVisible)
+        if (m_focused && IsFocusCueVisible())
         {
             DxuiFocusRing::AroundRun (painter, text, drawn, fontDip, DxuiTheme::GetUiFace(),
                                       textL,
@@ -317,6 +320,16 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
         textColor = (textColor & s_kDisabledMask);
     }
 
+    //  A toolbar button draws nothing behind its label until the pointer is
+    //  on it or it is checked, as a toolbar's entries do.
+    if (m_variant == Variant::Toolbar)
+    {
+        bool  active = m_enabled && (m_hover || m_pressed || m_emphasis);
+
+        color       = !active ? 0u : ((m_pressed || m_emphasis) ? pressed : hover);
+        borderColor = active ? borderColor : 0u;
+    }
+
     painter.FillRoundedRect ((float) m_boundsDip.left,
                              (float) m_boundsDip.top,
                              (float) (m_boundsDip.right  - m_boundsDip.left),
@@ -324,7 +337,7 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
                              m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip),
                              color);
 
-    if (m_emphasis)
+    if (m_emphasis && m_variant != Variant::Toolbar)
     {
         painter.OutlineRoundedRect ((float) m_boundsDip.left,
                                     (float) m_boundsDip.top,
@@ -349,9 +362,11 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
     }
 
     {
-        std::wstring   drawn = DxuiTextElide::ToWidth (text, m_label, fontDip, DxuiTheme::GetUiFace(),
-                                                       (float) (m_boundsDip.right - m_boundsDip.left),
-                                                       m_elide);
+        const wchar_t * face  = (m_face != nullptr) ? m_face : DxuiTheme::GetUiFace();
+        float           size  = (m_fontSizeDip > 0.0f) ? m_scaler.ToPxf (m_fontSizeDip) : fontDip;
+        std::wstring    drawn = DxuiTextElide::ToWidth (text, m_label, size, face,
+                                                        (float) (m_boundsDip.right - m_boundsDip.left),
+                                                        m_elide);
 
         hr = text.DrawString (drawn.c_str(),
                           (float) m_boundsDip.left,
@@ -359,14 +374,14 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
                           (float) (m_boundsDip.right  - m_boundsDip.left),
                           (float) (m_boundsDip.bottom - m_boundsDip.top),
                           textColor,
-                          fontDip,
-                          DxuiTheme::GetUiFace(),
+                          size,
+                          face,
                           DxuiTextHAlign::Center,
                           DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    if (m_focused && m_focusCueVisible)
+    if (m_focused && IsFocusCueVisible())
     {
         float  focusInset = m_scaler.ToPxf (s_kFocusInsetPx);
         float  focusThick = m_scaler.ToPxf (s_kFocusRingPx);

@@ -1,5 +1,9 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 
@@ -176,4 +180,84 @@ bool MigChip::Access (Word address, bool isWrite, Byte value, Byte & outValue)
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MigChip::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MigChip::SaveState (StateWriter & writer) const
+{
+    writer.WriteBytes (m_ram.data(), m_ram.size());
+    writer.WriteWord  (m_pointer);
+    writer.WriteBool  (m_internalOn);
+    writer.WriteBool  (m_sel35);
+    writer.WriteBool  (m_headOne);
+    writer.WriteBool  (m_wasActive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MigChip::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MigChip::LoadState (StateReader & reader)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    reader.ReadBytes (m_ram.data(), m_ram.size());
+    reader.ReadWord  (m_pointer);
+    reader.ReadBool  (m_internalOn);
+    reader.ReadBool  (m_sel35);
+    reader.ReadBool  (m_headOne);
+    reader.ReadBool  (m_wasActive);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx ((m_pointer & ~kPointerMask) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MigChip::AddDiagnostics
+//
+//  The values are read as if Sync had run: the main ROM bank clears them, but
+//  Sync runs only on the MIG's next access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MigChip::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    using  Row       = IDiagnosticsProvider;
+    bool   isActive  = IsActive();
+    bool   isCleared = m_wasActive && !isActive;
+
+
+
+    group.rows.push_back (Row::MakeFlagRow ("Mapped in",      isActive));
+    group.rows.push_back (Row::MakeFlagRow ("Internal drive", m_internalOn && !isCleared));
+    group.rows.push_back (Row::MakeFlagRow ("3.5 select",     m_sel35 && !isCleared));
+    group.rows.push_back (Row::MakeTextRow ("Head",           m_headOne ? "1" : "0"));
+    group.rows.push_back (Row::MakeHexRow  ("RAM pointer",    isCleared ? 0 : m_pointer, 3));
 }

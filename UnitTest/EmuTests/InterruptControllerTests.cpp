@@ -3,6 +3,8 @@
 #include "Core/InterruptController.h"
 #include "ICpu.h"
 #include "MockIrqAsserter.h"
+#include "../TestHelpers.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -214,5 +216,218 @@ namespace Apple2eFidelityIc
             Assert::IsFalse (cpu.IrqAsserted(),
                              L"MockIrqAsserter::Clear must drop the line");
         }
+
+
+        TEST_METHOD (TimedAssertDrivesACpuThatDoesNotModelTheCycle)
+        {
+            RecordingCpu            cpu;
+            InterruptController     ic (&cpu);
+            IrqSourceId             id = 0;
+
+
+
+            Assert::AreEqual (S_OK, ic.RegisterSource (id));
+
+            ic.AssertAt (id, 100);
+            Assert::IsTrue (cpu.IrqAsserted());
+            Assert::IsTrue (ic.IsAnyAsserted());
+
+            ic.Clear (id);
+            Assert::IsFalse (cpu.IrqAsserted());
+
+            ic.AssertAt (200, 100);
+            Assert::IsFalse (cpu.IrqAsserted(), L"An unregistered source must not drive the line");
+        }
+
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  Timed assertions from two sources
+        //
+        //  The CPU is at a total of kTotal cycles with I clear. It takes an IRQ
+        //  asserted by kEarly at the next poll, and one asserted at kTotal at the
+        //  poll after that.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (LaterTimedAssertDoesNotReplaceTheEarlierCycle)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.AssertAt (rig.a, kEarly);
+            rig.ic.AssertAt (rig.b, kTotal);
+            Assert::IsTrue (rig.cpu.TryStepInterrupt());
+        }
+
+
+        TEST_METHOD (EarlierTimedAssertReplacesTheLaterCycle)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.AssertAt (rig.a, kTotal);
+            Assert::IsFalse (rig.cpu.TryStepInterrupt());
+
+            rig.ic.AssertAt (rig.b, kEarly);
+            Assert::IsTrue (rig.cpu.TryStepInterrupt());
+        }
+
+
+        TEST_METHOD (TimedAssertDoesNotDelayAnUntimedOne)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.Assert   (rig.a);
+            rig.ic.AssertAt (rig.b, kTotal);
+            Assert::IsTrue (rig.cpu.TryStepInterrupt());
+        }
+
+
+        TEST_METHOD (TimedAssertAfterEverySourceClearsUsesTheNewCycle)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.AssertAt (rig.a, kEarly);
+            rig.ic.AssertAt (rig.b, kEarly);
+            rig.ic.Clear    (rig.a);
+            rig.ic.Clear    (rig.b);
+
+            rig.ic.AssertAt (rig.a, kTotal);
+            Assert::IsFalse (rig.cpu.TryStepInterrupt());
+        }
+
+
+        TEST_METHOD (ClearingOneSourceDoesNotChangeTheCycle)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.AssertAt (rig.a, kTotal);
+            rig.ic.AssertAt (rig.b, kTotal);
+            rig.ic.Clear    (rig.a);
+            Assert::IsFalse (rig.cpu.TryStepInterrupt());
+        }
+
+
+        TEST_METHOD (TimedClearDrivesACpuThatDoesNotModelTheCycle)
+        {
+            RecordingCpu            cpu;
+            InterruptController     ic (&cpu);
+            IrqSourceId             a = 0;
+            IrqSourceId             b = 0;
+
+
+
+            Assert::AreEqual (S_OK, ic.RegisterSource (a));
+            Assert::AreEqual (S_OK, ic.RegisterSource (b));
+
+            ic.Assert  (a);
+            ic.Assert  (b);
+            ic.ClearAt (a, 100);
+            Assert::IsTrue (cpu.IrqAsserted(), L"The other source asserts the line");
+
+            ic.ClearAt (200, 100);
+            Assert::IsTrue (cpu.IrqAsserted(), L"An unregistered source must not release the line");
+
+            ic.ClearAt (b, 100);
+            Assert::IsFalse (cpu.IrqAsserted());
+            Assert::IsFalse (ic.IsAnyAsserted());
+        }
+
+
+        TEST_METHOD (TimedClearOfOneSourceDoesNotReleaseTheLine)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.AssertAt (rig.a, kEarly);
+            rig.ic.AssertAt (rig.b, kEarly);
+            rig.ic.ClearAt  (rig.a, kEarly);
+            Assert::IsTrue (rig.cpu.IsIrqLineAsserted());
+            Assert::IsTrue (rig.cpu.TryStepInterrupt());
+        }
+
+
+        TEST_METHOD (LineIsReleasedOnTheCycleOfTheLastSource)
+        {
+            TimedRig  sampled;
+            TimedRig  missed;
+
+
+
+            sampled.ic.AssertAt (sampled.a, kEarly - 4);
+            sampled.ic.AssertAt (sampled.b, kEarly - 4);
+            sampled.ic.ClearAt  (sampled.a, kEarly - 2);
+            sampled.ic.ClearAt  (sampled.b, kTotal);
+            Assert::IsFalse (sampled.cpu.IsIrqLineAsserted());
+            Assert::IsTrue  (sampled.cpu.TryStepInterrupt());
+
+            missed.ic.AssertAt (missed.a, kEarly - 4);
+            missed.ic.AssertAt (missed.b, kEarly - 4);
+            missed.ic.ClearAt  (missed.a, kEarly - 2);
+            missed.ic.ClearAt  (missed.b, kEarly);
+            Assert::IsFalse (missed.cpu.TryStepInterrupt());
+        }
+
+
+        TEST_METHOD (UntimedClearOfTheLastSourceIsNotTaken)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.AssertAt (rig.a, kEarly - 4);
+            rig.ic.AssertAt (rig.b, kEarly - 4);
+            rig.ic.ClearAt  (rig.a, kTotal);
+            rig.ic.Clear    (rig.b);
+            Assert::IsFalse (rig.cpu.TryStepInterrupt());
+        }
+
+
+        // A device that doesn't assert the line calls Clear on every register
+        // access. That is not a release.
+        TEST_METHOD (ClearByAnIdleSourceDoesNotEndATimedRelease)
+        {
+            TimedRig  rig;
+
+
+
+            rig.ic.AssertAt (rig.a, kEarly - 4);
+            rig.ic.ClearAt  (rig.a, kTotal);
+            rig.ic.Clear    (rig.b);
+            Assert::IsTrue (rig.cpu.TryStepInterrupt());
+        }
+
+
+    private:
+        static constexpr uint64_t  kTotal = 1000;
+        static constexpr uint64_t  kEarly = kTotal - 2;
+
+        // Two registered sources on a 6502 at kTotal cycles.
+        struct TimedRig
+        {
+            TimedRig() : ic (&cpu)
+            {
+                Assert::AreEqual (S_OK, ic.RegisterSource (a));
+                Assert::AreEqual (S_OK, ic.RegisterSource (b));
+
+                cpu.InitForTest();
+                *cpu.GetCycleCounterPtr() = kTotal;
+            }
+
+            TestCpu                 cpu;
+            InterruptController     ic;
+            IrqSourceId             a = 0;
+            IrqSourceId             b = 0;
+        };
     };
 }

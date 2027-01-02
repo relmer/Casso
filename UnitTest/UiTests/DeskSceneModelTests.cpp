@@ -6,6 +6,7 @@
 #include "Devices/Printer/MeshNormals.h"
 #include "Devices/Printer/ObjMeshParser.h"
 #include "Ui/Scene/DeskSceneModel.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -227,6 +228,40 @@ public:
         return obj;
     }
 
+    //  The angle the tube is turned by is from the mesh's anchor line, and the
+    //  line's low end is the pivot. The anchor isn't drawn.
+    TEST_METHOD (Monitor3_Has_The_Rest_Tilt_Of_Its_Anchor)
+    {
+        constexpr float  kTolerance = 0.0001f;
+
+        DeskSceneModel  tilted;
+        DeskSceneModel  plain;
+        std::string     obj        = MonitorObj();
+        std::string     mtl        = Mtl() + "newmtl rest_tilt_anchor\nKd 1 0 1\n";
+        float           maxTilted  = 0.0f;
+        float           lo[3]      = {};
+        float           hi[3]      = {};
+        float           plainHi[3] = {};
+
+
+
+        obj += "usemtl rest_tilt_anchor\nv 100 2 9\nv 101 2 9\nv 100 32 909\nf -3 -2 -1\n";
+
+        AssertSucceeded (LoadFromText (tilted, DeskDeviceKind::Monitor3, obj,          mtl));
+        AssertSucceeded (LoadFromText (plain,  DeskDeviceKind::Monitor3, MonitorObj(), Mtl()));
+
+        maxTilted = std::atan2 (30.0f, 900.0f);
+        tilted.BoundsMin (lo);
+        tilted.BoundsMax (hi);
+        plain.BoundsMax  (plainHi);
+
+        Assert::AreEqual (maxTilted, tilted.RestTiltRad(), kTolerance);
+        Assert::AreEqual (2.0f,      tilted.TiltPivotY(),  kTolerance);
+        Assert::AreEqual (9.0f,      tilted.TiltPivotZ(),  kTolerance);
+        Assert::AreEqual (plainHi[2], hi[2], kTolerance, L"the anchor is not part of the model");
+        Assert::AreEqual (0.0f, plain.RestTiltRad(), kTolerance, L"no anchor, no tilt");
+    }
+
     //  THE HD20SC'S MODEL NUMBER IS SET GLYPH BY GLYPH, left to right from
     //  the badge, and a character without a glyph is skipped.
     TEST_METHOD (HardDisk_Label_Follows_Its_Text)
@@ -438,6 +473,23 @@ public:
 
         model.BuildDiskInSlot (disk);
         Assert::IsTrue (disk.empty());
+    }
+
+    //  A POWER LAMP is kept apart from the busy lamp, so it can be lit while
+    //  the drive is idle.
+    TEST_METHOD (Power_Lamp_Is_Kept_Apart_From_The_Busy_Lamp)
+    {
+        DeskSceneModel  model;
+        std::string     obj  = DriveObj (false);
+        int             base = 16;
+
+
+
+        AppendBox (obj, base, 20.0f, -2.6f, 13.0f, 25.0f, -0.6f, 16.6f, "power_led");
+
+        AssertSucceeded (LoadFromText (model, DeskDeviceKind::HardDisk20SC, obj, Mtl() + "newmtl power_led\nKd 1.0 0.7 0.66\n"));
+        Assert::AreEqual ((size_t) 12 * 3, model.PowerVerts().size());
+        Assert::AreEqual ((size_t) 12 * 3, model.LampVerts().size());
     }
 
     //  A DISK IN A 3.5-INCH DRIVE is drawn as its back edge in the slot:

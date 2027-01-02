@@ -68,7 +68,7 @@ public:
         }
 
         Assert::AreEqual (topics.size(), dispatched.size());
-        Assert::AreEqual ((int) CassoExplorerCommands::kWalkthroughFirst + (int) ExplorerTopic::StorageCards, dispatched.back());
+        Assert::AreEqual ((int) CassoExplorerCommands::kWalkthroughFirst + (int) ExplorerTopic::DriveTest, dispatched.back());
         Assert::IsFalse  (CassoExplorerCommands::IsAllowedInPicker (CassoExplorerCommands::kWalkthroughs, false));
     }
 
@@ -208,6 +208,26 @@ public:
 
 
 
+    //  The monitor button's icon and tooltip depend on its checked state.
+    TEST_METHOD (MonitorButton_IsCheckedInColor)
+    {
+        CassoExplorerCommands::Handlers  handlers;
+        bool                             isColor = false;
+
+
+
+        handlers.isChecked = [&isColor] (int id) { return id == CassoExplorerCommands::kPictureMonitor && isColor; };
+
+        CassoExplorerCommands  commands (handlers);
+
+        Assert::IsFalse (commands.Find (CassoExplorerCommands::kPictureMonitor)->IsChecked());
+
+        isColor = true;
+        Assert::IsTrue (commands.Find (CassoExplorerCommands::kPictureMonitor)->IsChecked());
+    }
+
+
+
     //  Each preview bar has its own commands: a listing's address toggle, the
     //  hex view's Disassemble, Go to and search, or a double hi-res picture's two forms,
     //  which are a choice of one, and Save as PNG, which any other picture has alone.
@@ -217,7 +237,7 @@ public:
 
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarListing) == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kLineAddresses, CassoExplorerCommands::kCrossReference, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarHex)     == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kGoToOffset, CassoExplorerCommands::kFind, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
-        Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarPicture) == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kPictureMonochrome, CassoExplorerCommands::kPictureColor, CassoExplorerCommands::kPictureCrt, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
+        Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarPicture) == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kPictureMonitor, CassoExplorerCommands::kPictureCrt, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarSave)    == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kPictureCrt, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarText)    == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kTextEncoding, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarRecords) == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kTextEncoding, CassoExplorerCommands::kRecordLength, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });

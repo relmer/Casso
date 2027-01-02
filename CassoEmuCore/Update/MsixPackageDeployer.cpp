@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Update/MsixPackageDeployer.h"
+#include "Update/DeployWait.h"
 
 
 
@@ -182,34 +183,19 @@ Error:
 //
 //  MsixPackageDeployer::WaitForDeploy
 //
-//  Blocks until the deployment completes, for at most the timeout below,
-//  or until `isStopping` is set. Windows sends Casso its shutdown messages
-//  before it registers the new version, and Casso's shutdown joins this
-//  thread, so the wait has to end there, or each blocks the other until
-//  Windows terminates the process. A successful deployment of Casso's own
-//  package usually ends this process before the wait returns. Otherwise
-//  the operation's error, or the deployment result's extended error, is
-//  the result.
+//  Blocks until the deployment ends or `isStopping` is set, as DeployWait::Run
+//  does. A successful deployment Now usually ends this process before the wait
+//  returns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MsixPackageDeployer::WaitForDeploy (DeployOperation * operation, const std::atomic<bool> & isStopping)
 {
-    static constexpr DWORD                    kMsPerMinute    = 60000;
-    static constexpr DWORD                    kTimeoutMinutes = 10;
-    static constexpr DWORD                    kTimeoutMs      = kTimeoutMinutes * kMsPerMinute;
-    static constexpr DWORD                    kPollMs         = 100;
-    HRESULT                                   hr              = S_OK;
-    HRESULT                                   hrExtended      = S_OK;
-    std::shared_ptr<Event>                    completed       = std::make_shared<Event>();
-    ComPtr<CompletedHandler>                  handler;
-    ComPtr<AbiFoundation::IAsyncInfo>         asyncInfo;
-    ComPtr<AbiDeployment::IDeploymentResult>  result;
-    AbiFoundation::AsyncStatus                status          = AbiFoundation::AsyncStatus::Started;
-    DWORD                                     wait            = WAIT_TIMEOUT;
-    DWORD                                     waitedMs        = 0;
-    bool                                      isValid         = false;
-    bool                                      hasHandler      = false;
+    HRESULT                   hr         = S_OK;
+    std::shared_ptr<Event>    completed  = std::make_shared<Event>();
+    ComPtr<CompletedHandler>  handler;
+    bool                      isValid    = false;
+    bool                      hasHandler = false;
 
 
 
@@ -231,14 +217,37 @@ HRESULT MsixPackageDeployer::WaitForDeploy (DeployOperation * operation, const s
     hr = operation->put_Completed (handler.Get());
     CHR (hr);
 
-    while (wait == WAIT_TIMEOUT && waitedMs < kTimeoutMs && !isStopping)
-    {
-        wait      = WaitForSingleObject (completed->Get(), kPollMs);
-        waitedMs += kPollMs;
-    }
+    hr = DeployWait::Run ([&completed] (DWORD timeoutMs) { return WaitForSingleObject (completed->Get(), timeoutMs); },
+                          [operation] { return ReadResult (operation); },
+                          isStopping);
+    CHR (hr);
 
-    BAIL_OUT_IF (wait != WAIT_OBJECT_0 && isStopping, E_ABORT);
-    CBREx (wait == WAIT_OBJECT_0, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MsixPackageDeployer::ReadResult
+//
+//  The result of a deployment that ended: the operation's error, or the
+//  deployment result's extended error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MsixPackageDeployer::ReadResult (DeployOperation * operation)
+{
+    HRESULT                                   hr         = S_OK;
+    HRESULT                                   hrExtended = S_OK;
+    ComPtr<AbiFoundation::IAsyncInfo>         asyncInfo;
+    ComPtr<AbiDeployment::IDeploymentResult>  result;
+    AbiFoundation::AsyncStatus                status     = AbiFoundation::AsyncStatus::Started;
+
+
 
     hr = operation->QueryInterface (IID_PPV_ARGS (&asyncInfo));
     CHRA (hr);

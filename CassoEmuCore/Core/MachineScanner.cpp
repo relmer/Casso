@@ -99,6 +99,36 @@ int MachineScanner::GetFamilyYear (const std::map<wstring, int> & years, const w
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineScanner::GetSeries
+//
+//  The series number in a machine's file name: 2 for Apple2e and 3 for
+//  Apple3Plus. INT_MAX for a file name without a number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int MachineScanner::GetSeries (const wstring & fileName)
+{
+    size_t  first  = fileName.find_first_of (L"0123456789");
+    size_t  last   = first;
+    int     series = INT_MAX;
+
+
+
+    if (first != wstring::npos)
+    {
+        last   = fileName.find_first_not_of (L"0123456789", first);
+        series = _wtoi (fileName.substr (first, last == wstring::npos ? last : last - first).c_str());
+    }
+
+    return series;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Scan
 //
 //  Walks each search path looking for a Machines/ directory. The first
@@ -165,8 +195,9 @@ vector<MachineInfo> MachineScanner::Scan (
         break;
     }
 
-    // Sort chronologically by releaseYear (ascending), then by display
-    // name as a tiebreaker. Machines without a releaseYear sort to the
+    // Sort by series, so the Apple /// machines follow every Apple II, then
+    // chronologically by releaseYear (ascending), then by display name as
+    // a tiebreaker. Machines without a releaseYear sort to the
     // end so old configs without the field don't move ahead of the
     // embedded defaults. A variant, such as Apple2eEnhanced, sorts right
     // after the machine it is a variant of, Apple2e.
@@ -182,7 +213,10 @@ vector<MachineInfo> MachineScanner::Scan (
         int  bYear   = b.releaseYear > 0 ? b.releaseYear : INT_MAX;
         int  aFamily = GetFamilyYear (years, a.fileName);
         int  bFamily = GetFamilyYear (years, b.fileName);
+        int  aSeries = GetSeries (a.fileName);
+        int  bSeries = GetSeries (b.fileName);
 
+        if (aSeries != bSeries) { return aSeries < bSeries; }
         if (aFamily != bFamily) { return aFamily < bFamily; }
         if (aYear != bYear)     { return aYear < bYear; }
         return a.displayName < b.displayName;

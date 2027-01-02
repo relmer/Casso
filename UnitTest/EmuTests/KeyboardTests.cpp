@@ -536,17 +536,19 @@ public:
     TEST_METHOD (ShiftReadable_C063)
     {
         Apple2eKeyboard  kbd;
-        Byte             pressed = 0;
 
-        Byte released = kbd.Read (0xC063);
-        Assert::AreEqual (static_cast<Byte> (0x00), released,
-            L"$C063 with Shift released returns 0");
+        // The Shift line is pulled up to +5V and a Shift key grounds it, so
+        // it reads opposite to the Apple keys.
+        Assert::AreEqual (static_cast<Byte> (0x80), kbd.Read (0xC063),
+            L"$C063 bit 7 must be 1 with Shift up");
 
         kbd.SetShift (true);
+        Assert::AreEqual (static_cast<Byte> (0x00), kbd.Read (0xC063),
+            L"$C063 bit 7 must be 0 with Shift down");
 
-        pressed = kbd.Read (0xC063);
-        Assert::IsTrue ((pressed & 0x80) != 0,
-            L"$C063 bit 7 must be set when Shift is pressed");
+        kbd.SetShift (false);
+        Assert::AreEqual (static_cast<Byte> (0x80), kbd.Read (0xC063),
+            L"$C063 bit 7 must be 1 again after Shift is released");
     }
 
     TEST_METHOD (OnlyC010ClearsStrobe)
@@ -656,21 +658,18 @@ public:
 
     TEST_METHOD (Audit_ShiftKeyImplemented)
     {
-        Byte  val = 0;
-
-
-
         // Phase 6 / FR-013: $C063 (Shift) must be a real read site,
-        // not stub-zero. SetShift(true) must produce bit 7 = 1.
+        // not a constant. SetShift must change bit 7.
         Apple2eKeyboard kbd;
+        Byte            up   = kbd.Read (0xC063);
+        Byte            down = 0;
 
-        Assert::AreEqual (static_cast<Byte> (0x00), kbd.Read (0xC063),
-            L"$C063 with Shift released returns 0");
+
 
         kbd.SetShift (true);
+        down = kbd.Read (0xC063);
 
-        val = kbd.Read (0xC063);
-        Assert::IsTrue ((val & 0x80) != 0,
+        Assert::AreEqual (0x80, (up ^ down) & 0x80,
             L"Phase 6 / FR-013: Shift must be implemented at $C063");
     }
 

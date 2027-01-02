@@ -96,9 +96,10 @@ void DiskInspectorWindow::SetZoom (double zoom)
         //  It has a tooltip apart from the hover tips, as any pointer move
         //  would otherwise dismiss or replace it.
         m_tooltip.HideImmediate();
+        m_zoomNote.SetPlacement (DxuiPopupPlacement::Above);
         m_zoomNote.ShowTimed ({ m_boundsDip.right - m_session.hostScaler.ToPx (kNoteWidthDip), status, m_boundsDip.right, status },
                               std::format (L"Zoom is limited to {:.0f}% at this window size. Enlarge the window to zoom further.", m_zoom * 100.0),
-                              static_cast<int64_t> (GetTickCount64()), kNoteMs, DxuiPopupPlacement::Above);
+                              static_cast<int64_t> (GetTickCount64()), kNoteMs);
     }
 
     m_statusBand->SetZoom (m_zoom);
@@ -106,7 +107,7 @@ void DiskInspectorWindow::SetZoom (double zoom)
     if (GetHwnd() != nullptr && GetWindowRect (GetHwnd(), &window))
     {
         GetSizer().SetMinSizeDip ({ static_cast<LONG> (std::min (std::lround (kMinWidthDip  * std::max (1.0, m_zoom)), std::lround ((window.right - window.left) / scale))),
-                                     static_cast<LONG> (std::min (std::lround (kMinHeightDip * std::max (1.0, m_zoom)), std::lround ((window.bottom - window.top) / scale))) });
+                                    static_cast<LONG> (std::min (std::lround (kMinHeightDip * std::max (1.0, m_zoom)), std::lround ((window.bottom - window.top) / scale))) });
     }
 
     Layout (m_boundsDip, m_session.hostScaler);
@@ -159,19 +160,17 @@ bool DiskInspectorWindow::FitsZoom (double zoom)
 //
 //  DiskInspectorWindow::OnRButtonUp
 //
-//  DxuiWindow doesn't dispatch a right-button release, so a right drag on the
-//  platter ends here.
+//  A right drag on the platter ends here, wherever the pointer is. Any other
+//  release opens the menu of the view under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 {
     DxuiMouseEvent     ev;
-    DxuiMessageResult  result = DxuiMessageResult::NotHandled;
+    DxuiMessageResult  result = DxuiMessageResult::Handled;
 
 
-
-    UNREFERENCED_PARAMETER (wParam);
 
     if (m_session.GetActivePlatter()->IsDragging())
     {
@@ -183,8 +182,11 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
         (void) m_session.GetActivePlatter()->OnMouse (ev);
 
-        result = DxuiMessageResult::Handled;
         Invalidate();
+    }
+    else
+    {
+        result = DxuiWindow::OnRButtonUp (wParam, lParam);
     }
 
     return result;
@@ -196,7 +198,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskInspectorWindow::OnKeyUp
+//  DiskInspectorWindow::OnWindowKeyUp
 //
 //  A released key goes to the menus only. Alt released alone returns Handled,
 //  because DefWindowProc would otherwise enter the system's modal menu mode,
@@ -204,7 +206,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult DiskInspectorWindow::OnKeyUp (WPARAM vk, LPARAM lParam)
+DxuiMessageResult DiskInspectorWindow::OnWindowKeyUp (WPARAM vk, LPARAM lParam)
 {
     DxuiKeyEvent       ev;
     DxuiMessageResult  result = DxuiMessageResult::NotHandled;

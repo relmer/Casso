@@ -10,7 +10,10 @@
 
 
 
+class IKeyboardLayoutInfo;
+enum class Apple2EmulationLanguage;
 class PrinterStatusLed;
+class ShortcutSet;
 class VolumeFlyout;
 struct ToolbarRow;
 
@@ -31,14 +34,25 @@ enum class MainMenuId
 
 
 // One row of the menu placement table: which title a command sits under,
-// and how it reads there. `commandId == 0` is a separator.
+// and how it reads there. `commandId == 0` is a separator. A command with
+// `isInDriveMenu` is a row of its drive's menu, which is a submenu of the
+// Storage menu, rather than a row of the Storage menu itself.
 struct EmulatorMenuEntry
 {
     WORD            commandId;
     MainMenuId      menu;
     const wchar_t * label;
-    const wchar_t * accelerator;
-    bool            checkable = false;
+    bool            checkable     = false;
+    bool            isInDriveMenu = false;
+};
+
+
+// One drive's submenu of the Storage menu: the drive's title, and the commands
+// for that drive alone.
+struct StorageDriveMenu
+{
+    std::wstring                    title;
+    std::vector<DxuiPopupMenuItem>  rows;
 };
 
 
@@ -58,7 +72,7 @@ struct EmulatorMenuEntry
 //  to item list, the toolbar's actions, and the status bar's cells.
 //
 //  A command shown on both surfaces has one declaration: the menu reads its
-//  mnemonic label and accelerator, the toolbar its short label, glyph and
+//  mnemonic label and shortcut, the toolbar its short label, glyph and
 //  tip. What changes with state -- the fullscreen verb, the mute verb, the
 //  machine a reset acts on, the printer card's presence -- is written onto
 //  the command by the setters here, so both surfaces read the same word.
@@ -88,14 +102,15 @@ public:
 
     // Ids for the bar entries that are not menu commands. Menu command ids
     // start at 40001, so nothing collides.
-    static constexpr int  kIdTheme   = 1;
-    static constexpr int  kIdColor   = 2;
-    static constexpr int  kIdVolume  = 3;
-    static constexpr int  kIdPaddle  = 5;
-    static constexpr int  kIdMouse   = 6;
-    static constexpr int  kIdMachine = 7;
-    static constexpr int  kIdSpeed   = 8;
-    static constexpr int  kIdZoom    = 9;
+    static constexpr int  kIdTheme     = 1;
+    static constexpr int  kIdColor     = 2;
+    static constexpr int  kIdVolume    = 3;
+    static constexpr int  kIdPaddle    = 5;
+    static constexpr int  kIdMouse     = 6;
+    static constexpr int  kIdMachine   = 7;
+    static constexpr int  kIdSpeed     = 8;
+    static constexpr int  kIdZoom      = 9;
+    static constexpr int  kIdEmulation = 10;
 
     static constexpr int  kMenuCount = 7;
 
@@ -141,7 +156,14 @@ public:
     // has to answer for the commands it customizes.
     void  SetLabelQuery   (LabelFn fn)      { m_labelQuery = std::move (fn); }
 
+    // Receives the hint text when a toolbar button that needs Ctrl is used
+    // without it.
+    void  SetHintFn       (std::function<void (const std::wstring & text)> fn) { m_onHint = std::move (fn); }
+
     void  Dispatch        (WORD commandId) const;
+
+    // Sets each command's shortcut text, which the menus and tooltips show.
+    void  SetShortcutText (const ShortcutSet & shortcuts, const IKeyboardLayoutInfo & layout);
 
     // State the toolbar's words follow.
     void  SetMachineDisplayName (const std::wstring & displayName);
@@ -177,6 +199,19 @@ public:
     // "1 MHz (4 MHz)" while software has the accelerator on.
     void  SetAcceleratorOffQuery (std::function<bool()> fn)            { m_isAcceleratorOff = std::move (fn); }
 
+    // Emulation cell: the Apple II emulation setting the running machine
+    // started with, or no value on a machine without the setting, whose
+    // status bar has no such cell.
+    void  SetApple2EmulationQuery (std::function<std::optional<Apple2EmulationLanguage>()> fn) { m_apple2Emulation = std::move (fn); }
+
+    // Whether an Apple /// is in its Apple II emulation mode, which the
+    // emulation disk can also start with the setting off.
+    void  SetApple2ModeQuery    (std::function<bool()> fn)             { m_isApple2Mode = std::move (fn); }
+
+    // The sink a pick in the emulation cell's menu reports its language to.
+    // It isn't called for the checked row.
+    void  SetApple2EmulationPickedFn (std::function<void (Apple2EmulationLanguage language)> fn) { m_onApple2EmulationPicked = std::move (fn); }
+
     // Every status cell's label in one string; it changes when a cell's
     // width can have changed.
     std::wstring  GetStatusFaceKey() const;
@@ -195,12 +230,19 @@ public:
     // The placements. Item lists share ownership of the commands, but the
     // commands' functors call back into this object, so it must still
     // outlive the surfaces it fills.
-    std::vector<DxuiMenuBarItem>    BuildMenuItems  () const;
-    std::vector<DxuiPopupMenuItem>  GetThemeItems   () const;
-    std::vector<DxuiPopupMenuItem>  GetMonitorItems () const;
-    std::vector<DxuiPopupMenuItem>  GetMachineItems () const;
-    std::vector<DxuiPopupMenuItem>  GetSpeedItems   () const;
-    std::vector<DxuiPopupMenuItem>  GetZoomItems    ();
+    std::vector<DxuiMenuBarItem>    BuildMenuItems    () const;
+
+    // The Storage menu's rows: a submenu for each drive, then the rows that
+    // attach a drive, the recorder's and Casso Explorer's. A second drive
+    // that is attached is detached from its submenu, so it has no row here.
+    std::vector<DxuiPopupMenuItem>  BuildStorageItems (std::vector<StorageDriveMenu> drives, bool isDrive2Attached) const;
+
+    std::vector<DxuiPopupMenuItem>  GetThemeItems     () const;
+    std::vector<DxuiPopupMenuItem>  GetMonitorItems   () const;
+    std::vector<DxuiPopupMenuItem>  GetMachineItems   () const;
+    std::vector<DxuiPopupMenuItem>  GetSpeedItems     () const;
+    std::vector<DxuiPopupMenuItem>  GetEmulationItems () const;
+    std::vector<DxuiPopupMenuItem>  GetZoomItems      ();
 
     // What drives the paddle axes: a row for each player, each opening a
     // submenu of that player's entries with a profile section at its foot
@@ -247,10 +289,14 @@ private:
     std::shared_ptr<DxuiCommand>  FindMutable          (int commandId);
     void                          RebuildActionTips    ();
     void                          BindStatusFaces      ();
-    std::wstring                  GetSpeedLabel        () const;
+    std::wstring                  GetSpeedLabel        (bool isCompact) const;
     std::wstring                  GetSpeedTip          () const;
     uint32_t                      GetCpuClockHz        () const;
     uint32_t                      GetSettingClockHz    () const;
+    bool                          HasApple2Emulation   () const { return m_apple2Emulation && m_apple2Emulation().has_value(); }
+    bool                          IsApple2Mode         () const { return m_isApple2Mode && m_isApple2Mode(); }
+    bool                          IsEmulationActive    (Apple2EmulationLanguage language) const;
+    std::wstring                  GetEmulationLabel    () const;
     bool                          IsAcceleratorOff     () const { return m_isAcceleratorOff && m_isAcceleratorOff(); }
     std::wstring                  GetThemeLabel        () const;
     std::wstring                  GetMonitorColorLabel () const;
@@ -272,6 +318,8 @@ private:
     CheckFn     m_isVisible;
     LabelFn     m_labelQuery;
 
+    std::function<void (const std::wstring & text)>  m_onHint;
+
     // Shared with every surface's item list, so a rebuilt list's previous
     // rows live on for as long as a menu on screen still holds them.
     std::vector<std::shared_ptr<DxuiCommand>>  m_commands;
@@ -279,6 +327,7 @@ private:
     std::vector<std::shared_ptr<DxuiCommand>>  m_colorRows;
     std::vector<std::shared_ptr<DxuiCommand>>  m_machineRows;
     std::vector<std::shared_ptr<DxuiCommand>>  m_speedRows;
+    std::vector<std::shared_ptr<DxuiCommand>>  m_emulationRows;
     std::vector<std::shared_ptr<DxuiCommand>>  m_zoomRows;
     std::shared_ptr<DxuiCommand>               m_crtSettings;
 
@@ -290,6 +339,10 @@ private:
     std::function<uint32_t()>                  m_machineClockHz;
     std::function<SlowdownReason()>            m_slowdownReason;
     std::function<bool()>                      m_isAcceleratorOff;
+    std::function<bool()>                      m_isApple2Mode;
+
+    std::function<std::optional<Apple2EmulationLanguage>()>  m_apple2Emulation;
+    std::function<void (Apple2EmulationLanguage language)>   m_onApple2EmulationPicked;
 
     // The picker as last set, and the player rows built from it, each a
     // submenu of its player's entries and profiles.

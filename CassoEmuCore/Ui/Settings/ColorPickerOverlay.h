@@ -12,7 +12,7 @@
 //
 //  ColorPickerOverlay
 //
-//  Modal HSV color picker hosted inside the Settings panel. When open it
+//  Modal HSV color picker hosted inside Machine configuration. When open it
 //  centers a themed dialog with Hue / Saturation / Value sliders, a hex entry,
 //  a live preview swatch, and OK / Cancel.
 //

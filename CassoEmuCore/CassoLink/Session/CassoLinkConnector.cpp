@@ -94,7 +94,7 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     //  The loader is typed into a serial port; an Uthernet II has none.
     if (!typable)
     {
-        operation.message = "An Uthernet II link cannot be bootstrapped. Boot the link disk on the Apple instead.";
+        operation.message = "An Uthernet II link cannot be bootstrapped. Boot the link disk on the computer instead.";
     }
 
     CBREx (typable, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
@@ -112,7 +112,7 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
         }
         else if (ports.empty())
         {
-            operation.message = "No COM port was found to bootstrap the Apple on. Connect the serial adapter, then choose Bootstrap again.";
+            operation.message = "No COM port was found to bootstrap the computer on. Connect the serial adapter, then choose Bootstrap again.";
         }
         else
         {
@@ -164,9 +164,9 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
             seenText += std::format (" {:02X}", seen[i]);
         }
 
-        m_session.m_sink.OnActivity (seen.empty() ? "No byte arrived from the Apple after the loader was typed."
+        m_session.m_sink.OnActivity (seen.empty() ? "No byte arrived from the computer after the loader was typed."
                                                   : std::format ("{} bytes arrived after the loader was typed, none of them the ready byte:{}", seen.size(), seenText));
-        operation.message = "The loader was typed, but the Apple didn't send its ready byte.";
+        operation.message = "The loader was typed, but the computer didn't send its ready byte.";
     }
 
     CHR (hr);
@@ -174,8 +174,8 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     m_bootstrapped = true;
     isShimSent     = true;
 
-    //  The shim starts on the open line and sends Ready unprompted. With an
-    //  Idle as well, the shim sends a second Ready in reply to the Idle while
+    //  The shim starts on the open line and sends Ready unprompted. With a
+    //  Hello as well, the shim sends a second Ready in reply to the Hello while
     //  the host's reply to the first arrives, and the 6551's one-byte buffer
     //  overruns.
     m_prompted = true;
@@ -189,12 +189,12 @@ Error:
 
     if (FAILED (hr) && operation.message.empty() && isShimSent)
     {
-        operation.message = "The Apple's loader started, but the Apple didn't answer after CassoLink's first part was sent.";
+        operation.message = "The computer's loader started, but the computer didn't answer after CassoLink's first part was sent.";
     }
 
     if (FAILED (hr) && operation.message.empty())
     {
-        operation.message = "The Apple did not answer after the bootstrap. Check that IN# with the port or the card's slot, and Ctrl+A 14B, were typed on it.";
+        operation.message = "The computer did not answer after the bootstrap. Check that IN# with the port or the card's slot, and Ctrl+A 14B, were typed on it.";
     }
 
     return hr;
@@ -252,7 +252,7 @@ Error:
 
     if (FAILED (hr) && operation.message.empty())
     {
-        operation.message = "The Apple did not answer after the program was sent. Check that the monitor's read command was typed before the audio started, and that the volume is up.";
+        operation.message = "The computer did not answer after the program was sent. Check that the monitor's read command was typed before the audio started, and that the volume is up.";
     }
 
     return hr;
@@ -271,26 +271,29 @@ Error:
 //  program already loaded runs. A TCP line has no speed of its own; it is
 //  opened once, as the Apple end starts at the link's speed. The
 //  program is then set to the link's speed, and a serial port opened again
-//  at it.
+//  at it. A IIgs's port is then set to 230,400 baud.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD tapeMs)
 {
-    HRESULT             hr       = S_OK;
-    std::vector<DWORD>  speeds   = { m_session.m_settings.baud };
+    HRESULT             hr        = S_OK;
+    std::vector<DWORD>  speeds    = { m_session.m_settings.baud };
     ComSettings         search;
-    DWORD               opened   = 0;
-    size_t              next     = 0;
-    uint64_t            deadline = 0;
-    Byte                control  = 0;
-    Byte                driveMap = 0;
-    bool                ready    = false;
+    DWORD               opened    = 0;
+    size_t              next      = 0;
+    uint64_t            deadline  = 0;
+    Byte                control   = 0;
+    Byte                driveMap  = 0;
+    bool                ready     = false;
+    bool                hasRules  = false;
+    bool                isLost    = false;
+    bool                isSettled = false;
     std::wstring        model;
-    HRESULT             logged   = S_OK;
-    HRESULT             columns  = S_OK;
-    HRESULT             left     = S_OK;
-    DWORD               linkBaud = m_session.m_settings.baud;
+    HRESULT             logged    = S_OK;
+    HRESULT             columns   = S_OK;
+    HRESULT             left      = S_OK;
+    DWORD               linkBaud  = m_session.m_settings.baud;
 
 
 
@@ -385,40 +388,41 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD t
     //  speed to set. A Ready read at the link's speed is from a program
     //  running at it, so no speed is set: a Ready sent before the Apple
     //  rebooted would otherwise get a speed change with no reply.
+    hasRules = m_session.m_host->HasStreamRules();
+
     if (m_session.m_settings.transport != LinkTransport::Uthernet && m_session.m_settings.transport != LinkTransport::Udp
         && m_session.m_settings.transport != LinkTransport::Cassette && opened != m_session.m_settings.baud)
     {
         LinkProgram::GetSpeedControl (linkBaud, control);
 
         hr = m_session.m_host->SetSpeed (control);
-        CHR (hr);
 
-        //  230,400 baud is a IIgs's port's alone; any other interface sends
-        //  a NAK for it, and the link runs at 115,200.
+        //  An interface other than a IIgs's port sends a NAK for 230,400
+        //  baud, and the link runs at 115,200.
         if (hr == S_FALSE)
         {
             linkBaud = LinkProgram::kFallbackBaud;
             LinkProgram::GetSpeedControl (linkBaud, control);
 
             hr = m_session.m_host->SetSpeed (control);
-            CHR (hr);
         }
+
+        //  With the Acknowledge lost, the Apple can be at either speed.
+        isLost = hasRules && (hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+        hr     = isLost ? S_OK : hr;
+        CHR (hr);
     }
 
-    //  A port opened again at the link's speed has a new host, and the link
-    //  is ready once the program's Ready arrives on it. The program sends
-    //  Ready again after each second with no reply, so no Idle is sent.
     if (m_session.m_settings.transport == LinkTransport::Serial && opened != linkBaud)
     {
-        hr = OpenStream (linkBaud, stop);
+        hr = OpenAtLinkSpeed (stop, hasRules, isLost, opened, linkBaud);
         CHR (hr);
+    }
 
-        m_prompted = true;
-
-        hr = AwaitProgram (stop, m_connectTimeoutMs, ready);
+    for (int attempt = 0; attempt < kFastTries && !isSettled; attempt++)
+    {
+        hr = TryFastSpeed (stop, linkBaud, isSettled);
         CHR (hr);
-
-        CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
     }
 
     driveMap = m_session.m_host->GetClient().driveMap;
@@ -434,6 +438,7 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD t
     }
 
     m_driveMap = driveMap;
+    m_linkBaud = linkBaud;
 
     {
         std::lock_guard<std::mutex>  lock (m_lock);
@@ -471,6 +476,162 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::OpenAtLinkSpeed
+//
+//  The port opened again at the link's speed, after a Set speed. It has a new
+//  host, and the link is ready once the program's Ready arrives on it. An
+//  older program sends Ready again after each second with no reply. One with
+//  the stream rules sends it once, maybe before the port is open, so a Hello
+//  is sent for another. With the Set speed's Acknowledge lost, the Apple can
+//  be at either speed: the port opens at the new one and then at `opened`,
+//  the old one, and the link goes on at the speed with a Ready.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkConnector::OpenAtLinkSpeed (std::stop_token stop, bool hasRules, bool isLost, DWORD opened, DWORD & ioLinkBaud)
+{
+    static constexpr DWORD  kSpeedTryMs = 3000;
+    HRESULT                 hr          = S_OK;
+    bool                    ready       = false;
+
+
+
+    hr = OpenStream (ioLinkBaud, stop);
+    CHR (hr);
+
+    m_prompted = !hasRules;
+
+    hr = AwaitProgram (stop, isLost ? kSpeedTryMs : m_connectTimeoutMs, ready);
+    CHR (hr);
+
+    if (!ready && isLost)
+    {
+        hr = OpenStream (opened, stop);
+        CHR (hr);
+
+        hr = AwaitProgram (stop, m_connectTimeoutMs, ready);
+        CHR (hr);
+
+        ioLinkBaud = opened;
+    }
+
+    CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::TryFastSpeed
+//
+//  A link at 115,200 baud, the fastest speed in the settings, set to 230,400
+//  on a IIgs's port, whose 8530 is the one chip with the rate. An Apple with
+//  another serial card in that slot sends a NAK, and the link goes on at
+//  115,200.
+//
+//  A PC's port may not open at the rate, or its cable or adapter may be too
+//  slow for it, and then no Ready arrives. The link goes back to 115,200, and
+//  so does the program, once it receives a few bytes that aren't a packet. The
+//  rate is then off for the session. When the Apple's reply to the Set speed
+//  was lost, the rate stays on, and outIsSettled is false.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkConnector::TryFastSpeed (std::stop_token stop, DWORD & ioLinkBaud, bool & outIsSettled)
+{
+    static constexpr DWORD  kFastTryMs = 3000;
+    HRESULT                 hr         = S_OK;
+    HRESULT                 tried      = S_OK;
+    LinkTransport           transport  = m_session.m_settings.transport;
+    bool                    hasSpeed   = transport == LinkTransport::Serial || transport == LinkTransport::Emulated;
+    bool                    isTried    = hasSpeed && ioLinkBaud == LinkProgram::kFallbackBaud && !m_isFastSpeedOff && m_session.m_host->HasStreamRules() && m_session.m_host->GetClient().IsIIgs();
+    bool                    isLost     = false;
+    bool                    ready      = false;
+    Byte                    control    = 0;
+
+
+
+    outIsSettled = true;
+    BAIL_OUT_IF (!isTried, S_OK);
+
+    LinkProgram::GetSpeedControl (LinkProgram::kIIgsBaud, control);
+
+    hr = m_session.m_host->SetSpeed (control);
+    BAIL_OUT_IF (hr == S_FALSE, S_OK);
+
+    //  With the Acknowledge lost, the Apple can be at either speed.
+    isLost = hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
+    hr     = isLost ? S_OK : hr;
+    CHR (hr);
+
+    tried = OpenStream (LinkProgram::kIIgsBaud, stop);
+
+    if (SUCCEEDED (tried))
+    {
+        m_prompted = false;
+        tried      = AwaitProgram (stop, kFastTryMs, ready);
+    }
+
+    if (SUCCEEDED (tried) && ready)
+    {
+        ioLinkBaud = LinkProgram::kIIgsBaud;
+    }
+    else
+    {
+        m_isFastSpeedOff = !isLost;
+        outIsSettled     = !isLost;
+
+        hr = OpenStream (LinkProgram::kFallbackBaud, stop);
+        CHR (hr);
+
+        m_prompted = false;
+
+        hr = AwaitProgram (stop, m_connectTimeoutMs, ready);
+        CHR (hr);
+
+        CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::NoteOperation
+//
+//  At 230,400 baud, a line lost before the session's first transfer ends
+//  turns the rate off for the session, as a cable can pass a short packet and
+//  not a long one. After a transfer that works, a lost line has another cause.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnector::NoteOperation (bool isLineLost, bool isTransfer)
+{
+    if (m_linkBaud != LinkProgram::kIIgsBaud)
+    {
+        return;
+    }
+
+    m_isFastSpeedOff    = m_isFastSpeedOff || (isLineLost && !m_isFastSpeedProven);
+    m_isFastSpeedProven = m_isFastSpeedProven || (isTransfer && !isLineLost);
 }
 
 
@@ -901,6 +1062,7 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
         m_session.m_host->SetClients (CassoLinkSession::GetServedClients (m_session.m_settings.transport));
         m_session.m_host->SetDatagramReplies (m_session.m_settings.transport == LinkTransport::AdtProUdp);
         m_session.m_host->SetVirtualDrives (&m_session.m_virtualDrives);
+        m_session.m_host->SetStreamRulesVersion (m_streamRulesVersion);
         m_openBaud = baud;
         m_prompted = false;
 
@@ -919,6 +1081,26 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::GetLineBaud
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DWORD CassoLinkConnector::GetLineBaud() const
+{
+    if (m_session.m_settings.IsEthernet() || m_session.m_settings.transport == LinkTransport::Cassette)
+    {
+        return 0;
+    }
+
+    return m_linkBaud;
 }
 
 
@@ -982,6 +1164,7 @@ HRESULT CassoLinkConnector::AwaitProgram (std::stop_token stop, DWORD timeoutMs,
     uint64_t prompted  = 0;
     bool     repeating = false;
     bool     waiting   = false;
+    bool     isDue     = false;
 
 
 
@@ -996,19 +1179,21 @@ HRESULT CassoLinkConnector::AwaitProgram (std::stop_token stop, DWORD timeoutMs,
         waiting = !m_session.m_host->HasClient() && !m_session.m_host->HasAdtProClient()
                && m_session.m_settings.transport != LinkTransport::Cassette;
 
-        //  An Apple that sent its Ready before the line was open is waiting
-        //  for a reply, and is prompted for another, once for each line
-        //  opened. A prompt is an envelope, which ADTPro's client, idle on
+        //  An Apple that sent its Ready before the line was open sends no
+        //  other until a packet arrives, and is prompted for one, once for each
+        //  line opened. A prompt is an envelope, which ADTPro's client, idle on
         //  the same line, would read as the start of its next reply.
         //
         //  The prompt is sent again each second until a Ready arrives or the
         //  attempt ends: an Apple that boots its disk after the first prompt
         //  doesn't send a Ready unprompted, and the first step of a universal
         //  disk written before it took any byte as the PC could miss the
-        //  Idle's start byte at 115,200 baud. A prompt goes out only between
+        //  Hello's start byte at 115,200 baud. A prompt goes out only between
         //  packets, since ServeOne reads a whole one, so a Ready on its way
         //  is read before the next prompt.
-        if (waiting && (!m_prompted || (repeating && m_session.m_factory.GetTickMs() - prompted >= kPromptIntervalMs)))
+        isDue = waiting && (!m_prompted || (repeating && m_session.m_factory.GetTickMs() - prompted >= kPromptIntervalMs));
+
+        if (isDue || m_session.m_host->IsPromptDue())
         {
             hr = m_session.m_host->PromptReady();
             CHR (hr);
@@ -1057,8 +1242,9 @@ Error:
 //  set up, and has been off for kPeerOffMs: the Apple was reset or turned
 //  off. A USB serial adapter can report DSR off for a millisecond at a time
 //  on a line that is up, many times a second, so one reading off does not
-//  count. A cable that does not wire the line has it off throughout, and
-//  only silence counts.
+//  count. A cable that does not wire the line has it off throughout. The
+//  Apple then counts as gone only by CassoLinkHost::CheckIdleLink, or by
+//  its silence when its program is older than the stream rules.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

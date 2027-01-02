@@ -1797,11 +1797,11 @@ Error:
     }
     else if (!inRange)
     {
-        outError.reason = "is numbered above the highest Integer BASIC accepts, which is 32767";
+        outError.reason = "is too high. The highest line number in Integer BASIC is 32767";
     }
     else if (!hasBody)
     {
-        outError.reason = "has a line number and no statement, which Integer BASIC reads as deleting that line";
+        outError.reason = "has no statement. Integer BASIC would delete that line";
     }
     else if (scan.badCharacter)
     {

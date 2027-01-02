@@ -314,7 +314,7 @@ bool PreviewHexView::HandleHexMouse (const DxuiMouseEvent & ev)
         m_context.input.SetFocusPane (ExplorerPane::Preview);
     }
 
-    return m_hex->OnMouse (ev) || ev.kind != DxuiMouseEventKind::Move;
+    return m_hex->OnMouse (ev) || (ev.kind != DxuiMouseEventKind::Move && !ev.IsRightRelease());
 }
 
 

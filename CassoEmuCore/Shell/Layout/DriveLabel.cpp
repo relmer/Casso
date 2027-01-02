@@ -34,14 +34,44 @@ std::wstring DriveLabel::GetTitle (const DeskDrive & drive, bool numbered)
         case DeskDriveModel::HardDisk20SC:  title = std::format (L"HD20SC - ID {}", drive.drive);                                    break;
         case DeskDriveModel::ProFile:       title = L"ProFile";                                                                      break;
         case DeskDriveModel::Sider:         title = L"Sider";                                                                        break;
+        case DeskDriveModel::Apple3Body:    title = L"Drive 1 - Built-in"; break;
+        case DeskDriveModel::Disk3:         title = drive.builtIn ? L"Drive 1 - Built-in" : std::format (L"Drive {} - Disk ///", drive.drive + 1); break;
     }
 
-    if (numbered && drive.model != DeskDriveModel::DiskII && drive.model != DeskDriveModel::Disk2c && drive.model != DeskDriveModel::HardDisk20SC)
+    if (numbered && !DeskDrivePlan::IsDiskII (drive.model) && drive.model != DeskDriveModel::HardDisk20SC)
     {
         title += (drive.drive < 2) ? std::format (L" - S{},D{}", slot, drive.drive + 1) : std::format (L" - unit {}", drive.drive + 1);
     }
 
     return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveLabel::AddAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveLabel::AddAddress (const std::wstring & title, const DeskDrive & drive)
+{
+    std::wstring  address = std::format (L", slot {} drive {}", GetSlot (drive), drive.drive + 1);
+
+
+
+    if (drive.model == DeskDriveModel::HardDisk20SC || drive.model == DeskDriveModel::Sider)
+    {
+        address = std::format (L", slot {}", GetSlot (drive));
+    }
+    else if (drive.drive >= 2)
+    {
+        address = std::format (L", unit {}", drive.drive + 1);
+    }
+
+    return title + address;
 }
 
 
@@ -141,6 +171,8 @@ std::wstring DriveLabel::GetDetail (DeskDriveModel model, uint32_t diskBlocks, u
     {
         case DeskDriveModel::DiskII:
         case DeskDriveModel::Disk2c:
+        case DeskDriveModel::Disk3:
+        case DeskDriveModel::Apple3Body:
             detail = L"5.25\" (140K)";
             break;
 

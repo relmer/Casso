@@ -86,13 +86,13 @@ public:
                               { { kScsiSlot,    kpszAppleScsiCardDevice, MakeScsiPorts (kScsiId, kFloppyPath) },
                                 { kProFileSlot, kpszProFileCardDevice,   profile } }, io);
 
-        for (const std::wstring & problem : machine.GetBlockMediaProblems())
+        for (const BlockMediaProblem & problem : machine.GetStorage().GetBlockMediaProblems())
         {
-            saw140 = saw140 || problem.find (L"SCSI ID 6: The image is a 140K floppy disk image") != std::wstring::npos;
-            saw800 = saw800 || problem.find (L"ProFile: The image is a 800K floppy disk image") != std::wstring::npos;
+            saw140 = saw140 || problem.text.find (L"SCSI ID 6: The image is a 140K floppy disk image") != std::wstring::npos;
+            saw800 = saw800 || problem.text.find (L"ProFile: The image is a 800K floppy disk image") != std::wstring::npos;
         }
 
-        Assert::AreEqual ((size_t) 2, machine.GetBlockMediaProblems().size());
+        Assert::AreEqual ((size_t) 2, machine.GetStorage().GetBlockMediaProblems().size());
         Assert::IsTrue   (saw140, L"a 140K image on the SCSI card is a media problem");
         Assert::IsTrue   (saw800, L"an 800K image on the ProFile is a media problem");
         Assert::IsFalse  (machine.GetRefs().scsiCards[0]->GetTarget (kScsiId).GetMedia().IsAttached());
@@ -117,7 +117,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { kScsiSlot, kpszAppleScsiCardDevice, ports } }, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (kScsiId).GetMedia().IsAttached());
         Assert::IsTrue (machine.GetRefs().scsiCards[0]->GetTarget (kOtherScsiId).GetMedia().IsAttached());
     }
@@ -142,7 +142,7 @@ public:
 
         while (cycles < kCap && (machine.GetCpu()->GetPC() & kPageMask) != kDiskRomPage)
         {
-            cycles += machine.StepOne();
+            cycles += machine.GetRunner().StepOne();
         }
 
         Logger::WriteMessage (std::format ("{} cycles\n", cycles).c_str());

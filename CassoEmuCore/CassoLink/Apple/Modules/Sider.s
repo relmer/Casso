@@ -161,6 +161,7 @@ srbyte: lda (sptr),y
 ; STA $C081,X, so an NMOS 6502's read ahead of each write is the same too.
 sstat:  php
         sei
+        jsr p_slow              ; the polls are counted
         ldx sx
         lda $C080,x
         sta p_PAGEBUF+1
@@ -225,6 +226,7 @@ stbad:  pha
         sta $C081,x
         pla
 stend:  sta p_PAGEBUF
+        jsr p_fast
         plp
         jmp spsend
 
@@ -258,12 +260,14 @@ sszs:   lda $00,x
         sta ssjsr+2
         php
         sei
+        jsr p_slow              ; the ROM counts loops while it waits
         lda #>sscmd
         ldy #<sscmd
 ssjsr:  jsr $C01A               ; patched: $Cn1A, the command block call
         lda #0
         rol a
         sta p_PAGEBUF
+        jsr p_fast
         ldx #0
 sszr:   lda ZPBUF,x
         sta $00,x

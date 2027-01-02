@@ -93,6 +93,8 @@ public:
         int      onInitMenuPopupCount  = 0;
         int      onPaintCount          = 0;
         int      onCloseCount          = 0;
+        int      onEndSessionCount     = 0;
+        bool     isLastSessionEnding   = false;
         int      onSetFocusCount       = 0;
         int      onKillFocusCount      = 0;
         int      onDestroyCount        = 0;
@@ -101,6 +103,8 @@ public:
         int      onNcLButtonDownCount  = 0;
         int      onNcLButtonUpCount    = 0;
         LRESULT  lastNcHitTest         = HTNOWHERE;
+
+        std::wstring  sessionBlockReason;
 
         LRESULT            OnCreate         (HWND, UINT, WPARAM, LPARAM)        override { ++onCreateCount;                                                            return onCreateReturn;    }
         LRESULT            OnNcHitTest      (HWND, UINT, WPARAM, LPARAM)        override { ++onNcHitTestCount;                                                         return onNcHitTestReturn; }
@@ -122,6 +126,8 @@ public:
         DxuiMessageResult  OnInitMenuPopup  (HMENU, UINT, bool)                 override { ++onInitMenuPopupCount; return claim; }
         DxuiMessageResult  OnPaint          ()                                  override { ++onPaintCount;         return claim; }
         DxuiMessageResult  OnClose          ()                                  override { ++onCloseCount;         return claim; }
+        std::wstring       GetSessionBlockReason() const                        override { return sessionBlockReason; }
+        DxuiMessageResult  OnEndSession     (bool ending)                       override { ++onEndSessionCount; isLastSessionEnding = ending;                          return claim; }
         DxuiMessageResult  OnSetFocus       ()                                  override { ++onSetFocusCount;      return claim; }
         DxuiMessageResult  OnKillFocus      ()                                  override { ++onKillFocusCount;     return claim; }
         void               OnModalLoopTick  ()                                  override { ++onModalLoopTickCount; }
@@ -406,6 +412,71 @@ public:
 
         Assert::AreEqual (1, client.onCloseCount);
         Assert::AreEqual ((LRESULT) 0, result);
+    }
+
+
+
+    //
+    //  With a reason, WM_QUERYENDSESSION returns FALSE and the reason is
+    //  passed to Windows. A canceled sign-out removes it.
+    //
+    TEST_METHOD (Client_SessionBlockReason_BlocksTheSignOutUntilItIsCanceled)
+    {
+        std::unique_ptr<DxuiHwndSource>  host     = BuildSyntheticHost();
+        RecordingClient                  client;
+        std::vector<std::wstring>        reasons;
+        int                              defaults = 0;
+
+
+
+        client.sessionBlockReason = L"There are unsaved changes.";
+        host->SetClient (&client);
+        host->SetSessionBlockForTest ([&reasons] (LPCWSTR reason) { reasons.push_back (reason != nullptr ? reason : L"(removed)"); });
+        host->SetDefaultProcForTest  ([&defaults] (HWND, UINT, WPARAM, LPARAM) -> LRESULT { defaults++; return TRUE; });
+
+        Assert::AreEqual ((LRESULT) FALSE, host->WndProc (WM_QUERYENDSESSION, 0, ENDSESSION_LOGOFF));
+        Assert::AreEqual (0, defaults, L"DefWindowProc's TRUE would let the sign-out go on");
+        Assert::AreEqual ((size_t) 1, reasons.size());
+        Assert::AreEqual (client.sessionBlockReason, reasons[0]);
+
+        (void) host->WndProc (WM_ENDSESSION, FALSE, ENDSESSION_LOGOFF);
+
+        Assert::AreEqual ((size_t) 2, reasons.size());
+        Assert::AreEqual (std::wstring (L"(removed)"), reasons[1]);
+        Assert::AreEqual (1, client.onEndSessionCount);
+        Assert::IsFalse  (client.isLastSessionEnding);
+    }
+
+
+
+    //
+    //  With no reason, WM_QUERYENDSESSION returns the default proc's TRUE,
+    //  and a reason from an earlier query is removed first.
+    //
+    TEST_METHOD (Client_NoSessionBlockReason_LetsTheSignOutGoOn)
+    {
+        std::unique_ptr<DxuiHwndSource>  host    = BuildSyntheticHost();
+        RecordingClient                  client;
+        int                              created = 0;
+        int                              removed = 0;
+
+
+
+        host->SetClient (&client);
+        host->SetSessionBlockForTest ([&created, &removed] (LPCWSTR reason) { (reason != nullptr ? created : removed)++; });
+        host->SetDefaultProcForTest  ([] (HWND, UINT, WPARAM, LPARAM) -> LRESULT { return TRUE; });
+
+        Assert::AreEqual ((LRESULT) TRUE, host->WndProc (WM_QUERYENDSESSION, 0, 0));
+        Assert::AreEqual (0, created);
+        Assert::AreEqual (0, removed, L"there was no reason to remove");
+
+        client.sessionBlockReason = L"There are unsaved changes.";
+        Assert::AreEqual ((LRESULT) FALSE, host->WndProc (WM_QUERYENDSESSION, 0, 0));
+
+        client.sessionBlockReason.clear();
+        Assert::AreEqual ((LRESULT) TRUE, host->WndProc (WM_QUERYENDSESSION, 0, 0));
+        Assert::AreEqual (1, created);
+        Assert::AreEqual (1, removed);
     }
 
 

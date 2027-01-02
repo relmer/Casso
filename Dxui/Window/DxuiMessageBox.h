@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Window/DxuiWindow.h"
 
 
 class IDxuiTheme;
@@ -64,6 +65,48 @@ int  DxuiMessageBox (HWND                                 owner,
                      int                                  dangerButton = -1,
                      const wchar_t                      * checkLabel   = nullptr,
                      bool                               * ioChecked    = nullptr);
+
+
+
+
+
+//  A button of a box with buttons of its own: its label, an & before the
+//  accelerator's letter, and the id the box returns when it is pressed.
+struct DxuiMessageBoxButton
+{
+    std::wstring  label;
+    int           id     = 0;
+    bool          danger = false;   // drawn in the theme's error color, for an action that destroys data
+};
+
+//  The box with its own buttons, defaultId the default one's; only uType's
+//  icon bits are used. Escape and the close box return IDCANCEL.
+int  DxuiMessageBox (HWND                                      owner,
+                     const IDxuiTheme                        * theme,
+                     const wchar_t                           * text,
+                     const wchar_t                           * caption,
+                     UINT                                      uType,
+                     const std::vector<DxuiMessageBoxButton>  & buttons,
+                     int                                       defaultId);
+
+//  The box with uType's buttons, MB_OK or MB_OKCANCEL, and a check box under
+//  the text, such as a notice's box that turns it off; ioChecked is its state
+//  before and after.
+int  DxuiMessageBox (HWND                 owner,
+                     const IDxuiTheme   * theme,
+                     const wchar_t      * text,
+                     const wchar_t      * caption,
+                     UINT                 uType,
+                     const std::wstring & checkLabel,
+                     bool               & ioChecked);
+
+//  How the box's window is created for owner: centered on the owner, on the
+//  owner's monitor and at that monitor's DPI, as every other dialog is.
+DxuiWindow::CreateParams  DxuiMakeMessageBoxParams (HWND owner, const wchar_t * caption, int heightDip);
+
+//  The system box type with exactly these buttons, MB_YESNO for Yes and No
+//  and so on, or UINT_MAX for buttons that are no system set.
+UINT  DxuiGetSystemMessageBoxType (const std::vector<DxuiMessageBoxButton> & buttons);
 
 
 
@@ -141,3 +184,26 @@ int  DxuiLayOutTextRuns (const std::vector<std::vector<DxuiTextRun>> & lines,
                          float                                         widthPx,
                          const DxuiMeasureTextRunFn                  & measure,
                          std::vector<DxuiPlacedTextRun>              & outRuns);
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiFitMessageBoxWidth
+//
+//  The width of a message box: `leastDip`, or for a line with a file path,
+//  as wide as that line up to `mostDip`, since a path wraps at each backslash
+//  and is hard to read in pieces. `marginDip` is the width beside the text.
+//  `measure` returns a line's width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+using DxuiMeasureLineFn = std::function<float (const std::wstring & line)>;
+
+int  DxuiFitMessageBoxWidth (const std::wstring      & text,
+                             int                       leastDip,
+                             int                       mostDip,
+                             int                       marginDip,
+                             const DxuiMeasureLineFn & measure);

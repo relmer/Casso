@@ -3,7 +3,12 @@
 #include "ClipboardManager.h"
 
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "Machines/Apple3/Apple3TextCells.h"
+#include "Machines/Apple3/Apple3Video.h"
 #include "Shell/Input/CapsLockTracker.h"
+#include "Capture/CapturedImage.h"
+#include "Core/MemoryBus.h"
+#include "Seams/IHostClipboard.h"
 
 
 
@@ -55,34 +60,54 @@ ClipboardManager::ClipboardManager (
 //
 //  ClipboardManager::DecodeScreenByte
 //
-//  Map one raw text-screen byte to a printable wchar. Normal $A0-$FF is ASCII
-//  with bit 7 set. Normal $80-$9F and inverse $00-$1F are uppercase letters
-//  at ASCII minus $40, so setting bit 6 restores the letter. Anything outside
-//  printable ASCII is blanked.
+//  The character on screen for a text-screen byte, whatever its video. Each
+//  $40-byte quarter of the primary set has the same 64 characters, @-_ and
+//  space-?, inverse at $00-$3F, flashing at $40-$7F, normal at $80-$BF, and
+//  normal again at $C0-$FF with lowercase at $E0-$FF on a //e. The //e's
+//  alternate set has MouseText at $40-$5F, which has no character to copy
+//  and copies as a space, and inverse lowercase at $60-$7F.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-wchar_t ClipboardManager::DecodeScreenByte (Byte ch)
+wchar_t ClipboardManager::DecodeScreenByte (Byte ch, bool isAltCharset)
 {
-    constexpr Byte  kNormalSymbols = 0xA0;
-    constexpr Byte  kUpperBit      = 0x40;
-    constexpr Byte  kInverseSymbol = 0x20;
+    constexpr Byte  kQuarter      = 0x40;
+    constexpr Byte  kHalfQuarter  = 0x20;
+    constexpr Byte  kFlashing     = 0x40;
+    constexpr Byte  kLowercase    = 0x60;
+    Byte            shown         = 0;
 
 
 
-    if (ch < kInverseSymbol || (ch >= kHighBitMask && ch < kNormalSymbols))
+    if (ch >= kHighBitMask)
     {
-        ch |= kUpperBit;
+        shown = static_cast<Byte> (ch - kHighBitMask);
+    }
+    else if (isAltCharset && ch >= kLowercase)
+    {
+        shown = ch;
+    }
+    else if (isAltCharset && ch >= kFlashing)
+    {
+        shown = ' ';
+    }
+    else
+    {
+        shown = static_cast<Byte> (ch % kQuarter);
     }
 
-    ch &= static_cast<Byte> (~kHighBitMask);
-
-    if (ch < kPrintableLow || ch > kPrintableHigh)
+    //  The first half of a quarter is @-_, the second space-?.
+    if (shown < kHalfQuarter)
     {
-        ch = ' ';
+        shown = static_cast<Byte> (shown + kQuarter);
     }
 
-    return static_cast<wchar_t> (ch);
+    if (shown < kPrintableLow || shown > kPrintableHigh)
+    {
+        shown = ' ';
+    }
+
+    return static_cast<wchar_t> (shown);
 }
 
 
@@ -99,7 +124,7 @@ wchar_t ClipboardManager::DecodeScreenByte (Byte ch)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte * auxRam) const
+std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte * auxRam, const Apple3Video * apple3) const
 {
     constexpr int   kTextRows          = 24;
     constexpr int   kTextCols          = 40;
@@ -115,20 +140,30 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
 
     std::wstring  text;
 
+    if (apple3 != nullptr)
+    {
+        return BuildApple3ScreenText (*apple3);
+    }
+
     // 80-column text interleaves auxiliary memory (even display columns) with
     // main memory (odd columns). That layout is live only on a machine that
     // has an aux bank AND currently has the 80-column display switched on
     // (RD80VID, $C01F bit 7); otherwise the plain 40-column main page is read.
-    bool  eighty = (auxRam != nullptr)
-                && ((m_memoryBus.ReadByte (kRd80Vid) & kHighBitMask) != 0);
+    bool  eighty = IsEightyColumns (auxRam);
+
+    // The //e's alternate character set (RDALTCHAR, $C01E bit 7), read where
+    // there is an aux bank, as RD80VID is.
+    bool  isAlt  = (auxRam != nullptr)
+                && ((PeekSwitch (kRdAltChar) & kHighBitMask) != 0);
+
     cols = eighty ? kTextCols80 : kTextCols;
 
     // The displayed page: PAGE2 selects text page 2 unless 80STORE is on,
     // when PAGE2 selects aux memory instead. Only a machine with an aux bank
     // has the status switches to read; any other is read at page 1.
     bool  page2 = (auxRam != nullptr)
-               && ((m_memoryBus.ReadByte (kRdPage2)   & kHighBitMask) != 0)
-               && ((m_memoryBus.ReadByte (kRd80Store) & kHighBitMask) == 0);
+               && ((PeekSwitch (kRdPage2)   & kHighBitMask) != 0)
+               && ((PeekSwitch (kRd80Store) & kHighBitMask) == 0);
     Word  textBase = page2 ? kTextPage2 : kTextPage1;
 
 
@@ -148,7 +183,7 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
             // main. Main is read from its buffer when there is one, because
             // the bus follows the CPU's banking: under RAMRD, or 80STORE with
             // PAGE2, the text page it serves is aux.
-            if (eighty && (col & 1) == 0)
+            if (eighty && (col & 1) == 0 && auxRam != nullptr)
             {
                 ch = auxRam[addr];
             }
@@ -157,7 +192,7 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
                 ch = (mainRam != nullptr) ? mainRam[addr] : m_memoryBus.ReadByte (addr);
             }
 
-            text += DecodeScreenByte (ch);
+            text += DecodeScreenByte (ch, isAlt);
         }
 
         while (!text.empty() && text.back() == L' ')
@@ -177,6 +212,91 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ClipboardManager::BuildApple3ScreenText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ClipboardManager::BuildApple3ScreenText (const Apple3Video & video)
+{
+    std::vector<std::wstring>  rows;
+    std::wstring               text;
+
+
+
+    ReadApple3Rows (video, rows);
+
+    for (const std::wstring & row : rows)
+    {
+        text += row + L"\r\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::ReadApple3Rows
+//
+//  The 24 rows as the Apple ///'s text modes lay them out in the system bank.
+//  80 columns alternate between the two text pages, the even columns from the
+//  displayed one. A native character is its code's low seven bits, and a code
+//  below $20 is a character software drew, which copies as a space. Under the
+//  Apple II lockout the bytes are an Apple II's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ClipboardManager::ReadApple3Rows (const Apple3Video & video, std::vector<std::wstring> & outRows)
+{
+    constexpr Byte  kCodeMask   = 0x7F;
+    bool            isEmulation = video.IsEmulationMode();
+    bool            is80        = !isEmulation && video.Is80Columns();
+    int             cols        = is80 ? Apple3TextCells::kColumns * 2 : Apple3TextCells::kColumns;
+    Word            evenPage    = video.IsPage2() ? Apple3TextCells::kPage2 : Apple3TextCells::kPage1;
+    Word            oddPage     = video.IsPage2() ? Apple3TextCells::kPage1 : Apple3TextCells::kPage2;
+
+
+
+    outRows.clear();
+
+    for (int row = 0; row < Apple3TextCells::kRows; row++)
+    {
+        std::wstring  text;
+
+        for (int col = 0; col < cols; col++)
+        {
+            bool  isOdd   = is80 && (col & 1) != 0;
+            Word  address = Apple3TextCells::GetRowAddress (row, isOdd ? oddPage : evenPage);
+            Byte  ch      = video.PeekDisplay ((Word) (address + (is80 ? col / 2 : col)));
+            Byte  code    = (Byte) (ch & kCodeMask);
+            bool  isShown = code >= kPrintableLow && code <= kPrintableHigh;
+
+
+
+            if (isEmulation)
+            {
+                text += DecodeScreenByte (ch, false);
+            }
+            else
+            {
+                text += isShown ? (wchar_t) code : L' ';
+            }
+        }
+
+        text.erase (text.find_last_not_of (L' ') + 1);
+        outRows.push_back (text);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CopyScreenText
 //
 //  Scrape the emulated text screen (BuildScreenText) and hand it to the host
@@ -187,9 +307,9 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ClipboardManager::CopyScreenText (HWND hwnd, const Byte * mainRam, const Byte * auxRam) const
+void ClipboardManager::CopyScreenText (HWND hwnd, const Byte * mainRam, const Byte * auxRam, const Apple3Video * apple3) const
 {
-    bool  placed = m_clipboard.SetText (hwnd, BuildScreenText (mainRam, auxRam));
+    bool  placed = m_clipboard.SetText (hwnd, BuildScreenText (mainRam, auxRam, apple3));
 
 
 
@@ -334,13 +454,71 @@ bool ClipboardManager::PasteFromClipboard (HWND hwnd, bool capsLockOn)
         return false;
     }
 
-    {
-        std::lock_guard<std::mutex>  lock (m_cmdMutex);
-
-        raisedLetters = AppendPasteText (text, capsLockOn, m_pasteBuffer);
-    }
+    raisedLetters = PasteText (text, capsLockOn);
 
     return raisedLetters;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::PasteText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ClipboardManager::PasteText (const std::wstring & text, bool capsLockOn)
+{
+    std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+
+
+    return AppendPasteText (text, capsLockOn, m_pasteBuffer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::IsEightyColumns
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ClipboardManager::IsEightyColumns (const Byte * auxRam, const Apple3Video * apple3) const
+{
+    if (apple3 != nullptr)
+    {
+        return apple3->Is80Columns() && !apple3->IsEmulationMode();
+    }
+
+    return auxRam != nullptr && (PeekSwitch (kRd80Vid) & kHighBitMask) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::PeekSwitch
+//
+//  A status switch as the debugger reads one, with no side effect. This runs
+//  on the window thread, and a guest read there would go to the trace and
+//  to a read breakpoint from the wrong thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte ClipboardManager::PeekSwitch (Word address) const
+{
+    Byte  value = 0;
+
+
+
+    return m_memoryBus.TryPeekIo (address, value) ? value : (Byte) 0;
 }
 
 
@@ -418,11 +596,12 @@ bool ClipboardManager::AppendPasteText (const std::wstring & text, bool capsLock
 //  lock taken only when a send is due.
 //
 //  A zero character doubles as "nothing to send" -- the paste path never
-//  queues a NUL, so it needs no separate empty flag.
+//  queues a NUL, so it needs no separate empty flag. The character sent is
+//  returned, 0 for none, so the caller can journal it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ClipboardManager::DrainPasteBuffer (uint32_t cyclesElapsed)
+Byte ClipboardManager::DrainPasteBuffer (uint32_t cyclesElapsed)
 {
     // 20k cycles = 20 ms of emulated 1 MHz time: longer than a worst-case
     // 24-row text scroll (~15k cycles), short enough that a whole-line paste
@@ -440,19 +619,19 @@ void ClipboardManager::DrainPasteBuffer (uint32_t cyclesElapsed)
 
     if (keyboard == nullptr)
     {
-        return;
+        return 0;
     }
 
     if (!keyboard->IsStrobeClear())
     {
         m_strobeClearCycles = 0;
-        return;
+        return 0;
     }
 
     if (m_strobeClearCycles < kStrobeSettleCycles)
     {
         m_strobeClearCycles += cyclesElapsed;
-        return;
+        return 0;
     }
 
     {
@@ -463,14 +642,61 @@ void ClipboardManager::DrainPasteBuffer (uint32_t cyclesElapsed)
             ch = static_cast<Byte> (m_pasteBuffer[0]);
             m_pasteBuffer.erase (m_pasteBuffer.begin());
         }
+
+        keyboard->SetPasteRemaining (m_pasteBuffer.size());
     }
 
     // ch stays 0 for an empty buffer; 0 is not a key the paste path ever
     // queues, so it doubles as "nothing to send".
     if (ch != 0)
     {
-        keyboard->PressKey (ch);
+        keyboard->PressKeyOnCpuThread (ch);
         m_strobeClearCycles = 0;
+    }
+
+    return ch;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPasteLength
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t ClipboardManager::GetPasteLength (Byte & outFirst) const
+{
+    std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+
+
+    outFirst = m_pasteBuffer.empty() ? 0 : static_cast<Byte> (m_pasteBuffer[0]);
+
+    return m_pasteBuffer.size();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TruncatePaste
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ClipboardManager::TruncatePaste (size_t length)
+{
+    std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+
+
+    if (length < m_pasteBuffer.size())
+    {
+        m_pasteBuffer.resize (length);
     }
 }
 
@@ -521,7 +747,7 @@ void ClipboardManager::CancelTypingSteps()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ClipboardManager::TypingStepAction ClipboardManager::AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed)
+ClipboardManager::TypingStepAction ClipboardManager::AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed, const Apple3Video * apple3)
 {
     constexpr uint32_t  kCheckCycles = 100'000;
 
@@ -558,7 +784,7 @@ ClipboardManager::TypingStepAction ClipboardManager::AdvanceTypingSteps (const B
     }
 
     //  The first step whose text is on the screen.
-    screen = BuildScreenText (mainRam, auxRam);
+    screen = BuildScreenText (mainRam, auxRam, apple3);
 
     while (sighted < waitFors.size() && screen.find (waitFors[sighted]) == std::wstring::npos)
     {

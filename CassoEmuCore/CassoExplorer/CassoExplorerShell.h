@@ -204,6 +204,7 @@ public:
     void                   ForEachWindow       (const std::function<void (CassoExplorerWindow & window)> & fn) override;
     void                   CloseWindow         (CassoExplorerWindow & window) override;
     void                   ExitAll             () override;
+    void                   EndSession          () override;
     void                   SaveSession         () override;
     void                   RunLaunch           (const std::wstring & arguments) override;
     void                   CheckForUpdates     (HWND hwnd) override;
@@ -285,6 +286,8 @@ private:
     bool                                      m_romsOffered    = false;
     std::atomic<bool>                         m_rom13Wanted    { false };   // a 13-sector image waits for the 13-sector Disk II ROM
     bool                                      m_rom13Offered   = false;
+    std::atomic<bool>                         m_rom3Wanted     { false };   // an Apple /// disk's image waits for the Apple ///'s ROM
+    bool                                      m_rom3Offered    = false;
     DiskImagePictures                         m_pictures       { m_thumbnails, [this] (const std::wstring & path) { QueueBoot (path); } };
     std::unique_ptr<FolderThumbnails>         m_folderThumbnails;   // its thread queues on m_bootWorker
     Win32ImageWatcher                         m_cacheWatcher;

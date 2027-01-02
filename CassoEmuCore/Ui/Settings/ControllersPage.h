@@ -19,7 +19,7 @@ class DxuiHwndSource;
 //
 //  ControllersPage
 //
-//  Settings > Controllers: how each attached controller drives the game port.
+//  Machine configuration > Controllers: how each attached controller drives the game port.
 //  The page holds no settings of its own. It shows a ControllersPageState and
 //  forwards every edit to it; the sheet's apply pipeline commits that state on
 //  OK and reverts it on Cancel.
@@ -173,9 +173,8 @@ private:
     void  RebuildChoices       ();
     void  RefreshRows          ();
     void  RefreshPlayers       ();
-    void  StretchPlayerRows    (int left, int right, int gap, const DxuiDpiScaler & scaler);
+    void  StretchPlayerRows    (int left, int right, int gap, int entryWidth, const DxuiDpiScaler & scaler);
     int   GetModeWidthPx       (const DxuiDpiScaler & scaler) const;
-    int   GetEntryFitWidthPx   () const;
     void  OnPlayerEntrySelect  (size_t player, int item);
     void  OnPlayerModeSelect   (size_t player, int item);
     void  ApplyPlayerEntry     (size_t player, const PlayerEntry & entry);

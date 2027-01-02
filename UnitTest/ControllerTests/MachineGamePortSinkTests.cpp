@@ -7,6 +7,8 @@
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Machines/Apple3/Apple3AnalogInputs.h"
+#include "Machines/Apple3/Apple3TimeBase.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -22,10 +24,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  tests read the answer back through the addresses the guest reads, on real
 //  devices: $C061-$C063 for the buttons and the $C070 one-shot for the axes.
 //
-//  PB2 is the interesting line. The ][+ has it on the game port. The //e
-//  shares it with Shift, so a PB2 press reads as Shift, as on the hardware.
-//  The //c wires its mouse button to that line, so the sink must leave it
-//  alone there or a controller button could click the mouse.
+//  PB2 is the interesting line. The ][+ has it on the game port. On the //e
+//  it is the Shift line, which rests at +5V, the level a button connects it
+//  to, so a PB2 press changes nothing there. On the //c it is the mouse
+//  button, which neither PB2 nor Shift may click.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -96,7 +98,105 @@ namespace ControllerTests
         }
 
 
-        TEST_METHOD (Apple2e_WritesPaddlesAndAppleKeysWithPb2AsShift)
+        //  Joystick 1 is port A and joystick 2 port B. PB0 and PB1 are port A's
+        //  switches 0 and 1 ($C061, $C063), PB2 port B's switch 0 ($C062).
+        TEST_METHOD (Apple3_WritesBothPortsAxesAndSwitches)
+        {
+            std::shared_mutex    lifetime;
+            Apple3TimeBase       timeBase;
+            Apple3AnalogInputs   analog (timeBase);
+            GamePortTargets      targets;
+            GamePortState        state = MakeState (10, 20, true, false, true);
+
+            state.paddle[2] = 30;
+            state.paddle[3] = 40;
+            state.buttons.set (3);
+            targets.apple3  = &analog;
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            Assert::IsTrue (sink.TryApply (state, nullptr));
+            Assert::AreEqual<int> (10, analog.GetAxis (0), L"port A X");
+            Assert::AreEqual<int> (30, analog.GetAxis (1), L"port B X");
+            Assert::AreEqual<int> (20, analog.GetAxis (2), L"port A Y");
+            Assert::AreEqual<int> (40, analog.GetAxis (3), L"port B Y");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC061), L"PB0 is port A switch 0");
+            Assert::IsFalse (analog.IsButtonPressed (0xC063), L"PB1 is port A switch 1");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC062), L"PB2 is port B switch 0");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC060), L"PB3 is port B switch 1");
+        }
+
+        //  The players swapped between the ports: player 2's paddles 2 and 3
+        //  and PB2 on port A, player 1's paddles 0 and 1, PB0 and PB1 on
+        //  port B.
+        TEST_METHOD (Apple3_WritesEachPortFromThePlayerPluggedIntoIt)
+        {
+            std::shared_mutex    lifetime;
+            Apple3TimeBase       timeBase;
+            Apple3AnalogInputs   analog (timeBase);
+            GamePortTargets      targets;
+            GamePortState        state = MakeState (10, 20, false, true, true);
+
+            state.paddle[2]       = 30;
+            state.paddle[3]       = 40;
+            targets.apple3        = &analog;
+            targets.apple3Players = { 1, 0 };
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            Assert::IsTrue (sink.TryApply (state, nullptr));
+            Assert::AreEqual<int> (30, analog.GetAxis (0), L"port A X");
+            Assert::AreEqual<int> (10, analog.GetAxis (1), L"port B X");
+            Assert::AreEqual<int> (40, analog.GetAxis (2), L"port A Y");
+            Assert::AreEqual<int> (20, analog.GetAxis (3), L"port B Y");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC061), L"PB2 is port A switch 0");
+            Assert::IsFalse (analog.IsButtonPressed (0xC063), L"player 2 has one button");
+            Assert::IsFalse (analog.IsButtonPressed (0xC062), L"PB0 is port B switch 0");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC060), L"PB1 is port B switch 1");
+        }
+
+
+        TEST_METHOD (Apple3_AnEmptyPortStaysAtRest)
+        {
+            std::shared_mutex    lifetime;
+            Apple3TimeBase       timeBase;
+            Apple3AnalogInputs   analog (timeBase);
+            GamePortTargets      targets;
+
+            targets.apple3        = &analog;
+            targets.apple3Players = { std::nullopt, 0 };
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            Assert::IsTrue (sink.TryApply (MakeState (10, 20, true, false, false), nullptr));
+            Assert::AreEqual<int> (Apple3AnalogInputs::kCentered, analog.GetAxis (0), L"port A X");
+            Assert::AreEqual<int> (10, analog.GetAxis (1), L"port B X");
+            Assert::IsFalse (analog.IsButtonPressed (0xC061));
+            Assert::IsTrue  (analog.IsButtonPressed (0xC062));
+        }
+
+
+        TEST_METHOD (Apple2Plus_ShiftDoesNotPressPb2)
+        {
+            std::shared_mutex    lifetime;
+            AppleGamePort        port;
+            GamePortTargets      targets;
+            GamePortState        state = MakeState (127, 127, false, false, false);
+
+            port.Reset();
+            targets.gamePort  = &port;
+            state.isShiftDown = true;
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            sink.TryApply (state, nullptr);
+
+            Assert::AreEqual (static_cast<Byte> (0), static_cast<Byte> (port.Read (kPb2Address) & kButtonBit),
+                L"the ][+ keyboard has no Shift line on the game port");
+        }
+
+
+        TEST_METHOD (Apple2e_WritesPaddlesAndAppleKeys)
         {
             std::shared_mutex      lifetime;
             Apple2eSoftSwitchBank  bank (nullptr);
@@ -110,14 +210,65 @@ namespace ControllerTests
 
             MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
 
-            sink.TryApply (MakeState (200, 127, true, false, true), nullptr);
+            sink.TryApply (MakeState (200, 127, true, false, false), nullptr);
 
             Assert::IsTrue  (IsPaddleHolding (bank, cycles, 0, 200 * kCyclesPerUnit - 1), L"PDL0 must hold just under 200");
             Assert::IsFalse (IsPaddleHolding (bank, cycles, 0, 200 * kCyclesPerUnit + 1), L"PDL0 must expire just over 200");
             Assert::IsTrue  (keyboard.IsOpenApplePressed(),    L"PB0 is Open-Apple on the //e");
             Assert::IsFalse (keyboard.IsClosedApplePressed(),  L"PB1 must stay released");
-            Assert::IsTrue  (keyboard.IsShiftPressed(),        L"PB2 is the Shift line on the //e");
-            Assert::AreEqual (kButtonBit, static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit), L"$C063 must read PB2 pressed");
+        }
+
+
+        TEST_METHOD (Apple2e_ShiftReadsZeroWhenPressed)
+        {
+            std::shared_mutex  lifetime;
+            Apple2eKeyboard    keyboard (nullptr);
+            GamePortTargets    targets;
+            GamePortState      up       = MakeState (127, 127, false, false, false);
+            GamePortState      down     = up;
+
+            targets.iieKeyboard = &keyboard;
+            down.isShiftDown    = true;
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            sink.TryApply (up, nullptr);
+            Assert::AreEqual (kButtonBit, static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit), L"Shift up");
+
+            sink.TryApply (down, &up);
+            Assert::AreEqual (static_cast<Byte> (0), static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit), L"Shift down");
+
+            sink.TryApply (up, &down);
+            Assert::AreEqual (kButtonBit, static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit), L"Shift up again");
+        }
+
+
+        TEST_METHOD (Apple2e_AControllersPb2ChangesNothing)
+        {
+            std::shared_mutex  lifetime;
+            Apple2eKeyboard    keyboard (nullptr);
+            GamePortTargets    targets;
+            GamePortState      released = MakeState (127, 127, false, false, false);
+            GamePortState      pressed  = MakeState (127, 127, false, false, true);
+
+            targets.iieKeyboard = &keyboard;
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            sink.TryApply (pressed, nullptr);
+            Assert::AreEqual (kButtonBit, static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit),
+                L"a pressed button connects the line to the +5V it rests at");
+
+            // With Shift down, neither edge of the button may release it.
+            released.isShiftDown = true;
+            pressed.isShiftDown  = true;
+
+            sink.TryApply (released, nullptr);
+            sink.TryApply (pressed, &released);
+            Assert::AreEqual (static_cast<Byte> (0), static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit), L"PB2 pressed with Shift down");
+
+            sink.TryApply (released, &pressed);
+            Assert::AreEqual (static_cast<Byte> (0), static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit), L"PB2 released with Shift down");
         }
 
 
@@ -128,6 +279,7 @@ namespace ControllerTests
             Apple2eKeyboard        keyboard (nullptr);
             AppleMouse             mouse;
             GamePortTargets        targets;
+            GamePortState          state  = MakeState (127, 127, false, true, true);
 
             keyboard.SetMouse (&mouse);
             targets.iieSwitches = &bank;
@@ -135,10 +287,12 @@ namespace ControllerTests
 
             MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
 
-            sink.TryApply (MakeState (127, 127, false, true, true), nullptr);
+            state.isShiftDown = true;
+            sink.TryApply (state, nullptr);
 
-            Assert::IsTrue  (keyboard.IsClosedApplePressed(), L"PB1 is still Solid-Apple on the //c");
-            Assert::IsFalse (keyboard.IsShiftPressed(),       L"PB2 must not be written where $C063 is the mouse button");
+            Assert::IsTrue   (keyboard.IsClosedApplePressed(), L"PB1 is Solid-Apple on the //c");
+            Assert::IsFalse  (keyboard.IsShiftPressed(),       L"Shift must not be written where $C063 is the mouse button");
+            Assert::AreEqual (kButtonBit, static_cast<Byte> (keyboard.Read (kPb2Address) & kButtonBit), L"the mouse button must read released");
         }
 
 

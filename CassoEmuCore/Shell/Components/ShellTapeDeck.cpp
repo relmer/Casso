@@ -17,6 +17,7 @@
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/EmulatorShellInternal.h"
+#include "Machines/MachineDefinition.h"
 
 
 
@@ -145,7 +146,7 @@ void ShellTapeDeck::LoadRecorderConnected (const JsonValue & uiPrefs)
 
 void ShellTapeDeck::SetTapeAutoStop (bool enabled)
 {
-    m_shell.m_machine.GetTapeDeck().SetAutoStop (enabled);
+    m_shell.m_machine.GetTape().GetDeck().SetAutoStop (enabled);
 }
 
 
@@ -160,7 +161,7 @@ void ShellTapeDeck::SetTapeAutoStop (bool enabled)
 
 void ShellTapeDeck::SetTapeIdleStop (bool enabled)
 {
-    m_shell.m_machine.GetTapeDeck().SetIdleStop (enabled);
+    m_shell.m_machine.GetTape().GetDeck().SetIdleStop (enabled);
 }
 
 
@@ -216,7 +217,7 @@ bool ShellTapeDeck::MachineHasCassettePort() const
 TapeDeckView ShellTapeDeck::GetTapeView() const
 {
     constexpr int64_t   kLoadingShowMs = 150;
-    TapeDeck::Snapshot  snapshot       = m_shell.m_machine.GetTapeDeck().GetSnapshot();
+    TapeDeck::Snapshot  snapshot       = m_shell.m_machine.GetTape().GetDeck().GetSnapshot();
     TapeDeckView        view;
     std::string         loading;
     int64_t             loadingMs      = 0;
@@ -807,7 +808,49 @@ void ShellTapeDeck::ControlTape (TapeCommand command)
 
 
 
-    m_tapeManager->Execute (command, m_shell.m_machine.GetTapeDeck(), now);
+    m_tapeManager->Execute (command, m_shell.m_machine.GetTape().GetDeck(), now);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellTapeDeck::InsertTapeFile
+//
+//  TAPE INSERT's file, decoded in the background as a picked file is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellTapeDeck::InsertTapeFile (const std::wstring & path)
+{
+    if (m_tapeManager != nullptr)
+    {
+        m_tapeManager->Insert (std::filesystem::path (path).string());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellTapeDeck::EjectTape
+//
+//  The manager clears the saved file and cancels a load in flight; the tape
+//  is then ejected at once rather than when the posted eject runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellTapeDeck::EjectTape()
+{
+    if (m_tapeManager != nullptr)
+    {
+        m_tapeManager->Eject();
+        ControlTape (TapeCommand::Eject);
+    }
 }
 
 
@@ -822,32 +865,25 @@ void ShellTapeDeck::ControlTape (TapeCommand command)
 
 void ShellTapeDeck::ApplyMachinePrefs (const JsonValue & uiPrefs)
 {
-    HRESULT  hrOpt   = S_OK;
-    bool     enabled = false;
+    HRESULT  hrOpt       = S_OK;
+    bool     fastLoading = true;
+    bool     autoStop    = true;
+    bool     idleStop    = true;
+    bool     eightBit    = false;
 
 
 
-    hrOpt = uiPrefs.GetBool ("fastTapeLoading", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetFastTapeLoading (enabled);
-    }
+    hrOpt = uiPrefs.GetBool ("fastTapeLoading", fastLoading);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    hrOpt = uiPrefs.GetBool ("tapeAutoStop", autoStop);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    hrOpt = uiPrefs.GetBool ("tapeIdleStop", idleStop);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    hrOpt = uiPrefs.GetBool ("tapeEightBit", eightBit);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
 
-    hrOpt = uiPrefs.GetBool ("tapeAutoStop", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetTapeAutoStop (enabled);
-    }
-
-    hrOpt = uiPrefs.GetBool ("tapeIdleStop", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetTapeIdleStop (enabled);
-    }
-
-    hrOpt = uiPrefs.GetBool ("tapeEightBit", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetTapeEightBit (enabled);
-    }
+    SetFastTapeLoading (fastLoading);
+    SetTapeAutoStop    (autoStop);
+    SetTapeIdleStop    (idleStop);
+    SetTapeEightBit    (eightBit);
 }

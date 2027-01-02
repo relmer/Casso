@@ -183,12 +183,25 @@ void SetBreakpointFunction (EHM_BREAKPOINT_FUNC func);
 // then delegates to __EHM_Base
 //
 
+// A removed or reset graphics device. The driver was updated or restarted, or
+// the adapter changed, so the failure is not a defect and the CHR family does
+// not assert on it. The caller gets the failed HRESULT.
+constexpr bool EhmIsDeviceLost (HRESULT hr)
+{
+    return hr == (HRESULT) 0x887A0005L      // DXGI_ERROR_DEVICE_REMOVED
+        || hr == (HRESULT) 0x887A0006L      // DXGI_ERROR_DEVICE_HUNG
+        || hr == (HRESULT) 0x887A0007L      // DXGI_ERROR_DEVICE_RESET
+        || hr == (HRESULT) 0x887A0020L      // DXGI_ERROR_DRIVER_INTERNAL_ERROR
+        || hr == (HRESULT) 0x8899000CL;     // D2DERR_RECREATE_TARGET
+}
+
 // CHR — check HRESULT.  Captures hrTest in a temp to avoid
 // double evaluation and to preserve the original HRESULT.
 #define __CHR(__hrTest, __fAssert, __fReplaceHr, __hrReplace, __onFailure)                  \
 {                                                                                           \
     HRESULT __hr = (__hrTest);                                                              \
-    __EHM_Base (FAILED (__hr), __fAssert, __hr, __fReplaceHr, __hrReplace, __onFailure)     \
+    __EHM_Base (FAILED (__hr), (__fAssert) && !EhmIsDeviceLost (__hr), __hr,                \
+                __fReplaceHr, __hrReplace, __onFailure)                                     \
 }
 
 // CBR — check bool.  Default hr is E_FAIL.

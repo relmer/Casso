@@ -175,7 +175,7 @@ void ExplorerLayout::ConfigureWidgets()
 
         if (m_context.app.watcher != nullptr)
         {
-            m_context.app.watcher->Watch (m_context.app.running->GetFolder(), [hwnd] (const std::wstring &) { PostMessageW (hwnd, (UINT) AppMessage::ExplorerRunningCasso, 0, 0); });
+            m_context.app.watcher->Watch (m_context.app.running->GetFolder(), [hwnd] (const std::wstring &, const std::vector<FolderChange> &) { PostMessageW (hwnd, (UINT) AppMessage::ExplorerRunningCasso, 0, 0); });
         }
 
         m_context.cassoLinkManager.HandleRunningChanged();

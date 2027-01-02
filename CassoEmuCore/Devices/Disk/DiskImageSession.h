@@ -3,10 +3,11 @@
 #include "Pch.h"
 
 #include "CommitPlan.h"
-#include "DiskCommandResult.h"
 #include "IDiskFileIo.h"
 #include "Machines/Apple2/Common/CpmDiskParameters.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
+
+struct DiskCommandResult;
 
 enum class VolumeKind;
 struct PartitionEntry;
@@ -125,6 +126,10 @@ public:
     //  on the wording a user reads rather than a paraphrase.
     static constexpr const char *  kNoFilesystemText =
         "does not have a recognized file system";
+
+    //  The label of the detail line for an Apple /// disk with no file system,
+    //  "none (SOS boot sector)".
+    static constexpr const char *  kFileSystemLabel = "file system";
 
     //  Renders an edited sector buffer back into the container it came from and
     //  puts it where the old one was. One helper because the two orderings it

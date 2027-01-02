@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "TestMachine.h"
 #include "CassoLink/CassetteLinkRig.h"
@@ -67,6 +68,8 @@ public:
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (m_machine);
+
             m_audio   = std::make_shared<EmulatedCassetteAudio> (m_machine);
             outStream = std::make_unique<DualCassetteByteStream> (m_audio);
             return S_OK;
@@ -190,21 +193,21 @@ public:
         rig.Type ("CALL -151\r");
         rig.Type (command);
 
-        rig.machine.GetTapeDeck().Insert (std::move (image));
-        rig.machine.GetTapeDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetTape().GetDeck().Insert (std::move (image));
+        rig.machine.GetTape().GetDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
         GuestWait::RunUntil (rig.machine, [&rig] () { return HasProgramStarted (rig); }, (uint64_t) ((seconds + kStartSeconds) * rig.machine.GetConfig().clockSpeed), L"the program is on the screen");
-        rig.machine.GetTapeDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetTape().GetDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
     }
 
 
     //  The monitor reads the program from tape at its prompt, and the link
     //  then runs over the same cassette ports.
-    TEST_METHOD (TheProgram_LoadsFromTape_AndReadsASector)
+    TEST_METHOD (OnDemand_TheProgram_LoadsFromTape_AndReadsASector)
     {
         LoadsFromTapeAndReadsASector ("Apple2e");
     }
 
-    TEST_METHOD (TheProgram_LoadsFromTape_AndReadsASector_OnAnApple2Plus)
+    TEST_METHOD (OnDemand_TheProgram_LoadsFromTape_AndReadsASector_OnAnApple2Plus)
     {
         LoadsFromTapeAndReadsASector ("Apple2Plus");
     }
@@ -228,7 +231,7 @@ public:
     //  Read disk to image writes the drive's disk over the cassette ports.
     //  The disk's data is on a full track and a partly blank one. A blank
     //  sector is sent as a short packet, so the other tracks take little time.
-    TEST_METHOD (ACassetteSession_ReadsTheDiskToAnImage)
+    TEST_METHOD (OnDemand_ACassetteSession_ReadsTheDiskToAnImage)
     {
         static constexpr DWORD   kWaitMs         = 10 * 60 * 1000;
         static constexpr size_t  kFirstDataTrack = 24;
@@ -238,6 +241,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         SessionSink                        sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     read;
 
@@ -247,6 +251,7 @@ public:
         Assert::IsTrue (std::any_of (rig.disk.begin(), rig.disk.end(), [] (Byte b) { return b != 0; }), L"the disk has data");
         AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (CassetteLinkRig::kDiskSlot, 0, "", DiskFormat::Dsk, rig.disk));
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         AssertSucceeded (session->Start (MakeCassetteSettings()));
 
@@ -262,7 +267,7 @@ public:
     //  Bootstrap on a cassette connection sends the program's tape through
     //  the output, the monitor's read command typed first, and the link
     //  connects on the same cables.
-    TEST_METHOD (ACassetteSession_SendsTheTape_AndConnects)
+    TEST_METHOD (OnDemand_ACassetteSession_SendsTheTape_AndConnects)
     {
         static constexpr DWORD  kWaitMs = 5 * 60 * 1000;
 
@@ -271,6 +276,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         SessionSink                        sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     bootstrap;
         std::vector<double>                halves;
@@ -282,6 +288,7 @@ public:
         rig.Type ("CALL -151\r");
         rig.Type (command);
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         AssertSucceeded (session->StartWithBootstrap (MakeCassetteSettings(), bootstrap));
 
@@ -297,7 +304,7 @@ public:
     //  //e, then the write canceled: the track's stream is longer than a
     //  burst, so it arrives in two, the second after the Apple stores the
     //  first. The tracks after it have the 16-sector disk's data.
-    TEST_METHOD (AThirteenSectorTrack_IsWrittenOverTheCassettePorts)
+    TEST_METHOD (OnDemand_AThirteenSectorTrack_IsWrittenOverTheCassettePorts)
     {
         static constexpr int     kTracks       = 1;
         static constexpr size_t  kWrittenBytes = kTracks * ThirteenSectorCodec::kSectorsPerTrack * ThirteenSectorCodec::kSectorByteSize;
@@ -340,7 +347,7 @@ public:
     //  drive 1. It stops when the arm is on the second track, before that
     //  track's stream, so only the first is written. The program and that
     //  track are well within the part of the recording played.
-    TEST_METHOD (ADiskRecording_WritesItsFirstTrack_WithNoPcAnswering)
+    TEST_METHOD (OnDemand_ADiskRecording_WritesItsFirstTrack_WithNoPcAnswering)
     {
         static constexpr uint32_t  kRate       = 44100;
         static constexpr int       kTracks     = 1;
@@ -375,12 +382,12 @@ public:
         AssertSucceeded (rig.audio->Play (samples));
         ms = (double) samples.size() * 1000.0 / kRate;
 
-        for (double played = 0.0; played < ms && rig.machine.GetRefs().diskController->GetCurrentTrack() < kTracks; played += kStepMs)
+        for (double played = 0.0; played < ms && rig.machine.GetRefs().diskController->GetLines().GetCurrentTrack() < kTracks; played += kStepMs)
         {
             AssertSucceeded (rig.audio->Capture (kStepMs, heard));
         }
 
-        Assert::AreEqual (kTracks, rig.machine.GetRefs().diskController->GetCurrentTrack(), rig.WideScreen().c_str());
+        Assert::AreEqual (kTracks, rig.machine.GetRefs().diskController->GetLines().GetCurrentTrack(), rig.WideScreen().c_str());
         AssertSucceeded (Denibblizer::Denibblize (*rig.machine.GetDiskStore().GetImage (CassetteLinkRig::kDiskSlot, 0), DiskFormat::Dsk, written));
         Assert::IsTrue (written == expected, rig.WideScreen().c_str());
     }
@@ -390,7 +397,7 @@ public:
     //  set: they open, a burst is sent, and the input is captured. With
     //  CASSO_CASSETTE_LOOPBACK set too, and the output cabled to the input,
     //  the burst decodes.
-    TEST_METHOD (TheSoundDevices_SendABurst)
+    TEST_METHOD (OnDemand_TheSoundDevices_SendABurst)
     {
         static constexpr DWORD  kListenMs = 3000;
 

@@ -24,6 +24,7 @@
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/TrackWritability.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Devices/Disk/SectorFieldWriter.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
@@ -179,7 +180,7 @@ HRESULT VolumeImage::Load (
     bool                hasData  = size != 0;
     bool                thirteen = IsThirteenSectorFile (path);
     ImageContainerKind  kind     = ImageContainer::GetKind (path, size);
-    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormat (path, fileBytes, format);
     DiskImage           image;
 
 
@@ -220,7 +221,7 @@ HRESULT VolumeImage::Load (
         BAIL_OUT_IF (true, S_OK);
     }
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    hr = DiskSourceFormat::GetSourceFormat (path, fileBytes, format);
     CHRF (hr, outDiagnosis.failure = MountFailure::UnknownExtension);
 
     outDiagnosis.format = format;
@@ -429,7 +430,7 @@ HRESULT VolumeImage::Save (
 {
     HRESULT             hr       = S_OK;
     DiskFormat          format   = DiskFormat::Dsk;
-    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormat (path, originalFileBytes, format);
     bool                thirteen = editedSectors.size() == ThirteenSectorCodec::kImageByteSize;
     bool                sized    = thirteen || editedSectors.size() == (size_t) NibbleFormat::kImageByteSize;
     ImageContainerKind  kind     = ImageContainer::GetKind (path, originalFileBytes.size());
@@ -466,7 +467,7 @@ HRESULT VolumeImage::Save (
         BAIL_OUT_IF (true, S_OK);
     }
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    hr = DiskSourceFormat::GetSourceFormat (path, originalFileBytes, format);
     CHR (hr);
 
     if (IsBitStreamFormat (format))
@@ -534,7 +535,7 @@ HRESULT VolumeImage::LoadTracks (
     HRESULT             hr       = S_OK;
     HRESULT             hrCached = S_OK;
     DiskFormat          format   = DiskFormat::Dsk;
-    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormat (path, fileBytes, format);
     bool                isPlain  = ImageContainer::GetKind (path, fileBytes.size()) == ImageContainerKind::None && !IsThirteenSectorFile (path);
     bool                hasBits  = isPlain && SUCCEEDED (hrFormat) && IsBitStreamFormat (format) && !Woz35Codec::IsWoz35 (fileBytes);
     SectorDecodeReport  report;
@@ -713,7 +714,7 @@ HRESULT VolumeImage::SetAddressVolume (
 
     BAIL_OUT_IF (contained, S_OK);
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    hr = DiskSourceFormat::GetSourceFormat (path, fileBytes, format);
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
     //  A 3.5-inch disk's address fields have no volume number.
@@ -1058,7 +1059,17 @@ const char * VolumeImage::GetSystemName (VolumeKind kind)
 
 const char * VolumeImage::GetSystemName (VolumeKind kind, const VolumeListing & listing)
 {
-    return (kind == VolumeKind::Dos33 && listing.isDos32) ? "DOS 3.2" : GetSystemName (kind);
+    if (kind == VolumeKind::Dos33 && listing.isDos32)
+    {
+        return "DOS 3.2";
+    }
+
+    if (kind == VolumeKind::ProDos && listing.isSos)
+    {
+        return "SOS";
+    }
+
+    return GetSystemName (kind);
 }
 
 

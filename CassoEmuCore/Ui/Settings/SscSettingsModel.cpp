@@ -96,6 +96,18 @@ static constexpr SettingDef  s_kSettings[] =
 
 
 
+//  Communications mode's SW2-2 alone, for its hover label; the page lists the
+//  data bits with the stop bits as the data format.
+static constexpr SettingDef  s_kDataBits =
+    { SscSetting::DataFormat, L"Data bits",
+      1, { { SscBank::Sw2, 2 } },
+      2, { { L"8", { 1 } },
+           { L"7", { 0 } } } };
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  GetSettings
@@ -307,6 +319,219 @@ wstring SscSettingsModel::GetNote (SscSetting setting, const SscSwitches & switc
     }
 
     return note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSwitchId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring SscSettingsModel::GetSwitchId (SscBank bank, int number)
+{
+    return std::format (L"{}-{}", (bank == SscBank::Sw1) ? L"SW1" : L"SW2", number);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindSwitch
+//
+//  The setting a switch selects in a mode. Communications mode's data format
+//  is a switch for the stop bits and one for the data bits, so each has the
+//  setting it selects alone; SW2-1 is the stop bits in every mode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SscSettingsModel::SettingDef * SscSettingsModel::FindSwitch (SscMode mode, SscBank bank, int number)
+{
+    const SettingDef *  found = nullptr;
+
+
+
+    for (SscSetting setting : GetSettings (mode))
+    {
+        const SettingDef *  def = FindSetting (setting);
+
+        for (int s = 0; def != nullptr && found == nullptr && s < def->switchCount; ++s)
+        {
+            if (def->switches[s].bank == bank && def->switches[s].number == number)
+            {
+                found = def;
+            }
+        }
+    }
+
+    if (found != nullptr && found->setting == SscSetting::DataFormat)
+    {
+        found = (number == 1) ? FindSetting (SscSetting::StopBits) : &s_kDataBits;
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSwitchLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring SscSettingsModel::GetSwitchLabel (const SscSwitches & switches, SscBank bank, int number)
+{
+    const SettingDef *  def = FindSwitch (switches.GetMode(), bank, number);
+
+
+
+    return (def != nullptr) ? wstring (def->label) : wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeTipRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring SscSettingsModel::MakeTipRow (bool isCurrent, const vector<wstring> & positions, const wstring & label)
+{
+    wstring  row = isCurrent ? L"\n" + wstring (s_kpszCheckMark) : wstring (L"\n");
+
+
+
+    for (const wstring & position : positions)
+    {
+        row += L"\t" + position;
+    }
+
+    return row + L"\t" + label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSwitchTip
+//
+//  Over a group's positions is a line of its switch numbers. Positions that no
+//  choice has are listed last, as Custom.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SscSettingsModel::SwitchTip SscSettingsModel::GetSwitchTip (const SscSwitches & switches, SscBank bank, int number)
+{
+    static constexpr const wchar_t *  kPositions[]  = { L"Off", L"On" };
+    static constexpr const wchar_t *  kInterrupts[] = { L"Blocked", L"Allowed" };
+    const SettingDef                * def           = FindSwitch (switches.GetMode(), bank, number);
+    SwitchTip                         tip;
+    vector<wstring>                   cells;
+    bool                              isOneBank     = false;
+    bool                              isCurrent     = false;
+    bool                              hasCurrent    = false;
+    int                               line          = 1;
+    int                               last          = 0;
+
+
+
+    if (def == nullptr)
+    {
+        return tip;
+    }
+
+    last      = def->switchCount - 1;
+    isOneBank = def->switches[0].bank == def->switches[last].bank;
+    tip.text  = GetSwitchId (def->switches[0].bank, def->switches[0].number);
+
+    if (last > 0)
+    {
+        tip.text += (isOneBank ? L" - " : L", ") + GetSwitchId (def->switches[last].bank, def->switches[last].number);
+
+        for (int s = 0; s <= last; ++s)
+        {
+            cells.push_back (isOneBank ? std::to_wstring (def->switches[s].number) : GetSwitchId (def->switches[s].bank, def->switches[s].number));
+        }
+    }
+
+    tip.text += wstring (L": ") + def->label;
+
+    if (last > 0)
+    {
+        tip.text += MakeTipRow (false, cells, L"");
+        ++line;
+    }
+
+    for (int c = 0; c < def->choiceCount; ++c)
+    {
+        isCurrent = !hasCurrent;
+        cells.clear();
+
+        for (int s = 0; s <= last; ++s)
+        {
+            signed char  on = def->choices[c].on[s];
+
+            isCurrent = isCurrent && (on < 0 || switches.IsOn (def->switches[s].bank, def->switches[s].number) == (on == 1));
+            cells.push_back (on < 0 ? L"Any" : kPositions[on]);
+        }
+
+        tip.text += MakeTipRow (isCurrent, cells, def->setting == SscSetting::Interrupts ? kInterrupts[c] : def->choices[c].label);
+
+        if (isCurrent)
+        {
+            tip.currentLine = line;
+            hasCurrent      = true;
+        }
+
+        ++line;
+    }
+
+    if (!hasCurrent)
+    {
+        cells.clear();
+
+        for (int s = 0; s <= last; ++s)
+        {
+            cells.push_back (kPositions[switches.IsOn (def->switches[s].bank, def->switches[s].number) ? 1 : 0]);
+        }
+
+        tip.text       += MakeTipRow (true, cells, L"Custom");
+        tip.currentLine = line;
+    }
+
+    return tip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSameGroup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SscSettingsModel::IsSameGroup (const SscSwitches & switches, SscBank bankA, int numberA, SscBank bankB, int numberB)
+{
+    SscMode  mode = switches.GetMode();
+
+
+
+    return FindSwitch (mode, bankA, numberA) == FindSwitch (mode, bankB, numberB);
 }
 
 

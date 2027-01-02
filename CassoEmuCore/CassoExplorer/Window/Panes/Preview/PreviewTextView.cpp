@@ -63,7 +63,7 @@ void PreviewTextView::Configure()
     m_text->SetIconFace      (DxuiTextRenderer::IsFontFamilyInstalled (DxuiToolbar::kFluentIconFace)
                               ? DxuiToolbar::kFluentIconFace
                               : DxuiToolbar::kMdl2IconFace);
-    m_text->SetOnContextMenu ([this] (POINT at) { ShowContextMenu (at.x, at.y, m_text->GetPictures().GetMapRowAt (at)); });
+    m_text->SetOnContextMenu ([this] (const DxuiContextMenuRequest & request) { return GetMenuRows (request); });
     ExplorerTextStyles::Apply (*m_text, ExplorerTextStyles::kPreviewText);
     m_text->SetZoom          ((float) m_context.prefs.previewZoom / 100.0f);
 }
@@ -142,7 +142,7 @@ void PreviewTextView::Hide()
 
 bool PreviewTextView::UpdateScrollbarHover (POINT at)
 {
-    return m_text->GetScroll().SetScrollbarHover (at);
+    return m_text->SetScrollbarHover (at);
 }
 
 
@@ -175,7 +175,7 @@ bool PreviewTextView::IsPinging() const
 
 bool PreviewTextView::TickScrollbars (int64_t nowMs)
 {
-    bool  moved  = m_text->GetScroll().TickScrollbars (nowMs);
+    bool  moved  = m_text->TickScrollbars (nowMs);
     bool  pinged = m_text->GetPictures().TickPing (nowMs);
 
 
@@ -196,8 +196,10 @@ bool PreviewTextView::TickScrollbars (int64_t nowMs)
 void PreviewTextView::Fill (const PreviewContent & preview)
 {
     //  An image's details are metadata, which reads better in the body face
-    //  than in the fixed-width face an Apple's text is drawn in.
-    m_text->SetProportional (preview.kind == PreviewContent::Kind::Details || preview.kind == PreviewContent::Kind::Document);
+    //  than in the fixed-width face an Apple's text is drawn in. A document
+    //  of code, such as a Pascal code file, is in the fixed-width face, as any
+    //  other listing is.
+    m_text->SetProportional (preview.kind == PreviewContent::Kind::Details || (preview.kind == PreviewContent::Kind::Document && !preview.disassembly));
 
     //  A catalog is a table, so its rows stay whole and scroll sideways.
     m_text->SetNoWrap (preview.kind == PreviewContent::Kind::Catalog);
@@ -356,7 +358,7 @@ int PreviewTextView::FindLegendColumns (const PreviewContent & preview, const So
     PreviewContent  legends;
     int             columns = entries;
     bool            fits    = false;
-    bool            hasBar  = m_text->GetScroll().IsScrollbarVisible();
+    bool            hasBar  = m_text->IsScrollbarVisible();
 
 
 
@@ -411,10 +413,10 @@ void PreviewTextView::ArmPing()
 
 void PreviewTextView::UpdatePictures (const PreviewContent & preview)
 {
-    for (size_t row = 0; row < m_rowParagraph.size() && row < m_text->GetLayout().GetRows().size(); row++)
+    for (size_t row = 0; row < m_rowParagraph.size() && row < m_text->GetRows().size(); row++)
     {
         size_t                         index = (size_t) m_rowParagraph[row];
-        const DxuiTextView::Picture  * space = m_text->GetLayout().GetRows()[row].picture.get();
+        const DxuiTextView::Picture  * space = m_text->GetRows()[row].picture.get();
 
         if (index < preview.paragraphs.size() && space != nullptr && space->bgra.empty() && !preview.paragraphs[index].picture.empty())
         {
@@ -441,8 +443,8 @@ void PreviewTextView::UpdatePictures (const PreviewContent & preview)
 
 void PreviewTextView::GetPlace (int & outParagraph, float & outWithin) const
 {
-    int  top   = m_text->GetScroll().GetTopLine();
-    int  row   = m_text->GetLayout().GetLineRow (top);
+    int  top   = m_text->GetTopLine();
+    int  row   = m_text->GetLineRow (top);
     int  first = top;
     int  last  = top;
 
@@ -463,7 +465,7 @@ void PreviewTextView::GetPlace (int & outParagraph, float & outWithin) const
         first--;
     }
 
-    while (last + 1 < m_text->GetLayout().GetLineCount() && GetLineParagraph (last + 1) == outParagraph)
+    while (last + 1 < m_text->GetLineCount() && GetLineParagraph (last + 1) == outParagraph)
     {
         last++;
     }
@@ -490,7 +492,7 @@ void PreviewTextView::SetPlace (int paragraph, float within)
 
 
 
-    for (int line = 0; line < m_text->GetLayout().GetLineCount(); line++)
+    for (int line = 0; line < m_text->GetLineCount(); line++)
     {
         if (GetLineParagraph (line) == paragraph)
         {
@@ -501,7 +503,7 @@ void PreviewTextView::SetPlace (int paragraph, float within)
 
     if (first >= 0)
     {
-        m_text->GetScroll().SetTopLine (first + (int) (within * (float) count));
+        m_text->SetTopLine (first + (int) (within * (float) count));
     }
 }
 
@@ -517,7 +519,7 @@ void PreviewTextView::SetPlace (int paragraph, float within)
 
 int PreviewTextView::GetLineParagraph (int line) const
 {
-    int  row = m_text->GetLayout().GetLineRow (line);
+    int  row = m_text->GetLineRow (line);
 
 
 
@@ -600,7 +602,7 @@ bool PreviewTextView::HandleTextMouse (const DxuiMouseEvent & ev)
         m_context.statusBar.Fill();
     }
 
-    return handled || ev.kind != DxuiMouseEventKind::Move;
+    return handled || (ev.kind != DxuiMouseEventKind::Move && !ev.IsRightRelease());
 }
 
 
@@ -732,7 +734,7 @@ bool PreviewTextView::TryGetScrollbarMenu (const DxuiMouseEvent & ev, std::vecto
         return false;
     }
 
-    outItems = m_text->GetScroll().GetScrollbarMenu (ev.positionDip);
+    outItems = m_text->GetScrollbarMenu (ev.positionDip);
     return true;
 }
 
@@ -754,12 +756,12 @@ bool PreviewTextView::TryGetSelectionDetail (std::wstring & outDetail) const
 
 
 
-    if (!IsShowing() || !m_text->GetSelection().HasSelection())
+    if (!IsShowing() || !m_text->HasSelection())
     {
         return false;
     }
 
-    for (wchar_t ch : m_text->GetSelection().GetSelectionText())
+    for (wchar_t ch : m_text->GetSelectionText())
     {
         chars += (ch != L'\r' && ch != L'\n') ? 1 : 0;
     }
@@ -814,34 +816,6 @@ void PreviewTextView::ToggleCrossReference()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewTextView::HandleKey
-//
-//  The keys for a context menu open the preview's. Its Copy map is for the
-//  first map in view.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool PreviewTextView::HandleKey (const DxuiKeyEvent & ev)
-{
-    bool  isMenuKey = ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift));
-    RECT  bounds    = m_text->GetBounds();
-
-
-
-    if (isMenuKey)
-    {
-        ShowContextMenu (bounds.left + m_context.scaler.ToPx (s_kMenuLeftDip), bounds.top + m_context.scaler.ToPx (s_kMenuTopDip), m_text->GetPictures().GetMapRowInView());
-    }
-
-    return isMenuKey || m_text->OnKey (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  PreviewTextView::CopyMap
 //
 //  The whole map at its rendered size, whatever part of it is in view.
@@ -872,15 +846,18 @@ void PreviewTextView::CopyMap (int row)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewTextView::ShowContextMenu
+//  PreviewTextView::GetMenuRows
 //
-//  Copy and Select all, and Copy map for a row with a map.
+//  Copy and Select all, and Copy map for the map under the pointer, or for
+//  the first one in view when the keyboard opens the menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewTextView::ShowContextMenu (int x, int y, int mapRow)
+std::vector<DxuiPopupMenuItem> PreviewTextView::GetMenuRows (const DxuiContextMenuRequest & request)
 {
-    std::vector<DxuiPopupMenuItem>  items;
+    const DxuiTextPictures         & pictures = m_text->GetPictures();
+    int                              mapRow   = request.isKeyboard ? pictures.GetMapRowInView() : pictures.GetMapRowAt (request.pointPx);
+    std::vector<DxuiPopupMenuItem>   items;
 
 
 
@@ -901,5 +878,5 @@ void PreviewTextView::ShowContextMenu (int x, int y, int mapRow)
         }
     }
 
-    DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+    return items;
 }

@@ -213,6 +213,18 @@ public:
     }
 
 
+    static std::string GetSystemName (const vector<Byte> & sectors)
+    {
+        VolumeListing  listing;
+
+
+
+        AssertSucceeded (ProDosVolume (sectors).Enumerate (listing));
+
+        return VolumeImage::GetSystemName (VolumeKind::ProDos, listing);
+    }
+
+
     TEST_METHOD (Startup_ASosDiskStartsAnAppleIII)
     {
         StartupSystems  startup = GetStartup (MakeSosDisk());
@@ -222,6 +234,22 @@ public:
         Assert::IsTrue  (startup.appleIII);
         Assert::IsFalse (startup.appleII);
         Assert::IsFalse (GetStartup (MakeVolume (13)).appleIII, L"a blank volume starts nothing");
+    }
+
+
+    TEST_METHOD (SystemName_IsSosWithTheLoaderInBlockZeroOnly)
+    {
+        vector<Byte>  both = MakeVolume (13);
+        std::string   error;
+
+
+
+        SetAppleIILoader (both);
+        AssertSucceeded (ProDosStartup::InstallSos (both, MakeSosDisk(), error));
+
+        Assert::AreEqual (std::string ("SOS"),    GetSystemName (MakeSosDisk()));
+        Assert::AreEqual (std::string ("ProDOS"), GetSystemName (MakeVolume (13)));
+        Assert::AreEqual (std::string ("ProDOS"), GetSystemName (both), L"the SOS loader is in block 1");
     }
 
 

@@ -69,10 +69,10 @@ void BrowserLoader::ReloadAfterNavigation()
 
 HRESULT BrowserLoader::LoadHostFolder (const std::wstring & path)
 {
-    HRESULT                                    hr       = S_OK;
-    size_t                                     index    = 0;
-    std::unordered_map<std::wstring, int64_t>  loadedAt;
-    std::vector<HostFolderItem>                items;
+    HRESULT                       hr    = S_OK;
+    LastLoads                     lastLoads;
+    std::vector<FileSystemEntry>  entries;
+    std::vector<HostFolderItem>   items;
 
 
 
@@ -88,7 +88,7 @@ HRESULT BrowserLoader::LoadHostFolder (const std::wstring & path)
     //  a working message, as for a shell folder, and fills when it arrives.
     if (PathResolver::IsNetworkPath (path) && m_hostListings.HasLister())
     {
-        if (!m_hostListings.TryTake (CassoExplorerBrowser::s_kHostListKey + path, path, m_parts.list.hostEntries, hr))
+        if (!m_hostListings.TryTake (CassoExplorerBrowser::s_kHostListKey + path, path, entries, hr))
         {
             m_parts.list.listError = CassoExplorerBrowser::s_kWorkingText;
             return S_OK;
@@ -96,7 +96,7 @@ HRESULT BrowserLoader::LoadHostFolder (const std::wstring & path)
     }
     else
     {
-        hr = m_parts.fs.EnumerateAllEntries (path, m_parts.list.hostEntries);
+        hr = m_parts.fs.EnumerateAllEntries (path, entries);
     }
 
     if (FAILED (hr))
@@ -105,67 +105,140 @@ HRESULT BrowserLoader::LoadHostFolder (const std::wstring & path)
         return hr;
     }
 
-    m_parts.hostFolders.Classify (path, m_parts.list.hostEntries, items);
+    m_parts.hostFolders.Classify (path, entries, items);
 
-    m_parts.list.hostEntries.clear();
+    lastLoads = GetLastLoads();
 
-    for (const HostFolderItem & item : items)
+    for (size_t index = 0; index < items.size(); index++)
     {
-        m_parts.list.hostEntries.push_back (item.entry);
-    }
-
-    //  When Casso last loaded each image, for the Last used column.
-    if (m_parts.sources.recentLoads)
-    {
-        for (const DiskMru::Entry & recent : m_parts.sources.recentLoads())
-        {
-            loadedAt.emplace (CassoImagesListing::MakePathKey (recent.path.wstring()), recent.lastLoadedUnix);
-        }
-    }
-
-    for (index = 0; index < items.size(); index++)
-    {
-        const FileSystemEntry &  entry = items[index].entry;
-
-        m_parts.list.rows.push_back (CatalogModel::FromHostEntry (entry, items[index].kind == HostFolderItem::Kind::Image, index));
-        m_parts.list.rows.back().isArchive = items[index].kind == HostFolderItem::Kind::Archive;
-
-        //  An image's form factor and formatted size, from its first bytes, and
-        //  read once while its length and time stay the same.
-        if (!entry.isFolder && ImageClassifier::IsImageExtension (std::filesystem::path (entry.name).extension().wstring()))
-        {
-            m_parts.list.rows.back().imageClass = m_parts.imageClasses.Get (m_parts.fileIo,
-                                                                               TextEncoding::WideToUtf8 (BrowserRowPaths::JoinPath (path, entry.name)),
-                                                                               entry.sizeBytes,
-                                                                               entry.modifiedUnix);
-
-            auto  loaded = loadedAt.find (CassoImagesListing::MakePathKey (BrowserRowPaths::JoinPath (path, entry.name)));
-
-            m_parts.list.rows.back().lastUsedUnix = (loaded != loadedAt.end()) ? loaded->second : 0;
-        }
-
-        //  A folder is listed by the name in its desktop.ini, as in the tree.
-        if (items[index].label != entry.name)
-        {
-            m_parts.list.rows.back().label = items[index].label;
-        }
-
-        //  The shell's own type name, as Explorer's Type column shows.
-        if (m_parts.sources.shellIcons != nullptr)
-        {
-            std::wstring  typeName = m_parts.sources.shellIcons->GetTypeName (BrowserRowPaths::JoinPath (path, entry.name), entry.isFolder);
-
-            //  A disk image has Casso's type for it, by its sector order.
-            if (!typeName.empty() && CatalogModel::GetDiskImageTypeName (entry.name).empty())
-            {
-                m_parts.list.rows.back().typeText = std::move (typeName);
-            }
-        }
+        m_parts.list.rows.push_back (MakeHostRow (path, items[index], lastLoads, index));
     }
 
     m_host.QueueVolumeFacts (path);
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserLoader::LoadChangedRows
+//
+//  Returns a row for each changed entry that is in the folder now, and a name
+//  for each one that isn't. Nothing else in the folder is read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BrowserLoader::LoadChangedRows (
+    const std::wstring         & path,
+    const FolderChanges        & changes,
+    std::vector<CatalogRow>    & outRows,
+    std::vector<std::wstring>  & outGone)
+{
+    HRESULT                      hr = S_OK;
+    LastLoads                    lastLoads;
+    std::vector<HostFolderItem>  items;
+
+
+
+    outRows.clear();
+
+    hr = m_parts.hostFolders.ReadChanged (m_parts.fs, path, changes, items, outGone);
+    CHR (hr);
+
+    lastLoads = GetLastLoads();
+
+    for (const HostFolderItem & item : items)
+    {
+        outRows.push_back (MakeHostRow (path, item, lastLoads, 0));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserLoader::GetLastLoads
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BrowserLoader::LastLoads BrowserLoader::GetLastLoads() const
+{
+    LastLoads  lastLoads;
+
+
+
+    if (m_parts.sources.recentLoads)
+    {
+        for (const DiskMru::Entry & recent : m_parts.sources.recentLoads())
+        {
+            lastLoads.emplace (CassoImagesListing::MakePathKey (recent.path.wstring()), recent.lastLoadedUnix);
+        }
+    }
+
+    return lastLoads;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserLoader::MakeHostRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CatalogRow BrowserLoader::MakeHostRow (
+    const std::wstring    & path,
+    const HostFolderItem  & item,
+    const LastLoads       & lastLoads,
+    size_t                  index)
+{
+    const FileSystemEntry  & entry = item.entry;
+    CatalogRow               row   = CatalogModel::FromHostEntry (entry, item.kind == HostFolderItem::Kind::Image, index);
+
+
+
+    row.isArchive = item.kind == HostFolderItem::Kind::Archive;
+
+    //  An image's form factor and formatted size, from its first bytes, and
+    //  read once while its length and time stay the same.
+    if (!entry.isFolder && ImageClassifier::IsImageExtension (std::filesystem::path (entry.name).extension().wstring()))
+    {
+        auto  loaded = lastLoads.find (CassoImagesListing::MakePathKey (item.path));
+
+        row.imageClass   = m_parts.imageClasses.Get (m_parts.fileIo, TextEncoding::WideToUtf8 (item.path), entry.sizeBytes, entry.modifiedUnix);
+        row.lastUsedUnix = (loaded != lastLoads.end()) ? loaded->second : 0;
+    }
+
+    //  A folder is listed by the name in its desktop.ini, as in the tree.
+    if (item.label != entry.name)
+    {
+        row.label = item.label;
+    }
+
+    //  The shell's own type name, as Explorer's Type column shows.
+    if (m_parts.sources.shellIcons != nullptr)
+    {
+        std::wstring  typeName = m_parts.sources.shellIcons->GetTypeName (item.path, entry.isFolder);
+
+        //  A disk image has Casso's type for it, by its sector order.
+        if (!typeName.empty() && CatalogModel::GetDiskImageTypeName (entry.name).empty())
+        {
+            row.typeText = std::move (typeName);
+        }
+    }
+
+    return row;
 }
 
 
@@ -679,6 +752,10 @@ HRESULT BrowserLoader::LoadRoot (const std::wstring & id)
             //  Sorted by name, a linked Apple's drives are in the Apple's order.
             m_parts.list.rows.back().typeText   = L"Apple II disk drive";
             m_parts.list.rows.back().shellOrder = (int) index + 1;
+        }
+        else if (m_parts.list.rootChildren[index].kind == TreeNode::Kind::DriveTest)
+        {
+            m_parts.list.rows.back().typeText = L"Disk drive tests";
         }
 
         //  A drive's tile has its name, its type and how full it is.

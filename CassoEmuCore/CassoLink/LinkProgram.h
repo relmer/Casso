@@ -2,6 +2,9 @@
 
 #include "Pch.h"
 
+struct AssemblerOptions;
+class  FileReader;
+
 
 
 
@@ -103,13 +106,16 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 128;
+    static constexpr Word    kProgramVersion    = 136;
     static constexpr Byte    kShimVersion       { 14 };
     static constexpr Word    kShimAddress       = 0x3A00;
 
-    //  No interface runs at kIIgsBaud: the program sends a NAK for it, and
-    //  the link runs at kFallbackBaud. A IIgs's 8530 at 1 MHz can't be read
-    //  a byte every 44 cycles.
+    //  The first program version with the stream rules: heartbeats, escaped
+    //  bytes, and one Ready for each return to its command loop.
+    static constexpr Word    kStreamRulesVersion = 131;
+
+    //  A IIgs's port alone runs at kIIgsBaud, at 2.8 MHz. Another interface
+    //  sends a NAK for it, and the link runs at kFallbackBaud.
     static constexpr DWORD   kIIgsBaud          = 230400;
     static constexpr DWORD   kFallbackBaud      = 115200;
     static constexpr Word    kZeroPageSave      = 0x3900;   // the shim's copy of the machine's zero page, below it
@@ -157,19 +163,35 @@ public:
     //  The block module's id and version in its header. The SOS build
     //  reports them as loaded, as the block requests are in it.
     static constexpr Byte    kBlockModuleId      = 2;
-    static constexpr Byte    kBlockModuleVersion { 9 };
+    static constexpr Byte    kBlockModuleVersion { 10 };
 
     //  The Sider module's id and version in its header (Sider.s).
     static constexpr Byte    kSiderModuleId      = 5;
     static constexpr Byte    kSiderModuleVersion { 1 };
+
+    //  The measure module's id and version in its header (Measure.s).
+    static constexpr Byte    kMeasureModuleId      = 9;
+    static constexpr Byte    kMeasureModuleVersion { 1 };
+
+    //  The drive test module's id and version in its header (DriveTest.s).
+    static constexpr Byte    kDriveTestModuleId      = 6;
+    static constexpr Byte    kDriveTestModuleVersion = 9;
+
+    //  The step test and disk scan modules' ids and versions in their headers
+    //  (StepTest.s and DiskScan.s). Each has the drive test module's results
+    //  area header and Send results.
+    static constexpr Byte    kStepTestModuleId       = 7;
+    static constexpr Byte    kStepTestModuleVersion  = 5;
+    static constexpr Byte    kDiskScanModuleId       = 8;
+    static constexpr Byte    kDiskScanModuleVersion  = 9;
 
     //  The capture module's id and version in its header (Capture.s), which
     //  selects how the PC decodes its marks. The build for a language card
     //  has the same id and kCaptureCardVersion; its reads are
     //  CassoLinkCodec::kCaptureCardPages long.
     static constexpr Byte    kCaptureModuleId      = 1;
-    static constexpr Byte    kCaptureModuleVersion { 23 };
-    static constexpr Byte    kCaptureCardVersion   { 24 };
+    static constexpr Byte    kCaptureModuleVersion { 29 };
+    static constexpr Byte    kCaptureCardVersion   { 30 };
 
     //  A version is one byte in a module's header, so the braces fail the
     //  build for a version past 255. The host tells the two capture builds
@@ -244,6 +266,16 @@ public:
     static HRESULT      BuildRawWriteModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
     //  ERROR_NOT_SUPPORTED for LinkChip::Sos, whose build has no Sider module.
     static HRESULT      BuildSiderModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    static HRESULT      BuildMeasureModule        (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    //  ERROR_NOT_SUPPORTED for LinkChip::Sos, whose build has no drive test module.
+    static HRESULT      BuildDriveTestModule      (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    //  ERROR_NOT_SUPPORTED for LinkChip::Sos, as for the drive test module.
+    static HRESULT      BuildStepTestModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    static HRESULT      BuildDiskScanModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+
+    //  True for the id and version of a module with the diagnostics results
+    //  area: the drive test, step test and disk scan modules.
+    static bool         IsDiagnosticsModule       (Byte id, Byte version);
 
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
     //  kInstallerAddress: the installer, then a driver for a 6551 and one for
@@ -327,6 +359,11 @@ public:
     static std::string  GetThirteenSectorModuleSource ();
     static std::string  GetRawWriteModuleSource       ();
     static std::string  GetSiderModuleSource          ();
+    static std::string  GetMeasureModuleSource        ();
+    static std::string  GetDriveTestModuleSource      ();
+    static std::string  GetStepTestModuleSource       ();
+    static std::string  GetDiskScanModuleSource       ();
+    static std::string  GetDiagCommonSource           ();
     static std::string  GetVirtualDriveSource         ();
     static std::string  GetW5100NetSource             ();
     static std::string  GetSosInterpSource            ();
@@ -346,9 +383,10 @@ private:
         Word               slotOffset = 0;
     };
 
-    static std::string  GetCommandLines       ();
-    static std::string  GetChipLines          (LinkChip chip);
-    static void         MakeSosBlockModule    (std::vector<Byte> & outModule);
-    static HRESULT      AssembleVirtualDriver (const LinkShimOptions & options, LinkChip chip, VirtualDriver & outDriver, std::string & outErrors);
-    static HRESULT      Assemble              (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults = false, std::unordered_map<std::string, Word> * outSymbols = nullptr);
+    static std::string       GetCommandLines       ();
+    static std::string       GetChipLines          (LinkChip chip);
+    static void              MakeSosBlockModule    (std::vector<Byte> & outModule);
+    static HRESULT           AssembleVirtualDriver (const LinkShimOptions & options, LinkChip chip, VirtualDriver & outDriver, std::string & outErrors);
+    static HRESULT           Assemble              (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults = false, std::unordered_map<std::string, Word> * outSymbols = nullptr);
+    static AssemblerOptions  MakeAssemblerOptions  (FileReader & reader);
 };

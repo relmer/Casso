@@ -4,7 +4,11 @@
 #include "Controllers/PlayerModeRules.h"
 
 #include "Core/JsonParser.h"
+#include "Core/JsonValue.h"
+#include "Machines/MachineDefinition.h"
+#include "Machines/MachineDefinitions.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Shell/Components/ShellInput.h"
 #include "Shell/EmulatorShell.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -344,10 +348,33 @@ namespace ControllerTests
 
 
 
-            Assert::IsFalse (shell->IsJoyportOffered(), L"a running machine with no Joyport, the //c, is not offered one");
+            Assert::IsFalse (shell->GetInput().GetControllers().IsJoyportOffered(), L"a running machine with no Joyport, the //c, is not offered one");
 
             shell->GetMachine().SetJoyport (std::make_unique<SiriusJoyport>());
-            Assert::IsTrue (shell->IsJoyportOffered(), L"a running machine that built one is offered it");
+            Assert::IsTrue (shell->GetInput().GetControllers().IsJoyportOffered(), L"a running machine that built one is offered it");
+        }
+
+
+        //  MachineBuilder builds a Joyport for a machine with annunciator
+        //  outputs. The Apple /// and /// Plus have none, so neither lists the
+        //  jacks, and a jack saved on another machine plays as Joystick.
+        TEST_METHOD (AppleThree_HasNoJoyport)
+        {
+            for (const char * machineId : { "Apple3", "Apple3Plus" })
+            {
+                const MachineDefinition  * definition = MachineDefinitions::Find (machineId);
+
+
+
+                Assert::IsNotNull (definition);
+                Assert::IsFalse   (definition->hasAnnunciators);
+            }
+
+            for (const InputModeRules::PlayerModeChoice & choice : PlayerModeRules::BuildModeChoices (MakeEntries (PlayerMode::JoyportLeft, PlayerMode::JoyportRight), 0, false))
+            {
+                Assert::IsFalse  (PlayerModeRules::IsJoyportMode (choice.mode));
+                Assert::AreEqual (choice.mode == PlayerMode::Joystick, choice.isChecked);
+            }
         }
     };
 }

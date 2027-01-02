@@ -57,7 +57,8 @@ struct BrowserPartsFixture
     BrowserSources              sources;
     BrowserParts                parts        { fs, io, imageClasses, catalog, tree, hostFolders, model, operations, shellListings, list, sources };
 
-    MemoryBus                   bus;
+    std::unique_ptr<MemoryBus>  busOwner     = std::make_unique<MemoryBus>();   // heap: the page tables overflow a test's frame (C6262)
+    MemoryBus                 & bus          = *busOwner;
     PreviewContent              preview;
     FakePreviewRefresh          refresh;
     PreviewViewState            viewState    { refresh };
