@@ -1,0 +1,29 @@
+#  Functions that run for each instruction, memory access, disk bit or event,
+#  as regular expressions matched from the start of Class::Function.
+#  CheckStoreStalls.ps1 fails when one of them has a store-forwarding stall.
+
+#  The processors and the bus
+Cpu6502::(Step|DispatchVector|TryDispatchInterrupt)
+CpuZ80::(Step|Execute|Apply|Call|Fetch|Pop|Write|Accept)
+MemoryBus::(Read|Write|Report|ReadFromDevice|WriteToDevice)
+Apple2eMmu::(OnSoftSwitchChanged|RebindPageTable|Resolve|Set)
+LanguageCard::(Read|Write|ApplySwitch|RebindWindow)
+
+#  The event logs
+IoEventDecoder::(?!Seed|GetFilter)
+MachineEventFeed::(AddEvent|EmitInput|EmitSpeaker|EmitDisk|OnIoAccess)
+DebugEventCache<
+
+#  History and the debugger, while the machine runs
+CallStackRecorder::(OnFetches|MakeFrames|Push|PopFrame|TryApplyInterrupt)
+DebugStopMonitor::ShouldStopBefore
+DiskBreakpointMonitor::Poll
+DiskCardMonitor::Poll
+ShadowCpu::(ReadByte|WriteByte)
+
+#  Sound and disk bits
+Ay8910::(AdvanceBaseTick|GenerateSample|GetChannelOutput)
+Ssi263::(GenerateSample|Resonate)
+AppleSpeaker::(Read|Write)
+Disk2NibbleEngine::(Tick|Step)
+Sony35Drive::(Advance|ReadCell|WriteCell)

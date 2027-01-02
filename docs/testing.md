@@ -138,6 +138,7 @@ history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each;
 | `scripts/CheckDemoDisks.ps1` | Rebuild each demo disk from its sources and compare with the committed disk. |
 | `scripts/UpdateCycleReference.ps1` | Regenerate `docs/cycle-reference.md`. `-Check` reports staleness only. |
 | `scripts/CheckStyle.ps1 -Mode Tree` | The style gate over the whole tree. CI runs it on every push. |
+| `scripts/CheckStoreStalls.ps1` | Fail when a busy function in the Release build fills in a value on the stack and then copies it, which stalls the processor. The functions are listed in `scripts/BusyFunctions.txt`. |
 
 ### What CI runs
 
