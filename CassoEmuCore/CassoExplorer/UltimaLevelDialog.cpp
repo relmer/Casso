@@ -3,7 +3,7 @@
 #include "CassoExplorer/UltimaLevelDialog.h"
 #include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/EditSessionTools.h"
-#include "CassoExplorer/Model/UltimaCharacterText.h"
+#include "CassoExplorer/Model/PreviewText.h"
 #include "CassoExplorer/Model/UltimaEditSession.h"
 #include "CassoExplorer/Model/WizardryCharacterText.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
@@ -24,7 +24,6 @@ bool UltimaLevelDialog::Show (HWND owner, const IDxuiTheme * theme, UltimaEditSe
     HRESULT                             hr     = S_OK;
     std::unique_ptr<UltimaLevelDialog>  dialog = std::make_unique<UltimaLevelDialog>();
     DxuiWindow::CreateParams            params;
-    SIZE                                size   = {};
     bool                                isOk   = false;
 
 
@@ -35,13 +34,11 @@ bool UltimaLevelDialog::Show (HWND owner, const IDxuiTheme * theme, UltimaEditSe
     dialog->m_hasDice = UltimaLevelPlanner::HasAttributeGains (session.GetGame());
     dialog->m_planner.Init (session.GetLevelStart (entry), random);
 
-    size = { s_kWidthDip, dialog->m_hasDice ? s_kHeightDip : s_kShortTallDip };
-
     params.title                    = std::format (L"{}: Level up", session.GetName (entry));
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
-    params.initialSizeDip           = size;
-    params.minSizeDip               = size;
+    params.initialSizeDip           = { s_kWidthDip, s_kHeightDip };
+    params.minSizeDip               = { s_kWidthDip, s_kHeightDip };
     params.resizable                = true;
     params.insetContentBelowCaption = true;
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
@@ -80,7 +77,7 @@ void UltimaLevelDialog::OnCreate()
     CreateRows();
     m_body->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
 
-    SetAccessKeys ({ { 'E', &m_slider }, { 'X', &m_exp }, { 'H', &m_hitChoices }, { 'R', &m_reroll } });
+    SetAccessKeys ({ { 'E', &m_slider }, { 'X', &m_exp }, { 'H', &m_hits }, { 'T', m_attributes.empty() ? nullptr : &m_attributes[0]->input }, { 'R', &m_reroll } });
 
     m_ok = AddDialogButton (L"OK", IDOK);
     AddDialogButton (L"Cancel", IDCANCEL);
@@ -104,25 +101,32 @@ void UltimaLevelDialog::OnCreate()
 
 void UltimaLevelDialog::CreateFields()
 {
-    std::vector<DxuiLabel *>           labels = { &m_expLabel, &m_levelLabel, &m_level, &m_hitsLabel, &m_hits, &m_attrLabel };
+    std::vector<DxuiLabel *>           labels = { &m_expLabel, &m_levelLabel, &m_level, &m_hitsLabel, &m_hitsRange, &m_magicLabel, &m_magic, &m_attrLabel };
+    std::vector<DxuiTextInput *>       inputs = { &m_exp, &m_hits };
     const UltimaLevelPlanner::Start  & start  = m_planner.GetStart();
     int                                top    = (std::max) (UltimaLevelPlanner::GetMostLevel (start.game), start.level);
 
 
 
-    if (m_hasDice)
+    for (size_t i = 0; i < start.attributes.size(); i++)
     {
-        for (size_t i = 0; i < start.attributes.size(); i++)
-        {
-            m_attributes.push_back (std::make_unique<DxuiLabel>());
-            labels.push_back (m_attributes.back().get());
-        }
+        m_attributes.push_back (std::make_unique<Attribute>());
+        labels.push_back (&m_attributes.back()->label);
+        labels.push_back (&m_attributes.back()->change);
+        inputs.push_back (&m_attributes.back()->input);
     }
 
     for (DxuiLabel * label : labels)
     {
         ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kFormLabel);
         label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    }
+
+    for (DxuiTextInput * input : inputs)
+    {
+        input->SetTheme        (m_theme);
+        input->SetHwnd         (GetHwnd());
+        input->SetTextRenderer (GetTextRenderer());
     }
 
     for (DxuiLabel * label : { &m_prompt, &m_rerollNote })
@@ -139,14 +143,34 @@ void UltimaLevelDialog::CreateFields()
     m_expLabel.SetText   (L"Experience:");
     m_levelLabel.SetText (L"Level:");
     m_hitsLabel.SetText  (L"Max hit points:");
+    m_magicLabel.SetText (L"Max magic:");
     m_attrLabel.SetText  (L"Attributes:");
 
-    m_exp.SetTheme        (m_theme);
-    m_exp.SetHwnd         (GetHwnd());
-    m_exp.SetTextRenderer (GetTextRenderer());
     CharacterPanel::GroupDigits (m_exp);
+    CharacterPanel::GroupDigits (m_hits);
     m_exp.SetMaxLength    (std::to_wstring (UltimaLevelPlanner::kMostExperience).size());
     m_exp.SetOnChange     ([this] (const std::wstring & text) { OnExperienceText (text); });
+    m_hits.SetEnabled     (UltimaLevelPlanner::GetHitPointsPerLevel (start.game) == 0);
+    m_hits.SetOnChange    ([this] (const std::wstring & text) { uint64_t value = 0; if (TryReadNumber (text, value)) { m_planner.SetHitPointsMost ((int64_t) value); LoadPlan (&m_hits); } });
+
+    for (size_t i = 0; i < m_attributes.size(); i++)
+    {
+        Attribute  & attribute = *m_attributes[i];
+
+        attribute.label.SetText      (m_session->GetAttributeName (m_entry, (int) i));
+        attribute.input.SetMaxLength (2);
+        attribute.input.SetSpinRange (0, start.mostAttributes[i]);
+        attribute.input.SetOnChange  ([this, i] (const std::wstring & text)
+        {
+            uint64_t  value = 0;
+
+            if (TryReadNumber (text, value))
+            {
+                m_planner.SetAttribute ((int) i, (int) value);
+                LoadPlan (&m_attributes[i]->input);
+            }
+        });
+    }
 
     m_slider.SetRange     (1.0f, (float) top);
     m_slider.SetStep      (1.0f);
@@ -154,10 +178,37 @@ void UltimaLevelDialog::CreateFields()
     m_slider.SetShowValue (false);
     m_slider.SetOnChange  ([this] (float value) { if (!m_isLoading) { m_planner.SetLevel ((int) std::lround (value)); LoadPlan (nullptr); } });
 
-    m_hitChoices.SetPopupHost (GetPopupHost());
-    m_hitChoices.SetSelect    ([this] (int index) { if (!m_isLoading && index >= 0) { m_planner.SetHitPointsMost (m_planner.GetPlan().hitPointChoices[(size_t) index]); } });
-
     m_reroll.SetOnClick ([this]() { m_planner.Reroll(); LoadPlan (nullptr); });
+
+    for (DxuiTextInput * input : GetInputs())
+    {
+        input->SetOnFocusChanged ([this] (bool isFocused) { if (!isFocused) { LoadPlan (nullptr); } });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaLevelDialog::GetInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextInput *> UltimaLevelDialog::GetInputs()
+{
+    std::vector<DxuiTextInput *>  inputs = { &m_exp, &m_hits };
+
+
+
+    for (const std::unique_ptr<Attribute> & attribute : m_attributes)
+    {
+        inputs.push_back (&attribute->input);
+    }
+
+
+    return inputs;
 }
 
 
@@ -172,30 +223,35 @@ void UltimaLevelDialog::CreateFields()
 
 void UltimaLevelDialog::CreateRows()
 {
-    std::vector<AppleFilePropertiesPanel::Row>    rows;
-    std::vector<AppleFilePropertiesPanel::Field>  attributes;
+    std::vector<AppleFilePropertiesPanel::Row>  rows;
 
 
 
     rows.push_back ({ &m_prompt,     {}, false, s_kPromptDip, true });
     rows.push_back ({ &m_expLabel,   { { &m_slider, s_kSliderDip }, { &m_exp, s_kNumberDip } } });
     rows.push_back ({ &m_levelLabel, { { &m_level } } });
+    rows.push_back ({ &m_hitsLabel,  { { &m_hits, s_kShortDip }, { &m_hitsRange } } });
+    rows.push_back ({ &m_magicLabel, { { &m_magic } } });
 
-    if (!m_hasDice)
+    for (size_t i = 0; i < m_attributes.size(); i++)
     {
-        rows.push_back ({ &m_hitsLabel, { { &m_hitChoices, s_kComboDip } } });
-        m_body->Init (std::move (rows));
-        return;
+        Attribute  & attribute = *m_attributes[i];
+
+        if (i % s_kAttrPerRow == 0)
+        {
+            rows.push_back ({ i == 0 ? &m_attrLabel : nullptr, {}, i == 0 });
+        }
+
+        rows.back().fields.push_back ({ &attribute.label,  s_kAttrLabelDip });
+        rows.back().fields.push_back ({ &attribute.input,  s_kAttrInputDip });
+        rows.back().fields.push_back ({ &attribute.change, s_kAttrChangeDip });
     }
 
-    for (const std::unique_ptr<DxuiLabel> & attribute : m_attributes)
+    if (m_hasDice)
     {
-        attributes.push_back ({ attribute.get(), s_kAttributeDip });
+        rows.push_back ({ nullptr, { { &m_reroll, s_kButtonDip, false, s_kButtonTallDip }, { &m_rerollNote } }, true, s_kRerollDip });
     }
 
-    rows.push_back ({ &m_hitsLabel, { { &m_hits } } });
-    rows.push_back ({ &m_attrLabel, std::move (attributes) });
-    rows.push_back ({ nullptr, { { &m_reroll, s_kButtonDip, false, s_kButtonTallDip }, { &m_rerollNote } }, true, s_kRerollDip });
     m_body->Init (std::move (rows));
 }
 
@@ -207,8 +263,6 @@ void UltimaLevelDialog::CreateRows()
 //
 //  UltimaLevelDialog::OnExperienceText
 //
-//  OK is disabled for text that isn't a number, until the next plan is loaded.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaLevelDialog::OnExperienceText (const std::wstring & text)
@@ -217,19 +271,46 @@ void UltimaLevelDialog::OnExperienceText (const std::wstring & text)
 
 
 
+    if (TryReadNumber (text, value))
+    {
+        m_planner.SetExperience ((int64_t) value);
+        LoadPlan (&m_exp);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaLevelDialog::TryReadNumber
+//
+//  The number typed in a field, or false while the plan is loading. OK is
+//  disabled for text that isn't a number, until the next plan is loaded. A
+//  number too large for the game is limited by the planner.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaLevelDialog::TryReadNumber (const std::wstring & text, uint64_t & outValue)
+{
+    bool  isNumber = EditSessionTools::TryParseNumber (text, outValue);
+
+
+
     if (m_isLoading)
     {
-        return;
+        return false;
     }
 
-    if (!EditSessionTools::TryParseNumber (text, value))
+    if (!isNumber)
     {
         m_ok->SetEnabled (false);
-        return;
     }
 
-    m_planner.SetExperience ((int64_t) (std::min) (value, (uint64_t) UltimaLevelPlanner::kMostExperience));
-    LoadPlan (&m_exp);
+    outValue = (std::min) (outValue, (uint64_t) std::numeric_limits<int>::max());
+
+    return isNumber;
 }
 
 
@@ -240,15 +321,18 @@ void UltimaLevelDialog::OnExperienceText (const std::wstring & text)
 //
 //  UltimaLevelDialog::LoadPlan
 //
-//  The text of the field being typed in is left as typed.
+//  The text of the field being typed in is left as typed until the focus leaves
+//  it. Each attribute's change from the start is +n in the theme's good color
+//  or -n in its bad color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaLevelDialog::LoadPlan (const IDxuiControl * editing)
 {
-    const UltimaLevelPlan            & plan  = m_planner.GetPlan();
-    const UltimaLevelPlanner::Start  & start = m_planner.GetStart();
-    std::vector<std::wstring>          choices;
+    const UltimaLevelPlan            & plan     = m_planner.GetPlan();
+    const UltimaLevelPlanner::Start  & start    = m_planner.GetStart();
+    int64_t                            perLevel = UltimaLevelPlanner::GetHitPointsPerLevel (start.game);
+    SourceSyntax::Colors               colors   = PreviewText::GetSourceColors (m_theme);
 
 
 
@@ -260,20 +344,33 @@ void UltimaLevelDialog::LoadPlan (const IDxuiControl * editing)
         m_exp.SetText (NumberFormat::FormatInteger (plan.experience));
     }
 
-    m_level.SetText (WizardryCharacterText::GetLevelChangeText (start.level, plan.level));
-    m_hits.SetText  (WizardryCharacterText::GetLevelChangeText ((int) start.hitPointsMost, (int) plan.hitPointsMost));
-
-    for (int64_t hitPoints : plan.hitPointChoices)
+    if (editing != &m_hits)
     {
-        choices.push_back (std::to_wstring (hitPoints));
+        m_hits.SetText (NumberFormat::FormatInteger (plan.hitPointsMost));
     }
 
-    m_hitChoices.SetItems    (choices);
-    m_hitChoices.SetSelected ((int) (std::ranges::find (plan.hitPointChoices, plan.hitPointsMost) - plan.hitPointChoices.begin()));
+    m_hits.SetSpinRange ((int) plan.hitPointsLow, (int) plan.hitPointsHigh);
+    m_hitsRange.SetText (perLevel != 0 ? std::format (L"{} for each level", perLevel)
+                                       : std::format (L"from {} to {}", NumberFormat::FormatInteger (plan.hitPointsLow), NumberFormat::FormatInteger (plan.hitPointsHigh)));
+    m_level.SetText     (WizardryCharacterText::GetLevelChangeText (start.level, plan.level));
+    m_magic.SetText     (NumberFormat::FormatInteger (plan.mostMagic));
 
     for (size_t i = 0; i < m_attributes.size(); i++)
     {
-        m_attributes[i]->SetText (UltimaCharacterText::GetAttributeChangeText (m_session->GetAttributeName (m_entry, (int) i), plan.attributes[i], plan.changes[i]));
+        Attribute  & attribute = *m_attributes[i];
+        int          change    = plan.changes[i];
+
+        if (editing != &attribute.input)
+        {
+            attribute.input.SetText (std::format (L"{}", plan.attributes[i]));
+        }
+
+        attribute.change.SetText (change == 0 ? std::wstring() : std::format (L"{:+}", change));
+
+        if (change != 0)
+        {
+            attribute.change.SetColor (PreviewText::GetRunColor (change > 0 ? RunColor::Good : RunColor::Bad, colors));
+        }
     }
 
     m_reroll.SetEnabled (plan.isRaised);

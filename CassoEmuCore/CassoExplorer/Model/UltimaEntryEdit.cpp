@@ -319,11 +319,12 @@ bool UltimaEntryEdit::IsReadOnly (const UltimaField & field) const
 
     bool  isLeft  = field.id == Id::HitPointsLeft && IsDead();
     bool  isMagic = field.id == Id::MagicPoints && !UltimaRules::HasMagic (m_game, m_characterClass);
+    bool  isMost  = field.id == Id::HitPointsMost && m_game == Game::Ultima4;
     bool  isPlace = field.id == Id::Map || field.id == Id::Column || field.id == Id::Row || field.id == Id::Transport;
 
 
 
-    return m_isLocked || isLeft || isMagic || isPlace || field.id == Id::Vehicle || field.id == Id::Time;
+    return m_isLocked || isLeft || isMost || isMagic || isPlace || field.id == Id::Vehicle || field.id == Id::Time;
 }
 
 

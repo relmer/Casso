@@ -267,7 +267,8 @@ RunColor UltimaPreview::GetHealthColor (int64_t hitPoints, int64_t most)
 //
 //  In the order of the Wizardry previews: the name and the columns of the
 //  heading, then the status and hit points, then the magic points, gold,
-//  experience, and food.
+//  experience, and food. Ultima 1981, I, and II have no maximum hit points,
+//  so a character of theirs with any has the color of good health.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -305,7 +306,7 @@ std::vector<UltimaPreview::Column> UltimaPreview::GetColumns (Game game, const U
     }
 
     columns.push_back ({ L"Hit points", L"HP", most.has_value() ? Run { NumberFormat::FormatInteger (left) + L"/" + NumberFormat::FormatInteger (*most), true, false, false, GetHealthColor (left, *most) }
-                                                               : Run { NumberFormat::FormatInteger (left) } });
+                                                               : Run { NumberFormat::FormatInteger (left), true, false, false, left > 0 ? RunColor::Good : RunColor::Bad } });
 
     if (magic.has_value())
     {

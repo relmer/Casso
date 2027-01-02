@@ -81,7 +81,7 @@ private:
     void                      Cancel          ();
 
     static constexpr int   s_kWidthDip  = 800;
-    static constexpr int   s_kHeightDip = 872;
+    static constexpr int   s_kHeightDip = 904;
 
     //  For a game with one character, whose dialog has no list.
     static constexpr int   s_kSingleWidthDip  = 620;

@@ -69,6 +69,8 @@ private:
     void  OnExperienceText (const std::wstring & text);
     bool  TryReadNumber    (const std::wstring & text, uint64_t & outValue);
 
+    std::vector<DxuiTextInput *>  GetInputs();
+
     static constexpr int  s_kWidthDip      = 640;
     static constexpr int  s_kHeightDip     = 780;
     static constexpr int  s_kSliderDip     = 300;

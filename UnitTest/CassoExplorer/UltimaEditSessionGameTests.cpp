@@ -556,6 +556,27 @@ public:
     }
 
 
+    TEST_METHOD (OnlyUltima4sMaximumHitPointsAreSetByTheLevel)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        UltimaField        most;
+
+
+
+        most.id = Id::HitPointsMost;
+
+        OpenUltima4 (session);
+        Assert::IsTrue  (session.GetEdit (1).IsReadOnly (most));
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        Assert::IsFalse (session.GetEdit (1).IsReadOnly (most));
+
+        Open (session, Ultima5DiskBuilder::MakeDisk());
+        Assert::IsFalse (session.GetEdit (1).IsReadOnly (most));
+    }
+
+
     TEST_METHOD (ALevelInUltima5IsWrittenWithTheMagicPoints)
     {
         UltimaGameTables   tables;

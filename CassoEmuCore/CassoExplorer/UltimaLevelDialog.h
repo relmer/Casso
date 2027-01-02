@@ -18,9 +18,11 @@ class UltimaEditSession;
 //  UltimaLevelDialog
 //
 //  A character's level, set from its experience: a line of instructions, a
-//  slider over the levels and the exact experience, the level, and the most
-//  hit points. In Ultima IV and V, also the attributes with their changes, and
-//  Reroll. OK writes the plan into the session's entry.
+//  slider over the levels and the exact experience, the level, the maximum hit
+//  points within the level's range, the maximum magic points, and the
+//  attributes with their changes. In Ultima IV and V, also Reroll. The rows
+//  and their widths are the ones in Wizardry's Level dialog. OK writes the plan
+//  into the session's entry.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,14 +40,26 @@ private:
     void  CreateRows       ();
     void  LoadPlan         (const IDxuiControl * editing);
     void  OnExperienceText (const std::wstring & text);
+    bool  TryReadNumber    (const std::wstring & text, uint64_t & outValue);
 
-    static constexpr int  s_kWidthDip      = 600;
-    static constexpr int  s_kHeightDip     = 380;
-    static constexpr int  s_kShortTallDip  = 270;       // with no attributes
+    std::vector<DxuiTextInput *>  GetInputs();
+
+    struct Attribute
+    {
+        DxuiLabel      label;
+        DxuiTextInput  input;
+        DxuiLabel      change;
+    };
+
+    static constexpr int  s_kWidthDip      = 640;
+    static constexpr int  s_kHeightDip     = 460;
     static constexpr int  s_kSliderDip     = 300;
-    static constexpr int  s_kNumberDip     = 100;
-    static constexpr int  s_kComboDip      = 100;
-    static constexpr int  s_kAttributeDip  = 140;
+    static constexpr int  s_kNumberDip     = 150;
+    static constexpr int  s_kShortDip      = 70;
+    static constexpr int  s_kAttrLabelDip  = 84;
+    static constexpr int  s_kAttrInputDip  = 46;
+    static constexpr int  s_kAttrChangeDip = 34;
+    static constexpr int  s_kAttrPerRow    = 2;
     static constexpr int  s_kButtonDip     = 110;
     static constexpr int  s_kPromptDip     = 40;
     static constexpr int  s_kRerollDip     = 40;
@@ -65,10 +79,12 @@ private:
     DxuiLabel                                  m_levelLabel;
     DxuiLabel                                  m_level;
     DxuiLabel                                  m_hitsLabel;
-    DxuiLabel                                  m_hits;
-    DxuiComboBox                               m_hitChoices;     // of Ultima III
+    DxuiTextInput                              m_hits;
+    DxuiLabel                                  m_hitsRange;
+    DxuiLabel                                  m_magicLabel;
+    DxuiLabel                                  m_magic;
     DxuiLabel                                  m_attrLabel;
-    std::vector<std::unique_ptr<DxuiLabel>>    m_attributes;
+    std::vector<std::unique_ptr<Attribute>>    m_attributes;
     DxuiButton                                 m_reroll { L"Reroll" };
     DxuiLabel                                  m_rerollNote;
     AppleFilePropertiesPanel                 * m_body      = nullptr;

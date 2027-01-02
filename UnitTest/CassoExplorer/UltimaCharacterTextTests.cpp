@@ -55,11 +55,4 @@ public:
         Assert::AreEqual ((size_t) 7, mutedAt);
         Assert::AreEqual (std::wstring (L"Party  1 member"),  UltimaCharacterText::GetPartyRow (1, mutedAt));
     }
-
-
-    TEST_METHOD (AnAttributeHasItsChange)
-    {
-        Assert::AreEqual (std::wstring (L"Strength 24 (+3)"), UltimaCharacterText::GetAttributeChangeText (L"Strength", 24, 3));
-        Assert::AreEqual (std::wstring (L"Strength 24"),      UltimaCharacterText::GetAttributeChangeText (L"Strength", 24, 0));
-    }
 };

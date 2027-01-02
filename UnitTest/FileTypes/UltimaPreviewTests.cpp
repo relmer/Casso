@@ -357,6 +357,43 @@ public:
     }
 
 
+    //  Ultima 1981, I, and II have no maximum to compare with.
+    TEST_METHOD (HitPointsWithNoMaximumAreGood)
+    {
+        std::vector<std::vector<Byte>>  disks = MakeDisks();
+
+
+
+        disks.resize (3);
+
+        for (const std::vector<Byte> & disk : disks)
+        {
+            std::vector<Paragraph>  paragraphs;
+            bool                    hasColor   = false;
+
+            UltimaPreview::AddCharacters (disk, paragraphs);
+
+            for (const Paragraph & paragraph : FlattenRecordTables (paragraphs))
+            {
+                for (size_t i = 0; i + 1 < paragraph.runs.size(); i++)
+                {
+                    std::wstring  label = paragraph.runs[i].text;
+
+                    std::ranges::replace (label, s_kchNoBreakSpace, L' ');
+
+                    if (label.find (L"Hit points") != std::wstring::npos)
+                    {
+                        Assert::IsTrue (paragraph.runs[i + 1].color == RunColor::Good);
+                        hasColor = true;
+                    }
+                }
+            }
+
+            Assert::IsTrue (hasColor);
+        }
+    }
+
+
     //  In every form of the table, and with each length of the labels.
     TEST_METHOD (EachAttribute_IsBesideItsLabel)
     {

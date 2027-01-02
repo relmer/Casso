@@ -58,6 +58,8 @@ private:
     bool          HasSafePlace    () const;
     bool          IsMember        () const;
     std::wstring  GetMemberTip    () const;
+    std::wstring  GetFieldTip     (Id id) const;
+    int           GetButtonDip    () const;
     DxuiLabel   * FindLabel       (const UltimaEntryEdit::Problem & problem);
 
     static constexpr int    s_kRowDip          = 28;
@@ -66,7 +68,7 @@ private:
     static constexpr int    s_kLineDip         = 20;
     static constexpr int    s_kItemListDip     = 212;
     static constexpr int    s_kButtonRowDip    = 32;
-    static constexpr int    s_kButtonTallDip   = 28;
+    static constexpr int    s_kButtonTallDip   = 26;
     static constexpr int    s_kNoteDip         = 36;
     static constexpr int    s_kShortDip        = 56;
     static constexpr int    s_kComboDip        = 150;
@@ -74,7 +76,7 @@ private:
     static constexpr int    s_kOfDip           = 18;
     static constexpr int    s_kMostDip         = 60;
     static constexpr int    s_kLongDip         = 120;
-    static constexpr int    s_kLevelDip        = 100;
+    static constexpr int    s_kLevelDip        = 70;
     static constexpr int    s_kExperienceDip   = 200;
     static constexpr int    s_kFlagDip         = 90;
     static constexpr int    s_kAttrColumnDip   = 148;

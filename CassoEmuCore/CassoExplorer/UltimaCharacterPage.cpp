@@ -81,8 +81,8 @@ CharacterPanel::Parts UltimaCharacterPage::GetParts()
 //
 //  UltimaCharacterPage::HasLevelDialog
 //
-//  The games whose experience and most hit points are edited by level. On the
-//  page itself they are read-only.
+//  The games whose experience is edited by level. On the page itself it is
+//  read-only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -144,6 +144,56 @@ bool UltimaCharacterPage::IsMember() const
 std::wstring UltimaCharacterPage::GetMemberTip() const
 {
     return IsMember() ? m_session->GetRemoveMemberProblem (m_entry) : m_session->GetAddMemberProblem (m_entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::GetFieldTip
+//
+//  Why a field can't be edited, or empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaCharacterPage::GetFieldTip (Id id) const
+{
+    const UltimaEntryEdit  & edit  = m_session->GetEdit (m_entry);
+    const UltimaFieldEdit  * field = edit.Find (id);
+
+
+
+    if (field == nullptr || edit.IsLocked() || !edit.IsReadOnly (field->field))
+    {
+        return {};
+    }
+
+    switch (id)
+    {
+        case Id::HitPointsLeft: return L"The character is dead. Choose another status to change the hit points.";
+        case Id::HitPointsMost: return L"In Ultima IV, the maximum hit points are 100 for each level. Use Level up... to change them.";
+        case Id::MagicPoints:   return L"This class has no magic points.";
+        default:                return {};
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::GetButtonDip
+//
+//  One width for the page's buttons, as in the Wizardry editor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int UltimaCharacterPage::GetButtonDip() const
+{
+    return HasSafePlace() ? CharacterPanel::GetButtonWidthDip ({ &m_addItems, &m_move }) : CharacterPanel::GetButtonWidthDip ({ &m_addItems, &m_levelUp, &m_member });
 }
 
 
@@ -315,20 +365,14 @@ void UltimaCharacterPage::AddHeader()
 
 
 
+    if (HasLevelDialog())
+    {
+        rows.front().fields.push_back ({ &m_levelUp, GetButtonDip(), true, s_kButtonTallDip });
+    }
+
     if (m_hasName)
     {
         rows.push_back ({ &m_nameLabel, { { &m_nameEdit, s_kNameDip } }, false, s_kRowDip });
-    }
-
-    if (HasLevelDialog())
-    {
-        if (!m_hasName)
-        {
-            rows.push_back ({ nullptr, {}, false, s_kRowDip });
-        }
-
-        rows.back().fields.push_back ({ &m_member,  CharacterPanel::GetButtonWidthDip ({ &m_member }), true });
-        rows.back().fields.push_back ({ &m_levelUp, CharacterPanel::GetButtonWidthDip ({ &m_levelUp }), true });
     }
 
     m_header.Init (std::move (rows));
@@ -429,7 +473,7 @@ void UltimaCharacterPage::AddCondition()
 
 void UltimaCharacterPage::AddInventory()
 {
-    int  buttonDip = CharacterPanel::GetButtonWidthDip ({ &m_addItems });
+    int  buttonDip = GetButtonDip();
 
 
 
@@ -445,8 +489,8 @@ void UltimaCharacterPage::AddInventory()
 //
 //  UltimaCharacterPage::AddFlags
 //
-//  The check boxes, or the place and the vehicles of the only character, then
-//  the note.
+//  The check boxes, then whether the character is in the party, or the place
+//  and the vehicles of the only character, then the note.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -474,9 +518,14 @@ void UltimaCharacterPage::AddFlags()
         }
     }
 
+    if (HasLevelDialog())
+    {
+        rows.push_back ({ &m_locationLabel, { { &m_location, 0 }, { &m_member, GetButtonDip(), true, s_kButtonTallDip } }, false, s_kRowDip });
+    }
+
     if (HasSafePlace())
     {
-        rows.push_back ({ &m_locationLabel, { { &m_location, 0 }, { &m_move, CharacterPanel::GetButtonWidthDip ({ &m_move }), true, s_kButtonTallDip } }, false, s_kButtonRowDip });
+        rows.push_back ({ &m_locationLabel, { { &m_location, 0 }, { &m_move, GetButtonDip(), true, s_kButtonTallDip } }, false, s_kButtonRowDip });
     }
 
     if (HasSafePlace() && !m_session->GetTransportText (m_entry).empty())
@@ -579,7 +628,7 @@ void UltimaCharacterPage::ShowLevel()
 //
 //  UltimaCharacterPage::TryGetTip
 //
-//  Why a button is disabled, or the whole note when it is cut off.
+//  Why a button or a field is disabled, or the whole note when it is cut off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -593,6 +642,23 @@ bool UltimaCharacterPage::TryGetTip (POINT point, RECT & outBounds, std::wstring
 
 
     outText.clear();
+
+    for (Id id : { Id::HitPointsLeft, Id::HitPointsMost, Id::MagicPoints })
+    {
+        const IDxuiControl  * control = m_fields.FindControl (id);
+        RECT                  field   = control != nullptr ? control->GetBounds() : RECT {};
+
+        if (PtInRect (&field, point))
+        {
+            outBounds = field;
+            outText   = GetFieldTip (id);
+        }
+    }
+
+    if (!outText.empty())
+    {
+        return true;
+    }
 
     if (HasLevelDialog() && m_session->GetEdit (m_entry).IsLocked() && PtInRect (&button, point))
     {
@@ -662,7 +728,6 @@ void UltimaCharacterPage::Refresh()
     const UltimaFieldEdit                 * exp      = edit.Find (Id::Experience);
     std::optional<int>                      level    = m_session->GetLevel (m_entry);
     UltimaFieldControls::Number           * magic    = m_fields.FindNumber (Id::MagicPoints);
-    UltimaFieldControls::Number           * most     = m_fields.FindNumber (Id::HitPointsMost);
     std::wstring                            levelText = level.has_value() ? std::format (L"Level {}", *level) : std::wstring();
     std::vector<std::wstring>               lines;
 
@@ -671,11 +736,6 @@ void UltimaCharacterPage::Refresh()
     m_fields.Refresh();
     m_nameLabel.SetTextRole      (DxuiTextRole::Muted);
     m_inventoryLabel.SetTextRole (DxuiTextRole::Muted);
-
-    if (most != nullptr && HasLevelDialog())
-    {
-        most->input.SetEnabled (false);
-    }
 
     m_nameEdit.SetEnabled (!edit.IsLocked());
     m_levelUp.SetEnabled  (!edit.IsLocked());
@@ -711,7 +771,7 @@ void UltimaCharacterPage::Refresh()
     m_name.SetText     (m_session->GetName (m_entry));
     m_level.SetText    (HasLevelDialog() ? levelText : std::wstring());
     m_rowLevel.SetText (levelText);
-    m_location.SetText (m_session->GetLocationText (m_entry));
+    m_location.SetText (HasLevelDialog() ? (IsMember() ? L"In the party" : L"Not in the party") : m_session->GetLocationText (m_entry));
     m_transport.SetText (m_session->GetTransportText (m_entry));
     m_vehicles.SetText (m_session->GetVehiclesText (m_entry));
     m_exp.SetText      (exp != nullptr && HasLevelDialog() ? L"Experience " + NumberFormat::FormatInteger (exp->edited) : std::wstring());
@@ -727,14 +787,14 @@ void UltimaCharacterPage::Refresh()
 //
 //  UltimaCharacterPage::GetTabOrder
 //
-//  The name, down the attributes, down the condition column, then the
-//  inventory and the check boxes.
+//  Level up..., the name, down the attributes, down the condition column,
+//  then the inventory, the check boxes, and the button of the location.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
 {
-    std::vector<IDxuiControl *>  order = { HasLevelDialog() ? &m_member : nullptr, HasLevelDialog() ? &m_levelUp : nullptr, m_hasName ? &m_nameEdit : nullptr };
+    std::vector<IDxuiControl *>  order = { HasLevelDialog() ? &m_levelUp : nullptr, m_hasName ? &m_nameEdit : nullptr };
 
 
 
@@ -774,6 +834,11 @@ std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
         order.push_back (&flag->box);
     }
 
+    if (HasLevelDialog())
+    {
+        order.push_back (&m_member);
+    }
+
     if (HasSafePlace())
     {
         order.push_back (&m_move);
@@ -792,12 +857,14 @@ std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
 //
 //  UltimaCharacterPage::GetAccessKeys
 //
+//  A key with two controls focuses the first one that is enabled.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaCharacterPage::GetAccessKeys()
 {
     std::vector<std::pair<WPARAM, IDxuiControl *>>  keys;
-    const std::pair<WPARAM, Id>                     byId[] = { { 'T', Id::Attribute }, { 'S', Id::Status }, { 'H', Id::HitPointsLeft }, { 'M', Id::MagicPoints }, { 'E', Id::Experience },
+    const std::pair<WPARAM, Id>                     byId[] = { { 'T', Id::Attribute }, { 'S', Id::Status }, { 'H', Id::HitPointsLeft }, { 'H', Id::HitPointsMost }, { 'M', Id::MagicPoints }, { 'E', Id::Experience },
                                                                { 'F', Id::Food }, { 'G', Id::Gold }, { 'W', Id::EquippedWeapon }, { 'R', Id::EquippedArmor }, { 'Y', Id::ReadiedSpell } };
 
 

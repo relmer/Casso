@@ -48,6 +48,7 @@ public:
         start.level         = level;
         start.hitPointsMost = hitPointsMost;
         start.attributes    = std::move (attributes);
+        start.mostAttributes.assign (start.attributes.size(), 30);
 
         return start;
     }
@@ -153,7 +154,7 @@ public:
     }
 
 
-    TEST_METHOD (Ultima3sHitPointsAreHundredsUpToTheLevel)
+    TEST_METHOD (Ultima3sHitPointsHaveARangeForTheLevel)
     {
         UltimaLevelPlanner  planner;
         FakeRandom          random;
@@ -161,24 +162,29 @@ public:
 
 
         planner.Init (MakeStart (Game::Ultima3, 30, 1, 150, { 20, 15, 5, 10 }), random);
-        Assert::IsTrue   (planner.GetPlan().hitPointChoices == std::vector<int64_t> { 150 });
+        Assert::AreEqual ((int64_t) 150, planner.GetPlan().hitPointsLow);
+        Assert::AreEqual ((int64_t) 150, planner.GetPlan().hitPointsHigh);
         planner.SetLevel (3);
 
         Assert::AreEqual ((int64_t) 200, planner.GetPlan().experience);
-        Assert::IsTrue   (planner.GetPlan().hitPointChoices == std::vector<int64_t> { 150, 250, 350 });
+        Assert::AreEqual ((int64_t) 150, planner.GetPlan().hitPointsLow);
+        Assert::AreEqual ((int64_t) 350, planner.GetPlan().hitPointsHigh);
         Assert::AreEqual ((int64_t) 350, planner.GetPlan().hitPointsMost);
         Assert::IsTrue   (planner.GetPlan().changes == std::vector<int> { 0, 0, 0, 0 });
         planner.SetHitPointsMost (250);
         Assert::AreEqual ((int64_t) 250, planner.GetPlan().hitPointsMost);
-        planner.SetHitPointsMost (260);
-        Assert::AreEqual ((int64_t) 250, planner.GetPlan().hitPointsMost, L"not one of the choices");
+        planner.SetLevel (4);
+        Assert::AreEqual ((int64_t) 250, planner.GetPlan().hitPointsMost, L"the value typed");
+
+        planner.SetHitPointsMost (9999);
+        Assert::AreEqual ((int64_t) 450, planner.GetPlan().hitPointsMost, L"the top of the range");
         planner.SetExperience (9999);
         Assert::AreEqual (100, planner.GetPlan().level);
         Assert::AreEqual ((int64_t) 2550, planner.GetPlan().hitPointsMost);
     }
 
 
-    TEST_METHOD (Ultima3sHitPointsOutsideTheRuleAreAChoiceAtTheCharactersLevel)
+    TEST_METHOD (HitPointsOutsideTheRuleAreInTheRangeAtTheCharactersLevel)
     {
         UltimaLevelPlanner  planner;
         FakeRandom          random;
@@ -187,8 +193,72 @@ public:
 
         planner.Init (MakeStart (Game::Ultima3, 0, 1, 850, { 20, 15, 5, 10 }), random);
 
-        Assert::IsTrue   (planner.GetPlan().hitPointChoices == std::vector<int64_t> { 150, 850 });
+        Assert::AreEqual ((int64_t) 150, planner.GetPlan().hitPointsLow);
+        Assert::AreEqual ((int64_t) 850, planner.GetPlan().hitPointsHigh);
         Assert::AreEqual ((int64_t) 850, planner.GetPlan().hitPointsMost);
+    }
+
+
+    TEST_METHOD (OneValuePerLevelCannotBeTyped)
+    {
+        UltimaLevelPlanner  planner;
+        FakeRandom          random;
+
+        random.rolls.assign (3, 0);
+        planner.Init (MakeStart (Game::Ultima4, 100, 2, 200, { 21, 26, 16 }), random);
+
+        planner.SetLevel (3);
+        planner.SetHitPointsMost (250);
+
+        Assert::AreEqual ((int64_t) 300, planner.GetPlan().hitPointsMost);
+        Assert::AreEqual ((int64_t) 100, UltimaLevelPlanner::GetHitPointsPerLevel (Game::Ultima4));
+        Assert::AreEqual ((int64_t) 30,  UltimaLevelPlanner::GetHitPointsPerLevel (Game::Ultima5));
+        Assert::AreEqual ((int64_t) 0,   UltimaLevelPlanner::GetHitPointsPerLevel (Game::Ultima3));
+    }
+
+
+    TEST_METHOD (ATypedAttributeReplacesTheRoll)
+    {
+        UltimaLevelPlanner  planner;
+        FakeRandom          random;
+
+        random.rolls = { 1, 1 };
+        planner.Init (MakeStart (Game::Ultima5, 350, 3, 90, { 21, 19, 15 }), random);
+
+        planner.SetAttribute (0, 25);
+        Assert::IsTrue (planner.GetPlan().changes    == std::vector<int> { 4, 0, 0 }, L"with no level gained");
+
+        planner.SetLevel (4);
+        planner.SetAttribute (1, 12);
+        Assert::IsTrue (planner.GetPlan().attributes == std::vector<int> { 25, 12, 15 });
+        Assert::IsTrue (planner.GetPlan().changes    == std::vector<int> { 4, -7, 0 });
+
+        planner.Reroll();
+        Assert::IsTrue (planner.GetPlan().attributes == std::vector<int> { 25, 12, 15 }, L"not rolled again");
+
+        planner.SetAttribute (2, 99);
+        Assert::AreEqual (30, planner.GetPlan().attributes[2], L"the most in the editor");
+        planner.SetAttribute (3, 10);
+        Assert::AreEqual ((size_t) 3, planner.GetPlan().attributes.size());
+    }
+
+
+    TEST_METHOD (TheMagicPointsFollowTheAttributes)
+    {
+        UltimaLevelPlanner         planner;
+        FakeRandom                 random;
+        UltimaLevelPlanner::Start  start = MakeStart (Game::Ultima3, 0, 1, 150, { 20, 15, 5, 10 });
+
+        start.characterClass = L'C';
+        planner.Init (start, random);
+        Assert::AreEqual (10, planner.GetPlan().mostMagic, L"a cleric's wisdom");
+
+        planner.SetAttribute (3, 22);
+        Assert::AreEqual (22, planner.GetPlan().mostMagic);
+
+        start.characterClass = L'F';
+        planner.Init (start, random);
+        Assert::AreEqual (0, planner.GetPlan().mostMagic, L"a fighter");
     }
 
 

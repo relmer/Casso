@@ -55,6 +55,28 @@ int UltimaLevelPlanner::GetMostLevel (Game game)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaLevelPlanner::GetHitPointsPerLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t UltimaLevelPlanner::GetHitPointsPerLevel (Game game)
+{
+    constexpr int64_t  kUltima4Points = 100;
+    constexpr int64_t  kUltima5Points = 30;
+
+
+
+    return game == Game::Ultima4 ? kUltima4Points
+         : game == Game::Ultima5 ? kUltima5Points
+                                 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaLevelPlanner::GetExperienceFor
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -93,6 +115,8 @@ void UltimaLevelPlanner::Init (const Start & start, IWizardryRandom & random)
     m_random = &random;
     m_plan   = UltimaLevelPlan();
     m_gains.clear();
+    m_attributesTyped.clear();
+    m_hitPointsTyped.reset();
 
     m_plan.experience = start.experience;
     m_plan.level      = start.level;
@@ -143,10 +167,40 @@ void UltimaLevelPlanner::SetLevel (int level)
 
 void UltimaLevelPlanner::SetHitPointsMost (int64_t hitPoints)
 {
-    if (std::ranges::contains (m_plan.hitPointChoices, hitPoints))
+    m_hitPointsTyped = hitPoints;
+
+    BuildHitPoints();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaLevelPlanner::SetAttribute
+//
+//  A value above the limit is valid when the character already has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaLevelPlanner::SetAttribute (int attribute, int value)
+{
+    size_t  at   = (size_t) attribute;
+    int     most = 0;
+
+
+
+    if (attribute < 0 || at >= m_start.attributes.size() || at >= m_start.mostAttributes.size())
     {
-        m_plan.hitPointsMost = hitPoints;
+        return;
     }
+
+    most = (std::max) (m_start.mostAttributes[at], m_start.attributes[at]);
+
+    m_attributesTyped[attribute] = std::clamp (value, 0, most);
+
+    Rebuild();
 }
 
 
@@ -161,13 +215,8 @@ void UltimaLevelPlanner::SetHitPointsMost (int64_t hitPoints)
 
 void UltimaLevelPlanner::Reroll()
 {
-    int64_t  hitPoints = m_plan.hitPointsMost;
-
-
-
     m_gains.clear();
     Rebuild();
-    SetHitPointsMost (hitPoints);
 }
 
 
@@ -187,6 +236,7 @@ void UltimaLevelPlanner::Rebuild()
 
     BuildHitPoints();
     BuildAttributes();
+    BuildMagic();
 }
 
 
@@ -198,47 +248,48 @@ void UltimaLevelPlanner::Rebuild()
 //  UltimaLevelPlanner::BuildHitPoints
 //
 //  In Ultima III, Lord British adds 100 for each visit, until the hundreds
-//  are the level, and 25 at most. The tens and ones are the ones the
-//  character started with. In Ultima IV and V, a level has one value.
+//  are the level, and 25 at most, so the range is from one visit to all of
+//  them, with the tens and ones the character started with. In Ultima IV and
+//  V, a level has one value. At the starting level the range includes the
+//  starting value.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaLevelPlanner::BuildHitPoints()
 {
-    constexpr int64_t  kHundred       = 100;
-    constexpr int64_t  kMostHundreds  = 25;
-    constexpr int64_t  kUltima5Points = 30;
-    bool               isSame         = m_plan.level == m_start.level;
-    int64_t            rest           = m_start.hitPointsMost % kHundred;
+    constexpr int64_t  kHundred      = 100;
+    constexpr int64_t  kMostHundreds = 25;
+    int64_t            perLevel      = GetHitPointsPerLevel (m_start.game);
+    bool               isSame        = m_plan.level == m_start.level;
+    int64_t            rest          = m_start.hitPointsMost % kHundred;
+    int64_t            low           = perLevel * m_plan.level;
+    int64_t            high          = low;
+    int64_t            value         = m_start.hitPointsMost;
 
 
-
-    m_plan.hitPointChoices.clear();
 
     if (m_start.game == Game::Ultima3)
     {
-        for (int64_t hundreds = 1; hundreds <= (std::min) ((int64_t) m_plan.level, kMostHundreds); hundreds++)
-        {
-            m_plan.hitPointChoices.push_back (hundreds * kHundred + rest);
-        }
+        low  = kHundred + rest;
+        high = (std::min) ((int64_t) m_plan.level, kMostHundreds) * kHundred + rest;
     }
-    else if (!isSame)
+    else if (isSame)
     {
-        m_plan.hitPointChoices.push_back (m_plan.level * (m_start.game == Game::Ultima4 ? kHundred : kUltima5Points));
+        low  = value;
+        high = value;
     }
 
-    if (isSame && !std::ranges::contains (m_plan.hitPointChoices, m_start.hitPointsMost))
+    if (isSame)
     {
-        m_plan.hitPointChoices.push_back (m_start.hitPointsMost);
-        std::ranges::sort (m_plan.hitPointChoices);
+        low  = (std::min) (low,  value);
+        high = (std::max) (high, value);
     }
 
-    m_plan.hitPointsMost = isSame ? m_start.hitPointsMost : m_plan.hitPointChoices.back();
+    value = m_plan.isRaised ? high : value;
 
-    if (m_start.game == Game::Ultima3 && m_plan.level < m_start.level)
-    {
-        m_plan.hitPointsMost = (std::min) (m_plan.hitPointsMost, m_start.hitPointsMost);
-    }
+    m_plan.hitPointsLow  = low;
+    m_plan.hitPointsHigh = high;
+    m_plan.hitPointsMost = std::clamp (m_hitPointsTyped.value_or (value), low, high);
 }
 
 
@@ -253,28 +304,52 @@ void UltimaLevelPlanner::BuildHitPoints()
 
 void UltimaLevelPlanner::BuildAttributes()
 {
-    m_plan.changes.assign (m_plan.attributes.size(), 0);
+    bool  hasGains = m_plan.isRaised && HasAttributeGains (m_start.game);
 
-    if (!m_plan.isRaised || !HasAttributeGains (m_start.game))
-    {
-        return;
-    }
 
-    if (!m_gains.contains (m_plan.level))
+
+    if (hasGains && !m_gains.contains (m_plan.level))
     {
         m_gains[m_plan.level] = RollGains();
     }
 
+    m_plan.changes.assign (m_plan.attributes.size(), 0);
+
     for (size_t i = 0; i < m_plan.attributes.size(); i++)
     {
-        int  before = m_start.attributes[i];
-        int  most   = UltimaRules::GetMostAttribute (m_start.game, 0, (int) i).value_or (before);
+        int   before = m_start.attributes[i];
+        auto  typed  = m_attributesTyped.find ((int) i);
 
+        if (typed != m_attributesTyped.end())
+        {
+            m_plan.attributes[i] = typed->second;
+        }
+        else if (hasGains)
+        {
+            m_plan.attributes[i] = (std::max) (before, (std::min) (before + m_gains[m_plan.level][i], UltimaRules::GetMostAttribute (m_start.game, 0, (int) i).value_or (before)));
+        }
 
-
-        m_plan.attributes[i] = (std::max) (before, (std::min) (before + m_gains[m_plan.level][i], most));
-        m_plan.changes[i]    = m_plan.attributes[i] - before;
+        m_plan.changes[i] = m_plan.attributes[i] - before;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaLevelPlanner::BuildMagic
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaLevelPlanner::BuildMagic()
+{
+    auto  get = [this] (int attribute) { return (size_t) attribute < m_plan.attributes.size() ? m_plan.attributes[(size_t) attribute] : 0; };
+
+
+
+    m_plan.mostMagic = UltimaRules::GetMostMagic (m_start.game, m_start.characterClass, get (UltimaRules::kIntelligence), get (UltimaRules::kWisdom)).value_or (0);
 }
 
 

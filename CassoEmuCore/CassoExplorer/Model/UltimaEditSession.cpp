@@ -659,10 +659,14 @@ UltimaLevelPlanner::Start UltimaEditSession::GetLevelStart (size_t entry) const
     start.experience    = get (UltimaField::Id::Experience);
     start.level         = GetLevel (entry).value_or (1);
     start.hitPointsMost = get (UltimaField::Id::HitPointsMost);
+    start.characterClass = edit.GetCharacterClass();
 
     for (int i = 0; edit.Find (UltimaField::Id::Attribute, i) != nullptr; i++)
     {
-        start.attributes.push_back ((int) edit.Find (UltimaField::Id::Attribute, i)->edited);
+        const UltimaFieldEdit  * attribute = edit.Find (UltimaField::Id::Attribute, i);
+
+        start.attributes.push_back     ((int) attribute->edited);
+        start.mostAttributes.push_back ((int) edit.GetMost (attribute->field));
     }
 
     return start;

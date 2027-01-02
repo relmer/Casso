@@ -236,6 +236,11 @@ void WizardryLevelDialog::CreateFields()
 
     m_reroll.SetOnClick ([this]() { m_planner.Reroll(); LoadPlan (nullptr); });
 
+    for (DxuiTextInput * input : GetInputs())
+    {
+        input->SetOnFocusChanged ([this] (bool isFocused) { if (!isFocused) { LoadPlan (nullptr); } });
+    }
+
     m_spells.SetTheme               (m_theme);
     m_spells.SetOwnerWindow         (GetHwnd());
     m_spells.SetColumns             ({ DxuiListView::Column { L"Spell", 0 }, DxuiListView::Column { L"Meaning", 0 }, DxuiListView::Column { L"Kind", 0 },
@@ -251,6 +256,31 @@ void WizardryLevelDialog::CreateFields()
 
     m_spellsLabel.SetVisible (m_hasSpells);
     m_spells.SetVisible      (m_hasSpells);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryLevelDialog::GetInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextInput *> WizardryLevelDialog::GetInputs()
+{
+    std::vector<DxuiTextInput *>  inputs = { &m_exp, &m_hp };
+
+
+
+    for (DxuiTextInput & attribute : m_attrs)
+    {
+        inputs.push_back (&attribute);
+    }
+
+
+    return inputs;
 }
 
 
@@ -362,8 +392,9 @@ bool WizardryLevelDialog::TryReadNumber (const std::wstring & text, uint64_t & o
 //
 //  WizardryLevelDialog::LoadPlan
 //
-//  The text of the field being typed in is left as typed. Each attribute's
-//  change from the start is +n in the theme's good color or -n in its bad color.
+//  The text of the field being typed in is left as typed until the focus leaves
+//  it. Each attribute's change from the start is +n in the theme's good color
+//  or -n in its bad color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

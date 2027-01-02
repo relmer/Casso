@@ -25,9 +25,6 @@ public:
     //  `outMutedAt` is where the class starts.
     static std::wstring            GetListRow      (const std::wstring & name, const std::wstring & className, std::optional<int> level, size_t & outMutedAt);
 
-    //  Strength 24 (+3)
-    static std::wstring            GetAttributeChangeText (const std::wstring & name, int value, int change);
-
     //  Party  4 members
     static std::wstring            GetPartyRow     (int members, size_t & outMutedAt);
 
